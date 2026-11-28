@@ -22,6 +22,10 @@ class PatchPostRequest {
     /// Whether the post says it was made with AI.
     this.discloseAiGenerated,
 
+    /// The AI generation this change was made from; it links to the post. A generation
+    /// already linked to this post is accepted again.
+    this.generationId,
+
     /// The link, or `null` to remove it.
     this.link,
 
@@ -50,6 +54,11 @@ class PatchPostRequest {
   /// Whether the post says it was made with AI.
   @JsonKey(name: "disclose_ai_generated", includeIfNull: false)
   final bool? discloseAiGenerated;
+
+  /// The AI generation this change was made from; it links to the post. A generation
+  /// already linked to this post is accepted again.
+  @JsonKey(name: "generation_id", includeIfNull: false)
+  final String? generationId;
 
   /// The link, or `null` to remove it.
   @JsonKey(includeIfNull: false)

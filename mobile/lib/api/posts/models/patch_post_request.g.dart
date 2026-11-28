@@ -12,6 +12,7 @@ PatchPostRequest _$PatchPostRequestFromJson(Map<String, dynamic> json) {
     allowedKeys: const [
       'campaign_id',
       'disclose_ai_generated',
+      'generation_id',
       'link',
       'media',
       'reply_to',
@@ -23,6 +24,7 @@ PatchPostRequest _$PatchPostRequestFromJson(Map<String, dynamic> json) {
   return PatchPostRequest(
     campaignId: json['campaign_id'] as String?,
     discloseAiGenerated: json['disclose_ai_generated'] as bool?,
+    generationId: json['generation_id'] as String?,
     link: json['link'] as String?,
     media: (json['media'] as List<dynamic>?)
         ?.map((e) => PostMediaDto.fromJson(e as Map<String, dynamic>))
@@ -42,6 +44,7 @@ Map<String, dynamic> _$PatchPostRequestToJson(PatchPostRequest instance) =>
     <String, dynamic>{
       'campaign_id': ?instance.campaignId,
       'disclose_ai_generated': ?instance.discloseAiGenerated,
+      'generation_id': ?instance.generationId,
       'link': ?instance.link,
       'media': ?instance.media?.map((e) => e.toJson()).toList(),
       'reply_to': ?instance.replyTo?.toJson(),

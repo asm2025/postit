@@ -174,12 +174,16 @@ pub async fn get(
 }
 
 /// Changes a post. Needs `edit` and `If-Match`. Targets outside a limited delegate's account
-/// limit stay. A post an unfinished or scheduled publish job holds is `post_locked`.
+/// limit stay. A post an unfinished or scheduled publish job holds is `post_locked`. With
+/// `generation_id`, links the AI generation the change was made from; one already linked to
+/// this post is accepted again, and a patch with only `generation_id` does not change the
+/// version.
 ///
 /// # Errors
 ///
 /// 403 `account_not_in_scope` when an override or unfinished delivery belongs to an account
-/// outside the delegate's limit; 404; 409 `post_locked`; 412 `version_conflict`; 428
+/// outside the delegate's limit; 404 (also for a generation that is not the owner's or is
+/// linked to another post); 409 `post_locked`; 412 `version_conflict`; 428
 /// `precondition_required`.
 #[utoipa::path(patch, path = "/api/v1/posts/{id}", operation_id = "patch_post", tag = "posts", security(("oidc" = [])),
     params(("id" = Uuid, Path, description = "Post ID")),

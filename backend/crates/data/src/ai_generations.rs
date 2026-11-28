@@ -295,6 +295,43 @@ impl AiGenerationRepo {
         Ok(done.rows_affected() > 0)
     }
 
+    /// Links a generation to a post being patched: the generation has no post yet, or is
+    /// already linked to this very post (a second save of the same draft is a no-op success).
+    /// Returns whether the generation is now linked to `post`; `false` means the owner has no
+    /// such generation, or it belongs to another post. [`Self::link_unlinked`] stays for
+    /// create, where a linked generation must be refused.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::NotFound`] when the owner has no such post, [`DataError::Scope`] below the
+    /// edit level, and [`DataError::Sql`] on a database failure.
+    pub async fn link_to(
+        conn: &mut PgConnection,
+        scope: &OwnerScope,
+        id: AiGenerationId,
+        post: PostId,
+    ) -> Result<bool, DataError> {
+        scope.require(Capability::Edit)?;
+        let done = sqlx::query!(
+            "UPDATE ai_generations SET post_id = $3, updated_at = now(), updated_by = $4
+             WHERE owner_id = $1 AND id = $2 AND (post_id IS NULL OR post_id = $3)",
+            scope.owner.as_uuid(),
+            id.as_uuid(),
+            post.as_uuid(),
+            scope.actor.as_uuid(),
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| {
+            if is_foreign_key_violation(&e) {
+                DataError::NotFound
+            } else {
+                e.into()
+            }
+        })?;
+        Ok(done.rows_affected() > 0)
+    }
+
     /// The owner's generations, newest first.
     ///
     /// # Errors

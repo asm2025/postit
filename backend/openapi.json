@@ -19161,8 +19161,8 @@
         "tags": [
           "posts"
         ],
-        "summary": "Changes a post. Needs `edit` and `If-Match`. Targets outside a limited delegate's account\nlimit stay. A post an unfinished or scheduled publish job holds is `post_locked`.",
-        "description": "# Errors\n\n403 `account_not_in_scope` when an override or unfinished delivery belongs to an account\noutside the delegate's limit; 404; 409 `post_locked`; 412 `version_conflict`; 428\n`precondition_required`.",
+        "summary": "Changes a post. Needs `edit` and `If-Match`. Targets outside a limited delegate's account\nlimit stay. A post an unfinished or scheduled publish job holds is `post_locked`. With\n`generation_id`, links the AI generation the change was made from; one already linked to\nthis post is accepted again, and a patch with only `generation_id` does not change the\nversion.",
+        "description": "# Errors\n\n403 `account_not_in_scope` when an override or unfinished delivery belongs to an account\noutside the delegate's limit; 404 (also for a generation that is not the owner's or is\nlinked to another post); 409 `post_locked`; 412 `version_conflict`; 428\n`precondition_required`.",
         "operationId": "patch_post",
         "parameters": [
           {
@@ -30549,6 +30549,14 @@
               "null"
             ],
             "description": "Whether the post says it was made with AI."
+          },
+          "generation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The AI generation this change was made from; it links to the post. A generation\nalready linked to this post is accepted again."
           },
           "link": {
             "type": [
