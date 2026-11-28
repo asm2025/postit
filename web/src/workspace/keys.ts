@@ -15,6 +15,9 @@ export const SELF_KEYS: ReadonlySet<string> = new Set([
   'notifications',
   'platforms',
   'platformIcon',
+  // The preset catalog is the server's, not a workspace's. Never add 'ai': this set matches only
+  // the first key element, so it would let any bare ['ai', ...] key skip the workspace scope.
+  'aiPresets',
   'users',
   'audit',
   'jobs',

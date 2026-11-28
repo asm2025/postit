@@ -1,0 +1,16 @@
+{
+  "customPreset": "Custom provider",
+  "failure": {
+    "key_rejected": "The provider refused the key. Check that it is copied whole and still active.",
+    "model_not_found": "The provider does not know this model. Pick another model, or check its name.",
+    "rate_limited": "The provider is limiting requests. Wait a little and try again.",
+    "rate_limited_wait_one": "The provider is limiting requests. Try again in {{count}} second.",
+    "rate_limited_wait_other": "The provider is limiting requests. Try again in {{count}} seconds.",
+    "bad_request": "The provider could not accept this request. Try another model, or shorten the prompt.",
+    "unavailable": "The provider is not available right now. Try again in a few minutes.",
+    "timeout": "The provider took too long to answer. Try again, or choose a faster model.",
+    "address_refused": "postit may not reach this address. Local servers need the deployment to allow private addresses.",
+    "invalid_response": "The provider sent an answer postit could not read. Check the address and the protocol.",
+    "invalid_output": "The model's answer could not be turned into a post. Try again, or choose another model."
+  }
+}
