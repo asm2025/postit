@@ -202,3 +202,51 @@ it('hides the single-admin warning quietly when the admin count fails', async ()
     expect(screen.queryByText(/only active admin/i)).not.toBeInTheDocument()
   })
 })
+
+describe('the next-up card', () => {
+  const job = (id: string, head: string) => ({
+    id,
+    post_id: `p-${id}`,
+    post_version: 1,
+    scheduled_at: '2036-06-01T09:30:00Z',
+    native_schedule: false,
+    dry_run: false,
+    status: 'scheduled',
+    version: 1,
+    created_at: '2030-01-01T00:00:00Z',
+    text_head: head,
+    account_ids: [],
+  })
+
+  it('lists the next three queued jobs and links to each', async () => {
+    const asked: string[] = []
+    server.use(
+      http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())),
+      http.get(`${API}/api/v1/publish-jobs`, ({ request }) => {
+        asked.push(new URL(request.url).search)
+        return HttpResponse.json({
+          data: [job('j1', 'First post'), job('j2', 'Second post'), job('j3', '')],
+          page: 1,
+          page_size: 3,
+          total: 3,
+        })
+      }),
+    )
+    renderApp(<HomePage />)
+
+    expect(await screen.findByRole('link', { name: 'First post' })).toHaveAttribute('href', '/publish-jobs/j1')
+    expect(screen.getByRole('link', { name: 'Second post' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'No text' })).toBeInTheDocument()
+    expect(asked[0]).toContain('phase=open')
+    expect(asked[0]).toContain('page_size=3')
+    expect(screen.getByRole('link', { name: 'See the queue' })).toHaveAttribute('href', '/queue')
+  })
+
+  it('offers to compose a post to those who can, and says when nothing is scheduled', async () => {
+    server.use(http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())))
+    renderApp(<HomePage />)
+
+    expect(await screen.findByRole('link', { name: 'Compose a post' })).toHaveAttribute('href', '/compose/new')
+    expect(await screen.findByText('Nothing is scheduled.')).toBeInTheDocument()
+  })
+})

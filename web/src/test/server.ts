@@ -6,6 +6,8 @@ import { API, ownWorkspaceFixture } from './fixtures'
 // test that needs more of them registers its own handler (`server.use`), which wins over this one.
 export const server = setupServer(
   http.get(`${API}/api/v1/me/workspaces`, () => HttpResponse.json([ownWorkspaceFixture()])),
+  // The home page lists what is queued next; a test that cares registers its own.
+  http.get(`${API}/api/v1/publish-jobs`, () => HttpResponse.json({ data: [], page: 1, page_size: 3, total: 0 })),
   // The bell in the shell polls these; a test that cares registers its own.
   http.get(`${API}/api/v1/notifications/unread-count`, () => HttpResponse.json({ count: 0 })),
   http.get(`${API}/api/v1/notifications`, () => HttpResponse.json({ data: [], page: 1, page_size: 10, total: 0 })),

@@ -92,14 +92,14 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/history" Icon={History}>
           {t('shell.history')}
         </NavItem>
-        <NavItem to="/accounts" Icon={Share2}>
-          {t('shell.accounts')}
-        </NavItem>
         <NavItem to="/media" Icon={ImageIcon}>
           {t('shell.media')}
         </NavItem>
         <NavItem to="/campaigns" Icon={Megaphone}>
           {t('shell.campaigns')}
+        </NavItem>
+        <NavItem to="/accounts" Icon={Share2}>
+          {t('shell.accounts')}
         </NavItem>
       </div>
       <div className="flex flex-col gap-0.5">

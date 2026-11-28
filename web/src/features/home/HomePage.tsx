@@ -5,6 +5,7 @@ import { isolate } from '@/i18n/bidi'
 import { useFormat } from '@/i18n/useFormat'
 import { AccountCard } from './AccountCard'
 import { AdminPanels } from './AdminPanels'
+import { NextUpCard } from './NextUpCard'
 
 export function HomePage() {
   const { t } = useTranslation('home')
@@ -21,6 +22,9 @@ export function HomePage() {
       <div className="flex flex-wrap gap-6">
         <div className="min-w-0 flex-[5_1_300px]">
           <AccountCard />
+        </div>
+        <div className="min-w-0 flex-[5_1_300px]">
+          <NextUpCard />
         </div>
       </div>
     </div>
