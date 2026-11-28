@@ -39,3 +39,30 @@ export function useNow(intervalMs: number): number {
   }, [clock, intervalMs])
   return now
 }
+
+function abortReason(signal: AbortSignal | undefined): Error {
+  return signal?.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')
+}
+
+/** Resolves after about `ms` on `clock`; rejects with the signal's reason if it aborts first. */
+export function sleep(clock: Clock, ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortReason(signal))
+      return
+    }
+    const onAbort = () => {
+      stop()
+      reject(abortReason(signal))
+    }
+    const stop = clock.subscribe(
+      () => {
+        stop()
+        signal?.removeEventListener('abort', onAbort)
+        resolve()
+      },
+      Math.max(1, ms),
+    )
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}

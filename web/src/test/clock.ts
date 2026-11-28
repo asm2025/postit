@@ -3,6 +3,8 @@ import type { Clock } from '@/lib/clock'
 export interface TestClock extends Clock {
   /** Moves time forward and ticks every subscriber whose interval has elapsed since its last tick. */
   advance(ms: number): void
+  /** How many subscribers are waiting, so a test can tell a timer was set before it advances. */
+  pending(): number
 }
 
 export function createTestClock(start: number): TestClock {
@@ -17,6 +19,7 @@ export function createTestClock(start: number): TestClock {
         subs.delete(sub)
       }
     },
+    pending: () => subs.size,
     advance(ms) {
       current += ms
       for (const sub of [...subs]) {

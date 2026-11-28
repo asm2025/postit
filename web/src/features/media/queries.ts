@@ -1,0 +1,51 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useApi } from '@/api/ApiContext'
+import { ensureOk, unwrap } from '@/api/client'
+import type { components } from '@/api/schema'
+import { useWsKey } from '@/workspace/keys'
+
+export type Media = components['schemas']['MediaDto']
+export type ViewUrls = components['schemas']['ViewUrlsDto']
+
+/** The workspace's media, newest first. */
+export function useMediaList(page: number, pageSize: number) {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('media', page, pageSize),
+    queryFn: () => unwrap(api.GET('/api/v1/media', { params: { query: { page, page_size: pageSize } } })),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Storage used against the quota. */
+export function useMediaUsage() {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('media', 'usage'),
+    queryFn: () => unwrap(api.GET('/api/v1/media/usage')),
+  })
+}
+
+/** Signed URLs for the file and its thumbnail; they live ten minutes, so they are re-read after eight. */
+export function useViewUrls(id: string, enabled = true) {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('media', 'urls', id),
+    queryFn: () => unwrap(api.GET('/api/v1/media/{id}/view-url', { params: { path: { id } } })),
+    staleTime: 8 * 60_000,
+    enabled,
+  })
+}
+
+export function useDeleteMedia() {
+  const api = useApi()
+  const qc = useQueryClient()
+  const key = useWsKey()
+  return useMutation({
+    mutationFn: (id: string) => ensureOk(api.DELETE('/api/v1/media/{id}', { params: { path: { id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: key('media') }),
+  })
+}
