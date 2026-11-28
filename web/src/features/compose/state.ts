@@ -38,6 +38,11 @@ export interface ComposerState extends Content {
   hasLiveHistory: boolean
   /** The generation (D4c) this draft was made from; sent when it differs from `saved.generationId`. */
   generationId: string | null
+  /**
+   * The shared post, the overrides, and the generation as they were just before the last AI draft was applied, for
+   * one "Undo AI draft". Cleared by any later edit and by a reload; a save keeps it.
+   */
+  beforeDraft: Pick<ComposerState, 'base' | 'overrides' | 'generationId'> | null
   /** What the server holds; null until the post is created. */
   saved: (Content & { generationId: string | null }) | null
   lastPublished: LastPublishedDto[]
@@ -55,6 +60,7 @@ export type ComposerAction =
   | { type: 'setTargets'; targets: string[] }
   | { type: 'setOverride'; account: string; override: TargetOverride | null }
   | { type: 'applyDraft'; draft: AiDraftDto; generationId: string; sent: string[] }
+  | { type: 'undoDraft' }
   | { type: 'saved'; post: PostDto; etag: string | null }
   | { type: 'savedStep'; post: PostDto; etag: string | null; part: 'base' | { account: string } }
   | { type: 'overrideGone'; account: string }
@@ -80,6 +86,7 @@ export function emptyState(): ComposerState {
     targets: [],
     overrides: {},
     generationId: null,
+    beforeDraft: null,
     saved: null,
     lastPublished: [],
   }
@@ -127,6 +134,7 @@ function fromPost(post: PostDto, etag: string | null, generationId: string | nul
     hasLiveHistory: post.has_live_history,
     ...content,
     generationId,
+    beforeDraft: null,
     saved: { ...structuredClone(content), generationId },
     lastPublished: post.last_published,
   }
@@ -185,11 +193,11 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
     case 'setBase': {
       const base = { ...state.base, ...action.patch }
       const overrides = action.patch.media ? prunedMedia(state.overrides, base.media) : state.overrides
-      return { ...state, base, overrides }
+      return { ...state, base, overrides, beforeDraft: null }
     }
     case 'setTargets': {
       const overrides = pick(state.overrides, (a) => action.targets.includes(a))
-      return { ...state, targets: action.targets, overrides }
+      return { ...state, targets: action.targets, overrides, beforeDraft: null }
     }
     case 'setOverride': {
       const overrides = pick(state.overrides, (a) => a !== action.account)
@@ -199,7 +207,7 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
           options: action.override.options,
         }
       }
-      return { ...state, overrides }
+      return { ...state, overrides, beforeDraft: null }
     }
     case 'applyDraft': {
       const overrides = { ...state.overrides }
@@ -219,11 +227,21 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
         base: { ...state.base, text, link: link ?? null, tags: tags ?? [], disclose_ai_generated: true },
         overrides,
         generationId: action.generationId,
+        beforeDraft: {
+          base: structuredClone(state.base),
+          overrides: structuredClone(state.overrides),
+          generationId: state.generationId,
+        },
       }
+    }
+    case 'undoDraft': {
+      const before = state.beforeDraft
+      if (before === null) return state
+      return { ...state, ...structuredClone(before), beforeDraft: null }
     }
     case 'saved': {
       // The server's answer is the whole truth; the draft's generation is now linked to it.
-      return fromPost(action.post, action.etag, state.generationId)
+      return { ...fromPost(action.post, action.etag, state.generationId), beforeDraft: state.beforeDraft }
     }
     case 'savedStep': {
       const server = contentOf(action.post)
@@ -265,6 +283,7 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
         base: snapshot.base,
         targets: snapshot.targets,
         overrides: pick(overrides, (a) => snapshot.targets.includes(a)),
+        beforeDraft: null,
       }
     }
   }
@@ -324,5 +343,9 @@ export function basePatch(state: ComposerState): Record<string, unknown> {
   if (base.campaign_id !== saved.campaign_id) body.campaign_id = base.campaign_id
   const savedTargets = state.saved?.targets ?? []
   if (!sameValue(sorted(state.targets), sorted(savedTargets))) body.targets = state.targets
+  // The generation links once; the server also accepts it again, so this is only to avoid the extra field.
+  if (state.generationId !== null && state.generationId !== (state.saved?.generationId ?? null)) {
+    body.generation_id = state.generationId
+  }
   return body
 }

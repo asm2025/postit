@@ -155,5 +155,56 @@
     "ok": "Written",
     "invalid_output": "Unusable output",
     "failed": "Failed"
+  },
+  "panel": {
+    "open": "Write with AI",
+    "close": "Hide AI panel",
+    "title": "Write with AI",
+    "intro": "Describe the post. AI writes a version for each account you choose; you read it, change it, and publish.",
+    "prompt": "What should the posts be about?",
+    "promptHelp": "Say what to write about, for whom, and anything to include or avoid.",
+    "counter": "{{used}} / {{max}}",
+    "targets": "Write for",
+    "noTargets": "Choose accounts in the composer first.",
+    "language": "Language",
+    "auto": "Automatic",
+    "autoHelp": "Follows each account’s writing style, then your brand profile.",
+    "media": "Files the AI may look at",
+    "mediaNotReady": "Not ready yet",
+    "noMedia": "No files on this post.",
+    "provider": "Provider",
+    "model": "Model",
+    "showAllModels": "Show all models",
+    "loadingModels": "Loading models…",
+    "modelDefault": "Provider default",
+    "generate": "Write the posts",
+    "generating": "Writing…",
+    "problem": {
+      "promptRequired": "Describe what the post should say.",
+      "promptTooLong": "The description is {{over}} characters over the {{max}} limit.",
+      "noTargets": "Choose at least one account.",
+      "tooManyTargets": "Choose at most {{max}} accounts.",
+      "tooManyMedia": "Choose at most {{max}} files.",
+      "linkInvalid": "The link on the post is not a valid address.",
+      "noProvider": "Choose a provider."
+    },
+    "required": {
+      "owner": "Connect an AI provider",
+      "ownerHelp": "No AI provider is set up yet.",
+      "delegate": "Ask the workspace owner to add an AI provider."
+    },
+    "replace": {
+      "title_one": "Replace the text for {{count}} account?",
+      "title_other": "Replace the text for {{count}} accounts?",
+      "body": "What is written for them now is replaced by the AI’s version. You can undo this right after.",
+      "kept": "Kept as they are: {{names}}.",
+      "confirm": "Replace"
+    },
+    "undo": "Undo AI draft",
+    "done": "The draft is filled in. Read each account’s text before you publish.",
+    "notes": "Notes from the AI",
+    "problems": "Fix these before you publish",
+    "usage": "{{input}} in, {{output}} out tokens",
+    "ignoresImages": "Ignores images"
   }
 }

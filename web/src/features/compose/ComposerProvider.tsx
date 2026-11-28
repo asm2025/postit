@@ -36,6 +36,11 @@ export interface ComposerValue {
   dispatch: (action: ComposerAction) => void
   /** The latest state, for a handler that must not see a stale render. */
   current: () => ComposerState
+  /**
+   * How many times the server's version replaced the draft (a conflict or a reload). A request that started at one
+   * count and answers at another belongs to a draft that is gone.
+   */
+  loadCount: () => number
   dirty: boolean
   /** Writes what is unsaved; true when all of it is on the server, false when something stopped it. */
   save: () => Promise<boolean>
@@ -116,11 +121,14 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
   )
   const stateRef = useRef<ComposerState>(first)
   const [state, setState] = useState(first)
+  const loadsRef = useRef(0)
   const dispatch = useCallback((action: ComposerAction) => {
+    if (action.type === 'load') loadsRef.current += 1
     stateRef.current = reduce(stateRef.current, action)
     setState(stateRef.current)
   }, [])
   const current = useCallback(() => stateRef.current, [])
+  const loadCount = useCallback(() => loadsRef.current, [])
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const creatingRef = useRef(false)
@@ -292,6 +300,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       state,
       dispatch,
       current,
+      loadCount,
       dirty,
       save,
       reload,
@@ -307,7 +316,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
         setConflict(null)
       },
     }),
-    [state, dispatch, current, dirty, save, reload, creating, saving, saveError, conflict],
+    [state, dispatch, current, loadCount, dirty, save, reload, creating, saving, saveError, conflict],
   )
   return <ComposerContext.Provider value={value}>{children}</ComposerContext.Provider>
 }

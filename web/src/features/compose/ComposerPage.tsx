@@ -7,6 +7,8 @@ import { ErrorText } from '@/components/kit/ErrorText'
 import { PageHeader } from '@/components/kit/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { AiPanel } from '@/features/ai/AiPanel'
+import { useAiAvailable } from '@/features/ai/queries'
 import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useAccess } from '@/workspace/useAccess'
 import { PublishDialog } from '@/features/publish/PublishDialog'
@@ -56,6 +58,7 @@ function Composer() {
   const composer = useComposer()
   const { state, dirty, saving } = composer
   const canEdit = access.atLeast('edit')
+  const aiAvailable = useAiAvailable()
   const canDelete = state.hasLiveHistory ? access.atLeast('publish') : canEdit
   const remove = useDeletePost()
   const [deleting, setDeleting] = useState(false)
@@ -187,6 +190,7 @@ function Composer() {
       <SaveProblem error={composer.saveError} postId={state.postId} />
 
       <TargetPicker readOnly={!canEdit} />
+      {canEdit && aiAvailable === true && <AiPanel onFix={onFix} />}
       <PostEditor readOnly={!canEdit} counters={<SharedCounters />} />
       <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} />
       {canEdit && <ValidationSection validation={validation} onFix={onFix} />}
