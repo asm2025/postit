@@ -12,10 +12,12 @@ interface Props {
   onChange: (ids: string[]) => void
   /** Callers pass only the accounts the caller reaches. */
   accounts: Account[]
+  /** A reason an account cannot be picked right now; its row is shown disabled with that reason beside the name. */
+  disabled?: (account: Account) => string | null
 }
 
 /** Accounts as checkboxes, grouped by platform. */
-export function AccountPicker({ value, onChange, accounts }: Props) {
+export function AccountPicker({ value, onChange, accounts, disabled }: Props) {
   const platforms = usePlatforms()
   const prefix = useId()
   const groups = new Map<string, Account[]>()
@@ -36,11 +38,14 @@ export function AccountPicker({ value, onChange, accounts }: Props) {
             </div>
             {rows.map((account) => {
               const id = `${prefix}-${account.id}`
+              const reason = disabled?.(account) ?? null
               return (
                 <div key={account.id} className="flex items-center gap-2.5 ps-1">
                   <Checkbox
                     id={id}
                     checked={value.includes(account.id)}
+                    disabled={reason !== null}
+                    aria-describedby={reason ? `${id}-reason` : undefined}
                     onCheckedChange={(checked) => {
                       toggle(account.id, checked === true)
                     }}
@@ -48,6 +53,11 @@ export function AccountPicker({ value, onChange, accounts }: Props) {
                   <label htmlFor={id} dir="auto" className="text-sm">
                     {account.display_name}
                   </label>
+                  {reason && (
+                    <span id={`${id}-reason`} className="text-xs text-muted-foreground">
+                      {reason}
+                    </span>
+                  )}
                 </div>
               )
             })}

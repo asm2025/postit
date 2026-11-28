@@ -11,7 +11,15 @@ import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useAccess } from '@/workspace/useAccess'
 import { ComposerProvider, useComposer } from './ComposerProvider'
 import { isDirty } from './state'
+import { applyFix } from './fixes'
 import { PostEditor } from './PostEditor'
+import { SharedCounters } from './SharedCounters'
+import { TargetPicker } from './TargetPicker'
+import { targetTextId } from './TargetTab'
+import { TargetTabs } from './TargetTabs'
+import { useValidation } from './useValidation'
+import { ValidationSection } from './ValidationSection'
+import type { Violation } from '@/components/kit/ViolationList'
 import { UnsavedPanel } from './UnsavedPanel'
 import { useDeletePost, usePost } from './queries'
 
@@ -45,6 +53,27 @@ function Composer() {
   const remove = useDeletePost()
   const [deleting, setDeleting] = useState(false)
   const deleted = useRef(false)
+  const validation = useValidation()
+  const [active, setActive] = useState<string | null>(null)
+
+  // A fix is either an action on the draft or a place for the cursor: the text it is about, with the overflow selected.
+  const onFix = (target: string | null, violation: Violation) => {
+    const fix = applyFix(composer.current(), target, violation)
+    if (!fix) return
+    if (!('focus' in fix)) {
+      composer.dispatch(fix)
+      return
+    }
+    if (fix.open) composer.dispatch(fix.open)
+    if (fix.account) setActive(fix.account)
+    window.setTimeout(() => {
+      const el = document.getElementById(fix.account ? targetTextId(fix.account) : 'post-text')
+      if (el instanceof HTMLTextAreaElement) {
+        el.focus()
+        el.setSelectionRange(Math.min(fix.max, el.value.length), el.value.length)
+      }
+    }, 0)
+  }
 
   // Leaving the page with unsaved work asks first. `current()` is read when the navigation happens, so a
   // save that has just finished is never mistaken for unsaved work.
@@ -93,7 +122,10 @@ function Composer() {
       )}
       <SaveProblem error={composer.saveError} postId={state.postId} />
 
-      <PostEditor readOnly={!canEdit} />
+      <TargetPicker readOnly={!canEdit} />
+      <PostEditor readOnly={!canEdit} counters={<SharedCounters />} />
+      <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} />
+      {canEdit && <ValidationSection validation={validation} onFix={onFix} />}
 
       <ConfirmDialog
         open={blocker.state === 'blocked'}

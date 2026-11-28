@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -27,6 +27,20 @@ export function useMediaItem(id: string) {
     queryFn: () => unwrap(api.GET('/api/v1/media/{id}', { params: { path: { id } } })),
     retry: false,
   })
+}
+
+/** The files of a post, as far as they have loaded (same cache entries as `useMediaItem`). */
+export function useMediaItems(ids: readonly string[]): Media[] {
+  const api = useApi()
+  const key = useWsKey()
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: key('media', 'one', id),
+      queryFn: () => unwrap(api.GET('/api/v1/media/{id}', { params: { path: { id } } })),
+      retry: false,
+    })),
+  })
+  return results.flatMap((r) => (r.data ? [r.data] : []))
 }
 
 /** Storage used against the quota. */

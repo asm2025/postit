@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import type { components } from '@/api/schema'
 import { accountFixture, API, platformFixture, postFixture, type Post } from './fixtures'
 import { server } from './server'
@@ -41,7 +41,20 @@ const problem = (fault: PostFault) =>
  * `ETag` is an opaque string, and a write whose `If-Match` is not the current `ETag` is a `412 version_conflict`.
  * The accounts, platforms, and campaigns the composer reads alongside are scripted too.
  */
-export function mockPostsServer(opts: { post?: Post; accounts?: Account[]; platforms?: Platform[] } = {}) {
+export function mockPostsServer(
+  opts: {
+    post?: Post
+    accounts?: Account[]
+    platforms?: Platform[]
+    /** Per account, the options schema `GET /accounts/{id}/publish-options` answers. */
+    publishOptions?: Record<string, unknown>
+    groups?: components['schemas']['TargetGroupDto'][]
+    /** What the validate routes answer, one per call; then a clean result. */
+    validations?: components['schemas']['ValidationDto'][]
+    /** Milliseconds each validate call waits before answering, one per call, to make an answer late. */
+    validateDelays?: number[]
+  } = {},
+) {
   let post: Post | null = opts.post ?? null
   let counter = 0
   const accounts = opts.accounts ?? []
@@ -54,6 +67,7 @@ export function mockPostsServer(opts: { post?: Post; accounts?: Account[]; platf
     deletes: [] as Write[],
     gets: 0,
     lists: [] as string[],
+    validates: [] as { saved: boolean; body: unknown }[],
   }
   const faults = {
     create: [] as (PostFault | 'ok')[],
@@ -61,10 +75,25 @@ export function mockPostsServer(opts: { post?: Post; accounts?: Account[]; platf
     put: [] as (PostFault | 'ok')[],
     overrideDelete: [] as (PostFault | 'ok')[],
     del: [] as (PostFault | 'ok')[],
+    validate: [] as ((PostFault & { retryAfter?: number }) | 'ok')[],
   }
   const pop = (route: keyof typeof faults) => {
     const fault = faults[route].shift()
     return fault === 'ok' ? undefined : fault
+  }
+  const validations = [...(opts.validations ?? [])]
+  const delays = [...(opts.validateDelays ?? [])]
+  const validateAnswer = async () => {
+    const fault = faults.validate.shift()
+    const answer = validations.shift()
+    const wait = delays.shift()
+    if (wait) await delay(wait)
+    if (fault && fault !== 'ok') {
+      const headers: Record<string, string> = { 'Content-Type': 'application/problem+json' }
+      if (fault.retryAfter !== undefined) headers['Retry-After'] = String(fault.retryAfter)
+      return HttpResponse.json({ code: fault.code, status: fault.status }, { status: fault.status, headers })
+    }
+    return HttpResponse.json(answer ?? { valid: true, violations: [], targets: [] })
   }
   const etagOf = (p: Post) => `"v${String(p.version)}-t${String(p.version)}"`
   const answer = (p: Post, status = 200) => HttpResponse.json(p, { status, headers: { ETag: etagOf(p) } })
@@ -89,7 +118,22 @@ export function mockPostsServer(opts: { post?: Post; accounts?: Account[]; platf
   server.use(
     http.get(`${API}/api/v1/accounts`, () => HttpResponse.json(page(accounts))),
     http.get(`${API}/api/v1/platforms`, () => HttpResponse.json(platforms)),
+    http.get(`${API}/api/v1/platforms/:id/icon`, () => new HttpResponse(null, { status: 404 })),
     http.get(`${API}/api/v1/campaigns`, () => HttpResponse.json(page([]))),
+    http.get(`${API}/api/v1/target-groups`, () => HttpResponse.json(page(opts.groups ?? []))),
+    http.get(`${API}/api/v1/accounts/:id/publish-options`, ({ params }) =>
+      HttpResponse.json(
+        opts.publishOptions?.[String(params.id)] ?? { type: 'object', properties: {}, additionalProperties: false },
+      ),
+    ),
+    http.post(`${API}/api/v1/posts/validate`, async ({ request }) => {
+      calls.validates.push({ saved: false, body: await request.json() })
+      return await validateAnswer()
+    }),
+    http.post(`${API}/api/v1/posts/:id/validate`, async ({ request }) => {
+      calls.validates.push({ saved: true, body: await request.json() })
+      return await validateAnswer()
+    }),
     http.get(`${API}/api/v1/posts`, ({ request }) => {
       calls.lists.push(new URL(request.url).search)
       return HttpResponse.json(page(post ? [post] : []))

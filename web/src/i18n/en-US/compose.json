@@ -93,5 +93,32 @@
     "copy": "Copy the text",
     "copied": "Copied.",
     "dismiss": "Dismiss"
+  },
+  "targets": {
+    "title": "Where to post",
+    "noAccounts": "No accounts are connected yet. Connect one first.",
+    "groups": "Groups",
+    "addGroup": "Add {{name}}",
+    "pickOne": "Pick at least one account to post to.",
+    "readOnly": "You can read this post."
+  },
+  "target": {
+    "title": "For each account",
+    "mode": "What {{name}} gets",
+    "shared": "Use the shared post",
+    "own": "Change it for this account",
+    "files": "Files for this account",
+    "optionsTitle": "Options",
+    "options": "Options for {{name}}"
+  },
+  "email": {
+    "notYet": "Email content can be written once the email editor arrives."
+  },
+  "check": {
+    "title": "Check",
+    "button": "Check",
+    "checking": "Checking…",
+    "valid": "No problems found.",
+    "paused": "Checks are paused for {{seconds}} s."
   }
 }

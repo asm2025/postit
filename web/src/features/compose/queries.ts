@@ -14,6 +14,17 @@ export interface TaggedPost {
   etag: string | null
 }
 
+/** The options an account's agent accepts on a post, as the agent's options schema. */
+export function usePublishOptions(accountId: string) {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('publishOptions', accountId),
+    queryFn: () => unwrap(api.GET('/api/v1/accounts/{id}/publish-options', { params: { path: { id: accountId } } })),
+    staleTime: 5 * 60_000,
+  })
+}
+
 /** One post of the active workspace, keeping its `ETag`. */
 export function usePost(id: string | null) {
   const api = useApi()
