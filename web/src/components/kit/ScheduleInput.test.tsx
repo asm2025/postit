@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { vi } from 'vitest'
-import { resolveAmbiguous, ScheduleInput, toScheduleInput, type ScheduleValue } from './ScheduleInput'
+import { resolveAmbiguous, ScheduleInput, scheduleInstant, toScheduleInput, type ScheduleValue } from './ScheduleInput'
 
 describe('toScheduleInput and resolveAmbiguous', () => {
   it('sends a local time with its zone, seconds always present', () => {
@@ -88,5 +88,23 @@ describe.each(['ltr', 'rtl'] as const)('ScheduleInput (%s)', (dir) => {
 
     // 20:00 UTC is already the next morning in Auckland.
     expect(screen.getByLabelText('Date')).toHaveAttribute('min', '2036-06-02')
+  })
+})
+
+describe('scheduleInstant', () => {
+  it('reads a wall-clock time in its zone', () => {
+    expect(scheduleInstant({ local: '2036-06-01T12:00:00', zone: 'UTC' })).toBe(Date.parse('2036-06-01T12:00:00Z'))
+    expect(scheduleInstant({ local: '2036-06-01T12:00', zone: 'Europe/Paris' })).toBe(
+      Date.parse('2036-06-01T10:00:00Z'),
+    )
+    expect(scheduleInstant({ local: '2036-01-15T09:30:00', zone: 'America/New_York' })).toBe(
+      Date.parse('2036-01-15T14:30:00Z'),
+    )
+  })
+
+  it('reads an instant, and nothing from a missing or half-filled value', () => {
+    expect(scheduleInstant({ instant: '2036-10-26T02:30:00+02:00' })).toBe(Date.parse('2036-10-26T00:30:00Z'))
+    expect(scheduleInstant(null)).toBeNull()
+    expect(scheduleInstant({ local: '2036-06-01', zone: 'UTC' })).toBeNull()
   })
 })

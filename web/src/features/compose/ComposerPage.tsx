@@ -9,6 +9,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useAccess } from '@/workspace/useAccess'
+import { PublishDialog } from '@/features/publish/PublishDialog'
+import type { PublishJob } from '@/features/publish/queries'
+import { useFormat } from '@/i18n/useFormat'
 import { ComposerProvider, useComposer } from './ComposerProvider'
 import { isDirty } from './state'
 import { applyFix } from './fixes'
@@ -43,7 +46,7 @@ function SaveProblem({ error, postId }: { error: unknown; postId: string | null 
 }
 
 function Composer() {
-  const { t } = useTranslation(['compose', 'common'])
+  const { t } = useTranslation(['compose', 'common', 'publish'])
   const navigate = useNavigate()
   const access = useAccess()
   const composer = useComposer()
@@ -55,6 +58,10 @@ function Composer() {
   const deleted = useRef(false)
   const validation = useValidation()
   const [active, setActive] = useState<string | null>(null)
+  const [publishing, setPublishing] = useState(false)
+  const [notice, setNotice] = useState<PublishJob | null>(null)
+  const { dateTime } = useFormat()
+  const canPublishHere = canEdit && state.targets.length > 0
 
   // A fix is either an action on the draft or a place for the cursor: the text it is about, with the overflow selected.
   const onFix = (target: string | null, violation: Violation) => {
@@ -92,6 +99,21 @@ function Composer() {
               <Button disabled={saving || !dirty} onClick={() => void composer.save()}>
                 {saving ? t('compose:page.saving') : t('compose:page.save')}
               </Button>
+              {canPublishHere && (
+                <Button
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => {
+                    void (async () => {
+                      // The dialog publishes the saved post: anything unsaved is saved first, on the new ETag.
+                      if ((dirty || state.postId === null) && !(await composer.save())) return
+                      setPublishing(true)
+                    })()
+                  }}
+                >
+                  {dirty || state.postId === null ? t('publish:saveAndPublish') : t('publish:button')}
+                </Button>
+              )}
               <span role="status" className="text-sm text-muted-foreground">
                 {dirty ? t('compose:page.unsaved') : state.postId ? t('compose:page.allSaved') : ''}
               </span>
@@ -113,6 +135,18 @@ function Composer() {
         </div>
       </PageHeader>
 
+      {notice && (
+        <p role="status" className="rounded-xl border border-line bg-raised px-4 py-2 text-sm">
+          {notice.dry_run
+            ? t('publish:outcome.dry')
+            : notice.status === 'scheduled'
+              ? t('publish:outcome.scheduled', { time: dateTime(notice.scheduled_at) })
+              : t('publish:outcome.now')}{' '}
+          <Link to={`/publish-jobs/${notice.id}`} className="underline">
+            {t('publish:outcome.view')}
+          </Link>
+        </p>
+      )}
       {composer.conflict && (
         <UnsavedPanel
           snapshot={composer.conflict}
@@ -127,6 +161,7 @@ function Composer() {
       <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} />
       {canEdit && <ValidationSection validation={validation} onFix={onFix} />}
 
+      {state.postId && <PublishDialog open={publishing} onOpenChange={setPublishing} onPublished={setNotice} />}
       <ConfirmDialog
         open={blocker.state === 'blocked'}
         title={t('compose:leave.title')}

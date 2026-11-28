@@ -1,0 +1,421 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { useApi } from '@/api/ApiContext'
+import { unwrapWithEtag } from '@/api/client'
+import { ApiError, messageFor } from '@/api/errors'
+import { Checkbox } from '@/components/ui/checkbox'
+import { ErrorText } from '@/components/kit/ErrorText'
+import { PlatformBadge } from '@/components/kit/PlatformBadge'
+import {
+  ScheduleInput,
+  resolveAmbiguous,
+  scheduleInstant,
+  toScheduleInput,
+  type ScheduleValue,
+} from '@/components/kit/ScheduleInput'
+import { ViolationList, type Violation } from '@/components/kit/ViolationList'
+import { parseSchema } from '@/components/kit/schema'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Switch } from '@/components/ui/switch'
+import { useAllAccounts, type Account } from '@/features/accounts/queries'
+import { useComposer } from '@/features/compose/ComposerProvider'
+import { usePublishOptions } from '@/features/compose/queries'
+import { TimeZoneSetting } from '@/features/me/TimeZoneSetting'
+import { usePreferences } from '@/features/me/usePreferences'
+import { usePlatforms } from '@/features/platforms/queries'
+import { agentText } from '@/i18n/agentText'
+import { useFormat } from '@/i18n/useFormat'
+import { useClock } from '@/lib/clock'
+import { useWsKey } from '@/workspace/keys'
+import { useAccess } from '@/workspace/useAccess'
+import { usePublish, usePublishCheck, type PublishJob } from './queries'
+
+const DEFAULT_ZONE = 'UTC'
+
+function browserZone(): string | null {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    return null
+  }
+}
+
+/** One account in the summary: where it goes, in what format, what the user agreed to, and a warning if it already went. */
+function SummaryRow({
+  account,
+  format,
+  alreadyAt,
+  options,
+}: {
+  account: Account
+  format: string | null | undefined
+  alreadyAt: string | null
+  options: Record<string, unknown>
+}) {
+  const { t } = useTranslation('publish')
+  const { date } = useFormat()
+  const platforms = usePlatforms()
+  const platform = platforms.data?.find((p) => p.platform === account.platform)
+  const schema = usePublishOptions(account.id)
+  const consents = (schema.data ? parseSchema(schema.data) : []).filter(
+    (f) => f.consentText && options[f.name] === true,
+  )
+  return (
+    <li className="flex flex-col gap-1 text-sm">
+      <span className="flex flex-wrap items-center gap-2">
+        {platform && <PlatformBadge platform={platform} size="sm" />}
+        <bdi dir="auto" className="font-medium">
+          {account.display_name}
+        </bdi>
+        {format && <span className="text-muted-foreground">{t(`format.${format as 'text'}`)}</span>}
+      </span>
+      {consents.map((f) => (
+        <span key={f.name} className="text-xs text-muted-foreground">
+          {t('summary.consent', { account: account.display_name, text: f.consentText ? agentText(f.consentText) : '' })}
+        </span>
+      ))}
+      {alreadyAt && (
+        <span role="alert" className="text-xs text-destructive">
+          {t('summary.already', { account: account.display_name, date: date(alreadyAt) })}
+        </span>
+      )}
+    </li>
+  )
+}
+
+/**
+ * Publishing a saved post: when, to which accounts, a check of exactly that, a summary of what will happen, and a
+ * tick before anything goes out for real. A test run needs only `edit`; a live run needs `publish`.
+ */
+export function PublishDialog({
+  open,
+  onOpenChange,
+  onPublished,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Called with the job once the server has taken the request. */
+  onPublished: (job: PublishJob) => void
+}) {
+  const { t } = useTranslation(['publish', 'common'])
+  const api = useApi()
+  const qc = useQueryClient()
+  const wsKey = useWsKey()
+  const clock = useClock()
+  const access = useAccess()
+  const composer = useComposer()
+  const { state } = composer
+  const postId = state.postId ?? ''
+  const prefs = usePreferences()
+  const accounts = useAllAccounts()
+  const platforms = usePlatforms()
+  const publish = usePublish(postId)
+  const canLive = access.atLeast('publish')
+
+  const targetable = useMemo(
+    () =>
+      state.targets.flatMap((id) => {
+        const account = accounts.data?.find((a) => a.id === id)
+        return account && access.inLimit(id) ? [account] : []
+      }),
+    [state.targets, accounts.data, access],
+  )
+  const [unticked, setUnticked] = useState<string[]>([])
+  const chosen = targetable.filter((a) => !unticked.includes(a.id))
+  const [when, setWhen] = useState<'now' | 'later'>('now')
+  const [at, setAt] = useState<ScheduleValue | null>(null)
+  const [native, setNative] = useState(false)
+  const [dryRun, setDryRun] = useState(!canLive)
+  const [confirmed, setConfirmed] = useState(false)
+  const [problem, setProblem] = useState<{ violations?: Violation[]; message?: string; locked?: boolean } | null>(null)
+  const dry = dryRun || !canLive
+
+  const zone = prefs.data?.timezone ?? DEFAULT_ZONE
+  const browser = browserZone()
+  const askZone = zone === DEFAULT_ZONE && browser !== null && browser !== DEFAULT_ZONE
+
+  const nativeFits = (account: Account) => {
+    const descriptor = platforms.data?.find((p) => p.platform === account.platform)
+    const when_ = scheduleInstant(at)
+    if (!descriptor?.native_schedule || !descriptor.capabilities.includes('native_scheduler') || when_ === null) {
+      return false
+    }
+    const lead = (when_ - clock.now()) / 1000
+    return lead >= descriptor.native_schedule.min_lead_secs && lead <= descriptor.native_schedule.max_lead_secs
+  }
+  const nativeOffered =
+    when === 'later' &&
+    chosen.some((a) => {
+      const d = platforms.data?.find((p) => p.platform === a.platform)
+      return d?.native_schedule && d.capabilities.includes('native_scheduler')
+    })
+  const useNative = nativeOffered && native
+
+  const request = useMemo(() => {
+    if (!open || chosen.length === 0 || (when === 'later' && at === null)) return null
+    return {
+      targets: chosen.map((a) => a.id),
+      native_schedule: useNative,
+      ...(when === 'later' && at ? { at: toScheduleInput(at) } : {}),
+    }
+  }, [open, chosen, when, at, useNative])
+  const check = usePublishCheck(postId, request, state.etag)
+
+  const ambiguous = (check.result?.violations ?? []).filter((v) => v.code === 'schedule_time_ambiguous')
+  const ready = check.current && check.result?.valid === true && request !== null
+  const liveNeedsTick = !dry
+  const canSubmit = ready && !publish.isPending && (!liveNeedsTick || confirmed)
+
+  const reopenAfterConflict = async () => {
+    // Someone changed the post under the dialog: show their version and ask again on its new ETag.
+    try {
+      const fresh = await unwrapWithEtag(api.GET('/api/v1/posts/{id}', { params: { path: { id: postId } } }))
+      composer.dispatch({ type: 'load', post: fresh.data, etag: fresh.etag })
+      setConfirmed(false)
+      qc.setQueryData(wsKey('posts', postId), { post: fresh.data, etag: fresh.etag })
+    } catch (e) {
+      setProblem({ message: messageFor(e) })
+    }
+  }
+
+  const submit = () => {
+    if (!request) return
+    setProblem(null)
+    publish.mutate(
+      {
+        etag: state.etag,
+        body: { ...request, dry_run: dry, ...(dry ? {} : { confirm: true }) },
+      },
+      {
+        onSuccess: (job) => {
+          onPublished(job)
+          onOpenChange(false)
+        },
+        onError: (e) => {
+          if (e instanceof ApiError && e.code === 'version_conflict') {
+            setProblem({ message: t('publish:conflict') })
+            void reopenAfterConflict()
+          } else if (e instanceof ApiError && e.code === 'validation_failed' && e.violations.length > 0) {
+            setProblem({ violations: e.violations as Violation[] })
+          } else if (e instanceof ApiError && e.code === 'post_locked') {
+            setProblem({ locked: true })
+          } else {
+            setProblem({ message: messageFor(e) })
+          }
+        },
+      },
+    )
+  }
+
+  const reports = new Map((check.result?.targets ?? []).map((r) => [r.account_id, r]))
+  const submitLabel = publish.isPending
+    ? t('publish:submit.busy')
+    : dry
+      ? t('publish:submit.dry')
+      : when === 'later'
+        ? t('publish:submit.later')
+        : t('publish:submit.now')
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('publish:title')}</DialogTitle>
+          <DialogDescription>{t('publish:description')}</DialogDescription>
+        </DialogHeader>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-sm font-medium">{t('publish:when.label')}</legend>
+          <RadioGroup
+            aria-label={t('publish:when.label')}
+            value={when}
+            onValueChange={(v) => {
+              setWhen(v as 'now' | 'later')
+            }}
+            className="flex flex-wrap gap-4"
+          >
+            <label className="flex items-center gap-2 text-sm">
+              <RadioGroupItem value="now" />
+              {t('publish:when.now')}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <RadioGroupItem value="later" />
+              {t('publish:when.later')}
+            </label>
+          </RadioGroup>
+          {when === 'later' && (
+            <div className="flex flex-col gap-3">
+              {askZone && <TimeZoneSetting />}
+              <ScheduleInput value={at} onChange={setAt} zone={zone} min={clock.now()} />
+              {nativeOffered && (
+                <div className="flex flex-col gap-2">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Switch checked={native} onCheckedChange={setNative} />
+                    {t('publish:native.switch')}
+                  </label>
+                  {native && (
+                    <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                      {chosen.map((a) => {
+                        const d = platforms.data?.find((p) => p.platform === a.platform)
+                        return (
+                          <li key={a.id}>
+                            <bdi dir="auto">{a.display_name}</bdi>:{' '}
+                            {nativeFits(a)
+                              ? t('publish:native.held', { platform: d?.display_name ?? a.platform })
+                              : t('publish:native.sent')}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </fieldset>
+
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={dry} disabled={!canLive} onCheckedChange={setDryRun} />
+          {t('publish:dryRun.switch')}
+        </label>
+        {!canLive && <p className="text-xs text-muted-foreground">{t('publish:dryRun.locked')}</p>}
+
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1 text-sm font-medium">{t('publish:targets.label')}</legend>
+          {targetable.map((a) => (
+            <label key={a.id} className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={!unticked.includes(a.id)}
+                onCheckedChange={(on) => {
+                  setUnticked(on === true ? unticked.filter((x) => x !== a.id) : [...unticked, a.id])
+                }}
+              />
+              <bdi dir="auto">{a.display_name}</bdi>
+            </label>
+          ))}
+          {chosen.length === 0 && <p className="text-xs text-destructive">{t('publish:targets.pickOne')}</p>}
+        </fieldset>
+
+        {check.pausedSeconds > 0 && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('publish:paused', { seconds: check.pausedSeconds })}
+          </p>
+        )}
+        {request !== null && check.checking && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('publish:checking')}
+          </p>
+        )}
+        <ErrorText error={check.error ? messageFor(check.error) : null} />
+        {check.result && check.current && (
+          <>
+            {ambiguous.map((v, i) => {
+              const params = (v.params ?? {}) as Record<string, string>
+              return (
+                <div
+                  key={i}
+                  role="group"
+                  aria-label={t('publish:ambiguous')}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span className="text-sm">{t('publish:ambiguous')}</span>
+                  {[params.earliest_offset, params.latest_offset].map((offset) => (
+                    <Button
+                      key={offset}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setAt(resolveAmbiguous(params.local, offset))
+                      }}
+                    >
+                      {offset}
+                    </Button>
+                  ))}
+                </div>
+              )
+            })}
+            <ViolationList
+              violations={check.result.violations}
+              targets={check.result.targets}
+              accounts={accounts.data ?? []}
+            />
+          </>
+        )}
+
+        {chosen.length > 0 && (
+          <section aria-label={t('publish:summary.title')} className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">{t('publish:summary.title')}</h3>
+            <ul className="flex flex-col gap-2">
+              {chosen.map((a) => {
+                const last = state.lastPublished.find((l) => l.account_id === a.id && l.post_version === state.version)
+                return (
+                  <SummaryRow
+                    key={a.id}
+                    account={a}
+                    format={reports.get(a.id)?.format}
+                    alreadyAt={last?.published_at ?? null}
+                    options={a.id in state.overrides ? state.overrides[a.id].options : {}}
+                  />
+                )
+              })}
+            </ul>
+          </section>
+        )}
+
+        {liveNeedsTick && (
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox
+              className="mt-0.5"
+              checked={confirmed}
+              onCheckedChange={(on) => {
+                setConfirmed(on === true)
+              }}
+            />
+            {t('publish:confirm', { count: chosen.length })}
+          </label>
+        )}
+
+        {problem?.violations && <ViolationList violations={problem.violations} accounts={accounts.data ?? []} />}
+        {problem?.message && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem.message}
+          </p>
+        )}
+        {problem?.locked && (
+          <p role="alert" className="text-sm text-destructive">
+            {t('publish:locked')}{' '}
+            <Link to={`/queue?post=${postId}`} className="underline">
+              {t('publish:queue')}
+            </Link>
+          </p>
+        )}
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => {
+              onOpenChange(false)
+            }}
+          >
+            {t('common:actions.cancel')}
+          </Button>
+          <Button disabled={!canSubmit} onClick={submit}>
+            {submitLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

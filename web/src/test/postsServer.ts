@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import type { components } from '@/api/schema'
-import { accountFixture, API, platformFixture, postFixture, type Post } from './fixtures'
+import { accountFixture, API, platformFixture, postFixture, preferencesFixture, type Post } from './fixtures'
 import { server } from './server'
 
 type Account = components['schemas']['AccountDto']
@@ -49,6 +49,8 @@ export function mockPostsServer(
     /** Per account, the options schema `GET /accounts/{id}/publish-options` answers. */
     publishOptions?: Record<string, unknown>
     groups?: components['schemas']['TargetGroupDto'][]
+    /** The saved time zone `GET /me/preferences` answers. */
+    timezone?: string
     /** What the validate routes answer, one per call; then a clean result. */
     validations?: components['schemas']['ValidationDto'][]
     /** Milliseconds each validate call waits before answering, one per call, to make an answer late. */
@@ -68,6 +70,7 @@ export function mockPostsServer(
     gets: 0,
     lists: [] as string[],
     validates: [] as { saved: boolean; body: unknown }[],
+    publishes: [] as Write[],
   }
   const faults = {
     create: [] as (PostFault | 'ok')[],
@@ -76,6 +79,7 @@ export function mockPostsServer(
     overrideDelete: [] as (PostFault | 'ok')[],
     del: [] as (PostFault | 'ok')[],
     validate: [] as ((PostFault & { retryAfter?: number }) | 'ok')[],
+    publish: [] as (PostFault | 'ok')[],
   }
   const pop = (route: keyof typeof faults) => {
     const fault = faults[route].shift()
@@ -119,6 +123,35 @@ export function mockPostsServer(
     http.get(`${API}/api/v1/accounts`, () => HttpResponse.json(page(accounts))),
     http.get(`${API}/api/v1/platforms`, () => HttpResponse.json(platforms)),
     http.get(`${API}/api/v1/platforms/:id/icon`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${API}/api/v1/me/preferences`, () =>
+      HttpResponse.json(preferencesFixture({ timezone: opts.timezone ?? 'UTC' })),
+    ),
+    http.post(`${API}/api/v1/posts/:id/publish`, async ({ request, params }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      calls.publishes.push({ id: String(params.id), body, ifMatch: request.headers.get('If-Match') })
+      const fault = pop('publish')
+      if (fault) return problem(fault)
+      const conflict = stale(request)
+      if (conflict) return conflict
+      const dry = body.dry_run === true
+      return HttpResponse.json(
+        {
+          id: 'j1',
+          post_id: String(params.id),
+          post_version: post?.version ?? 1,
+          scheduled_at: '2036-06-01T09:30:00Z',
+          native_schedule: body.native_schedule === true,
+          dry_run: dry,
+          status: body.at ? 'scheduled' : dry ? 'published' : 'publishing',
+          version: 1,
+          created_at: '2030-01-01T00:00:00Z',
+          text_head: '',
+          account_ids: (body.targets as string[] | undefined) ?? [],
+          deliveries: [],
+        },
+        { status: 201 },
+      )
+    }),
     http.get(`${API}/api/v1/campaigns`, () => HttpResponse.json(page([]))),
     http.get(`${API}/api/v1/target-groups`, () => HttpResponse.json(page(opts.groups ?? []))),
     http.get(`${API}/api/v1/accounts/:id/publish-options`, ({ params }) =>

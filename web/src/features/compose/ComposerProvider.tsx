@@ -35,7 +35,8 @@ export interface ComposerValue {
   /** The latest state, for a handler that must not see a stale render. */
   current: () => ComposerState
   dirty: boolean
-  save: () => Promise<void>
+  /** Writes what is unsaved; true when all of it is on the server, false when something stopped it. */
+  save: () => Promise<boolean>
   saving: boolean
   /** Why the last save stopped, unless it was a conflict (shown in `conflict`). */
   saveError: unknown
@@ -144,12 +145,13 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
     [],
   )
 
-  const save = useCallback(async () => {
-    if (savingRef.current) return
+  const save = useCallback(async (): Promise<boolean> => {
+    if (savingRef.current) return false
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
     let last: TaggedPost | null = null
+    let ok = false
     const step = (post: PostDto, etag: string | null, part: 'base' | { account: string }) => {
       last = { post, etag }
       dispatch({ type: 'savedStep', post, etag, part })
@@ -221,6 +223,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       const done = last as TaggedPost | null
       if (done) qc.setQueryData(key('posts', done.post.id), done)
       void qc.invalidateQueries({ queryKey: key('posts', 'list') })
+      ok = true
       if (first.postId === null) onCreated?.(stateRef.current.postId ?? '')
     } catch (e) {
       if (e instanceof ApiError && e.code === 'version_conflict') {
@@ -243,6 +246,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       savingRef.current = false
       setSaving(false)
     }
+    return ok
   }, [api, dispatch, key, onCreated, qc])
 
   const value = useMemo<ComposerValue>(
