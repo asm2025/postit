@@ -8,6 +8,8 @@ const KEEP_ON_SWITCH = new Set([
   '/accounts',
   '/accounts/groups',
   '/compose',
+  '/queue',
+  '/history',
   '/media',
   '/campaigns',
   '/brand',

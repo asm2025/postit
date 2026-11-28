@@ -1,0 +1,40 @@
+{
+  "queue": {
+    "title": "Queue",
+    "intro": "Posts that are waiting to go out or going out now.",
+    "empty": "Nothing is waiting to go out.",
+    "compose": "Compose a post"
+  },
+  "history": {
+    "title": "History",
+    "intro": "Posts that have gone out, or stopped.",
+    "empty": "Nothing has gone out yet."
+  },
+  "noText": "No text",
+  "testRun": "Test run",
+  "col": {
+    "post": "Post",
+    "accounts": "Accounts",
+    "when": "When",
+    "status": "Status",
+    "campaign": "Campaign"
+  },
+  "filter": {
+    "status": "Status",
+    "anyStatus": "Any status",
+    "runs": "Runs",
+    "anyRuns": "All runs",
+    "onlyTests": "Test runs only",
+    "noTests": "Real runs only",
+    "post": "One post",
+    "clearPost": "Show all posts"
+  },
+  "jobStatus": {
+    "scheduled": "Scheduled",
+    "publishing": "Publishing",
+    "published": "Published",
+    "canceled": "Canceled",
+    "failed": "Failed",
+    "partial": "Partly published"
+  }
+}

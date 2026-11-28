@@ -18,6 +18,8 @@ import { HomePage } from '@/features/home/HomePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import { DraftsPage } from '@/features/compose/DraftsPage'
+import { HistoryPage } from '@/features/queue/HistoryPage'
+import { QueuePage } from '@/features/queue/QueuePage'
 import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
 import { MediaPage } from '@/features/media/MediaPage'
@@ -51,6 +53,8 @@ export function createRouter() {
                     { path: 'delegations', element: <DelegationsPage /> },
                     { path: 'accounts', element: <AccountsPage /> },
                     { path: 'compose', element: <DraftsPage /> },
+                    { path: 'queue', element: <QueuePage /> },
+                    { path: 'history', element: <HistoryPage /> },
                     { path: 'compose/:postId', element: <ComposerRoute /> },
                     { path: 'media', element: <MediaPage /> },
                     { path: 'campaigns', element: <CampaignsPage /> },

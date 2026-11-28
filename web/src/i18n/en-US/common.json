@@ -115,7 +115,9 @@
     "media": "Media",
     "campaigns": "Campaigns",
     "brand": "Brand profile",
-    "compose": "Compose"
+    "compose": "Compose",
+    "queue": "Queue",
+    "history": "History"
   },
   "theme": {
     "group": "Theme",

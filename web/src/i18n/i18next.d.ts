@@ -14,6 +14,7 @@ import type me from './en-US/me.json'
 import type media from './en-US/media.json'
 import type notifications from './en-US/notifications.json'
 import type publish from './en-US/publish.json'
+import type queue from './en-US/queue.json'
 import type users from './en-US/users.json'
 import type violations from './en-US/violations.json'
 
@@ -36,6 +37,7 @@ declare module 'i18next' {
       media: typeof media
       compose: typeof compose
       publish: typeof publish
+      queue: typeof queue
       brand: typeof brand
       campaigns: typeof campaigns
     }

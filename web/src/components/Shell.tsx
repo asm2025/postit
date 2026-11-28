@@ -1,7 +1,9 @@
 import {
   FileText,
   Home,
+  History,
   ListChecks,
+  ListTodo,
   SquarePen,
   Megaphone,
   Palette,
@@ -83,6 +85,12 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         </NavItem>
         <NavItem to="/compose" Icon={SquarePen}>
           {t('shell.compose')}
+        </NavItem>
+        <NavItem to="/queue" Icon={ListTodo}>
+          {t('shell.queue')}
+        </NavItem>
+        <NavItem to="/history" Icon={History}>
+          {t('shell.history')}
         </NavItem>
         <NavItem to="/accounts" Icon={Share2}>
           {t('shell.accounts')}

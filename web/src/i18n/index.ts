@@ -16,6 +16,7 @@ import enMe from './en-US/me.json'
 import enMedia from './en-US/media.json'
 import enNotifications from './en-US/notifications.json'
 import enPublish from './en-US/publish.json'
+import enQueue from './en-US/queue.json'
 import enUsers from './en-US/users.json'
 import enViolations from './en-US/violations.json'
 import { dirOf, SUPPORTED, toAppLocale, type AppLocale } from './locales'
@@ -56,6 +57,7 @@ export async function initI18n(): Promise<void> {
             media: enMedia,
             compose: enCompose,
             publish: enPublish,
+            queue: enQueue,
             brand: enBrand,
             campaigns: enCampaigns,
           },
@@ -77,6 +79,7 @@ export async function initI18n(): Promise<void> {
           'media',
           'compose',
           'publish',
+          'queue',
           'brand',
           'campaigns',
         ],
