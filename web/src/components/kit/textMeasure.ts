@@ -173,3 +173,27 @@ export function countedText(
 ): string {
   return rules.includes_link_and_tags ? postText(base) : base.text
 }
+
+/**
+ * Where the overflow of `text` starts, as a UTF-16 index: the end of the longest run of whole graphemes that still
+ * fits `max` under `measure`. A text that fits gives its own length.
+ */
+export function overflowStart(text: string, max: number, measure: TextMeasure): number {
+  const graphemes = graphemesOf(text)
+  const prefix = (k: number) => graphemes.slice(0, k).join('')
+  let lo = 0
+  let hi = graphemes.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (measureText(prefix(mid), measure) <= max) lo = mid
+    else hi = mid - 1
+  }
+  let at = prefix(lo).length
+  // A link counts whole (23), so a cut inside one is meaningless: the overflow starts where the link does.
+  if (measure === 'x_weighted') {
+    for (const { index, 0: token } of text.matchAll(/\S+/g)) {
+      if (index < at && at < index + token.length && /^https?:\/\//i.test(token)) at = index
+    }
+  }
+  return at
+}

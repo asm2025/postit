@@ -11,7 +11,10 @@ import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useAccess } from '@/workspace/useAccess'
 import { PublishDialog } from '@/features/publish/PublishDialog'
 import type { PublishJob } from '@/features/publish/queries'
+import { overflowStart } from '@/components/kit/textMeasure'
+import { usePreferences } from '@/features/me/usePreferences'
 import { useFormat } from '@/i18n/useFormat'
+import { hasUnsavedWork } from '@/workspace/dirtyGuard'
 import { ComposerProvider, useComposer } from './ComposerProvider'
 import { isDirty } from './state'
 import { applyFix } from './fixes'
@@ -20,6 +23,7 @@ import { SharedCounters } from './SharedCounters'
 import { TargetPicker } from './TargetPicker'
 import { targetTextId } from './TargetTab'
 import { TargetTabs } from './TargetTabs'
+import { useTargetInfo } from './useTargetInfo'
 import { useValidation } from './useValidation'
 import { ValidationSection } from './ValidationSection'
 import type { Violation } from '@/components/kit/ViolationList'
@@ -60,7 +64,9 @@ function Composer() {
   const [active, setActive] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [notice, setNotice] = useState<PublishJob | null>(null)
-  const { dateTime } = useFormat()
+  const { dateTime, date } = useFormat()
+  const zone = usePreferences().data?.timezone
+  const targetInfo = useTargetInfo()
   const canPublishHere = canEdit && state.targets.length > 0
 
   // A fix is either an action on the draft or a place for the cursor: the text it is about, with the overflow selected.
@@ -77,7 +83,12 @@ function Composer() {
       const el = document.getElementById(fix.account ? targetTextId(fix.account) : 'post-text')
       if (el instanceof HTMLTextAreaElement) {
         el.focus()
-        el.setSelectionRange(Math.min(fix.max, el.value.length), el.value.length)
+        // The limit is in the format's own measure (graphemes, bytes, weighted), so the overflow is found in it too.
+        const rules = targetInfo.find((i) =>
+          fix.account ? i.account.id === fix.account : i.format?.text.max === fix.max,
+        )
+        const measure = rules?.format?.text.measure ?? 'graphemes'
+        el.setSelectionRange(overflowStart(el.value, fix.max, measure), el.value.length)
       }
     }, 0)
   }
@@ -86,7 +97,12 @@ function Composer() {
   // save that has just finished is never mistaken for unsaved work.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      currentLocation.pathname !== nextLocation.pathname && !deleted.current && isDirty(composer.current()),
+      currentLocation.pathname !== nextLocation.pathname &&
+      !deleted.current &&
+      !composer.creating() &&
+      // A workspace switch clears this flag first: the page is going away on purpose, with its work kept or thrown away.
+      hasUnsavedWork() &&
+      isDirty(composer.current()),
   )
 
   return (
@@ -106,7 +122,10 @@ function Composer() {
                   onClick={() => {
                     void (async () => {
                       // The dialog publishes the saved post: anything unsaved is saved first, on the new ETag.
-                      if ((dirty || state.postId === null) && !(await composer.save())) return
+                      if (dirty || state.postId === null) {
+                        // Typed during the save? Then what is saved is not what is on screen: stay and let it be saved.
+                        if (!(await composer.save()) || isDirty(composer.current())) return
+                      }
                       setPublishing(true)
                     })()
                   }}
@@ -140,7 +159,11 @@ function Composer() {
           {notice.dry_run
             ? t('publish:outcome.dry')
             : notice.status === 'scheduled'
-              ? t('publish:outcome.scheduled', { time: dateTime(notice.scheduled_at) })
+              ? t('publish:outcome.scheduled', {
+                  time: zone
+                    ? date(notice.scheduled_at, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone })
+                    : dateTime(notice.scheduled_at),
+                })
               : t('publish:outcome.now')}{' '}
           <Link to={`/publish-jobs/${notice.id}`} className="underline">
             {t('publish:outcome.view')}
@@ -161,7 +184,18 @@ function Composer() {
       <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} />
       {canEdit && <ValidationSection validation={validation} onFix={onFix} />}
 
-      {state.postId && <PublishDialog open={publishing} onOpenChange={setPublishing} onPublished={setNotice} />}
+      {state.postId && publishing && (
+        // Mounted per opening: a tick, a time, or a choice from the last one never carries over.
+        <PublishDialog
+          open
+          onOpenChange={setPublishing}
+          onPublished={(job) => {
+            setNotice(job)
+            // The post now says where this version went, and its status moved on.
+            void composer.reload({ onlyIfClean: true }).catch(() => undefined)
+          }}
+        />
+      )}
       <ConfirmDialog
         open={blocker.state === 'blocked'}
         title={t('compose:leave.title')}

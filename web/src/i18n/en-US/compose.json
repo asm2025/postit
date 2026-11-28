@@ -100,7 +100,9 @@
     "groups": "Groups",
     "addGroup": "Add {{name}}",
     "pickOne": "Pick at least one account to post to.",
-    "readOnly": "You can read this post."
+    "readOnly": "You can read this post.",
+    "unavailable": "An account that is no longer available",
+    "removeUnavailable": "Remove from this post"
   },
   "target": {
     "title": "For each account",

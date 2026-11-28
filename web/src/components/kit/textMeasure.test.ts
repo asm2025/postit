@@ -1,4 +1,19 @@
-import { countedText, measureText, postText, type TextMeasure } from './textMeasure'
+import { countedText, measureText, overflowStart, postText, type TextMeasure } from './textMeasure'
+
+describe('overflowStart', () => {
+  it('is the UTF-16 index where the text first goes past the limit, in the format own measure', () => {
+    const family = '\u{1F469}‍\u{1F469}‍\u{1F467}'
+    expect(overflowStart(`abc${family}def`, 4, 'graphemes')).toBe(3 + family.length)
+    expect(overflowStart('ééé', 3, 'bytes')).toBe(1)
+    expect(overflowStart('ab https://example.com/long', 5, 'x_weighted')).toBe(3)
+    expect(overflowStart('你好世界', 5, 'x_weighted')).toBe(2)
+  })
+
+  it('is the whole text when it fits', () => {
+    expect(overflowStart('short', 280, 'graphemes')).toBe(5)
+    expect(overflowStart('', 10, 'bytes')).toBe(0)
+  })
+})
 
 const MEASURES: TextMeasure[] = ['graphemes', 'x_weighted', 'utf16_units', 'bytes']
 

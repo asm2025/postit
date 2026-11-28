@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useAccounts } from '@/features/accounts/queries'
+import { isolate } from '@/i18n/bidi'
 import type { UnsavedSnapshot } from './state'
 
 /** The unsaved work a conflict or a forced switch kept: what it holds, with a way to put it back or copy the text. */
@@ -20,7 +21,7 @@ export function UnsavedPanel({
   const { t } = useTranslation('compose')
   const accounts = useAccounts({ page: 1, pageSize: 100 })
   const [copied, setCopied] = useState(false)
-  const name = (id: string) => accounts.data?.data.find((a) => a.id === id)?.display_name ?? '…'
+  const name = (id: string) => isolate(accounts.data?.data.find((a) => a.id === id)?.display_name ?? '…')
 
   const texts = [snapshot.base.text, ...Object.values(snapshot.overrides).map((o) => o.patch.text ?? '')]
     .filter((x) => x !== '')

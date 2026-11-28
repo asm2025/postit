@@ -81,6 +81,9 @@ export function mockPostsServer(
     validate: [] as ((PostFault & { retryAfter?: number }) | 'ok')[],
     publish: [] as (PostFault | 'ok')[],
   }
+  /** Milliseconds a patch waits before it is answered, to type while a save is running. */
+  const saveDelays = { patch: 0 }
+  let timezone = opts.timezone ?? 'UTC'
   const pop = (route: keyof typeof faults) => {
     const fault = faults[route].shift()
     return fault === 'ok' ? undefined : fault
@@ -123,9 +126,12 @@ export function mockPostsServer(
     http.get(`${API}/api/v1/accounts`, () => HttpResponse.json(page(accounts))),
     http.get(`${API}/api/v1/platforms`, () => HttpResponse.json(platforms)),
     http.get(`${API}/api/v1/platforms/:id/icon`, () => new HttpResponse(null, { status: 404 })),
-    http.get(`${API}/api/v1/me/preferences`, () =>
-      HttpResponse.json(preferencesFixture({ timezone: opts.timezone ?? 'UTC' })),
-    ),
+    http.get(`${API}/api/v1/me/preferences`, () => HttpResponse.json(preferencesFixture({ timezone }))),
+    http.put(`${API}/api/v1/me/preferences`, async ({ request }) => {
+      const body = (await request.json()) as { timezone?: string }
+      if (body.timezone) timezone = body.timezone
+      return HttpResponse.json(preferencesFixture({ timezone }))
+    }),
     http.post(`${API}/api/v1/posts/:id/publish`, async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>
       calls.publishes.push({ id: String(params.id), body, ifMatch: request.headers.get('If-Match') })
@@ -134,6 +140,18 @@ export function mockPostsServer(
       const conflict = stale(request)
       if (conflict) return conflict
       const dry = body.dry_run === true
+      if (!dry && post) {
+        // A live run: the post now says which accounts got this version.
+        const targets = (body.targets as string[] | undefined) ?? []
+        post = {
+          ...post,
+          last_published: targets.map((account_id) => ({
+            account_id,
+            post_version: post?.version ?? 1,
+            published_at: '2030-03-01T10:00:00Z',
+          })),
+        }
+      }
       return HttpResponse.json(
         {
           id: 'j1',
@@ -195,6 +213,7 @@ export function mockPostsServer(
     http.patch(`${API}/api/v1/posts/:id`, async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>
       calls.patches.push({ id: String(params.id), body, ifMatch: request.headers.get('If-Match') })
+      if (saveDelays.patch) await delay(saveDelays.patch)
       const fault = pop('patch')
       if (fault) return problem(fault)
       const conflict = stale(request)
@@ -256,6 +275,7 @@ export function mockPostsServer(
   return {
     calls,
     faults,
+    delays: saveDelays,
     /** The post as the server holds it. */
     current: () => post,
     /** A change made somewhere else (another tab, a delegate): the version moves and the client does not know. */

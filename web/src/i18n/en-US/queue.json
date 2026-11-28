@@ -90,7 +90,8 @@
     "someone": "Someone with access",
     "deliveries": "Deliveries",
     "noDeliveries": "No deliveries you can see.",
-    "noText": "No text"
+    "noText": "No text",
+    "notFound": "That job no longer exists."
   },
   "delivery": {
     "remote": "See it on the platform",

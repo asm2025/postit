@@ -110,7 +110,7 @@ export function TargetTab({
                   dir="auto"
                   rows={5}
                   readOnly={readOnly}
-                  value={own.patch.text ?? ''}
+                  value={own.patch.text ?? state.base.text}
                   onChange={(e) => {
                     setPatch({ ...own.patch, text: e.target.value })
                   }}
@@ -124,7 +124,7 @@ export function TargetTab({
                   type="url"
                   dir="auto"
                   readOnly={readOnly}
-                  value={own.patch.link ?? ''}
+                  value={own.patch.link === undefined ? (state.base.link ?? '') : (own.patch.link ?? '')}
                   onChange={(e) => {
                     setPatch({ ...own.patch, link: e.target.value === '' ? null : e.target.value })
                   }}
@@ -136,7 +136,7 @@ export function TargetTab({
                   hashtags
                   label={t('editor.tags')}
                   disabled={readOnly}
-                  value={own.patch.tags ?? []}
+                  value={own.patch.tags ?? state.base.tags}
                   onChange={(tags) => {
                     setPatch({ ...own.patch, tags })
                   }}

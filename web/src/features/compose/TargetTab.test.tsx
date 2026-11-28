@@ -295,6 +295,41 @@ describe('TargetTabs', () => {
     expect(await screen.findByText('Email editor for Newsletter')).toBeInTheDocument()
   })
 
+  it('a target that needs reconnecting can still be taken off the post', async () => {
+    const { user } = setup({ accounts: [shop, stale] }, targeted({ targets: ['a1', 'a4'] }))
+
+    const old = await screen.findByRole('checkbox', { name: 'Old login' })
+    expect(old).toBeChecked()
+    expect(old).toBeEnabled()
+    await user.click(old)
+
+    expect(draft().targets).toEqual(['a1'])
+  })
+
+  it('a target whose account is gone is listed and can be removed', async () => {
+    const { user } = setup({ accounts: [shop] }, targeted({ targets: ['a1', 'gone'] }))
+
+    const row = await screen.findByText('An account that is no longer available')
+    expect(row).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove from this post' }))
+
+    expect(draft().targets).toEqual(['a1'])
+  })
+
+  it('an override that only picks files shows the shared text, not an empty box', async () => {
+    const post = targeted({
+      text: 'Shared words',
+      media: [
+        { media_id: 'm1', position: 0, alt_text: null },
+        { media_id: 'm2', position: 1, alt_text: null },
+      ],
+      overrides: [{ account_id: 'a1', patch: { media: ['m1'] }, options: {}, updated_at: 'x' }],
+    })
+    setup({ accounts: [shop, cafe] }, post)
+
+    expect(await screen.findByLabelText('What do you want to say?')).toHaveValue('Shared words')
+  })
+
   describe.each(['ltr', 'rtl'] as const)('in %s', (dir) => {
     beforeEach(() => {
       document.documentElement.dir = dir

@@ -3,6 +3,7 @@ import { AccountPicker } from '@/components/kit/AccountPicker'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { Button } from '@/components/ui/button'
 import { useAllAccounts, useTargetGroups } from '@/features/accounts/queries'
+import { useAccess } from '@/workspace/useAccess'
 import { useComposer } from './ComposerProvider'
 
 /**
@@ -15,6 +16,9 @@ export function TargetPicker({ readOnly }: { readOnly: boolean }) {
   const accounts = useAllAccounts()
   const groups = useTargetGroups(1, 100)
   const visible = accounts.data ?? []
+  const own = useAccess().own
+  // Targets whose account is gone (disconnected since) are still on the post; the owner can take them off.
+  const gone = own && accounts.data ? state.targets.filter((id) => !visible.some((a) => a.id === id)) : []
 
   const addGroup = (ids: string[]) => {
     const pickable = ids.filter((id) => visible.some((a) => a.id === id && a.status === 'active'))
@@ -49,12 +53,37 @@ export function TargetPicker({ readOnly }: { readOnly: boolean }) {
           value={state.targets}
           accounts={visible}
           disabled={(a) =>
-            readOnly ? t('compose:targets.readOnly') : a.status === 'active' ? null : t(`accounts:status.${a.status}`)
+            readOnly
+              ? t('compose:targets.readOnly')
+              : a.status === 'active' || state.targets.includes(a.id)
+                ? null
+                : t(`accounts:status.${a.status}`)
           }
           onChange={(targets) => {
             dispatch({ type: 'setTargets', targets })
           }}
         />
+      )}
+      {gone.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {gone.map((id) => (
+            <li key={id} className="flex items-center gap-3 text-sm text-muted-foreground">
+              {t('compose:targets.unavailable')}
+              {!readOnly && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    dispatch({ type: 'setTargets', targets: state.targets.filter((x) => x !== id) })
+                  }}
+                >
+                  {t('compose:targets.removeUnavailable')}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       {state.targets.length === 0 && visible.length > 0 && (
         <p className="text-sm text-muted-foreground">{t('compose:targets.pickOne')}</p>

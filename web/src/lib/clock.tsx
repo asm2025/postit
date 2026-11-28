@@ -44,7 +44,12 @@ function abortReason(signal: AbortSignal | undefined): Error {
   return signal?.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')
 }
 
-/** Resolves after about `ms` on `clock`; rejects with the signal's reason if it aborts first. */
+/** The longest delay a browser timer takes (about 24.8 days); a longer one fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1
+
+/**
+ * Resolves after about `ms` on `clock`, or after the longest a timer can count if that is less, so a caller that
+ * waits for a far-off time wakes early and asks again instead of spinning; rejects with the signal's reason if it aborts first. */
 export function sleep(clock: Clock, ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -61,7 +66,7 @@ export function sleep(clock: Clock, ms: number, signal?: AbortSignal): Promise<v
         signal?.removeEventListener('abort', onAbort)
         resolve()
       },
-      Math.max(1, ms),
+      Math.min(MAX_TIMER_MS, Math.max(1, ms)),
     )
     signal?.addEventListener('abort', onAbort, { once: true })
   })

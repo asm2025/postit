@@ -1,9 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useApi } from '@/api/ApiContext'
-import { unwrapWithEtag } from '@/api/client'
 import { ApiError, messageFor } from '@/api/errors'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorText } from '@/components/kit/ErrorText'
@@ -37,7 +34,6 @@ import { usePlatforms } from '@/features/platforms/queries'
 import { agentText } from '@/i18n/agentText'
 import { useFormat } from '@/i18n/useFormat'
 import { useClock } from '@/lib/clock'
-import { useWsKey } from '@/workspace/keys'
 import { useAccess } from '@/workspace/useAccess'
 import { usePublish, usePublishCheck, type PublishJob } from './queries'
 
@@ -109,9 +105,6 @@ export function PublishDialog({
   onPublished: (job: PublishJob) => void
 }) {
   const { t } = useTranslation(['publish', 'common'])
-  const api = useApi()
-  const qc = useQueryClient()
-  const wsKey = useWsKey()
   const clock = useClock()
   const access = useAccess()
   const composer = useComposer()
@@ -134,7 +127,7 @@ export function PublishDialog({
   const [unticked, setUnticked] = useState<string[]>([])
   const chosen = targetable.filter((a) => !unticked.includes(a.id))
   const [when, setWhen] = useState<'now' | 'later'>('now')
-  const [at, setAt] = useState<ScheduleValue | null>(null)
+  const [picked, setAt] = useState<ScheduleValue | null>(null)
   const [native, setNative] = useState(false)
   const [dryRun, setDryRun] = useState(!canLive)
   const [confirmed, setConfirmed] = useState(false)
@@ -142,6 +135,11 @@ export function PublishDialog({
   const dry = dryRun || !canLive
 
   const zone = prefs.data?.timezone ?? DEFAULT_ZONE
+  // A time is read in the zone in force now: saving another zone in this dialog moves it with the inputs.
+  const at = useMemo<ScheduleValue | null>(
+    () => (picked && 'local' in picked ? { local: picked.local, zone } : picked),
+    [picked, zone],
+  )
   const browser = browserZone()
   const askZone = zone === DEFAULT_ZONE && browser !== null && browser !== DEFAULT_ZONE
 
@@ -180,10 +178,8 @@ export function PublishDialog({
   const reopenAfterConflict = async () => {
     // Someone changed the post under the dialog: show their version and ask again on its new ETag.
     try {
-      const fresh = await unwrapWithEtag(api.GET('/api/v1/posts/{id}', { params: { path: { id: postId } } }))
-      composer.dispatch({ type: 'load', post: fresh.data, etag: fresh.etag })
+      await composer.reload()
       setConfirmed(false)
-      qc.setQueryData(wsKey('posts', postId), { post: fresh.data, etag: fresh.etag })
     } catch (e) {
       setProblem({ message: messageFor(e) })
     }

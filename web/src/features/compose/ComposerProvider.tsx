@@ -37,6 +37,13 @@ export interface ComposerValue {
   dirty: boolean
   /** Writes what is unsaved; true when all of it is on the server, false when something stopped it. */
   save: () => Promise<boolean>
+  /**
+   * Reads the post again and shows the server's version. With `onlyIfClean` it leaves a draft that has unsaved
+   * changes alone. Used after a publish (which changes `lastPublished` and the status) and after a conflict.
+   */
+  reload: (opts?: { onlyIfClean?: boolean }) => Promise<void>
+  /** True while the first save of a new post is moving the page to the post's own address. */
+  creating: () => boolean
   saving: boolean
   /** Why the last save stopped, unless it was a conflict (shown in `conflict`). */
   saveError: unknown
@@ -58,9 +65,10 @@ function takeStoredDraft(): StoredDraft | null {
   try {
     const raw = sessionStorage.getItem(UNSAVED_DRAFT_KEY)
     if (raw === null) return null
-    sessionStorage.removeItem(UNSAVED_DRAFT_KEY)
     const parsed = JSON.parse(raw) as Partial<StoredDraft>
+    // Kept for the workspace it was written in: another one neither shows it nor throws it away.
     if (parsed.owner !== getActAs() || typeof parsed.base?.text !== 'string') return null
+    sessionStorage.removeItem(UNSAVED_DRAFT_KEY)
     return parsed as StoredDraft
   } catch {
     return null
@@ -111,6 +119,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
   const current = useCallback(() => stateRef.current, [])
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  const creatingRef = useRef(false)
   const [saveError, setSaveError] = useState<unknown>(null)
   const [conflict, setConflict] = useState<UnsavedSnapshot | null>(() => {
     const stored = takeStoredDraft()
@@ -141,6 +150,8 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
     () =>
       subscribeActAs(() => {
         if (hasUnsavedWork() && isDirty(stateRef.current)) storeDraft(owner.current, stateRef.current.base)
+        // The tab is leaving this workspace: what the switch navigates away from is not unsaved work to guard.
+        setUnsavedWork(false)
       }),
     [],
   )
@@ -154,10 +165,12 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
     let ok = false
     const step = (post: PostDto, etag: string | null, part: 'base' | { account: string }) => {
       last = { post, etag }
+      // The post is known from its first answer on, so a page that moves to its address finds it, whatever fails later.
+      qc.setQueryData(key('posts', post.id), { post, etag })
       dispatch({ type: 'savedStep', post, etag, part })
     }
+    const first = stateRef.current
     try {
-      const first = stateRef.current
       if (first.postId === null) {
         const { base } = first
         const { data, etag } = await unwrapWithEtag(
@@ -224,7 +237,6 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       if (done) qc.setQueryData(key('posts', done.post.id), done)
       void qc.invalidateQueries({ queryKey: key('posts', 'list') })
       ok = true
-      if (first.postId === null) onCreated?.(stateRef.current.postId ?? '')
     } catch (e) {
       if (e instanceof ApiError && e.code === 'version_conflict') {
         // Someone changed the post under us: keep everything unsaved, then show their version.
@@ -246,8 +258,29 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       savingRef.current = false
       setSaving(false)
     }
+    // The post exists from the first answer on: the address says so even when something after it failed.
+    if (first.postId === null && stateRef.current.postId !== null) {
+      creatingRef.current = true
+      onCreated?.(stateRef.current.postId)
+      setTimeout(() => {
+        creatingRef.current = false
+      }, 0)
+    }
     return ok
   }, [api, dispatch, key, onCreated, qc])
+
+  const reload = useCallback(
+    async (opts?: { onlyIfClean?: boolean }) => {
+      const now = stateRef.current
+      if (now.postId === null || (opts?.onlyIfClean && isDirty(now))) return
+      const fresh = await unwrapWithEtag(api.GET('/api/v1/posts/{id}', { params: { path: { id: now.postId } } }))
+      if (opts?.onlyIfClean && isDirty(stateRef.current)) return
+      dispatch({ type: 'load', post: fresh.data, etag: fresh.etag })
+      qc.setQueryData(key('posts', fresh.data.id), { post: fresh.data, etag: fresh.etag })
+    },
+    [api, dispatch, key, qc],
+  )
+  const creating = useCallback(() => creatingRef.current, [])
 
   const value = useMemo<ComposerValue>(
     () => ({
@@ -256,6 +289,8 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       current,
       dirty,
       save,
+      reload,
+      creating,
       saving,
       saveError,
       conflict,
@@ -267,7 +302,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
         setConflict(null)
       },
     }),
-    [state, dispatch, current, dirty, save, saving, saveError, conflict],
+    [state, dispatch, current, dirty, save, reload, creating, saving, saveError, conflict],
   )
   return <ComposerContext.Provider value={value}>{children}</ComposerContext.Provider>
 }

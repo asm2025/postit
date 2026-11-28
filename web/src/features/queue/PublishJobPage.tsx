@@ -60,7 +60,7 @@ export function PublishJobPage() {
       const missing = job.error instanceof ApiError && job.error.status === 404
       return (
         <ErrorScreen
-          message={missing ? t('queue:job.noText') : messageFor(job.error)}
+          message={missing ? t('queue:job.notFound') : messageFor(job.error)}
           onRetry={() => void job.refetch()}
         />
       )
@@ -79,8 +79,9 @@ export function PublishJobPage() {
     delegates: (granted.data?.data ?? []).map((d) => ({ id: d.delegate.id, name: d.delegate.display_name })),
   })
   const whoText = who.kind === 'you' ? t('queue:job.you') : who.kind === 'named' ? who.name : t('queue:job.someone')
-  const inLimit = data.deliveries.every((d) => access.inLimit(d.account_id))
-  const canJobActions = canAct && inLimit
+  // A job is acted on as a whole, and the server shows a limited delegate only its own deliveries of it: they
+  // cannot tell whether the rest is theirs, so whole-job actions are for people who reach every account.
+  const canJobActions = canAct && (access.own || workspace.current?.all_accounts === true)
 
   const ambiguous = (problem?.violations ?? []).filter((v) => v.code === 'schedule_time_ambiguous')
   const move = (value: ScheduleValue) => {

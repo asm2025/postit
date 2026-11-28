@@ -110,6 +110,8 @@ export function useRescheduleJob(id: string) {
         }),
       ),
     onSuccess: refresh,
+    // A refusal means the job moved on (another tab, the worker): read it again once.
+    onError: refresh,
   })
 }
 
@@ -119,6 +121,7 @@ export function useCancelJob(id: string) {
   return useMutation({
     mutationFn: () => unwrap(api.POST('/api/v1/publish-jobs/{id}/cancel', { params: { path: { id } } })),
     onSuccess: refresh,
+    onError: refresh,
   })
 }
 
