@@ -141,6 +141,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
           targets: first.targets,
           overrides: {},
           removed: [],
+          generationId: null,
         }
       : null
   })
@@ -176,13 +177,13 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
     setSaveError(null)
     let last: TaggedPost | null = null
     let ok = false
+    const first = stateRef.current
     const step = (post: PostDto, etag: string | null, part: 'base' | { account: string }) => {
       last = { post, etag }
       // The post is known from its first answer on, so a page that moves to its address finds it, whatever fails later.
       qc.setQueryData(key('posts', post.id), { post, etag })
-      dispatch({ type: 'savedStep', post, etag, part })
+      dispatch({ type: 'savedStep', post, etag, part, generationId: first.generationId })
     }
-    const first = stateRef.current
     try {
       if (first.postId === null) {
         const { base } = first

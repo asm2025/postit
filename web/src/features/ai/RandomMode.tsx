@@ -71,7 +71,9 @@ export function RandomMode({ onDone, onBack }: { onDone: (result: Generation) =>
       }),
     )
     if (result === null) return
-    dispatch({ type: 'applyDraft', draft: result.draft, generationId: result.generation_id, sent })
+    // Targets taken off the post while the draft was written get nothing.
+    const still = sent.filter((target) => composer.current().targets.includes(target))
+    dispatch({ type: 'applyDraft', draft: result.draft, generationId: result.generation_id, sent: still })
     onDone(result)
   }
 
@@ -172,6 +174,7 @@ export function RandomMode({ onDone, onBack }: { onDone: (result: Generation) =>
             )}
           </div>
           {ai.error != null && <ErrorText error={aiErrorText(ai.error)} />}
+          {providers.isError && <ErrorText error={aiErrorText(providers.error)} />}
         </section>
       )}
     </div>

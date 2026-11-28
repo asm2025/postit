@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { AiPanel } from '@/features/ai/AiPanel'
 import { useAiAvailable, useAiProviders, type Generation } from '@/features/ai/queries'
 import { RandomMode } from '@/features/ai/RandomMode'
+import { wouldReplace } from '@/features/ai/generateRequest'
 import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useAccess } from '@/workspace/useAccess'
 import { PublishDialog } from '@/features/publish/PublishDialog'
@@ -70,8 +71,11 @@ function Composer() {
   const [fromRandom, setFromRandom] = useState<Generation | null>(null)
   const setMode = (mode: 'write' | 'ai') => {
     const next = new URLSearchParams(params)
-    if (mode === 'ai') next.set('mode', 'ai')
-    else next.delete('mode')
+    if (mode === 'ai') {
+      // The panel remounts on the way back: a result shown from an earlier random run is not news any more.
+      setFromRandom(null)
+      next.set('mode', 'ai')
+    } else next.delete('mode')
     setParams(next, { replace: true })
   }
   const canDelete = state.hasLiveHistory ? access.atLeast('publish') : canEdit
@@ -158,7 +162,8 @@ function Composer() {
                   {dirty || state.postId === null ? t('publish:saveAndPublish') : t('publish:button')}
                 </Button>
               )}
-              {aiOn && hasProvider && (
+              {/* Random mode keeps its way back when the providers could not be read; with none, it has its own. */}
+              {aiOn && (hasProvider || (randomMode && providers.isError)) && (
                 <div role="group" aria-label={t('compose:mode.label')} className="flex gap-1">
                   <Button
                     variant={randomMode ? 'outline' : 'default'}
@@ -175,8 +180,9 @@ function Composer() {
                     size="sm"
                     aria-pressed={randomMode}
                     onClick={() => {
-                      // Text that is not saved yet is replaced when AI writes: ask once, here.
-                      if (!randomMode && dirty && state.base.text.trim() !== '') setSwitching(true)
+                      // Any text AI would write over, saved or not, shared or one account's own: ask once, here.
+                      const hasText = state.base.text.trim() !== '' || wouldReplace(state, state.targets)
+                      if (!randomMode && hasText) setSwitching(true)
                       else setMode('ai')
                     }}
                   >

@@ -52,6 +52,8 @@ export interface ComposerState extends Content {
 export interface UnsavedSnapshot extends Content {
   /** Accounts whose override the user removed. */
   removed: string[]
+  /** The AI generation the unsaved text came from and the server has not linked yet, if any. */
+  generationId: string | null
 }
 
 export type ComposerAction =
@@ -62,7 +64,14 @@ export type ComposerAction =
   | { type: 'applyDraft'; draft: AiDraftDto; generationId: string; sent: string[] }
   | { type: 'undoDraft' }
   | { type: 'saved'; post: PostDto; etag: string | null }
-  | { type: 'savedStep'; post: PostDto; etag: string | null; part: 'base' | { account: string } }
+  | {
+      type: 'savedStep'
+      post: PostDto
+      etag: string | null
+      part: 'base' | { account: string }
+      /** The generation the save sent with the shared post, linked once its `base` step is answered. */
+      generationId: string | null
+    }
   | { type: 'overrideGone'; account: string }
   | { type: 'reapply'; snapshot: UnsavedSnapshot }
 
@@ -217,6 +226,8 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
       }
       const { text, link, tags } = action.draft.post
       for (const [account, patch] of Object.entries(action.draft.overrides)) {
+        // A target removed while the draft was being written gets nothing: no save would ever write or clear it.
+        if (!state.targets.includes(account)) continue
         overrides[account] = {
           patch: withoutOptions(patch),
           options: account in overrides ? overrides[account].options : {},
@@ -250,7 +261,8 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
       if (action.part === 'base') {
         next.base = server.base
         next.targets = server.targets
-        next.generationId = state.generationId
+        // What the request sent, not the newest: a draft applied while it ran is still to be linked.
+        next.generationId = action.generationId
       } else {
         const { account } = action.part
         next.overrides = pick(saved.overrides, (a) => a !== account)
@@ -283,6 +295,7 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
         base: snapshot.base,
         targets: snapshot.targets,
         overrides: pick(overrides, (a) => snapshot.targets.includes(a)),
+        generationId: snapshot.generationId ?? state.generationId,
         beforeDraft: null,
       }
     }
@@ -323,6 +336,7 @@ export function snapshotOf(state: ComposerState): UnsavedSnapshot {
     targets: [...state.targets],
     overrides: Object.fromEntries(put.map((a) => [a, structuredClone(state.overrides[a])])),
     removed: remove,
+    generationId: state.generationId !== (state.saved?.generationId ?? null) ? state.generationId : null,
   }
 }
 

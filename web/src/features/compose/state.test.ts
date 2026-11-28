@@ -171,6 +171,22 @@ describe('composer state', () => {
     expect(state.base.text).toBe('AI text')
   })
 
+  it('applyDraft skips a target removed while the draft was written, so the draft can be saved clean', () => {
+    const state = run(
+      loaded({ text: 'old', targets: ['a1', 'a2'] }),
+      { type: 'setTargets', targets: ['a1'] },
+      {
+        type: 'applyDraft',
+        draft: draft({ overrides: { a1: { text: 'for a1' }, a2: { text: 'for a2' } } }),
+        generationId: 'g1',
+        sent: ['a1', 'a2'],
+      },
+    )
+    expect(state.overrides.a2).toBeUndefined()
+    expect(state.overrides.a1.patch).toEqual({ text: 'for a1' })
+    expect(changedOverrides(state)).toEqual({ put: ['a1'], remove: [] })
+  })
+
   it('saved records the generation', () => {
     const state = run(
       loaded(),
@@ -269,6 +285,7 @@ describe('composer state', () => {
         post: postFixture({ text: 'AI text', version: 2, targets: ['a1', 'a2'] }),
         etag: '"v2-x"',
         part: 'base',
+        generationId: 'g1',
       })
       expect(step.beforeDraft).not.toBeNull()
     })
@@ -309,9 +326,52 @@ describe('composer state', () => {
         }),
         etag: '"v2-x"',
         part: 'base',
+        generationId: 'g1',
       })
       const edited = reduce(saved, { type: 'setBase', patch: { text: 'AI text, edited' } })
       expect(basePatch(edited)).toEqual({ text: 'AI text, edited' })
+    })
+
+    it('is still sent for a draft that arrived while the save that sent an older one ran', () => {
+      const newer = reduce(draftFor(), {
+        type: 'applyDraft',
+        draft: draft({ post: { kind: 'post', text: 'AI text 2', tags: [], link: null, media: [] } }),
+        generationId: 'g2',
+        sent: ['a1'],
+      })
+      const answered = reduce(newer, {
+        type: 'savedStep',
+        post: postFixture({ text: 'AI text', tags: ['ai'], disclose_ai_generated: true, version: 2, targets: ['a1'] }),
+        etag: '"v2-x"',
+        part: 'base',
+        generationId: 'g1',
+      })
+      expect(answered.saved?.generationId).toBe('g1')
+      expect(basePatch(answered)).toMatchObject({ text: 'AI text 2', generation_id: 'g2' })
+    })
+
+    it('survives a conflict: reapplying the unsaved draft sends it again', () => {
+      const snapshot = snapshotOf(draftFor())
+      expect(snapshot.generationId).toBe('g1')
+      const reloaded = reduce(draftFor(), {
+        type: 'load',
+        post: postFixture({ text: 'theirs', version: 3, targets: ['a1'] }),
+        etag: '"v3"',
+      })
+      const back = reduce(reloaded, { type: 'reapply', snapshot })
+      expect(back.generationId).toBe('g1')
+      expect(basePatch(back)).toMatchObject({ text: 'AI text', generation_id: 'g1' })
+    })
+
+    it('a conflict does not carry a generation the server already linked', () => {
+      const linked = reduce(draftFor(), {
+        type: 'savedStep',
+        post: postFixture({ text: 'AI text', tags: ['ai'], disclose_ai_generated: true, version: 2, targets: ['a1'] }),
+        etag: '"v2-x"',
+        part: 'base',
+        generationId: 'g1',
+      })
+      expect(snapshotOf(linked).generationId).toBeNull()
     })
 
     it('is not sent for a draft that never came from AI', () => {
@@ -334,6 +394,7 @@ describe('composer state', () => {
       post: postFixture({ text: 'changed', version: 2, targets: ['a1'] }),
       etag: '"v2-a"',
       part: 'base',
+      generationId: null,
     })
     expect(basePatch(afterBase)).toEqual({})
     expect(changedOverrides(afterBase).put).toEqual(['a1'])
@@ -349,6 +410,7 @@ describe('composer state', () => {
       }),
       etag: '"v3-b"',
       part: { account: 'a1' },
+      generationId: null,
     })
     expect(changedOverrides(afterOverride)).toEqual({ put: [], remove: [] })
     expect(isDirty(afterOverride)).toBe(false)
@@ -367,6 +429,7 @@ describe('composer state', () => {
       post: postFixture({ id: 'p9', text: 'new', targets: ['a1'] }),
       etag: '"v1-a"',
       part: 'base',
+      generationId: null,
     })
 
     expect(created.postId).toBe('p9')

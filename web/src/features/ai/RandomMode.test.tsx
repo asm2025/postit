@@ -149,7 +149,7 @@ describe('RandomMode', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
-  it('cancelling the question stays in the editor with the text', async () => {
+  it('canceling the question stays in the editor with the text', async () => {
     setup()
     const user = userEvent.setup()
     const { router } = renderRouted(routes, { route: '/compose/new' })
@@ -237,6 +237,42 @@ describe('RandomMode', () => {
     expect(await screen.findByRole('link', { name: 'Connect an AI provider' })).toHaveAttribute('href', '/ai/new')
     expect(screen.queryByRole('button', { name: 'Let AI write it' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Write it myself' })).toBeNull()
+  })
+
+  it('providers that cannot be read still leave a way back to the editor', async () => {
+    setup()
+    server.use(http.get(`${API}/api/v1/ai/providers`, () => HttpResponse.json({ code: 'internal' }, { status: 500 })))
+    const user = userEvent.setup()
+    const { router } = renderRouted(routes, { route: '/compose/new?mode=ai' })
+    await user.click(await modeSwitch('Write it myself'))
+    await waitFor(() => {
+      expect(here(router)).toBe('/compose/new')
+    })
+    expect((await screen.findAllByLabelText('What do you want to say?')).length).toBeGreaterThan(0)
+  })
+
+  it('switching asks about saved text too, not only unsaved text', async () => {
+    setup({ post: postFixture({ id: 'p1', text: 'saved words' }) })
+    const user = userEvent.setup()
+    renderRouted(routes, { route: '/compose/p1' })
+    await user.click(await modeSwitch('Let AI write it'))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('an old random result does not come back after a round trip through random mode', async () => {
+    setup()
+    const user = userEvent.setup()
+    renderRouted(routes, { route: '/compose/new?mode=ai' })
+    await pickBoth(user)
+    await writePrompt(user)
+    const done = 'The draft is filled in. Read each account’s text before you publish.'
+    expect(await screen.findByText(done)).toBeInTheDocument()
+
+    await user.click(await modeSwitch('Let AI write it'))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Switch' }))
+    await user.click(await modeSwitch('Write it myself'))
+    await screen.findAllByLabelText('What do you want to say?')
+    expect(screen.queryByText(done)).toBeNull()
   })
 
   it('no provider hides the switch in the editor too', async () => {

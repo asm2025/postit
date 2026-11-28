@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { StrictMode, useEffect } from 'react'
-import { Route, Routes, useLocation } from 'react-router'
+import { Link, Route, Routes, useLocation } from 'react-router'
 import { vi } from 'vitest'
 import { aiOwnerProviderFixture, aiPresetFixture } from '@/test/aiFixtures'
 import { API } from '@/test/fixtures'
@@ -177,6 +177,52 @@ describe('AddProviderPage', () => {
     await user.paste(KEY)
     await user.click(screen.getByRole('button', { name: 'Add provider' }))
     expect(await screen.findByTestId('landing')).toHaveTextContent('/ai/new-1 {"test":null}')
+  })
+
+  it('someone who leaves while the first test runs stays where they went', async () => {
+    mock()
+    const gate = { open: null as (() => void) | null }
+    server.use(
+      http.post(
+        `${API}/api/v1/ai/providers/new-1/test`,
+        () =>
+          new Promise<Response>((resolve) => {
+            gate.open = () => {
+              resolve(HttpResponse.json({ ok: true, models_found: 1 }))
+            }
+          }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp(
+      <Routes>
+        <Route
+          path="/ai/new"
+          element={
+            <>
+              <AddProviderPage />
+              <Link to="/elsewhere">leave</Link>
+            </>
+          }
+        />
+        <Route path="/ai/:id" element={<Landing />} />
+        <Route path="/elsewhere" element={<p>elsewhere</p>} />
+      </Routes>,
+      { route: '/ai/new' },
+    )
+    await openPreset('Alpha AI')
+    await user.click(await screen.findByLabelText('API key'))
+    await user.paste(KEY)
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await waitFor(() => {
+      expect(gate.open).not.toBeNull()
+    })
+    await user.click(screen.getByRole('link', { name: 'leave' }))
+    expect(await screen.findByText('elsewhere')).toBeInTheDocument()
+    gate.open?.()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByText('elsewhere')).toBeInTheDocument()
+    expect(screen.queryByTestId('landing')).toBeNull()
   })
 
   it('custom entry that is not JSON is caught before sending', async () => {

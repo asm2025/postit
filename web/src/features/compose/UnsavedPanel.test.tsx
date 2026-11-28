@@ -11,6 +11,7 @@ const snapshot: UnsavedSnapshot = {
   targets: ['a1'],
   overrides: { a1: { patch: { text: 'own words' }, options: {} } },
   removed: ['a2'],
+  generationId: null,
 }
 
 describe('UnsavedPanel', () => {

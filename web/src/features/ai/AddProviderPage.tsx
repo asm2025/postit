@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { EmptyState } from '@/components/kit/EmptyState'
@@ -22,6 +22,13 @@ export function AddProviderPage() {
   const test = useTestProvider()
   const navigate = useNavigate()
   const [choice, setChoice] = useState<Choice>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   // The test runs here, once, right after the provider exists; never from an effect, which
   // StrictMode would run twice against the per-user AI bucket.
@@ -34,7 +41,10 @@ export function AddProviderPage() {
         void test
           .mutateAsync(provider.id)
           .catch(() => null)
-          .then((result) => navigate(`/ai/${provider.id}`, { state: { test: result } satisfies JustAdded }))
+          .then((result) => {
+            // Someone who left while the test ran stays where they went.
+            if (mounted.current) void navigate(`/ai/${provider.id}`, { state: { test: result } satisfies JustAdded })
+          })
       },
     })
   }

@@ -57,7 +57,7 @@ const RULES: { re: RegExp; why: string }[] = [
   { re: new RegExp(`\\bplatform(?:_id)?\\s*:\\s*${quoted(AMBIGUOUS)}`), why: 'a platform key holding a platform ID' },
 ]
 
-function offences(text: string): string[] {
+function offenses(text: string): string[] {
   return RULES.filter(({ re }) => re.test(text)).map(({ why }) => why)
 }
 
@@ -75,7 +75,7 @@ function files(dir: string): string[] {
 it('no feature or component names a platform', () => {
   const found = ROOTS.flatMap((root) =>
     files(root).flatMap((path) =>
-      offences(readFileSync(path, 'utf8')).map((why) => `${relative(SRC, path).split(sep).join('/')}: ${why}`),
+      offenses(readFileSync(path, 'utf8')).map((why) => `${relative(SRC, path).split(sep).join('/')}: ${why}`),
     ),
   )
   expect(found).toEqual([])
@@ -83,40 +83,40 @@ it('no feature or component names a platform', () => {
 
 describe('the rules', () => {
   it('catch an AI preset key in any quotes', () => {
-    expect(offences("const key = 'openai'")).not.toEqual([])
-    expect(offences('if (p.preset === "anthropic") {}')).not.toEqual([])
-    expect(offences('const key = `gemini`')).not.toEqual([])
+    expect(offenses("const key = 'openai'")).not.toEqual([])
+    expect(offenses('if (p.preset === "anthropic") {}')).not.toEqual([])
+    expect(offenses('const key = `gemini`')).not.toEqual([])
   })
 
   it('let the protocol names and prose through', () => {
-    expect(offences("const protocol = 'openai-compatible'")).toEqual([])
-    expect(offences("const text = 'Needs an openai account'")).toEqual([])
+    expect(offenses("const protocol = 'openai-compatible'")).toEqual([])
+    expect(offenses("const text = 'Needs an openai account'")).toEqual([])
   })
 
   it('catch a distinctive ID in any quotes', () => {
-    expect(offences("const id = 'telegram'")).not.toEqual([])
-    expect(offences('const id = "mastodon"')).not.toEqual([])
-    expect(offences('const id = `tiktok`')).not.toEqual([])
-    expect(offences("if (p.platform === 'slack') {}")).not.toEqual([])
+    expect(offenses("const id = 'telegram'")).not.toEqual([])
+    expect(offenses('const id = "mastodon"')).not.toEqual([])
+    expect(offenses('const id = `tiktok`')).not.toEqual([])
+    expect(offenses("if (p.platform === 'slack') {}")).not.toEqual([])
   })
 
   it('catch email and x only where they name a platform', () => {
-    expect(offences("if (a.platform === 'x') {}")).not.toEqual([])
-    expect(offences('if ("email" !== id) {}')).not.toEqual([])
-    expect(offences("switch (id) { case 'email': break }")).not.toEqual([])
-    expect(offences("const a = { platform: 'x' }")).not.toEqual([])
-    expect(offences('const a = { platform_id: "email" }')).not.toEqual([])
+    expect(offenses("if (a.platform === 'x') {}")).not.toEqual([])
+    expect(offenses('if ("email" !== id) {}')).not.toEqual([])
+    expect(offenses("switch (id) { case 'email': break }")).not.toEqual([])
+    expect(offenses("const a = { platform: 'x' }")).not.toEqual([])
+    expect(offenses('const a = { platform_id: "email" }')).not.toEqual([])
   })
 
   it('let ordinary uses of email and x through', () => {
-    expect(offences('<input type="email" autoComplete="email" />')).toEqual([])
-    expect(offences("const axis = { dataKey: 'x' }")).toEqual([])
-    expect(offences("t('delegations:grant.email')")).toEqual([])
-    expect(offences("const label = 'Their email'")).toEqual([])
+    expect(offenses('<input type="email" autoComplete="email" />')).toEqual([])
+    expect(offenses("const axis = { dataKey: 'x' }")).toEqual([])
+    expect(offenses("t('delegations:grant.email')")).toEqual([])
+    expect(offenses("const label = 'Their email'")).toEqual([])
   })
 
   it('do not match inside a longer word', () => {
-    expect(offences("const a = 'telegrams'")).toEqual([])
-    expect(offences("const a = 'xylophone'")).toEqual([])
+    expect(offenses("const a = 'telegrams'")).toEqual([])
+    expect(offenses("const a = 'xylophone'")).toEqual([])
   })
 })

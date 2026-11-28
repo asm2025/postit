@@ -9,6 +9,7 @@ import { accountFixture, API, delegatedWorkspaceFixture, ownWorkspaceFixture, po
 import { mockPostsServer } from '@/test/postsServer'
 import { renderApp, renderRouted } from '@/test/render'
 import { server } from '@/test/server'
+import { AiPanel } from './AiPanel'
 import { useAiGenerate } from './useAiGenerate'
 import type { Generation } from './queries'
 
@@ -191,6 +192,33 @@ describe('AiPanel', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(shared()).toHaveValue('my own words')
     expect(ai.queryByRole('button', { name: 'Undo AI draft' })).toBeNull()
+  })
+
+  it('a target removed while the draft is written is left out, and the draft saves clean', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { s } = setup({
+      answer: async () => {
+        await gate
+        return HttpResponse.json(generation())
+      },
+    })
+    const { user, ai } = await open()
+    await write(user, ai, 'Spring sale')
+    // Cafe comes off the post in the composer's own picker while the draft is written.
+    await user.click((await screen.findAllByRole('checkbox', { name: 'Cafe' }))[0])
+    release()
+    await waitFor(() => {
+      expect(shared()).toHaveValue('AI first')
+    })
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => {
+      expect(s.calls.creates).toHaveLength(1)
+    })
+    expect(await screen.findByText('All changes saved.')).toBeInTheDocument()
+    expect(Object.keys(patchTexts(s.calls.puts))).toEqual([A1])
   })
 
   it('does not ask when there is nothing to lose', async () => {
@@ -681,6 +709,46 @@ describe('useAiGenerate', () => {
     await waitFor(() => {
       expect(seen).toHaveBeenCalledWith(null)
     })
+  })
+
+  it('Replace does nothing once the server replaced the draft behind the question', async () => {
+    setup()
+    function Reload() {
+      const composer = useComposer()
+      return (
+        <>
+          <button
+            onClick={() => {
+              composer.dispatch({
+                type: 'load',
+                post: postFixture({ id: 'p1', text: 'theirs', targets: [A1], version: 2 }),
+                etag: '"v2"',
+              })
+            }}
+          >
+            reload
+          </button>
+          <p data-testid="text">{composer.state.base.text}</p>
+        </>
+      )
+    }
+    const user = userEvent.setup()
+    renderApp(
+      <ComposerProvider initial={{ post: postFixture({ id: 'p1', text: 'mine', targets: [A1] }), etag: '"v1"' }}>
+        <AiPanel onFix={() => undefined} initiallyOpen />
+        <Reload />
+      </ComposerProvider>,
+    )
+    const ai = await panel()
+    await waitFor(() => {
+      expect(ai.getByRole('checkbox', { name: 'Shop' })).toBeChecked()
+    })
+    await write(user, ai, 'Spring sale')
+    const dialog = await screen.findByRole('alertdialog')
+    // The modal covers the page; a reload from elsewhere (a conflict, a publish) still lands under it.
+    fireEvent.click(screen.getByRole('button', { name: 'reload', hidden: true }))
+    await user.click(within(dialog).getByRole('button', { name: 'Replace' }))
+    expect(screen.getByTestId('text')).toHaveTextContent('theirs')
   })
 
   it('answers the result when nothing replaced the draft', async () => {

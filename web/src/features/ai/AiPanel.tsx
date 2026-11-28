@@ -59,7 +59,8 @@ export function AiPanel({
   const [modelChoice, setModelChoice] = useState<Partial<Record<string, string>>>({})
   const [showAll, setShowAll] = useState<string | null>(null)
   const [shown, setShown] = useState<Generation | null>(initialResult)
-  const [asking, setAsking] = useState<{ result: Generation; sent: string[] } | null>(null)
+  /** A result waiting for "Replace", with the load count it belongs to: a newer server version drops it. */
+  const [asking, setAsking] = useState<{ result: Generation; sent: string[]; loads: number } | null>(null)
 
   const list: AiProvider[] = providers.data ?? []
   const provider = list.find((p) => p.id === providerChoice) ?? list.find((p) => p.is_default) ?? list.at(0) ?? null
@@ -116,8 +117,11 @@ export function AiPanel({
       }),
     )
     if (result === null) return
-    if (wouldReplace(composer.current(), targets)) setAsking({ result, sent: targets })
-    else apply(result, targets)
+    // Targets taken off the post while the draft was written are not asked about.
+    const now = composer.current()
+    const still = targets.filter((id) => now.targets.includes(id))
+    if (wouldReplace(now, still)) setAsking({ result, sent: still, loads: composer.loadCount() })
+    else apply(result, still)
   }
 
   const kept = asking ? state.targets.filter((id) => !asking.sent.includes(id)) : []
@@ -382,7 +386,8 @@ export function AiPanel({
           setAsking(null)
         }}
         onConfirm={() => {
-          if (asking) apply(asking.result, asking.sent)
+          // The server's version replaced the draft while the question was open: its result belongs to a draft that is gone.
+          if (asking?.loads === composer.loadCount()) apply(asking.result, asking.sent)
           setAsking(null)
         }}
       />
