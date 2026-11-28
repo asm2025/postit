@@ -18,6 +18,17 @@ export function useMediaList(page: number, pageSize: number) {
   })
 }
 
+/** One file of the workspace (for a post's attachment list, which holds IDs only). */
+export function useMediaItem(id: string) {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('media', 'one', id),
+    queryFn: () => unwrap(api.GET('/api/v1/media/{id}', { params: { path: { id } } })),
+    retry: false,
+  })
+}
+
 /** Storage used against the quota. */
 export function useMediaUsage() {
   const api = useApi()

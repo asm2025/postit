@@ -19,5 +19,79 @@
     "tags": "Tags",
     "media": "File {{n}}",
     "option": "Option {{name}}"
+  },
+  "status": {
+    "all": "All",
+    "draft": "Draft",
+    "scheduled": "Scheduled",
+    "publishing": "Publishing",
+    "published": "Published",
+    "partial": "Partly published",
+    "failed": "Failed",
+    "canceled": "Canceled"
+  },
+  "drafts": {
+    "title": "Compose",
+    "new": "New post",
+    "filter": "Show posts that are",
+    "empty": "No posts here yet.",
+    "noText": "No text",
+    "col": {
+      "post": "Post",
+      "status": "Status",
+      "campaign": "Campaign",
+      "updated": "Updated"
+    }
+  },
+  "page": {
+    "titleNew": "New post",
+    "titleEdit": "Edit post",
+    "save": "Save draft",
+    "saving": "Saving…",
+    "allSaved": "All changes saved.",
+    "unsaved": "You have changes that are not saved.",
+    "loading": "Loading the post…",
+    "notFound": "That post no longer exists.",
+    "readOnly": "You can read this post. Changing it needs the edit level.",
+    "delete": "Delete",
+    "deleteTitle": "Delete this post?",
+    "deleteBody": "The post and its history go away for good.",
+    "deleteLive": "It was published, so its history goes with it. This needs the publish level."
+  },
+  "leave": {
+    "title": "Leave without saving?",
+    "body": "You have changes that are not saved.",
+    "confirm": "Leave",
+    "stay": "Stay"
+  },
+  "locked": {
+    "message": "This post is still publishing. Finish or cancel that run first.",
+    "queue": "Open the queue"
+  },
+  "editor": {
+    "text": "What do you want to say?",
+    "link": "Link (optional)",
+    "tags": "Tags",
+    "media": "Pictures and videos",
+    "addMedia": "Add files",
+    "noMedia": "No files yet.",
+    "altText": "Description of {{name}}",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "remove": "Remove {{name}}",
+    "disclose": "Say this was made with AI",
+    "campaign": "Campaign"
+  },
+  "conflict": {
+    "title": "Your unsaved changes",
+    "body": "This post changed somewhere else, so it was reloaded. Your changes are kept here.",
+    "restored": "These changes were not saved when you last left.",
+    "shared": "The shared post",
+    "account": "Changes for {{name}}",
+    "removed": "Back to the shared post for {{name}}",
+    "reapply": "Reapply my changes",
+    "copy": "Copy the text",
+    "copied": "Copied.",
+    "dismiss": "Dismiss"
   }
 }

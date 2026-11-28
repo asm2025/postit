@@ -1,0 +1,269 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useApi } from '@/api/ApiContext'
+import { unwrapWithEtag } from '@/api/client'
+import { ApiError } from '@/api/errors'
+import { useWsKey } from '@/workspace/keys'
+import { hasUnsavedWork, setUnsavedWork } from '@/workspace/dirtyGuard'
+import { getActAs, subscribeActAs } from '@/workspace/store'
+import type { TaggedPost } from './queries'
+import {
+  basePatch,
+  changedOverrides,
+  emptyState,
+  isDirty,
+  reduce,
+  snapshotOf,
+  type BaseFields,
+  type ComposerAction,
+  type ComposerState,
+  type PostDto,
+  type UnsavedSnapshot,
+} from './state'
+
+/** Where the composer keeps the shared post when the server forces a workspace switch: this tab only. */
+export const UNSAVED_DRAFT_KEY = 'postit.unsavedDraft'
+
+interface StoredDraft {
+  owner: string | null
+  base: Omit<BaseFields, 'media'>
+}
+
+export interface ComposerValue {
+  state: ComposerState
+  dispatch: (action: ComposerAction) => void
+  /** The latest state, for a handler that must not see a stale render. */
+  current: () => ComposerState
+  dirty: boolean
+  save: () => Promise<void>
+  saving: boolean
+  /** Why the last save stopped, unless it was a conflict (shown in `conflict`). */
+  saveError: unknown
+  /** The unsaved work a conflict (or a forced switch) kept, until it is reapplied or dismissed. */
+  conflict: UnsavedSnapshot | null
+  reapplyConflict: () => void
+  clearConflict: () => void
+}
+
+const ComposerContext = createContext<ComposerValue | null>(null)
+
+export function useComposer(): ComposerValue {
+  const value = useContext(ComposerContext)
+  if (!value) throw new Error('ComposerProvider missing')
+  return value
+}
+
+function takeStoredDraft(): StoredDraft | null {
+  try {
+    const raw = sessionStorage.getItem(UNSAVED_DRAFT_KEY)
+    if (raw === null) return null
+    sessionStorage.removeItem(UNSAVED_DRAFT_KEY)
+    const parsed = JSON.parse(raw) as Partial<StoredDraft>
+    if (parsed.owner !== getActAs() || typeof parsed.base?.text !== 'string') return null
+    return parsed as StoredDraft
+  } catch {
+    return null
+  }
+}
+
+function storeDraft(owner: string | null, base: BaseFields): void {
+  try {
+    // Text and fields only: never a media URL, and the media list is a list of IDs this tab can reload.
+    const fields: StoredDraft['base'] = {
+      text: base.text,
+      link: base.link,
+      tags: base.tags,
+      disclose_ai_generated: base.disclose_ai_generated,
+      campaign_id: base.campaign_id,
+    }
+    sessionStorage.setItem(UNSAVED_DRAFT_KEY, JSON.stringify({ owner, base: fields } satisfies StoredDraft))
+  } catch {
+    // Storage blocked: the work is lost with the tab, as it would be without this convenience.
+  }
+}
+
+interface Props {
+  /** The post to edit, as loaded; absent for a post that is not saved yet. */
+  initial?: TaggedPost
+  /** Called once a new post has been created and everything else saved. */
+  onCreated?: (id: string) => void
+  children: ReactNode
+}
+
+/**
+ * The draft being edited: the state (one reducer), the `ETag` of the post, dirty tracking, and the save
+ * sequence. The AI panel and the email editor plug into `state` and `dispatch` without reaching further.
+ */
+export function ComposerProvider({ initial, onCreated, children }: Props) {
+  const api = useApi()
+  const qc = useQueryClient()
+  const key = useWsKey()
+  const [first] = useState<ComposerState>(() =>
+    initial ? reduce(emptyState(), { type: 'load', post: initial.post, etag: initial.etag }) : emptyState(),
+  )
+  const stateRef = useRef<ComposerState>(first)
+  const [state, setState] = useState(first)
+  const dispatch = useCallback((action: ComposerAction) => {
+    stateRef.current = reduce(stateRef.current, action)
+    setState(stateRef.current)
+  }, [])
+  const current = useCallback(() => stateRef.current, [])
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const [saveError, setSaveError] = useState<unknown>(null)
+  const [conflict, setConflict] = useState<UnsavedSnapshot | null>(() => {
+    const stored = takeStoredDraft()
+    return stored
+      ? {
+          base: { ...stored.base, media: first.base.media },
+          targets: first.targets,
+          overrides: {},
+          removed: [],
+        }
+      : null
+  })
+  const dirty = useMemo(() => isDirty(state), [state])
+  const owner = useRef(getActAs())
+
+  useEffect(() => {
+    setUnsavedWork(dirty)
+  }, [dirty])
+  useEffect(
+    () => () => {
+      setUnsavedWork(false)
+    },
+    [],
+  )
+
+  // The server can end the grant under the tab; nobody can be asked then, so the shared post is kept for the next visit.
+  useEffect(
+    () =>
+      subscribeActAs(() => {
+        if (hasUnsavedWork() && isDirty(stateRef.current)) storeDraft(owner.current, stateRef.current.base)
+      }),
+    [],
+  )
+
+  const save = useCallback(async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    setSaveError(null)
+    let last: TaggedPost | null = null
+    const step = (post: PostDto, etag: string | null, part: 'base' | { account: string }) => {
+      last = { post, etag }
+      dispatch({ type: 'savedStep', post, etag, part })
+    }
+    try {
+      const first = stateRef.current
+      if (first.postId === null) {
+        const { base } = first
+        const { data, etag } = await unwrapWithEtag(
+          api.POST('/api/v1/posts', {
+            body: {
+              kind: 'post',
+              text: base.text,
+              link: base.link,
+              tags: base.tags,
+              media: base.media.map((m, position) => ({ media_id: m.media_id, position, alt_text: m.alt_text })),
+              disclose_ai_generated: base.disclose_ai_generated,
+              campaign_id: base.campaign_id,
+              targets: first.targets,
+              generation_id: first.generationId,
+            },
+          }),
+        )
+        step(data, etag, 'base')
+      } else {
+        const body = basePatch(first)
+        if (Object.keys(body).length > 0) {
+          const { data, etag } = await unwrapWithEtag(
+            api.PATCH('/api/v1/posts/{id}', {
+              params: { path: { id: first.postId } },
+              headers: { 'If-Match': first.etag ?? '' },
+              body,
+            }),
+          )
+          step(data, etag, 'base')
+        }
+      }
+
+      const id = stateRef.current.postId ?? ''
+      const { put, remove } = changedOverrides(stateRef.current)
+      for (const account of put) {
+        const now = stateRef.current
+        const override = now.overrides[account]
+        const { data, etag } = await unwrapWithEtag(
+          api.PUT('/api/v1/posts/{id}/overrides/{account_id}', {
+            params: { path: { id, account_id: account } },
+            headers: { 'If-Match': now.etag ?? '' },
+            body: { patch: override.patch, options: override.options as never },
+          }),
+        )
+        step(data, etag, { account })
+      }
+      for (const account of remove) {
+        try {
+          const { data, etag } = await unwrapWithEtag(
+            api.DELETE('/api/v1/posts/{id}/overrides/{account_id}', {
+              params: { path: { id, account_id: account } },
+              headers: { 'If-Match': stateRef.current.etag ?? '' },
+            }),
+          )
+          step(data, etag, { account })
+        } catch (e) {
+          // Taking a target off the post may already have removed its override.
+          if (e instanceof ApiError && e.status === 404) dispatch({ type: 'overrideGone', account })
+          else throw e
+        }
+      }
+
+      const done = last as TaggedPost | null
+      if (done) qc.setQueryData(key('posts', done.post.id), done)
+      void qc.invalidateQueries({ queryKey: key('posts', 'list') })
+      if (first.postId === null) onCreated?.(stateRef.current.postId ?? '')
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'version_conflict') {
+        // Someone changed the post under us: keep everything unsaved, then show their version.
+        const snapshot = snapshotOf(stateRef.current)
+        try {
+          const fresh = await unwrapWithEtag(
+            api.GET('/api/v1/posts/{id}', { params: { path: { id: stateRef.current.postId ?? '' } } }),
+          )
+          setConflict(snapshot)
+          dispatch({ type: 'load', post: fresh.data, etag: fresh.etag })
+          qc.setQueryData(key('posts', fresh.data.id), { post: fresh.data, etag: fresh.etag })
+        } catch (reload) {
+          setSaveError(reload)
+        }
+      } else {
+        setSaveError(e)
+      }
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }, [api, dispatch, key, onCreated, qc])
+
+  const value = useMemo<ComposerValue>(
+    () => ({
+      state,
+      dispatch,
+      current,
+      dirty,
+      save,
+      saving,
+      saveError,
+      conflict,
+      reapplyConflict: () => {
+        if (conflict) dispatch({ type: 'reapply', snapshot: conflict })
+        setConflict(null)
+      },
+      clearConflict: () => {
+        setConflict(null)
+      },
+    }),
+    [state, dispatch, current, dirty, save, saving, saveError, conflict],
+  )
+  return <ComposerContext.Provider value={value}>{children}</ComposerContext.Provider>
+}

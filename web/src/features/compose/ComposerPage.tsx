@@ -1,0 +1,188 @@
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useBlocker, useNavigate, useParams } from 'react-router'
+import { ApiError, messageFor } from '@/api/errors'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { ErrorText } from '@/components/kit/ErrorText'
+import { PageHeader } from '@/components/kit/PageHeader'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
+import { useAccess } from '@/workspace/useAccess'
+import { ComposerProvider, useComposer } from './ComposerProvider'
+import { isDirty } from './state'
+import { PostEditor } from './PostEditor'
+import { UnsavedPanel } from './UnsavedPanel'
+import { useDeletePost, usePost } from './queries'
+
+/** The save error that needs words and a way out of its own: the post is still being published. */
+function SaveProblem({ error, postId }: { error: unknown; postId: string | null }) {
+  const { t } = useTranslation('compose')
+  if (error === null || error === undefined) return null
+  if (error instanceof ApiError && error.code === 'post_locked') {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {t('locked.message')}{' '}
+        {postId && (
+          <Link to={`/queue?post=${postId}`} className="underline">
+            {t('locked.queue')}
+          </Link>
+        )}
+      </p>
+    )
+  }
+  return <ErrorText error={messageFor(error)} />
+}
+
+function Composer() {
+  const { t } = useTranslation(['compose', 'common'])
+  const navigate = useNavigate()
+  const access = useAccess()
+  const composer = useComposer()
+  const { state, dirty, saving } = composer
+  const canEdit = access.atLeast('edit')
+  const canDelete = state.hasLiveHistory ? access.atLeast('publish') : canEdit
+  const remove = useDeletePost()
+  const [deleting, setDeleting] = useState(false)
+  const deleted = useRef(false)
+
+  // Leaving the page with unsaved work asks first. `current()` is read when the navigation happens, so a
+  // save that has just finished is never mistaken for unsaved work.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      currentLocation.pathname !== nextLocation.pathname && !deleted.current && isDirty(composer.current()),
+  )
+
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader title={state.postId ? t('compose:page.titleEdit') : t('compose:page.titleNew')}>
+        <div className="flex flex-wrap items-center gap-3">
+          {state.status && <Badge variant="outline">{t(`compose:status.${state.status}`)}</Badge>}
+          {canEdit ? (
+            <>
+              <Button disabled={saving || !dirty} onClick={() => void composer.save()}>
+                {saving ? t('compose:page.saving') : t('compose:page.save')}
+              </Button>
+              <span role="status" className="text-sm text-muted-foreground">
+                {dirty ? t('compose:page.unsaved') : state.postId ? t('compose:page.allSaved') : ''}
+              </span>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('compose:page.readOnly')}</p>
+          )}
+          {state.postId && canDelete && (
+            <Button
+              variant="outline"
+              className="ms-auto"
+              onClick={() => {
+                setDeleting(true)
+              }}
+            >
+              {t('compose:page.delete')}
+            </Button>
+          )}
+        </div>
+      </PageHeader>
+
+      {composer.conflict && (
+        <UnsavedPanel
+          snapshot={composer.conflict}
+          onReapply={composer.reapplyConflict}
+          onDismiss={composer.clearConflict}
+        />
+      )}
+      <SaveProblem error={composer.saveError} postId={state.postId} />
+
+      <PostEditor readOnly={!canEdit} />
+
+      <ConfirmDialog
+        open={blocker.state === 'blocked'}
+        title={t('compose:leave.title')}
+        description={t('compose:leave.body')}
+        confirmLabel={t('compose:leave.confirm')}
+        destructive
+        onCancel={() => {
+          if (blocker.state === 'blocked') blocker.reset()
+        }}
+        onConfirm={() => {
+          if (blocker.state === 'blocked') blocker.proceed()
+        }}
+      />
+      <ConfirmDialog
+        open={deleting}
+        title={t('compose:page.deleteTitle')}
+        description={
+          state.hasLiveHistory
+            ? `${t('compose:page.deleteBody')} ${t('compose:page.deleteLive')}`
+            : t('compose:page.deleteBody')
+        }
+        confirmLabel={t('compose:page.delete')}
+        destructive
+        busy={remove.isPending}
+        onCancel={() => {
+          setDeleting(false)
+        }}
+        onConfirm={() => {
+          if (!state.postId) return
+          remove.mutate(
+            { id: state.postId, etag: state.etag },
+            {
+              onSuccess: () => {
+                setDeleting(false)
+                deleted.current = true // the post is gone: nothing left to lose by leaving
+                void navigate('/compose')
+              },
+              onError: () => {
+                setDeleting(false)
+              },
+            },
+          )
+        }}
+      />
+      <ErrorText error={remove.error ? messageFor(remove.error) : null} />
+    </div>
+  )
+}
+
+/**
+ * `/compose/new` and `/compose/:postId`, one route so the provider survives the first save: the post's
+ * URL changes, the draft (undo, the AI generation, any conflict panel) does not.
+ */
+export function ComposerRoute() {
+  const { t } = useTranslation('compose')
+  const navigate = useNavigate()
+  const param = useParams().postId ?? 'new'
+  const [session, setSession] = useState(() => ({ param, key: crypto.randomUUID() }))
+  const [created, setCreated] = useState<string | null>(null)
+  if (param !== session.param) {
+    // Another post: a fresh draft. The post this draft just created keeps its provider.
+    setSession({ param, key: param === created ? session.key : crypto.randomUUID() })
+  }
+  const id = param === 'new' ? null : param
+  const post = usePost(id)
+
+  if (id !== null && !post.data) {
+    if (post.isError) {
+      const missing = post.error instanceof ApiError && post.error.status === 404
+      return (
+        <ErrorScreen
+          message={missing ? t('page.notFound') : messageFor(post.error)}
+          onRetry={() => void post.refetch()}
+        />
+      )
+    }
+    return <Loading />
+  }
+  return (
+    <ComposerProvider
+      key={session.key}
+      initial={post.data}
+      onCreated={(newId) => {
+        setCreated(newId)
+        void navigate(`/compose/${newId}`, { replace: true })
+      }}
+    >
+      <Composer />
+    </ComposerProvider>
+  )
+}

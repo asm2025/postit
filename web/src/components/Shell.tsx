@@ -2,6 +2,7 @@ import {
   FileText,
   Home,
   ListChecks,
+  SquarePen,
   Megaphone,
   Palette,
   LogOut,
@@ -79,6 +80,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
       <div className="flex flex-col gap-0.5">
         <NavItem to="/" end Icon={Home}>
           {t('shell.home')}
+        </NavItem>
+        <NavItem to="/compose" Icon={SquarePen}>
+          {t('shell.compose')}
         </NavItem>
         <NavItem to="/accounts" Icon={Share2}>
           {t('shell.accounts')}

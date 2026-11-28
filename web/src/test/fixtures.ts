@@ -108,6 +108,31 @@ export function platformFixture(id: string, name: string, over: Partial<Platform
   } as Platform
 }
 
+export type Post = components['schemas']['PostDto']
+
+/** A saved draft post with no media, targets, or overrides. */
+export function postFixture(over: Partial<Post> = {}): Post {
+  return {
+    id: '018f0000-0000-7000-8000-0000000000b1',
+    kind: 'post',
+    text: 'Hello',
+    link: null,
+    tags: [],
+    disclose_ai_generated: false,
+    campaign_id: null,
+    status: 'draft',
+    version: 1,
+    has_live_history: false,
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+    media: [],
+    targets: [],
+    overrides: [],
+    last_published: [],
+    ...over,
+  }
+}
+
 export type Preferences = components['schemas']['PreferencesDto']
 
 /** Every notification kind with its switches, critical kinds first; `email` is null where a kind is never emailed. */

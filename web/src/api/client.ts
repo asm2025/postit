@@ -28,3 +28,13 @@ export async function ensureOk(p: Promise<Result<unknown>>): Promise<void> {
   const { error, response } = await p
   if (error !== undefined || !response.ok) throw ApiError.from(response.status, error)
 }
+
+/** `unwrap`, plus the response's `ETag`, which the next write to the same thing must send back as `If-Match`. */
+export async function unwrapWithEtag<T>(p: Promise<Result<T>>): Promise<{ data: T; etag: string | null }> {
+  const { data, error, response } = await p
+  if (error !== undefined || data === undefined) {
+    const retry = Number(response.headers.get('Retry-After'))
+    throw ApiError.from(response.status, error, Number.isFinite(retry) && retry > 0 ? retry : undefined)
+  }
+  return { data, etag: response.headers.get('ETag') }
+}

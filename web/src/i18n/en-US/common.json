@@ -114,7 +114,8 @@
     "publishing": "Publishing",
     "media": "Media",
     "campaigns": "Campaigns",
-    "brand": "Brand profile"
+    "brand": "Brand profile",
+    "compose": "Compose"
   },
   "theme": {
     "group": "Theme",
@@ -178,6 +179,11 @@
     "ownerOnly": {
       "title": "Only the workspace owner can do this",
       "action": "Go to my workspace"
+    },
+    "unsaved": {
+      "title": "Switch workspace?",
+      "body": "You have changes that are not saved. Switching now throws them away.",
+      "confirm": "Switch anyway"
     }
   },
   "schema": {

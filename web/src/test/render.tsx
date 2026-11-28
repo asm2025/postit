@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { createMemoryRouter, MemoryRouter, Outlet, Route, RouterProvider, Routes, type RouteObject } from 'react-router'
 import { ApiContext } from '@/api/ApiContext'
 import { createApiClient } from '@/api/client'
 import { createQueryClient } from '@/api/queryClient'
@@ -32,7 +32,8 @@ export function makeSession(status: SessionStatus, over: Partial<Session> = {}):
   return { status, notice: null, signIn: () => undefined, signOut: () => undefined, ...over }
 }
 
-export function renderApp(ui: ReactElement | null, opts: RenderOptions = {}) {
+/** What every render shares: the query client, the API, the session, and the contexts around the router. */
+function harness(opts: RenderOptions) {
   const queryClient = createQueryClient({ retry: false })
   if (opts.actAs !== undefined) setActAs(opts.actAs)
   const workspaces =
@@ -44,14 +45,9 @@ export function renderApp(ui: ReactElement | null, opts: RenderOptions = {}) {
     signOut: () => undefined,
   })
   const session = makeSession(opts.status ?? 'signedIn', opts.session)
-  const tree = opts.routes ?? (
-    <Routes>
-      <Route path="*" element={ui} />
-    </Routes>
-  )
   // The app mounts the workspace provider only for a signed-in user; so does the harness.
   const signedIn = session.status === 'signedIn'
-  return render(
+  const providers = (children: ReactElement) => (
     <QueryClientProvider client={queryClient}>
       <ConfigContext.Provider
         value={{
@@ -61,14 +57,51 @@ export function renderApp(ui: ReactElement | null, opts: RenderOptions = {}) {
       >
         <ApiContext.Provider value={api}>
           <SessionContext.Provider value={session}>
-            <MemoryRouter initialEntries={[opts.route ?? '/']}>
-              <ClockProvider clock={opts.clock ?? systemClock}>
-                {signedIn ? <WorkspaceScope>{tree}</WorkspaceScope> : tree}
-              </ClockProvider>
-            </MemoryRouter>
+            <ClockProvider clock={opts.clock ?? systemClock}>{children}</ClockProvider>
           </SessionContext.Provider>
         </ApiContext.Provider>
       </ConfigContext.Provider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  return { queryClient, providers, signedIn }
+}
+
+export function renderApp(ui: ReactElement | null, opts: RenderOptions = {}) {
+  const { providers, signedIn } = harness(opts)
+  const tree = opts.routes ?? (
+    <Routes>
+      <Route path="*" element={ui} />
+    </Routes>
+  )
+  return render(
+    providers(
+      <MemoryRouter initialEntries={[opts.route ?? '/']}>
+        {signedIn ? <WorkspaceScope>{tree}</WorkspaceScope> : tree}
+      </MemoryRouter>,
+    ),
+  )
+}
+
+/**
+ * `renderApp` on a data router, for a page that blocks navigation (`useBlocker` needs one). Routes are route
+ * objects; the workspace provider sits above them, as in the app.
+ */
+export function renderRouted(routes: RouteObject[], opts: RenderOptions = {}) {
+  const { providers, signedIn } = harness(opts)
+  const router = createMemoryRouter(
+    [
+      {
+        element: signedIn ? (
+          <WorkspaceScope>
+            <Outlet />
+          </WorkspaceScope>
+        ) : (
+          <Outlet />
+        ),
+        children: routes,
+      },
+    ],
+    { initialEntries: [opts.route ?? '/'] },
+  )
+  return { router, ...render(providers(<RouterProvider router={router} />)) }
 }
