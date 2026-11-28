@@ -17,7 +17,7 @@ export function NextUpCard() {
   return (
     <Panel aria-labelledby="next-h">
       <PanelTitle id="next-h">{t('nextUp.title')}</PanelTitle>
-      {jobs.data && jobs.data.data.length === 0 && <p className="text-sm text-muted-foreground">{t('nextUp.empty')}</p>}
+      {jobs.data?.data.length === 0 && <p className="text-sm text-muted-foreground">{t('nextUp.empty')}</p>}
       {jobs.data && jobs.data.data.length > 0 && (
         <ul className="flex flex-col gap-2">
           {jobs.data.data.map((j) => (
