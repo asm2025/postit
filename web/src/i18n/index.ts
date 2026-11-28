@@ -2,6 +2,7 @@ import i18next from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'
 import enAccounts from './en-US/accounts.json'
+import enAi from './en-US/ai.json'
 import enAdmin from './en-US/admin.json'
 import enAgents from './en-US/agents.json'
 import enAudit from './en-US/audit.json'
@@ -60,6 +61,7 @@ export async function initI18n(): Promise<void> {
             queue: enQueue,
             brand: enBrand,
             campaigns: enCampaigns,
+            ai: enAi,
           },
         },
         defaultNS,
@@ -82,6 +84,7 @@ export async function initI18n(): Promise<void> {
           'queue',
           'brand',
           'campaigns',
+          'ai',
         ],
         fallbackLng: 'en-US',
         supportedLngs: [...SUPPORTED],

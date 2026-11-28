@@ -13,6 +13,11 @@ import { OAuthDonePage } from '@/features/accounts/connect/OAuthDonePage'
 import { ConnectPage } from '@/features/accounts/connect/ConnectPage'
 import { ImportPage } from '@/features/accounts/import/ImportPage'
 import { AccountsPage } from '@/features/accounts/AccountsPage'
+import { AddProviderPage } from '@/features/ai/AddProviderPage'
+import { HistoryPage as AiHistoryPage } from '@/features/ai/HistoryPage'
+import { ProvidersPage } from '@/features/ai/ProvidersPage'
+import { ProviderPage } from '@/features/ai/ProviderPage'
+import { RequireAi } from '@/features/ai/RequireAi'
 import { TargetGroupsPage } from '@/features/accounts/TargetGroupsPage'
 import { HomePage } from '@/features/home/HomePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
@@ -68,6 +73,20 @@ export function createRouter() {
                         { path: 'accounts/connect', element: <ConnectPage /> },
                         { path: 'accounts/connect/:platform', element: <ConnectPage /> },
                         { path: 'accounts/import', element: <ImportPage /> },
+                      ],
+                    },
+                    {
+                      element: <RequireAi />,
+                      children: [
+                        { path: 'ai', element: <ProvidersPage /> },
+                        {
+                          element: <RequireOwn />,
+                          children: [
+                            { path: 'ai/new', element: <AddProviderPage /> },
+                            { path: 'ai/history', element: <AiHistoryPage /> },
+                            { path: 'ai/:id', element: <ProviderPage /> },
+                          ],
+                        },
                       ],
                     },
                     { path: 'accounts/groups', element: <TargetGroupsPage /> },

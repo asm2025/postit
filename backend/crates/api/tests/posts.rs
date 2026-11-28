@@ -642,3 +642,194 @@ async fn validate_access(pool: PgPool) {
     assert_problem(&named, 403, "account_not_in_scope");
     assert_problem(&saved(Who::Stranger).await, 404, "not_found");
 }
+
+async fn generation_for(pool: &PgPool, owner: postit_core::UserId) -> String {
+    let id = uuid::Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO ai_generations (id, owner_id, model, mode, prompt_hash, outcome) \
+         VALUES ($1, $2, 'm', 'post', '\\x00', 'ok')",
+    )
+    .bind(id)
+    .bind(owner.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+    id.to_string()
+}
+
+async fn linked_post(pool: &PgPool, generation: &str) -> Option<uuid::Uuid> {
+    sqlx::query_scalar("SELECT post_id FROM ai_generations WHERE id = $1")
+        .bind(uuid::Uuid::parse_str(generation).unwrap())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn patch_links_generation(pool: PgPool) {
+    let w = world(pool).await;
+    let generation = generation_for(&w.pool, w.owner.id).await;
+    let (id, tag) = w.post_to("hello", &[w.a]).await;
+    let res = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/posts/{id}"),
+            Some(json!({"text": "drafted", "generation_id": generation})),
+            &[("if-match", &tag)],
+        )
+        .await;
+    assert_eq!(res.status, 200, "{:?}", res.body);
+    assert_eq!(
+        linked_post(&w.pool, &generation)
+            .await
+            .map(|p| p.to_string()),
+        Some(id.clone())
+    );
+    #[cfg(feature = "ai")]
+    {
+        let history = w
+            .call(Who::Owner, Method::GET, "/api/v1/ai/generations", None)
+            .await;
+        assert_eq!(history.body["data"][0]["post_id"], id.as_str());
+    }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn patch_with_only_generation_keeps_version(pool: PgPool) {
+    let w = world(pool).await;
+    let generation = generation_for(&w.pool, w.owner.id).await;
+    let (id, tag) = w.post_to("hello", &[w.a]).await;
+    let res = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/posts/{id}"),
+            Some(json!({"generation_id": generation})),
+            &[("if-match", &tag)],
+        )
+        .await;
+    assert_eq!(res.status, 200, "{:?}", res.body);
+    assert_eq!(tag_version(&etag(&res)), tag_version(&tag));
+    assert_eq!(
+        linked_post(&w.pool, &generation)
+            .await
+            .map(|p| p.to_string()),
+        Some(id)
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn patch_relinking_same_generation_succeeds(pool: PgPool) {
+    let w = world(pool).await;
+    let generation = generation_for(&w.pool, w.owner.id).await;
+    let (id, tag) = w.post_to("hello", &[w.a]).await;
+    let path = format!("/api/v1/posts/{id}");
+    let first = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &path,
+            Some(json!({"text": "one", "generation_id": generation})),
+            &[("if-match", &tag)],
+        )
+        .await;
+    assert_eq!(first.status, 200, "{:?}", first.body);
+    let second = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &path,
+            Some(json!({"text": "two", "generation_id": generation})),
+            &[("if-match", &etag(&first))],
+        )
+        .await;
+    assert_eq!(second.status, 200, "{:?}", second.body);
+    assert_eq!(second.body["text"], "two");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn patch_with_generation_of_another_post_is_404(pool: PgPool) {
+    let w = world(pool).await;
+    let generation = generation_for(&w.pool, w.owner.id).await;
+    let (first, first_tag) = w.post_to("one", &[w.a]).await;
+    let (second, second_tag) = w.post_to("two", &[w.a]).await;
+    let linked = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/posts/{first}"),
+            Some(json!({"generation_id": generation})),
+            &[("if-match", &first_tag)],
+        )
+        .await;
+    assert_eq!(linked.status, 200, "{:?}", linked.body);
+    let refused = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/posts/{second}"),
+            Some(json!({"text": "changed", "generation_id": generation})),
+            &[("if-match", &second_tag)],
+        )
+        .await;
+    assert_problem(&refused, 404, "not_found");
+    let still = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/posts/{second}"),
+            None,
+        )
+        .await;
+    assert_eq!(
+        still.body["text"], "two",
+        "the refused patch changed nothing"
+    );
+    assert_eq!(
+        linked_post(&w.pool, &generation)
+            .await
+            .map(|p| p.to_string()),
+        Some(first)
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn patch_with_foreign_generation_answers_like_create(pool: PgPool) {
+    let w = world(pool).await;
+    let foreign = generation_for(&w.pool, w.stranger.id).await;
+    let created = w
+        .create_post(json!({"text": "x", "generation_id": foreign}))
+        .await;
+    assert_problem(&created, 404, "not_found");
+    let (id, tag) = w.post_to("hello", &[w.a]).await;
+    let patched = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/posts/{id}"),
+            Some(json!({"generation_id": foreign})),
+            &[("if-match", &tag)],
+        )
+        .await;
+    assert_problem(&patched, 404, "not_found");
+    assert_eq!(patched.body["title"], created.body["title"]);
+    assert_eq!(linked_post(&w.pool, &foreign).await, None);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn patch_generation_needs_if_match(pool: PgPool) {
+    let w = world(pool).await;
+    let generation = generation_for(&w.pool, w.owner.id).await;
+    let (id, _) = w.post_to("hello", &[w.a]).await;
+    let res = w
+        .call(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/posts/{id}"),
+            Some(json!({"generation_id": generation})),
+        )
+        .await;
+    assert_problem(&res, 428, "precondition_required");
+    assert_eq!(linked_post(&w.pool, &generation).await, None);
+}

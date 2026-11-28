@@ -669,3 +669,57 @@ async fn ai_audit_kinds_round_trip(pool: PgPool) {
         assert_eq!(stored, name);
     }
 }
+
+async fn bare_post(pool: &PgPool, owner: UserId) -> postit_core::PostId {
+    let post = Uuid::now_v7();
+    sqlx::query("INSERT INTO posts (id, owner_id) VALUES ($1, $2)")
+        .bind(post)
+        .bind(owner.as_uuid())
+        .execute(pool)
+        .await
+        .unwrap();
+    postit_core::PostId::from_uuid(post)
+}
+
+/// A patch may name a generation already linked to the same post (a second save), but never
+/// one linked to another post or one the owner does not have.
+#[sqlx::test]
+async fn link_to_accepts_same_post_and_refuses_another(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let scope = OwnerScope::own(owner);
+    let mut c = pool.acquire().await.unwrap();
+    let g = generation(None, "p");
+    let id = g.id;
+    AiGenerationRepo::insert(&mut c, &scope, g).await.unwrap();
+    let first = bare_post(&pool, owner).await;
+    let second = bare_post(&pool, owner).await;
+
+    assert!(
+        AiGenerationRepo::link_to(&mut c, &scope, id, first)
+            .await
+            .unwrap(),
+        "an unlinked generation links"
+    );
+    assert!(
+        AiGenerationRepo::link_to(&mut c, &scope, id, first)
+            .await
+            .unwrap(),
+        "the same post again is a no-op success"
+    );
+    assert!(
+        !AiGenerationRepo::link_to(&mut c, &scope, id, second)
+            .await
+            .unwrap(),
+        "another post's generation is refused"
+    );
+    let missing = AiGenerationId::from_uuid(Uuid::now_v7());
+    assert!(
+        !AiGenerationRepo::link_to(&mut c, &scope, missing, first)
+            .await
+            .unwrap()
+    );
+    let listed = AiGenerationRepo::list(&mut c, &scope, Pagination::default())
+        .await
+        .unwrap();
+    assert_eq!(listed.data[0].post_id, Some(first));
+}

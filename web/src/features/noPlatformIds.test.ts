@@ -23,10 +23,31 @@ const PLATFORM_IDS = [
 const AMBIGUOUS = ['email', 'x']
 const DISTINCTIVE = PLATFORM_IDS.filter((id) => !AMBIGUOUS.includes(id))
 
+// The AI provider presets the server lists (`GET /ai/presets`) are data too: names, guide links, notes, and the
+// local flag come from it. These are the keys of `PRESETS` in backend/crates/drafter/src/presets.rs; a preset
+// added there is added here too.
+const AI_PRESET_KEYS = [
+  'gemini',
+  'openai',
+  'anthropic',
+  'openrouter',
+  'routellm',
+  'minimax',
+  'moonshot',
+  'nvidia',
+  'deepseek',
+  'zai',
+  'ollama',
+  'llamacpp',
+  'vllm',
+  'lmstudio',
+]
+
 const quoted = (ids: string[]) => `['"\`](?:${ids.join('|')})['"\`]`
 const RULES: { re: RegExp; why: string }[] = [
   // The distinctive IDs fail as any quoted string literal.
   { re: new RegExp(quoted(DISTINCTIVE)), why: 'a platform ID as a string literal' },
+  { re: new RegExp(quoted(AI_PRESET_KEYS)), why: 'an AI preset key as a string literal' },
   // The ambiguous ones fail only where they name a platform.
   {
     re: new RegExp(`[!=]==?\\s*${quoted(AMBIGUOUS)}|${quoted(AMBIGUOUS)}\\s*[!=]==?`),
@@ -36,7 +57,7 @@ const RULES: { re: RegExp; why: string }[] = [
   { re: new RegExp(`\\bplatform(?:_id)?\\s*:\\s*${quoted(AMBIGUOUS)}`), why: 'a platform key holding a platform ID' },
 ]
 
-function offences(text: string): string[] {
+function offenses(text: string): string[] {
   return RULES.filter(({ re }) => re.test(text)).map(({ why }) => why)
 }
 
@@ -54,37 +75,48 @@ function files(dir: string): string[] {
 it('no feature or component names a platform', () => {
   const found = ROOTS.flatMap((root) =>
     files(root).flatMap((path) =>
-      offences(readFileSync(path, 'utf8')).map((why) => `${relative(SRC, path).split(sep).join('/')}: ${why}`),
+      offenses(readFileSync(path, 'utf8')).map((why) => `${relative(SRC, path).split(sep).join('/')}: ${why}`),
     ),
   )
   expect(found).toEqual([])
 })
 
 describe('the rules', () => {
+  it('catch an AI preset key in any quotes', () => {
+    expect(offenses("const key = 'openai'")).not.toEqual([])
+    expect(offenses('if (p.preset === "anthropic") {}')).not.toEqual([])
+    expect(offenses('const key = `gemini`')).not.toEqual([])
+  })
+
+  it('let the protocol names and prose through', () => {
+    expect(offenses("const protocol = 'openai-compatible'")).toEqual([])
+    expect(offenses("const text = 'Needs an openai account'")).toEqual([])
+  })
+
   it('catch a distinctive ID in any quotes', () => {
-    expect(offences("const id = 'telegram'")).not.toEqual([])
-    expect(offences('const id = "mastodon"')).not.toEqual([])
-    expect(offences('const id = `tiktok`')).not.toEqual([])
-    expect(offences("if (p.platform === 'slack') {}")).not.toEqual([])
+    expect(offenses("const id = 'telegram'")).not.toEqual([])
+    expect(offenses('const id = "mastodon"')).not.toEqual([])
+    expect(offenses('const id = `tiktok`')).not.toEqual([])
+    expect(offenses("if (p.platform === 'slack') {}")).not.toEqual([])
   })
 
   it('catch email and x only where they name a platform', () => {
-    expect(offences("if (a.platform === 'x') {}")).not.toEqual([])
-    expect(offences('if ("email" !== id) {}')).not.toEqual([])
-    expect(offences("switch (id) { case 'email': break }")).not.toEqual([])
-    expect(offences("const a = { platform: 'x' }")).not.toEqual([])
-    expect(offences('const a = { platform_id: "email" }')).not.toEqual([])
+    expect(offenses("if (a.platform === 'x') {}")).not.toEqual([])
+    expect(offenses('if ("email" !== id) {}')).not.toEqual([])
+    expect(offenses("switch (id) { case 'email': break }")).not.toEqual([])
+    expect(offenses("const a = { platform: 'x' }")).not.toEqual([])
+    expect(offenses('const a = { platform_id: "email" }')).not.toEqual([])
   })
 
   it('let ordinary uses of email and x through', () => {
-    expect(offences('<input type="email" autoComplete="email" />')).toEqual([])
-    expect(offences("const axis = { dataKey: 'x' }")).toEqual([])
-    expect(offences("t('delegations:grant.email')")).toEqual([])
-    expect(offences("const label = 'Their email'")).toEqual([])
+    expect(offenses('<input type="email" autoComplete="email" />')).toEqual([])
+    expect(offenses("const axis = { dataKey: 'x' }")).toEqual([])
+    expect(offenses("t('delegations:grant.email')")).toEqual([])
+    expect(offenses("const label = 'Their email'")).toEqual([])
   })
 
   it('do not match inside a longer word', () => {
-    expect(offences("const a = 'telegrams'")).toEqual([])
-    expect(offences("const a = 'xylophone'")).toEqual([])
+    expect(offenses("const a = 'telegrams'")).toEqual([])
+    expect(offenses("const a = 'xylophone'")).toEqual([])
   })
 })

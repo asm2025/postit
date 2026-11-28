@@ -76,6 +76,9 @@ pub struct PostPatch {
     pub media: Option<Vec<PostMediaInput>>,
     /// The targets, replacing the ones inside the caller's limit; the others stay.
     pub targets: Option<Vec<AccountId>>,
+    /// The AI generation this change was made from; it links to the post when the version
+    /// check passes. A generation already linked to this post is accepted again.
+    pub generation: Option<AiGenerationId>,
 }
 
 /// A post with everything the caller can see of it.
@@ -301,7 +304,8 @@ impl PostService {
     /// [`PublishingError::VersionConflict`], [`PublishingError::PostLocked`] while a job holds
     /// the post, [`PublishingError::AccountNotInScope`] for a target outside the limit or when
     /// an override or unfinished delivery belongs to an account outside it, and
-    /// [`PublishingError::NotFound`].
+    /// [`PublishingError::NotFound`], also for a `generation` the owner does not have or one
+    /// linked to another post.
     pub async fn update(
         &self,
         scope: &OwnerScope,
@@ -341,6 +345,11 @@ impl PostService {
         }
         if let Some(targets) = &patch.targets {
             PostRepo::set_targets(&mut tx, &locked, targets).await?;
+        }
+        if let Some(generation) = patch.generation
+            && !AiGenerationRepo::link_to(&mut tx, scope, generation, id).await?
+        {
+            return Err(PublishingError::NotFound);
         }
         tx.commit().await?;
         self.get(scope, id).await

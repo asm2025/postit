@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { isolate } from '@/i18n/bidi'
 import { LanguageSwitch } from '@/i18n/LanguageSwitch'
 import { MULTILINGUAL } from '@/i18n/locales'
+import { AiPromptsSetting } from './AiPromptsSetting'
 import { NotificationSettings } from './NotificationSettings'
 import { useSignOut } from './useSignOut'
 import { useMe } from './useMe'
@@ -59,6 +60,7 @@ export function ProfilePage() {
         )}
       </p>
       <NotificationSettings />
+      <AiPromptsSetting />
       <Button variant="outline" className="self-start" onClick={signOut}>
         {t('common:actions.signOut')}
       </Button>

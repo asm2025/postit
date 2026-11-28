@@ -13,6 +13,7 @@ import {
   Plug,
   Radio,
   Share2,
+  Sparkles,
   User,
   UserCheck,
   Users,
@@ -25,11 +26,13 @@ import { Eyebrow } from '@/components/kit/Eyebrow'
 import { Logo } from '@/components/Logo'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useConfig } from '@/config/ConfigContext'
+import { useAiAvailable } from '@/features/ai/queries'
 import { useMe } from '@/features/me/useMe'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useNotification } from '@/features/notifications/queries'
 import { useOpenNotification } from '@/features/notifications/useOpenNotification'
 import { useWorkspace } from '@/workspace/context'
+import { useAccess } from '@/workspace/useAccess'
 import { WorkspaceBanner } from '@/workspace/WorkspaceBanner'
 import { WorkspaceSwitcher } from '@/workspace/WorkspaceSwitcher'
 import { useSignOut } from '@/features/me/useSignOut'
@@ -77,6 +80,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const isAdmin = me.data?.role === 'admin'
   const pending = usePendingCount(isAdmin)
   const failed = useFailedJobCount(isAdmin)
+  const access = useAccess()
+  // Providers are for people who can write posts, and only where the server has AI at all.
+  const showAi = useAiAvailable() === true && access.atLeast('edit')
   return (
     <nav aria-label={t('shell.mainNav')} className="flex flex-col gap-[22px]" onClick={onNavigate}>
       <div className="flex flex-col gap-0.5">
@@ -110,6 +116,11 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/brand" Icon={Palette}>
           {t('shell.brand')}
         </NavItem>
+        {showAi && (
+          <NavItem to="/ai" Icon={Sparkles}>
+            {t('shell.ai')}
+          </NavItem>
+        )}
         <NavItem to="/delegations" Icon={UserCheck}>
           {t('shell.delegations')}
         </NavItem>

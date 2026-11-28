@@ -158,3 +158,46 @@ describe('time zone', () => {
     expect(screen.queryByRole('group', { name: 'Time zone question' })).not.toBeInTheDocument()
   })
 })
+
+describe('AI prompts switch', () => {
+  function mockPrefs(over: Parameters<typeof preferencesFixture>[0] = {}) {
+    const saved = vi.fn()
+    const prefs = preferencesFixture(over)
+    server.use(
+      http.get(`${API}/api/v1/ai/presets`, () => HttpResponse.json([])),
+      http.get(`${API}/api/v1/me/preferences`, () => HttpResponse.json(prefs)),
+      http.put(`${API}/api/v1/me/preferences`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        saved(body)
+        return HttpResponse.json({ ...prefs, ...body })
+      }),
+    )
+    return saved
+  }
+
+  it('store prompts switch saves', async () => {
+    const saved = mockPrefs({ store_ai_prompts: false })
+    const user = userEvent.setup()
+    renderApp(<ProfilePage />)
+    const toggle = await screen.findByRole('switch', { name: 'Keep AI prompts' })
+    expect(toggle).not.toBeChecked()
+    expect(screen.getByText(/in your generation history for a while/)).toBeInTheDocument()
+    expect(screen.getByText(/applies to your own workspace only/)).toBeInTheDocument()
+    await user.click(toggle)
+    await waitFor(() => {
+      expect(saved).toHaveBeenCalledWith({ store_ai_prompts: true })
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'Keep AI prompts' })).toBeChecked()
+    })
+  })
+
+  it('no prompts switch without AI on the server', async () => {
+    mockPrefs()
+    server.use(http.get(`${API}/api/v1/ai/presets`, () => HttpResponse.json({ code: 'not_found' }, { status: 404 })))
+    renderApp(<ProfilePage />)
+    await screen.findByText('Ada Lovelace')
+    await screen.findByRole('switch', { name: /email/i }).catch(() => undefined)
+    expect(screen.queryByRole('switch', { name: 'Keep AI prompts' })).toBeNull()
+  })
+})

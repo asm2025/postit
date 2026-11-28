@@ -1,6 +1,7 @@
 import 'i18next'
 import type accounts from './en-US/accounts.json'
 import type admin from './en-US/admin.json'
+import type ai from './en-US/ai.json'
 import type agents from './en-US/agents.json'
 import type audit from './en-US/audit.json'
 import type brand from './en-US/brand.json'
@@ -40,6 +41,7 @@ declare module 'i18next' {
       queue: typeof queue
       brand: typeof brand
       campaigns: typeof campaigns
+      ai: typeof ai
     }
   }
 }

@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use postit_core::{
-    AccountId, CampaignId, FormatId, MediaAssetId, PostKind, PostOverride, ReplyTo, ScheduleInput,
-    Violation,
+    AccountId, AiGenerationId, CampaignId, FormatId, MediaAssetId, PostKind, PostOverride, ReplyTo,
+    ScheduleInput, Violation,
 };
 use postit_data::posts::{LastPublished, Post, PostMediaItem, PostOverrideRow, PostStatus};
 use postit_publishing::{
@@ -337,6 +337,9 @@ pub struct PatchPostRequest {
     /// The targets, replacing the ones the caller can see; targets outside a limited
     /// delegate's account limit stay.
     pub targets: Option<Vec<Uuid>>,
+    /// The AI generation this change was made from; it links to the post. A generation
+    /// already linked to this post is accepted again.
+    pub generation_id: Option<Uuid>,
 }
 
 impl PatchPostRequest {
@@ -362,6 +365,7 @@ impl PatchPostRequest {
             targets: self
                 .targets
                 .map(|ids| ids.into_iter().map(AccountId::from).collect()),
+            generation: self.generation_id.map(AiGenerationId::from),
         })
     }
 }

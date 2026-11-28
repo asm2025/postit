@@ -171,6 +171,22 @@ describe('composer state', () => {
     expect(state.base.text).toBe('AI text')
   })
 
+  it('applyDraft skips a target removed while the draft was written, so the draft can be saved clean', () => {
+    const state = run(
+      loaded({ text: 'old', targets: ['a1', 'a2'] }),
+      { type: 'setTargets', targets: ['a1'] },
+      {
+        type: 'applyDraft',
+        draft: draft({ overrides: { a1: { text: 'for a1' }, a2: { text: 'for a2' } } }),
+        generationId: 'g1',
+        sent: ['a1', 'a2'],
+      },
+    )
+    expect(state.overrides.a2).toBeUndefined()
+    expect(state.overrides.a1.patch).toEqual({ text: 'for a1' })
+    expect(changedOverrides(state)).toEqual({ put: ['a1'], remove: [] })
+  })
+
   it('saved records the generation', () => {
     const state = run(
       loaded(),
@@ -181,6 +197,187 @@ describe('composer state', () => {
     expect(state.generationId).toBe('g1')
     expect(state.saved?.generationId).toBe('g1')
     expect(isDirty(state)).toBe(false)
+  })
+
+  describe('undo', () => {
+    const generated = () =>
+      run(
+        loaded({ text: 'typed', tags: ['t'], targets: ['a1', 'a2'] }),
+        { type: 'setOverride', account: 'a2', override: { patch: { text: 'mine' }, options: { board: 'b' } } },
+        {
+          type: 'applyDraft',
+          draft: draft({ overrides: { a1: { text: 'for a1' }, a2: { text: 'for a2' } } }),
+          generationId: 'g1',
+          sent: ['a1', 'a2'],
+        },
+      )
+
+    it('undo restores the text before the draft', () => {
+      const before = loaded({ text: 'typed', tags: ['t'], targets: ['a1', 'a2'] })
+      const withOverride = reduce(before, {
+        type: 'setOverride',
+        account: 'a2',
+        override: { patch: { text: 'mine' }, options: { board: 'b' } },
+      })
+      const state = generated()
+      expect(state.base.text).toBe('AI text')
+      expect(state.beforeDraft).not.toBeNull()
+
+      const undone = reduce(state, { type: 'undoDraft' })
+      expect(undone.base).toEqual(withOverride.base)
+      expect(undone.overrides).toEqual(withOverride.overrides)
+      expect(undone.generationId).toBeNull()
+      expect(undone.beforeDraft).toBeNull()
+      expect(isDirty(undone)).toBe(true) // the override it holds is not saved
+    })
+
+    it('undo does nothing without a draft to undo', () => {
+      const state = loaded({ text: 'typed' })
+      expect(reduce(state, { type: 'undoDraft' })).toBe(state)
+    })
+
+    it('undo brings back an earlier generation, not a missing one', () => {
+      const first = reduce(loaded(), { type: 'applyDraft', draft: draft(), generationId: 'g1', sent: [] })
+      const second = reduce(first, {
+        type: 'applyDraft',
+        draft: draft({ post: { kind: 'post', text: 'AI text 2', tags: [], link: null, media: [] } }),
+        generationId: 'g2',
+        sent: [],
+      })
+      expect(reduce(second, { type: 'undoDraft' }).generationId).toBe('g1')
+    })
+
+    it('an edit after generating clears undo', () => {
+      for (const action of [
+        { type: 'setBase', patch: { text: 'more' } },
+        { type: 'setTargets', targets: ['a1'] },
+        { type: 'setOverride', account: 'a1', override: null },
+      ] as ComposerAction[]) {
+        expect(reduce(generated(), action).beforeDraft, action.type).toBeNull()
+      }
+    })
+
+    it('load clears undo, so undo never writes an older state over the server', () => {
+      const state = reduce(generated(), {
+        type: 'load',
+        post: postFixture({ text: 'theirs', version: 5 }),
+        etag: '"v5"',
+      })
+      expect(state.beforeDraft).toBeNull()
+      expect(reduce(state, { type: 'undoDraft' })).toBe(state)
+    })
+
+    it('undo survives a save', () => {
+      const saved = reduce(generated(), {
+        type: 'saved',
+        post: postFixture({ text: 'AI text', tags: ['ai'], version: 2, targets: ['a1', 'a2'] }),
+        etag: '"v2-x"',
+      })
+      expect(saved.beforeDraft).not.toBeNull()
+      const undone = reduce(saved, { type: 'undoDraft' })
+      expect(undone.base.text).toBe('typed')
+      expect(isDirty(undone)).toBe(true) // making the composer dirty again, as any edit would
+    })
+
+    it('undo survives a partial save step', () => {
+      const step = reduce(generated(), {
+        type: 'savedStep',
+        post: postFixture({ text: 'AI text', version: 2, targets: ['a1', 'a2'] }),
+        etag: '"v2-x"',
+        part: 'base',
+        generationId: 'g1',
+      })
+      expect(step.beforeDraft).not.toBeNull()
+    })
+  })
+
+  describe('generation_id on a patch', () => {
+    const draftFor = () =>
+      reduce(loaded({ text: 'old', targets: ['a1'] }), {
+        type: 'applyDraft',
+        draft: draft(),
+        generationId: 'g1',
+        sent: ['a1'],
+      })
+
+    it('is sent the first time after generating', () => {
+      expect(basePatch(draftFor())).toMatchObject({ text: 'AI text', generation_id: 'g1' })
+    })
+
+    it('is sent even when nothing else in the shared post changed', () => {
+      const state = reduce(loaded({ text: 'AI text', tags: ['ai'], targets: ['a1'], disclose_ai_generated: true }), {
+        type: 'applyDraft',
+        draft: draft(),
+        generationId: 'g1',
+        sent: ['a1'],
+      })
+      expect(basePatch(state)).toEqual({ generation_id: 'g1' })
+    })
+
+    it('is not sent again once saved', () => {
+      const saved = reduce(draftFor(), {
+        type: 'savedStep',
+        post: postFixture({
+          text: 'AI text',
+          tags: ['ai'],
+          disclose_ai_generated: true,
+          version: 2,
+          targets: ['a1'],
+        }),
+        etag: '"v2-x"',
+        part: 'base',
+        generationId: 'g1',
+      })
+      const edited = reduce(saved, { type: 'setBase', patch: { text: 'AI text, edited' } })
+      expect(basePatch(edited)).toEqual({ text: 'AI text, edited' })
+    })
+
+    it('is still sent for a draft that arrived while the save that sent an older one ran', () => {
+      const newer = reduce(draftFor(), {
+        type: 'applyDraft',
+        draft: draft({ post: { kind: 'post', text: 'AI text 2', tags: [], link: null, media: [] } }),
+        generationId: 'g2',
+        sent: ['a1'],
+      })
+      const answered = reduce(newer, {
+        type: 'savedStep',
+        post: postFixture({ text: 'AI text', tags: ['ai'], disclose_ai_generated: true, version: 2, targets: ['a1'] }),
+        etag: '"v2-x"',
+        part: 'base',
+        generationId: 'g1',
+      })
+      expect(answered.saved?.generationId).toBe('g1')
+      expect(basePatch(answered)).toMatchObject({ text: 'AI text 2', generation_id: 'g2' })
+    })
+
+    it('survives a conflict: reapplying the unsaved draft sends it again', () => {
+      const snapshot = snapshotOf(draftFor())
+      expect(snapshot.generationId).toBe('g1')
+      const reloaded = reduce(draftFor(), {
+        type: 'load',
+        post: postFixture({ text: 'theirs', version: 3, targets: ['a1'] }),
+        etag: '"v3"',
+      })
+      const back = reduce(reloaded, { type: 'reapply', snapshot })
+      expect(back.generationId).toBe('g1')
+      expect(basePatch(back)).toMatchObject({ text: 'AI text', generation_id: 'g1' })
+    })
+
+    it('a conflict does not carry a generation the server already linked', () => {
+      const linked = reduce(draftFor(), {
+        type: 'savedStep',
+        post: postFixture({ text: 'AI text', tags: ['ai'], disclose_ai_generated: true, version: 2, targets: ['a1'] }),
+        etag: '"v2-x"',
+        part: 'base',
+        generationId: 'g1',
+      })
+      expect(snapshotOf(linked).generationId).toBeNull()
+    })
+
+    it('is not sent for a draft that never came from AI', () => {
+      const state = reduce(loaded({ targets: ['a1'] }), { type: 'setBase', patch: { text: 'typed' } })
+      expect(basePatch(state)).toEqual({ text: 'typed' })
+    })
   })
 
   it('savedStep keeps finished parts out of the next save', () => {
@@ -197,6 +394,7 @@ describe('composer state', () => {
       post: postFixture({ text: 'changed', version: 2, targets: ['a1'] }),
       etag: '"v2-a"',
       part: 'base',
+      generationId: null,
     })
     expect(basePatch(afterBase)).toEqual({})
     expect(changedOverrides(afterBase).put).toEqual(['a1'])
@@ -212,6 +410,7 @@ describe('composer state', () => {
       }),
       etag: '"v3-b"',
       part: { account: 'a1' },
+      generationId: null,
     })
     expect(changedOverrides(afterOverride)).toEqual({ put: [], remove: [] })
     expect(isDirty(afterOverride)).toBe(false)
@@ -230,6 +429,7 @@ describe('composer state', () => {
       post: postFixture({ id: 'p9', text: 'new', targets: ['a1'] }),
       etag: '"v1-a"',
       part: 'base',
+      generationId: null,
     })
 
     expect(created.postId).toBe('p9')

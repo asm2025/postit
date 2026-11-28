@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
@@ -5,6 +6,7 @@ import { setLocale } from '@/i18n'
 import { DangerZone } from './DangerZone'
 import { DataTable } from './DataTable'
 import { OptionSelect } from './OptionSelect'
+import { SecretInput } from './SecretInput'
 import { TablePagination } from './TablePagination'
 import { columnHelper } from './tableColumns'
 
@@ -157,5 +159,33 @@ describe('DangerZone', () => {
       'bottom-0',
       'mt-auto',
     )
+  })
+})
+
+describe('SecretInput', () => {
+  function Field({ disabled }: { disabled?: boolean }) {
+    const [value, setValue] = useState('')
+    return <SecretInput aria-label="Key" value={value} onChange={setValue} disabled={disabled} />
+  }
+
+  it('masks what is typed and shows it on request, then masks it again', async () => {
+    const user = userEvent.setup()
+    render(<Field />)
+    const input = screen.getByLabelText('Key')
+    expect(input).toHaveAttribute('type', 'password')
+    expect(input).toHaveAttribute('autocomplete', 'off')
+    expect(input).toHaveValue('')
+    await user.type(input, 'sk-123')
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    expect(input).toHaveAttribute('type', 'text')
+    expect(input).toHaveValue('sk-123')
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(input).toHaveAttribute('type', 'password')
+  })
+
+  it('keeps the key left-to-right and cannot be toggled while disabled', () => {
+    render(<Field disabled />)
+    expect(screen.getByLabelText('Key')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByRole('button', { name: 'Show' })).toBeDisabled()
   })
 })

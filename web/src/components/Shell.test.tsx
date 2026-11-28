@@ -194,3 +194,39 @@ describe('in a right-to-left language', () => {
     expect(container.querySelector('[class*="ms-"], [class*="me-"], [class*="ps-"], [class*="pe-"]')).not.toBeNull()
   })
 })
+
+describe('AI providers item', () => {
+  const withAi = () => {
+    server.use(http.get(`${API}/api/v1/ai/presets`, () => HttpResponse.json([])))
+  }
+  const acting = (level: 'view' | 'edit' | 'publish') => ({
+    actAs: OLIVE,
+    workspaces: [ownWorkspaceFixture(), delegatedWorkspaceFixture(OLIVE, { level })],
+  })
+
+  it('shows for the owner and for an edit delegate when the server has AI', async () => {
+    mock('member')
+    withAi()
+    const { unmount } = renderApp(null, { routes: app() })
+    expect(await screen.findByRole('link', { name: 'AI providers' })).toHaveAttribute('href', '/ai')
+    unmount()
+    renderApp(null, { routes: app(), ...acting('edit') })
+    expect(await screen.findByRole('link', { name: 'AI providers' })).toBeInTheDocument()
+  })
+
+  it('view delegate has no AI providers nav item', async () => {
+    mock('member')
+    withAi()
+    renderApp(null, { routes: app(), ...acting('view') })
+    expect(await screen.findByText('page body')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'AI providers' })).not.toBeInTheDocument()
+  })
+
+  it('is absent on a server without AI', async () => {
+    mock('member')
+    renderApp(null, { routes: app() })
+    expect(await screen.findByText('page body')).toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Delegations' })
+    expect(screen.queryByRole('link', { name: 'AI providers' })).not.toBeInTheDocument()
+  })
+})

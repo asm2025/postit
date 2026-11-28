@@ -1,5 +1,11 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
+import type { RouteObject } from 'react-router'
+import { AddProviderPage } from '@/features/ai/AddProviderPage'
+import { HistoryPage as AiHistoryPage } from '@/features/ai/HistoryPage'
+import { ProviderPage } from '@/features/ai/ProviderPage'
+import { ProvidersPage } from '@/features/ai/ProvidersPage'
+import { RequireAi } from '@/features/ai/RequireAi'
 import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
 import { MediaPage } from '@/features/media/MediaPage'
@@ -9,15 +15,23 @@ import {
   accountFixture,
   API,
   delegatedWorkspaceFixture,
+  meFixture,
   ownWorkspaceFixture,
   platformFixture,
   postFixture,
 } from '@/test/fixtures'
+import {
+  aiDelegateProviderFixture,
+  aiGenerationFixture,
+  aiOwnerProviderFixture,
+  aiPresetFixture,
+} from '@/test/aiFixtures'
 import { deliveryFixture, jobFixture, mockJobServer } from '@/test/jobsServer'
 import { mockPostsServer } from '@/test/postsServer'
 import { renderRouted } from '@/test/render'
 import { server } from '@/test/server'
 import { mediaFixture } from '@/test/uploadServer'
+import { RequireOwn } from '@/workspace/RequireOwn'
 import { ComposerRoute } from './ComposerPage'
 import { DraftsPage } from './DraftsPage'
 
@@ -51,11 +65,44 @@ interface Row {
   route: string
   path: string
   element: React.ReactElement
-  mock: () => void
+  /** Sets up the server; the AI routes answer by who asks (a delegate sees names and models only). */
+  mock: (who: Who) => void
   /** Waits for the page to be ready. */
-  ready: () => Promise<unknown>
-  actions: Record<string, { name: string | RegExp; role?: 'button' | 'link'; who: Record<Who, boolean> }>
+  ready: (who: Who) => Promise<unknown>
+  /** The route tree, for a page that sits under the AI and owner-only gates. */
+  routes?: RouteObject[]
+  actions: Record<string, { name: string | RegExp; role?: 'button' | 'link' | 'table'; who: Record<Who, boolean> }>
 }
+
+/** What the AI routes were asked, so a page can wait for the answers that decide what it shows. */
+const aiAsked = { presets: false, providers: false }
+
+/** A server with AI: the owner's view of one provider, or the delegate's names-and-models view of it. */
+function mockAi(who: Who, name = 'Mine AI') {
+  aiAsked.presets = false
+  aiAsked.providers = false
+  server.use(
+    http.get(`${API}/api/v1/ai/presets`, () => {
+      aiAsked.presets = true
+      return HttpResponse.json([aiPresetFixture({ key: 'hosted-one', name: 'Hosted One' })])
+    }),
+    http.get(`${API}/api/v1/ai/providers`, () => {
+      aiAsked.providers = true
+      return HttpResponse.json([
+        who === 'owner' ? aiOwnerProviderFixture({ id: 'p-1', name }) : aiDelegateProviderFixture({ id: 'p-1', name }),
+      ])
+    }),
+    http.get(`${API}/api/v1/ai/providers/p-1`, () => HttpResponse.json(aiOwnerProviderFixture({ id: 'p-1', name }))),
+    http.get(`${API}/api/v1/ai/generations`, () =>
+      HttpResponse.json({ data: [aiGenerationFixture()], page: 1, page_size: 20, total: 1 }),
+    ),
+    http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())),
+    http.get(`${API}/api/v1/delegations`, () => HttpResponse.json({ data: [], page: 1, page_size: 100, total: 0 })),
+  )
+}
+
+const OWNER_ONLY = { owner: true, view: false, edit: false, publish: false, limited: false }
+const OWNER_ONLY_TEXT = 'Only the workspace owner can do this'
 
 const editUp = { owner: true, view: false, edit: true, publish: true, limited: true }
 const publishUp = { owner: true, view: false, edit: false, publish: true, limited: true }
@@ -79,16 +126,27 @@ const rows: Row[] = [
     route: '/compose/p1',
     path: '/compose/:postId',
     element: <ComposerRoute />,
-    mock: () => {
+    mock: (who) => {
       mockPostsServer({
         post: postFixture({ id: 'p1', targets: ['a1'], has_live_history: true }),
         accounts,
         platforms: [platformFixture('p1', 'Chirper')],
       })
+      mockAi(who)
     },
-    ready: () => screen.findByLabelText('What do you want to say?'),
+    ready: async (who) => {
+      await screen.findByLabelText('What do you want to say?')
+      await waitFor(() => {
+        expect(aiAsked.presets).toBe(true)
+      })
+      // A caller who cannot write never asks for providers; everyone else waits for the panel and the switch.
+      if (who === 'view') await new Promise((resolve) => setTimeout(resolve, 30))
+      else await screen.findByRole('button', { name: 'Let AI write it' })
+    },
     actions: {
       'edit the text': { name: 'Add files', who: editUp },
+      'write with AI': { name: 'Write with AI', who: editUp },
+      'let AI write it': { name: 'Let AI write it', who: editUp },
       publish: { name: 'Publish', who: editUp },
       // The post has live history, so deleting it needs `publish` whatever its status.
       delete: { name: 'Delete', who: publishUp },
@@ -183,15 +241,92 @@ const rows: Row[] = [
       },
     },
   },
+  {
+    page: 'AI providers',
+    route: '/ai',
+    path: '/ai',
+    element: <ProvidersPage />,
+    routes: [{ element: <RequireAi />, children: [{ path: '/ai', element: <ProvidersPage /> }] }],
+    mock: (who) => {
+      mockAi(who)
+    },
+    ready: async (who) => {
+      await screen.findByRole('heading', { name: 'AI providers' })
+      // A view caller is told it needs edit access instead; everyone else waits for the list.
+      if (who !== 'view') await screen.findByRole('table', { name: 'AI providers' })
+    },
+    actions: {
+      'see the providers': { name: 'AI providers', role: 'table', who: { ...editUp, view: false } },
+      'add a provider': { name: 'Add provider', role: 'link', who: OWNER_ONLY },
+      'read the history': { name: 'Generation history', role: 'link', who: OWNER_ONLY },
+    },
+  },
+  {
+    page: 'AI add provider',
+    route: '/ai/new',
+    path: '/ai/new',
+    element: <AddProviderPage />,
+    routes: [
+      {
+        element: <RequireAi />,
+        children: [{ element: <RequireOwn />, children: [{ path: '/ai/new', element: <AddProviderPage /> }] }],
+      },
+    ],
+    mock: (who) => {
+      mockAi(who)
+    },
+    ready: () => screen.findByText(new RegExp(`^(Add an AI provider|${OWNER_ONLY_TEXT})$`)),
+    actions: { 'choose a preset': { name: 'Choose Hosted One', who: OWNER_ONLY } },
+  },
+  {
+    page: 'AI provider',
+    route: '/ai/p-1',
+    path: '/ai/:id',
+    element: <ProviderPage />,
+    routes: [
+      {
+        element: <RequireAi />,
+        children: [{ element: <RequireOwn />, children: [{ path: '/ai/:id', element: <ProviderPage /> }] }],
+      },
+    ],
+    mock: (who) => {
+      mockAi(who)
+    },
+    ready: () => screen.findByText(new RegExp(`^(Mine AI|${OWNER_ONLY_TEXT})$`)),
+    actions: {
+      'test the connection': { name: 'Test connection', who: OWNER_ONLY },
+      'delete the provider': { name: 'Delete', who: OWNER_ONLY },
+    },
+  },
+  {
+    page: 'AI history',
+    route: '/ai/history',
+    path: '/ai/history',
+    element: <AiHistoryPage />,
+    routes: [
+      {
+        element: <RequireAi />,
+        children: [{ element: <RequireOwn />, children: [{ path: '/ai/history', element: <AiHistoryPage /> }] }],
+      },
+    ],
+    mock: (who) => {
+      mockAi(who)
+    },
+    ready: async (who) => {
+      await screen.findByText(new RegExp(`^(Generation history|${OWNER_ONLY_TEXT})$`))
+      if (who === 'owner') await screen.findByRole('table', { name: 'Generation history' })
+    },
+    actions: { 'read the history': { name: 'Generation history', role: 'table', who: OWNER_ONLY } },
+  },
 ]
 
 const WHO: Who[] = ['owner', 'view', 'edit', 'publish', 'limited']
 
 describe.each(rows)('$page page', (row) => {
   it.each(WHO)('shows each gated action exactly to those who may use it: %s', async (who) => {
-    row.mock()
-    renderRouted([{ path: row.path, element: row.element }], { route: row.route, ...workspaceFor(who) })
-    await row.ready()
+    row.mock(who)
+    renderRouted(row.routes ?? [{ path: row.path, element: row.element }], { route: row.route, ...workspaceFor(who) })
+    await row.ready(who)
 
     for (const [label, action] of Object.entries(row.actions)) {
       const found = screen.queryByRole(action.role ?? 'button', { name: action.name })
@@ -203,7 +338,7 @@ describe.each(rows)('$page page', (row) => {
 describe('the job page, per delivery', () => {
   it('a limited delegate gets actions only on the deliveries in the limit', async () => {
     const row = rows.find((r) => r.page === 'job')
-    row?.mock()
+    row?.mock('limited')
     renderRouted([{ path: '/publish-jobs/:id', element: <PublishJobPage /> }], {
       route: '/publish-jobs/j1',
       ...workspaceFor('limited'),
@@ -214,5 +349,50 @@ describe('the job page, per delivery', () => {
     const cafe = screen.getByText('Café').closest('li') as HTMLElement
     expect(within(shop).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(within(cafe).queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+})
+
+// A server built without the `ai` feature answers every `/ai` route with 404; the app then shows no AI
+// anywhere: no page, no panel, no mode switch.
+describe.each(WHO)('on a server without AI (%s)', (who) => {
+  it.each(['/ai', '/ai/new', '/ai/p-1', '/ai/history'])('%s is not found', async (route) => {
+    // The default test server answers the presets route with 404, as such a server does.
+    renderRouted(
+      [
+        {
+          element: <RequireAi />,
+          children: [
+            { path: '/ai', element: <ProvidersPage /> },
+            {
+              element: <RequireOwn />,
+              children: [
+                { path: '/ai/new', element: <AddProviderPage /> },
+                { path: '/ai/:id', element: <ProviderPage /> },
+                { path: '/ai/history', element: <AiHistoryPage /> },
+              ],
+            },
+          ],
+        },
+      ],
+      { route, ...workspaceFor(who) },
+    )
+    expect(await screen.findByText('AI drafting is not available on this server.')).toBeInTheDocument()
+  })
+
+  it('the composer has no AI panel and no switch, and ignores ?mode=ai', async () => {
+    mockPostsServer({
+      post: postFixture({ id: 'p1', targets: ['a1'] }),
+      accounts,
+      platforms: [platformFixture('p1', 'Chirper')],
+    })
+    renderRouted([{ path: '/compose/:postId', element: <ComposerRoute /> }], {
+      route: '/compose/p1?mode=ai',
+      ...workspaceFor(who),
+    })
+    await screen.findByLabelText('What do you want to say?')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(screen.queryByRole('button', { name: 'Write with AI' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Let AI write it' })).toBeNull()
+    expect(screen.queryByLabelText('What should the posts be about?')).toBeNull()
   })
 })

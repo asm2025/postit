@@ -1,5 +1,4 @@
-import { Eye, EyeOff } from 'lucide-react'
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -8,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { agentText } from '@/i18n/agentText'
 import { fromLocalInput, toLocalInput } from './datetime'
 import { OptionSelect } from './OptionSelect'
+import { SecretInput } from './SecretInput'
 import { isVisible, type SchemaFieldSpec } from './schema'
 
 interface Props {
@@ -220,43 +220,5 @@ function Messages({
         </p>
       ) : null}
     </>
-  )
-}
-
-/** A password-style input that is never filled from outside, with a button to see what was typed. */
-function SecretInput({
-  value,
-  onChange,
-  ...rest
-}: { value: string; onChange: (value: string) => void } & Omit<ComponentProps<'input'>, 'value' | 'onChange'>) {
-  const { t } = useTranslation()
-  const [shown, setShown] = useState(false)
-  const Icon = shown ? EyeOff : Eye
-  return (
-    <div className="relative">
-      <Input
-        {...rest}
-        type={shown ? 'text' : 'password'}
-        autoComplete="off"
-        value={value}
-        className="pe-11"
-        dir="ltr"
-        onChange={(e) => {
-          onChange(e.target.value)
-        }}
-      />
-      <button
-        type="button"
-        aria-label={shown ? t('schema.hide') : t('schema.show')}
-        aria-pressed={shown}
-        disabled={rest.disabled}
-        onClick={() => {
-          setShown((s) => !s)
-        }}
-        className="absolute inset-y-0 end-0 flex size-11 cursor-pointer items-center justify-center text-muted-foreground"
-      >
-        <Icon className="size-4" aria-hidden="true" />
-      </button>
-    </div>
   )
 }

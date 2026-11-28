@@ -1,12 +1,16 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useBlocker, useNavigate, useParams } from 'react-router'
+import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { PageHeader } from '@/components/kit/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { AiPanel } from '@/features/ai/AiPanel'
+import { useAiAvailable, useAiProviders, type Generation } from '@/features/ai/queries'
+import { RandomMode } from '@/features/ai/RandomMode'
+import { wouldReplace } from '@/features/ai/generateRequest'
 import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useAccess } from '@/workspace/useAccess'
 import { PublishDialog } from '@/features/publish/PublishDialog'
@@ -56,6 +60,24 @@ function Composer() {
   const composer = useComposer()
   const { state, dirty, saving } = composer
   const canEdit = access.atLeast('edit')
+  const aiAvailable = useAiAvailable()
+  const aiOn = canEdit && aiAvailable === true
+  const providers = useAiProviders(aiOn)
+  const [params, setParams] = useSearchParams()
+  // Random mode is the `?mode=ai` search parameter; where there is no AI to use, the parameter is ignored.
+  const randomMode = aiOn && params.get('mode') === 'ai'
+  const hasProvider = providers.isSuccess && providers.data.length > 0
+  const [switching, setSwitching] = useState(false)
+  const [fromRandom, setFromRandom] = useState<Generation | null>(null)
+  const setMode = (mode: 'write' | 'ai') => {
+    const next = new URLSearchParams(params)
+    if (mode === 'ai') {
+      // The panel remounts on the way back: a result shown from an earlier random run is not news any more.
+      setFromRandom(null)
+      next.set('mode', 'ai')
+    } else next.delete('mode')
+    setParams(next, { replace: true })
+  }
   const canDelete = state.hasLiveHistory ? access.atLeast('publish') : canEdit
   const remove = useDeletePost()
   const [deleting, setDeleting] = useState(false)
@@ -140,6 +162,34 @@ function Composer() {
                   {dirty || state.postId === null ? t('publish:saveAndPublish') : t('publish:button')}
                 </Button>
               )}
+              {/* Random mode keeps its way back when the providers could not be read; with none, it has its own. */}
+              {aiOn && (hasProvider || (randomMode && providers.isError)) && (
+                <div role="group" aria-label={t('compose:mode.label')} className="flex gap-1">
+                  <Button
+                    variant={randomMode ? 'outline' : 'default'}
+                    size="sm"
+                    aria-pressed={!randomMode}
+                    onClick={() => {
+                      setMode('write')
+                    }}
+                  >
+                    {t('compose:mode.manual')}
+                  </Button>
+                  <Button
+                    variant={randomMode ? 'default' : 'outline'}
+                    size="sm"
+                    aria-pressed={randomMode}
+                    onClick={() => {
+                      // Any text AI would write over, saved or not, shared or one account's own: ask once, here.
+                      const hasText = state.base.text.trim() !== '' || wouldReplace(state, state.targets)
+                      if (!randomMode && hasText) setSwitching(true)
+                      else setMode('ai')
+                    }}
+                  >
+                    {t('compose:mode.ai')}
+                  </Button>
+                </div>
+              )}
               <span role="status" className="text-sm text-muted-foreground">
                 {dirty ? t('compose:page.unsaved') : state.postId ? t('compose:page.allSaved') : ''}
               </span>
@@ -186,10 +236,32 @@ function Composer() {
       )}
       <SaveProblem error={composer.saveError} postId={state.postId} />
 
-      <TargetPicker readOnly={!canEdit} />
-      <PostEditor readOnly={!canEdit} counters={<SharedCounters />} />
-      <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} />
-      {canEdit && <ValidationSection validation={validation} onFix={onFix} />}
+      {randomMode ? (
+        <RandomMode
+          onBack={() => {
+            setMode('write')
+          }}
+          onDone={(result) => {
+            setFromRandom(result)
+            setMode('write')
+          }}
+        />
+      ) : (
+        <>
+          <TargetPicker readOnly={!canEdit} />
+          {aiOn && (
+            <AiPanel
+              key={fromRandom?.generation_id ?? 'panel'}
+              onFix={onFix}
+              initialResult={fromRandom}
+              initiallyOpen={fromRandom !== null}
+            />
+          )}
+          <PostEditor readOnly={!canEdit} counters={<SharedCounters />} />
+          <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} />
+          {canEdit && <ValidationSection validation={validation} onFix={onFix} />}
+        </>
+      )}
 
       {state.postId && publishing && (
         // Mounted per opening: a tick, a time, or a choice from the last one never carries over.
@@ -214,6 +286,19 @@ function Composer() {
         }}
         onConfirm={() => {
           if (blocker.state === 'blocked') blocker.proceed()
+        }}
+      />
+      <ConfirmDialog
+        open={switching}
+        title={t('compose:mode.switchTitle')}
+        description={t('compose:mode.switchBody')}
+        confirmLabel={t('compose:mode.switchConfirm')}
+        onCancel={() => {
+          setSwitching(false)
+        }}
+        onConfirm={() => {
+          setSwitching(false)
+          setMode('ai')
         }}
       />
       <ConfirmDialog
@@ -259,6 +344,8 @@ function Composer() {
 export function ComposerRoute() {
   const { t } = useTranslation('compose')
   const navigate = useNavigate()
+  // The first save moves to the post's own address; the mode (`?mode=ai`) goes with it.
+  const { search } = useLocation()
   const param = useParams().postId ?? 'new'
   const [session, setSession] = useState(() => ({ param, key: crypto.randomUUID() }))
   const [created, setCreated] = useState<string | null>(null)
@@ -287,7 +374,7 @@ export function ComposerRoute() {
       initial={post.data}
       onCreated={(newId) => {
         setCreated(newId)
-        void navigate(`/compose/${newId}`, { replace: true })
+        void navigate(`/compose/${newId}${search}`, { replace: true })
       }}
     >
       <Composer />

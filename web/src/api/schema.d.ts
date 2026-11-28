@@ -2154,11 +2154,15 @@ export interface paths {
         head?: never;
         /**
          * Changes a post. Needs `edit` and `If-Match`. Targets outside a limited delegate's account
-         *     limit stay. A post an unfinished or scheduled publish job holds is `post_locked`.
+         *     limit stay. A post an unfinished or scheduled publish job holds is `post_locked`. With
+         *     `generation_id`, links the AI generation the change was made from; one already linked to
+         *     this post is accepted again, and a patch with only `generation_id` does not change the
+         *     version.
          * @description # Errors
          *
          *     403 `account_not_in_scope` when an override or unfinished delivery belongs to an account
-         *     outside the delegate's limit; 404; 409 `post_locked`; 412 `version_conflict`; 428
+         *     outside the delegate's limit; 404 (also for a generation that is not the owner's or is
+         *     linked to another post); 409 `post_locked`; 412 `version_conflict`; 428
          *     `precondition_required`.
          */
         patch: operations["patch_post"];
@@ -4945,6 +4949,12 @@ export interface components {
             campaign_id?: string | null;
             /** @description Whether the post says it was made with AI. */
             disclose_ai_generated?: boolean | null;
+            /**
+             * Format: uuid
+             * @description The AI generation this change was made from; it links to the post. A generation
+             *     already linked to this post is accepted again.
+             */
+            generation_id?: string | null;
             /** @description The link, or `null` to remove it. */
             link?: string | null;
             /** @description The attachments, replacing the earlier ones. */
