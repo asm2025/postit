@@ -23,10 +23,31 @@ const PLATFORM_IDS = [
 const AMBIGUOUS = ['email', 'x']
 const DISTINCTIVE = PLATFORM_IDS.filter((id) => !AMBIGUOUS.includes(id))
 
+// The AI provider presets the server lists (`GET /ai/presets`) are data too: names, guide links, notes, and the
+// local flag come from it. These are the keys of `PRESETS` in backend/crates/drafter/src/presets.rs; a preset
+// added there is added here too.
+const AI_PRESET_KEYS = [
+  'gemini',
+  'openai',
+  'anthropic',
+  'openrouter',
+  'routellm',
+  'minimax',
+  'moonshot',
+  'nvidia',
+  'deepseek',
+  'zai',
+  'ollama',
+  'llamacpp',
+  'vllm',
+  'lmstudio',
+]
+
 const quoted = (ids: string[]) => `['"\`](?:${ids.join('|')})['"\`]`
 const RULES: { re: RegExp; why: string }[] = [
   // The distinctive IDs fail as any quoted string literal.
   { re: new RegExp(quoted(DISTINCTIVE)), why: 'a platform ID as a string literal' },
+  { re: new RegExp(quoted(AI_PRESET_KEYS)), why: 'an AI preset key as a string literal' },
   // The ambiguous ones fail only where they name a platform.
   {
     re: new RegExp(`[!=]==?\\s*${quoted(AMBIGUOUS)}|${quoted(AMBIGUOUS)}\\s*[!=]==?`),
@@ -61,6 +82,17 @@ it('no feature or component names a platform', () => {
 })
 
 describe('the rules', () => {
+  it('catch an AI preset key in any quotes', () => {
+    expect(offences("const key = 'openai'")).not.toEqual([])
+    expect(offences('if (p.preset === "anthropic") {}')).not.toEqual([])
+    expect(offences('const key = `gemini`')).not.toEqual([])
+  })
+
+  it('let the protocol names and prose through', () => {
+    expect(offences("const protocol = 'openai-compatible'")).toEqual([])
+    expect(offences("const text = 'Needs an openai account'")).toEqual([])
+  })
+
   it('catch a distinctive ID in any quotes', () => {
     expect(offences("const id = 'telegram'")).not.toEqual([])
     expect(offences('const id = "mastodon"')).not.toEqual([])
