@@ -182,5 +182,16 @@
     "unset": "Not set",
     "show": "Show",
     "hide": "Hide"
+  },
+  "colors": {
+    "none": "None",
+    "red": "Red",
+    "orange": "Orange",
+    "amber": "Amber",
+    "green": "Green",
+    "teal": "Teal",
+    "blue": "Blue",
+    "violet": "Violet",
+    "pink": "Pink"
   }
 }

@@ -1,0 +1,23 @@
+{
+  "counter": "{{used}} / {{max}}",
+  "problems": "Problems to fix",
+  "unknownAccount": "An account you cannot see",
+  "schedule": {
+    "date": "Date",
+    "time": "Time"
+  },
+  "fix": {
+    "shorten": "Shorten the text to {{max}}",
+    "removeMedia": "Remove this file",
+    "removeAllMedia": "Remove all files",
+    "fit": "Needs a {{aspect}} crop",
+    "trim": "Needs a video of {{seconds}} seconds or less"
+  },
+  "field": {
+    "text": "Text",
+    "link": "Link",
+    "tags": "Tags",
+    "media": "File {{n}}",
+    "option": "Option {{name}}"
+  }
+}

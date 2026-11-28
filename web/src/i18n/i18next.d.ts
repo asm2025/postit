@@ -4,6 +4,7 @@ import type admin from './en-US/admin.json'
 import type agents from './en-US/agents.json'
 import type audit from './en-US/audit.json'
 import type common from './en-US/common.json'
+import type compose from './en-US/compose.json'
 import type delegations from './en-US/delegations.json'
 import type home from './en-US/home.json'
 import type jobs from './en-US/jobs.json'
@@ -30,6 +31,7 @@ declare module 'i18next' {
       accounts: typeof accounts
       admin: typeof admin
       media: typeof media
+      compose: typeof compose
     }
   }
 }

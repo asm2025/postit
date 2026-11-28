@@ -6,6 +6,7 @@ import enAdmin from './en-US/admin.json'
 import enAgents from './en-US/agents.json'
 import enAudit from './en-US/audit.json'
 import enCommon from './en-US/common.json'
+import enCompose from './en-US/compose.json'
 import enDelegations from './en-US/delegations.json'
 import enHome from './en-US/home.json'
 import enJobs from './en-US/jobs.json'
@@ -50,6 +51,7 @@ export async function initI18n(): Promise<void> {
             accounts: enAccounts,
             admin: enAdmin,
             media: enMedia,
+            compose: enCompose,
           },
         },
         defaultNS,
@@ -67,6 +69,7 @@ export async function initI18n(): Promise<void> {
           'accounts',
           'admin',
           'media',
+          'compose',
         ],
         fallbackLng: 'en-US',
         supportedLngs: [...SUPPORTED],
