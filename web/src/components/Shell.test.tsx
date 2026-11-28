@@ -233,6 +233,62 @@ describe('pinned and unpinned sidebar', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
+  /** Longer than the overlay's auto-hide delay. */
+  const pastAutoHide = () => new Promise((resolve) => setTimeout(resolve, 500))
+
+  // These tests share one `userEvent.setup()`: the direct API starts every call from a fresh
+  // pointer, so moving off the sheet would never fire a leave.
+  it('hides an edge-opened overlay when the pointer leaves it', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    await user.hover(await screen.findByTestId('sidebar-edge'))
+    await user.hover(await screen.findByRole('dialog'))
+    await user.hover(screen.getByText('page body'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+
+  it('keeps an edge-opened overlay when the pointer comes back in time', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    await user.hover(await screen.findByTestId('sidebar-edge'))
+    const sheet = await screen.findByRole('dialog')
+    await user.hover(sheet)
+    await user.hover(screen.getByText('page body'))
+    await user.hover(sheet)
+    await pastAutoHide()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('keeps an edge-opened overlay once the user clicks inside it', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    await user.hover(await screen.findByTestId('sidebar-edge'))
+    await user.click(await screen.findByRole('dialog'))
+    await user.hover(screen.getByText('page body'))
+    await pastAutoHide()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('keeps a menu-opened overlay when the pointer leaves it', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    await user.click(await screen.findByRole('button', { name: 'Open menu' }))
+    await user.hover(await screen.findByRole('dialog'))
+    await user.hover(screen.getByText('page body'))
+    await pastAutoHide()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
   it('pinning from the overlay closes it, docks the sidebar, and keeps focus nearby', async () => {
     localStorage.setItem(PINNED_KEY, 'false')
     mock('member')

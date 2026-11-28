@@ -239,6 +239,9 @@ function useOpenFromPush() {
   }, [id, notification.data, notification.isError, open, navigate])
 }
 
+/** Grace time before an edge-opened overlay hides, so overshooting its edge does not close it. */
+const AUTO_HIDE_MS = 300
+
 export function Shell() {
   const { t } = useTranslation()
   const { workspaceKey } = useWorkspace()
@@ -261,6 +264,17 @@ export function Shell() {
     edgeArmed.current = false
     setOpen(false)
   }
+  /**
+   * An edge-opened overlay hides when the pointer leaves it, as an auto-hide panel does, until the
+   * user clicks or focuses inside it; a menu-opened one stays until dismissed.
+   */
+  const autoHide = useRef(false)
+  const hideTimer = useRef<number | undefined>(undefined)
+  const cancelHide = () => {
+    window.clearTimeout(hideTimer.current)
+    hideTimer.current = undefined
+  }
+  useEffect(() => cancelHide, [])
   const menuButton = useRef<HTMLButtonElement>(null)
   const unpinButton = useRef<HTMLButtonElement>(null)
   /** The button to focus once docking changes: the focused pin button is gone by then. */
@@ -287,6 +301,8 @@ export function Shell() {
       onOpenChange={(next) => {
         if (next) {
           hoverOpened.current = false
+          autoHide.current = false
+          cancelHide()
           setOpen(true)
         } else {
           closeSheet()
@@ -361,6 +377,8 @@ export function Shell() {
           onPointerEnter={() => {
             if (open || !edgeArmed.current) return
             hoverOpened.current = true
+            autoHide.current = true
+            cancelHide()
             setOpen(true)
           }}
         />
@@ -372,6 +390,21 @@ export function Shell() {
         className="p-4 pt-6 md:w-(--sidebar-overlay)! md:max-w-none!"
         onOpenAutoFocus={(event) => {
           if (hoverOpened.current) event.preventDefault()
+        }}
+        // React treats portaled children (the workspace switcher's list) as inside, so moving into
+        // them is not a leave.
+        onPointerEnter={cancelHide}
+        onPointerLeave={() => {
+          if (!autoHide.current) return
+          cancelHide()
+          hideTimer.current = window.setTimeout(() => {
+            setOpen(false)
+          }, AUTO_HIDE_MS)
+        }}
+        // A click or keyboard use inside focuses the sheet: from then on it stays until dismissed.
+        onFocus={() => {
+          autoHide.current = false
+          cancelHide()
         }}
         onCloseAutoFocus={(event) => {
           // Leave focus on the page after a hover open; with the menu button gone (docked), there is
