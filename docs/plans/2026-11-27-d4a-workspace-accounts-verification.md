@@ -56,3 +56,14 @@ its Papercut check for D4d.
   run alike), and nothing says the rows were connected; (b) "Connect the 1000 rows read" does not
   format the count ("1,000" elsewhere); (c) in the sidebar the workspace switcher overflows the
   15.5rem column with a long label (`SelectTrigger` is `w-fit whitespace-nowrap h-11`).
+- **Status 2026-11-29 (open, more done):** an agent walked Chrome on the Docker `-App` stack as
+  `member@postit.com` (signed in by the maintainer). Passed: in Postit Admin's workspace the
+  member's accounts view lists only `e2e-shop` with no Connect or Import; `/accounts/import` and
+  `/ai/new` show "Only the workspace owner can do this" with "Go to my workspace", which switches
+  back (banner gone); the acting workspace survives a reload. Defect (c) is fixed by `53e72103`:
+  the switcher measures 207px inside the 248px column with the owner's label. Still not done: the
+  mock OAuth connect, the 5 MiB byte limit, the revoke notice (needs both sessions open at once),
+  the Web Push click; defects (a) and (b) not rechecked. New finding: the acting workspace is per
+  tab (`sessionStorage`), so a link to an owner's post opened in a new tab answers "Something went
+  wrong / That post no longer exists." with Try again and Sign out, instead of saying the post is
+  in another workspace and offering the switch.

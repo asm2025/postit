@@ -46,3 +46,39 @@ Playwright run and its walk-through are waiting for you.
   conflict needs two live tabs. The live check of the plan's Task 13 (Step 2) was not done for the same
   reason.
 - **Trigger:** before merging D4b, after items 1 and 2.
+- **Status 2026-11-29 (open, partly done):** an agent walked Chrome on the Docker `-App` stack,
+  as the member in Postit Admin's workspace and then as the owner. Passed: the counter (41/500,
+  then 584/500); Check names the overrun and "Shorten the text to 500" opens the account's own
+  text with the cursor at 500 (it does not cut; by design in `fixes.ts`); Check then says "No
+  problems found."; save ("All changes saved."); the publish dialog; a 02:30 time on 2027-03-14
+  in America/New_York is refused with "doesn't exist ... because the clocks skip ahead then"; 01:30
+  on 2027-11-07 asks "Which one did you mean?" with -04:00 and -05:00; the two-tab conflict shows
+  "Your unsaved changes" with Reapply, Copy the text, Dismiss; a scheduled test run shows in the
+  queue and "Cancel job" (with its confirm) ends it Canceled ("1 canceled."). Not done: two
+  platforms (every owner account is Mock; needs a Mock Direct account), "remove a file" (no
+  media), retry a failed delivery and resolve an unknown one (dry runs ignore the mock's outcome
+  script, so they need a live publish to the mock, not done without the maintainer's go-ahead).
+  Defects found: (a) while the account zone is still the `UTC` default, the dialog shows the
+  browser's zone prefilled ("Time zone: Africa/Cairo") but reads the date and time in UTC
+  (`PublishDialog.tsx` uses `prefs.data?.timezone`), so 12:00 became 12:00 UTC (14:00 Cairo) and
+  the queue and job show "12:00 PM" with no zone; (b) picking a zone in the dialog saves it as the
+  account's zone at once, then the picker hides (`askZone`) and the dialog no longer names the zone
+  in force; (c) "Reapply my changes" replays the whole local state, so a field the other tab saved
+  (its link) is blanked, and the panel previews only the text, not the field actually changed (a
+  tag); (d) the gap and overlap messages show a raw ISO time ("2027-03-14T02:30:00"); (e) a
+  canceled delivery still shows "Next try Nov 30, 2026, 12:00 PM"; (f) after "Shorten" moved the
+  text into the account's own copy, the shared text still reads 584 / 500 in red.
+  Left behind: the draft "Verification walk draft. Do not publish." with its canceled test-run job
+  in Postit Admin's workspace, and `member@postit.com`'s saved time zone, now America/New_York
+  (was the `UTC` default).
+  Later the same night, with the maintainer's go-ahead, two live publishes to the mock as the
+  member: outcome "Permanent failure" ended Failed ("Last error: Will not work as is (remote)");
+  "Try again" asks "Send it again?" with a "Yes, send it again for real." tick, and the retry ran
+  (a second "Post failed" notice) but the job page shows no new attempt or time. Outcome "Response
+  lost after posting" with Reconcile "Cannot tell" went On hold ("It may or may not be live, and
+  postit cannot tell..."); "Mark what happened" offers "It is live" and "It did not go out", and
+  the second ended it Failed. Further findings: users see raw codes ("(outcome_unknown)",
+  "(remote)"), the resolved delivery keeps "Last error: Unclear whether it went out", and the job
+  page shows times in the saved zone ("Nov 28, 6:37 PM") while Notifications shows the same moment
+  in the browser's zone ("Nov 29, 1:37 AM"), neither labelled. The draft's mock options are left at
+  "Response lost after posting" / "Cannot tell".

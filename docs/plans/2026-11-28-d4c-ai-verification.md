@@ -45,6 +45,22 @@ Still open from earlier slices, and waiting for you: the D4a file
 - **Why an agent cannot do it:** it needs a signed-in browser on the dev stack and a real provider; the
   automated tests cover the states with mocked answers.
 - **Trigger:** before merging D4c.
+- **Status 2026-11-29 (open, partly done):** an agent walked Chrome on the Docker `-App` stack
+  (which sets `POSTIT__AI__ALLOW_PRIVATE_ENDPOINTS=true`) as the member and the owner. Passed:
+  as the delegate (`publish`) `/ai` reads "The workspace owner manages these providers." and
+  `/ai/new` is owner-only; in the member's own workspace the add page lists hosted and "On your own
+  machine" presets; adding Ollama (local) (`localhost:11434`, nothing listening in the container)
+  tests to "The provider is not available right now. Try again in a few minutes." (`unavailable`,
+  the server's own reason), and "Show all models" says the same and falls back to the settings;
+  the list, provider, add, and history pages with `dir="rtl"` forced put the sidebar on the right
+  with no overflow and headings at `start`, and `web/src/features/ai` has no physical left/right
+  classes; at 386px wide the panel opens as a right-side drawer (290px, full height) with its
+  close button. Not done: "Undo AI draft", the 429 wait, and a drawer with variants (need a
+  provider that answers); the private-endpoints-off half (needs a restart without the override).
+  Findings: local presets label their guide link "Get your key" (it points to ollama.com/download
+  and the like); neither the add nor the edit page lets a local preset's address be changed, so in
+  Docker `localhost` is the container and a server on the host is unreachable except through a
+  custom provider. Left behind: an "Ollama (local)" provider in the member's workspace.
 
 ## 4. A server built without AI
 
