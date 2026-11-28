@@ -12,5 +12,96 @@
     "address_refused": "postit may not reach this address. Local servers need the deployment to allow private addresses.",
     "invalid_response": "The provider sent an answer postit could not read. Check the address and the protocol.",
     "invalid_output": "The model's answer could not be turned into a post. Try again, or choose another model."
-  }
+  },
+  "title": "AI providers",
+  "addProvider": "Add provider",
+  "add": {
+    "title": "Add an AI provider",
+    "intro": "Pick where the writing comes from. postit tests the connection as soon as it is added.",
+    "hosted": "Hosted providers",
+    "local": "On your own machine",
+    "localNote": "Runs on your own machine",
+    "choose": "Choose {{name}}",
+    "getKey": "Get your key",
+    "subscription": "Needs a paid plan with this provider; a free account may not work.",
+    "customCard": "Custom provider",
+    "customHint": "Any service that speaks the OpenAI or Anthropic protocol.",
+    "back": "Back to providers",
+    "submit": "Add provider",
+    "adding": "Adding…",
+    "problems": "The provider was not added:",
+    "eitherOr": "Choose a preset or paste an entry, not both.",
+    "another": "Choose another provider"
+  },
+  "key": {
+    "label": "API key",
+    "labelOptional": "API key (optional for a local server)",
+    "help": "postit keeps the key sealed and never shows it again."
+  },
+  "defaultModel": {
+    "label": "Default model",
+    "optional": "Default model (optional)",
+    "help": "Used when a request does not name a model."
+  },
+  "custom": {
+    "label": "Provider entry",
+    "help": "Paste one provider entry in opencode format. Keys and headers are stored sealed.",
+    "notJson": "This is not valid JSON. Check the braces and quotes.",
+    "submit": "Add custom provider"
+  },
+  "provider": {
+    "notFound": "This provider does not exist.",
+    "back": "Back to providers",
+    "isDefault": "Default",
+    "fact": {
+      "preset": "Provider",
+      "protocol": "Protocol",
+      "baseUrl": "Address",
+      "key": "Key",
+      "headers": "Headers",
+      "defaultModel": "Default model"
+    },
+    "keySet": "Stored, never shown",
+    "keyNone": "None",
+    "none": "None",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk": "The provider answered.",
+    "testOkModels_one": "The provider answered and lists {{count}} model.",
+    "testOkModels_other": "The provider answered and lists {{count}} models.",
+    "makeDefault": "Make default",
+    "name": "Name",
+    "rename": "Rename",
+    "replaceKey": "Replace the key",
+    "saveKey": "Replace key",
+    "keyReplaced": "The key was replaced.",
+    "modelsTitle": "Models",
+    "showModels": "Show all models",
+    "loadingModels": "Loading models…",
+    "deleteTitle": "Delete this provider?",
+    "deleteConfirm": "Delete {{name}}",
+    "deleteDescription": "This removes the provider and its stored key. Past generations stay in the history without a provider.",
+    "testFailed": "The provider did not answer."
+  },
+  "models": {
+    "text": "Models for writing",
+    "other": "Probably not for writing posts",
+    "otherWarning": "This model may not write text; generation may fail.",
+    "source": {
+      "config": "From settings",
+      "remote": "From the provider",
+      "both": "Both"
+    },
+    "images": "Images",
+    "noImages": "Ignores images",
+    "remoteError": "Showing the models from the settings only.",
+    "none": "No models are set up yet."
+  },
+  "limit": {
+    "wait_one": "You are using AI faster than allowed. Try again in {{count}} second.",
+    "wait_other": "You are using AI faster than allowed. Try again in {{count}} seconds."
+  },
+  "requestTimeout": "The provider took too long. Try again, or choose a faster model.",
+  "notAvailable": "AI drafting is not available on this server.",
+  "home": "Back to the home page"
 }

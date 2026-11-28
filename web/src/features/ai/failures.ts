@@ -1,5 +1,5 @@
 import i18next from 'i18next'
-import { ApiError } from '@/api/errors'
+import { ApiError, messageFor } from '@/api/errors'
 import type { components } from '@/api/schema'
 
 export type AiFailureReason = components['schemas']['AiFailureReasonDto']
@@ -33,4 +33,20 @@ export function failureText(reason: AiFailureReason, ctx: { retryAfter?: number 
 export function problemReason(error: unknown): AiFailureReason | null {
   if (!(error instanceof ApiError) || error.code !== 'ai_provider_failed') return null
   return error.detail !== undefined && isReason(error.detail) ? error.detail : null
+}
+
+/**
+ * The sentence for any error an AI call can end with: a provider failure by its reason, our own
+ * rate limit with the wait, a request timeout, and the generic message for the rest.
+ */
+export function aiErrorText(error: unknown): string {
+  const reason = problemReason(error)
+  if (reason !== null) return failureText(reason, { retryAfter: (error as ApiError).retryAfter })
+  if (error instanceof ApiError) {
+    if (error.code === 'rate_limited' && error.retryAfter !== undefined) {
+      return i18next.t('limit.wait', { ns: 'ai', count: Math.ceil(error.retryAfter) })
+    }
+    if (error.code === 'request_timeout') return i18next.t('requestTimeout', { ns: 'ai' })
+  }
+  return messageFor(error)
 }

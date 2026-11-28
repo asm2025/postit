@@ -1,0 +1,263 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { useEffect } from 'react'
+import { Route, Routes, useLocation, useNavigate } from 'react-router'
+import { vi } from 'vitest'
+import { aiModelFixture, aiOwnerProviderFixture, aiPresetFixture } from '@/test/aiFixtures'
+import { API } from '@/test/fixtures'
+import { renderApp } from '@/test/render'
+import { server } from '@/test/server'
+import { ProviderPage } from './ProviderPage'
+import type { AiModelList, AiOwnerProvider } from './queries'
+
+const ID = 'p-1'
+const KEY = 'sk-new-key-999'
+
+function Where() {
+  return <p data-testid="where">{useLocation().pathname}</p>
+}
+
+/** Lands on the provider the way the add page does, with its first test in the router state. */
+function Seed({ test }: { test: unknown }) {
+  const navigate = useNavigate()
+  useEffect(() => {
+    void navigate(`/ai/${ID}`, { state: { test } })
+  }, [navigate, test])
+  return null
+}
+
+function app(test?: unknown) {
+  return (
+    <Routes>
+      <Route path="/" element={<Seed test={test} />} />
+      <Route path="/ai" element={<Where />} />
+      <Route path="/ai/:id" element={<ProviderPage />} />
+    </Routes>
+  )
+}
+
+function mock(
+  provider: Partial<AiOwnerProvider> = {},
+  over: { models?: AiModelList; missing?: boolean; testBody?: object; testStatus?: number } = {},
+) {
+  const calls = { patch: vi.fn(), del: vi.fn(), test: vi.fn(), models: vi.fn() }
+  let current = aiOwnerProviderFixture({ id: ID, ...provider })
+  server.use(
+    http.get(`${API}/api/v1/ai/presets`, () =>
+      HttpResponse.json([aiPresetFixture({ key: 'hosted-one', name: 'Hosted One' })]),
+    ),
+    http.get(`${API}/api/v1/ai/providers/${ID}`, () =>
+      over.missing ? HttpResponse.json({ code: 'not_found' }, { status: 404 }) : HttpResponse.json(current),
+    ),
+    http.patch(`${API}/api/v1/ai/providers/${ID}`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      calls.patch(body)
+      current = {
+        ...current,
+        ...(typeof body.name === 'string' ? { name: body.name } : {}),
+        ...(body.make_default ? { is_default: true } : {}),
+        ...(typeof body.default_model === 'string' ? { default_model: body.default_model } : {}),
+        ...(typeof body.api_key === 'string' ? { has_key: true } : {}),
+      }
+      return HttpResponse.json(current)
+    }),
+    http.delete(`${API}/api/v1/ai/providers/${ID}`, () => {
+      calls.del()
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.post(`${API}/api/v1/ai/providers/${ID}/test`, () => {
+      calls.test()
+      return HttpResponse.json(over.testBody ?? { ok: true, models_found: 3 }, { status: over.testStatus ?? 200 })
+    }),
+    http.get(`${API}/api/v1/ai/providers/${ID}/models`, () => {
+      calls.models()
+      return HttpResponse.json(over.models ?? { models: [aiModelFixture({ id: 'live-1', source: 'remote' })] })
+    }),
+  )
+  return calls
+}
+
+describe('ProviderPage', () => {
+  it('shows the provider without any key', async () => {
+    mock({ name: 'My Alpha', base_url: 'https://api.alpha.test/v1', header_names: ['X-Org'], has_key: true })
+    renderApp(app(), { route: `/ai/${ID}` })
+    expect(await screen.findByRole('heading', { name: 'My Alpha' })).toBeInTheDocument()
+    expect(await screen.findByText('Hosted One')).toBeInTheDocument()
+    expect(screen.getByText('https://api.alpha.test/v1')).toBeInTheDocument()
+    expect(screen.getByText('X-Org')).toBeInTheDocument()
+    expect(screen.getByText('Stored, never shown')).toBeInTheDocument()
+  })
+
+  it('custom provider shows its display name', async () => {
+    mock({ preset: 'custom' })
+    renderApp(app(), { route: `/ai/${ID}` })
+    expect(await screen.findByText('Custom provider')).toBeInTheDocument()
+  })
+
+  it('shows the first test the add page ran, without running another', async () => {
+    const calls = mock()
+    renderApp(app({ ok: true, models_found: 3 }), { route: '/' })
+    expect(await screen.findByText('The provider answered and lists 3 models.')).toBeInTheDocument()
+    expect(calls.test).not.toHaveBeenCalled()
+    expect(calls.models).not.toHaveBeenCalled()
+  })
+
+  it('does not test or list models by itself', async () => {
+    const calls = mock()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await screen.findByRole('heading', { name: 'Hosted One' })
+    expect(calls.test).not.toHaveBeenCalled()
+    expect(calls.models).not.toHaveBeenCalled()
+  })
+
+  it('test ok without a model count', async () => {
+    mock({}, { testBody: { ok: true } })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText('The provider answered.')).toBeInTheDocument()
+  })
+
+  it('test failure shows the reason sentence', async () => {
+    mock({}, { testBody: { ok: false, reason: 'key_rejected' } })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Test connection' }))
+    expect(
+      await screen.findByText('The provider refused the key. Check that it is copied whole and still active.'),
+    ).toBeInTheDocument()
+  })
+
+  it('a rate-limited test names the wait', async () => {
+    mock({}, { testBody: { code: 'rate_limited' }, testStatus: 429 })
+    server.use(
+      http.post(`${API}/api/v1/ai/providers/${ID}/test`, () =>
+        HttpResponse.json({ code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '20' } }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('20 seconds')
+  })
+
+  it('make default', async () => {
+    const calls = mock({ is_default: false })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Make default' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ make_default: true })
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Make default' })).toBeNull()
+    })
+    expect(screen.getByText('Default')).toBeInTheDocument()
+  })
+
+  it('rename sends only the name', async () => {
+    const calls = mock({ name: 'Old' })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    const input = await screen.findByLabelText('Name')
+    await user.clear(input)
+    await user.type(input, 'New name')
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ name: 'New name' })
+    })
+  })
+
+  it('replace key sends only the key and clears the field', async () => {
+    const calls = mock()
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    const input = await screen.findByLabelText('Replace the key')
+    expect(input).toHaveValue('')
+    expect(input).toHaveAttribute('type', 'password')
+    await user.click(input)
+    await user.paste(` ${KEY}\n`)
+    await user.click(screen.getByRole('button', { name: 'Replace key' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ api_key: KEY })
+    })
+    expect(await screen.findByText('The key was replaced.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Replace the key')).toHaveValue('')
+    expect(document.body.innerHTML).not.toContain(KEY)
+  })
+
+  it('an other model can be chosen as the default with the warning', async () => {
+    const calls = mock({
+      models: [aiModelFixture({ id: 'writer-1' }), aiModelFixture({ id: 'embed-1', kind: 'other' })],
+      default_model: 'writer-1',
+    })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('combobox', { name: 'Default model' }))
+    const options = screen.getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual(['writer-1', 'embed-1 (Probably not for writing posts)'])
+    await user.click(screen.getByRole('option', { name: /embed-1/ }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ default_model: 'embed-1' })
+    })
+    expect(await screen.findByText('This model may not write text; generation may fail.')).toBeInTheDocument()
+  })
+
+  it('loads the live model list only on request, and the select agrees with the list', async () => {
+    const calls = mock(
+      {},
+      {
+        models: {
+          models: [
+            aiModelFixture({ id: 'writer-1' }),
+            aiModelFixture({ id: 'live-embed', kind: 'other', source: 'remote' }),
+          ],
+        },
+      },
+    )
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Show all models' }))
+    const other = await screen.findByRole('list', { name: 'Probably not for writing posts' })
+    expect(other).toHaveTextContent('live-embed')
+    expect(calls.models).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('combobox', { name: 'Default model' }))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toContain(
+      'live-embed (Probably not for writing posts)',
+    )
+  })
+
+  it('delete asks first', async () => {
+    const calls = mock({ name: 'Doomed' })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    expect(calls.del).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Delete this provider?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(calls.del).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Delete .*Doomed/ }))
+    await waitFor(() => {
+      expect(calls.del).toHaveBeenCalledTimes(1)
+    })
+    expect(await screen.findByTestId('where')).toHaveTextContent('/ai')
+  })
+
+  it('says so when the provider is gone', async () => {
+    mock({}, { missing: true })
+    renderApp(app(), { route: `/ai/${ID}` })
+    expect(await screen.findByText('This provider does not exist.')).toBeInTheDocument()
+  })
+
+  it('renders right-to-left with the user-written name kept as typed', async () => {
+    document.documentElement.dir = 'rtl'
+    mock({ name: 'مزود' })
+    renderApp(app(), { route: `/ai/${ID}` })
+    const heading = await screen.findByRole('heading', { name: 'مزود' })
+    expect(heading.querySelector('bdi')).toHaveAttribute('dir', 'auto')
+    document.documentElement.dir = 'ltr'
+  })
+})

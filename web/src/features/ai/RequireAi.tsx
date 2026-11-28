@@ -1,0 +1,26 @@
+import { useTranslation } from 'react-i18next'
+import { Link, Outlet } from 'react-router'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { Button } from '@/components/ui/button'
+import { useAiAvailable } from './queries'
+
+/**
+ * A route element for the `/ai` pages. A server built without AI answers every `/ai` route with
+ * 404, so while that is known the pages are not found; while it is not yet known nothing renders.
+ */
+export function RequireAi() {
+  const { t } = useTranslation(['ai', 'common'])
+  const available = useAiAvailable()
+  if (available === undefined) return <p className="text-muted-foreground">{t('common:loading')}</p>
+  if (!available) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <EmptyState>{t('ai:notAvailable')}</EmptyState>
+        <Button asChild variant="outline">
+          <Link to="/">{t('ai:home')}</Link>
+        </Button>
+      </div>
+    )
+  }
+  return <Outlet />
+}
