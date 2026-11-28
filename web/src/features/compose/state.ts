@@ -150,6 +150,30 @@ function pick<T>(record: Record<string, T>, keep: (key: string) => boolean): Rec
   return Object.fromEntries(Object.entries(record).filter(([k]) => keep(k)))
 }
 
+/**
+ * The overrides once the post's media is `media`: a target's subset keeps only files the post still has, and is
+ * dropped when the post has none left to choose from.
+ */
+function prunedMedia(
+  overrides: Record<string, TargetOverride>,
+  media: BaseFields['media'],
+): Record<string, TargetOverride> {
+  const ids = new Set(media.map((m) => m.media_id))
+  const out: Record<string, TargetOverride> = {}
+  for (const [account, o] of Object.entries(overrides)) {
+    const subset = o.patch.media
+    if (subset === undefined || subset === null || (ids.size > 0 && subset.every((id) => ids.has(id)))) {
+      out[account] = o
+      continue
+    }
+    const patch = { ...o.patch }
+    if (ids.size === 0) delete patch.media
+    else patch.media = subset.filter((id) => ids.has(id))
+    out[account] = { ...o, patch }
+  }
+  return out
+}
+
 function pinnedTo(base: BaseFields): TargetOverride {
   return { patch: { text: base.text, tags: [...base.tags], link: base.link }, options: {} }
 }
@@ -158,8 +182,11 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
   switch (action.type) {
     case 'load':
       return fromPost(action.post, action.etag, null)
-    case 'setBase':
-      return { ...state, base: { ...state.base, ...action.patch } }
+    case 'setBase': {
+      const base = { ...state.base, ...action.patch }
+      const overrides = action.patch.media ? prunedMedia(state.overrides, base.media) : state.overrides
+      return { ...state, base, overrides }
+    }
     case 'setTargets': {
       const overrides = pick(state.overrides, (a) => action.targets.includes(a))
       return { ...state, targets: action.targets, overrides }

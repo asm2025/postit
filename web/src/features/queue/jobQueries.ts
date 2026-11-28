@@ -131,6 +131,7 @@ export function useCancelDelivery() {
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST('/api/v1/deliveries/{id}/cancel', { params: { path: { id } } })),
     onSuccess: refresh,
+    onError: refresh,
   })
 }
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
@@ -10,6 +10,7 @@ import {
   platformFixture,
   postFixture,
 } from '@/test/fixtures'
+import { createTestClock } from '@/test/clock'
 import { mockPostsServer } from '@/test/postsServer'
 import { renderRouted } from '@/test/render'
 
@@ -78,6 +79,47 @@ describe('PublishDialog', () => {
     expect(await screen.findByText(/Publishing now\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'See the job' })).toHaveAttribute('href', '/publish-jobs/j1')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a tick confirms only what it was given for: changing the targets or the test run asks again', async () => {
+    const { user } = setup({ post: draftPost({ targets: ['a1', 'a2'] }) })
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Café' }))
+    await ready(dialog)
+    const tick = () => within(dialog).getByRole('checkbox', { name: /publishes for real/ })
+
+    await user.click(tick())
+    expect(tick()).toBeChecked()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Café' }))
+    expect(tick()).not.toBeChecked()
+
+    await user.click(tick())
+    const dryRun = within(dialog).getByRole('switch', { name: 'Test run: nothing is posted' })
+    await user.click(dryRun)
+    await user.click(dryRun)
+    expect(tick()).not.toBeChecked()
+  })
+
+  it('a check held back by a 429 runs again once Retry-After has passed', async () => {
+    const clock = createTestClock(Date.now())
+    const { s, user } = setup({}, { clock })
+    s.faults.validate.push({ status: 429, code: 'rate_limited', retryAfter: 5 })
+    await user.click(await screen.findByRole('button', { name: 'Publish' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Publish this post' })
+
+    expect(await within(dialog).findByText('Checks are paused for 5 s.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(clock.pending()).toBeGreaterThan(0)
+    })
+    act(() => {
+      clock.advance(5_000)
+    })
+    await waitFor(() => {
+      expect(s.calls.validates).toHaveLength(2)
+    })
+    await ready(dialog)
+    await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
+    expect(within(dialog).getByRole('button', { name: 'Publish now' })).toBeEnabled()
   })
 
   it('a test run needs no tick and sends no confirm', async () => {

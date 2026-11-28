@@ -26,6 +26,8 @@ export const UNSAVED_DRAFT_KEY = 'postit.unsavedDraft'
 
 interface StoredDraft {
   owner: string | null
+  /** The post it was written in, or null for a post not saved yet: only that composer offers it. */
+  postId: string | null
   base: Omit<BaseFields, 'media'>
 }
 
@@ -61,13 +63,15 @@ export function useComposer(): ComposerValue {
   return value
 }
 
-function takeStoredDraft(): StoredDraft | null {
+function takeStoredDraft(postId: string | null): StoredDraft | null {
   try {
     const raw = sessionStorage.getItem(UNSAVED_DRAFT_KEY)
     if (raw === null) return null
     const parsed = JSON.parse(raw) as Partial<StoredDraft>
-    // Kept for the workspace it was written in: another one neither shows it nor throws it away.
-    if (parsed.owner !== getActAs() || typeof parsed.base?.text !== 'string') return null
+    // Kept for the workspace and the post it was written in: another one neither shows it nor throws it away.
+    if (parsed.owner !== getActAs() || (parsed.postId ?? null) !== postId || typeof parsed.base?.text !== 'string') {
+      return null
+    }
     sessionStorage.removeItem(UNSAVED_DRAFT_KEY)
     return parsed as StoredDraft
   } catch {
@@ -75,7 +79,7 @@ function takeStoredDraft(): StoredDraft | null {
   }
 }
 
-function storeDraft(owner: string | null, base: BaseFields): void {
+function storeDraft(owner: string | null, postId: string | null, base: BaseFields): void {
   try {
     // Text and fields only: never a media URL, and the media list is a list of IDs this tab can reload.
     const fields: StoredDraft['base'] = {
@@ -85,7 +89,7 @@ function storeDraft(owner: string | null, base: BaseFields): void {
       disclose_ai_generated: base.disclose_ai_generated,
       campaign_id: base.campaign_id,
     }
-    sessionStorage.setItem(UNSAVED_DRAFT_KEY, JSON.stringify({ owner, base: fields } satisfies StoredDraft))
+    sessionStorage.setItem(UNSAVED_DRAFT_KEY, JSON.stringify({ owner, postId, base: fields } satisfies StoredDraft))
   } catch {
     // Storage blocked: the work is lost with the tab, as it would be without this convenience.
   }
@@ -122,7 +126,7 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
   const creatingRef = useRef(false)
   const [saveError, setSaveError] = useState<unknown>(null)
   const [conflict, setConflict] = useState<UnsavedSnapshot | null>(() => {
-    const stored = takeStoredDraft()
+    const stored = takeStoredDraft(first.postId)
     return stored
       ? {
           base: { ...stored.base, media: first.base.media },
@@ -149,7 +153,8 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
   useEffect(
     () =>
       subscribeActAs(() => {
-        if (hasUnsavedWork() && isDirty(stateRef.current)) storeDraft(owner.current, stateRef.current.base)
+        if (hasUnsavedWork() && isDirty(stateRef.current))
+          storeDraft(owner.current, stateRef.current.postId, stateRef.current.base)
         // The tab is leaving this workspace: what the switch navigates away from is not unsaved work to guard.
         setUnsavedWork(false)
       }),

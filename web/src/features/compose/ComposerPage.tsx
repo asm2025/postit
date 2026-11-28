@@ -23,7 +23,7 @@ import { SharedCounters } from './SharedCounters'
 import { TargetPicker } from './TargetPicker'
 import { targetTextId } from './TargetTab'
 import { TargetTabs } from './TargetTabs'
-import { useTargetInfo } from './useTargetInfo'
+import { effectiveFor, useTargetInfo } from './useTargetInfo'
 import { useValidation } from './useValidation'
 import { ValidationSection } from './ValidationSection'
 import type { Violation } from '@/components/kit/ViolationList'
@@ -83,12 +83,19 @@ function Composer() {
       const el = document.getElementById(fix.account ? targetTextId(fix.account) : 'post-text')
       if (el instanceof HTMLTextAreaElement) {
         el.focus()
-        // The limit is in the format's own measure (graphemes, bytes, weighted), so the overflow is found in it too.
+        // The limit is in the format's own measure (graphemes, bytes, weighted), so the overflow is found in it too,
+        // over the link and tags as well when the platform counts them.
         const rules = targetInfo.find((i) =>
           fix.account ? i.account.id === fix.account : i.format?.text.max === fix.max,
-        )
-        const measure = rules?.format?.text.measure ?? 'graphemes'
-        el.setSelectionRange(overflowStart(el.value, fix.max, measure), el.value.length)
+        )?.format?.text
+        const measure = rules?.measure ?? 'graphemes'
+        const now = composer.current()
+        const appended = rules?.includes_link_and_tags
+          ? fix.account
+            ? effectiveFor(now, fix.account)
+            : now.base
+          : undefined
+        el.setSelectionRange(overflowStart(el.value, fix.max, measure, appended), el.value.length)
       }
     }, 0)
   }

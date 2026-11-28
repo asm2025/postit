@@ -8,6 +8,7 @@ import { FormField } from '@/components/kit/FormField'
 import { OptionSelect } from '@/components/kit/OptionSelect'
 import { PageHeader } from '@/components/kit/PageHeader'
 import { PlatformBadge } from '@/components/kit/PlatformBadge'
+import { scheduleInstant } from '@/components/kit/ScheduleInput'
 import { columnHelper } from '@/components/kit/tableColumns'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,12 @@ import { useFormat } from '@/i18n/useFormat'
 import { useListParams } from '@/lib/listParams'
 import { usePublishJobs, STATUSES_OF, type JobPhase, type JobStatus, type PublishJobSummary } from './queries'
 
-const iso = (local: string) => (local ? new Date(local).toISOString() : undefined)
+/** A filter's wall-clock time as an instant, read in the zone the list shows times in (the browser's without one). */
+function iso(local: string, zone: string | undefined): string | undefined {
+  if (!local) return undefined
+  const ms = zone ? scheduleInstant({ local, zone }) : new Date(local).getTime()
+  return ms === null || Number.isNaN(ms) ? undefined : new Date(ms).toISOString()
+}
 
 /**
  * A list of publish jobs for one phase: the queue (open jobs, refreshed while visible) or the history (finished
@@ -40,14 +46,15 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
   const post = list.get('post')
   const from = list.get('from')
   const to = list.get('to')
+  const zone = prefs.data?.timezone
   const jobs = usePublishJobs(
     {
       phase,
       status: STATUSES_OF[phase].includes(status as JobStatus) ? (status as JobStatus) : undefined,
       campaign: list.get('campaign') || undefined,
       dryRun: tests === 'only' ? true : tests === 'none' ? false : undefined,
-      from: iso(from),
-      to: iso(to),
+      from: iso(from, zone),
+      to: iso(to, zone),
       post: post || undefined,
       page: list.page,
       pageSize: list.pageSize,
@@ -56,7 +63,6 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
   )
 
   const campaignOf = useMemo(() => new Map((campaigns.data?.data ?? []).map((c) => [c.id, c])), [campaigns.data])
-  const zone = prefs.data?.timezone
 
   const columns = useMemo(() => {
     const col = columnHelper<PublishJobSummary>()

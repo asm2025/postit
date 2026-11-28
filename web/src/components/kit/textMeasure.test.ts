@@ -7,11 +7,19 @@ describe('overflowStart', () => {
     expect(overflowStart('ééé', 3, 'bytes')).toBe(1)
     expect(overflowStart('ab https://example.com/long', 5, 'x_weighted')).toBe(3)
     expect(overflowStart('你好世界', 5, 'x_weighted')).toBe(2)
+    // A link ends before its trailing punctuation, which counts on its own.
+    expect(overflowStart('ab https://example.com/x). more text here', 26, 'x_weighted')).toBe(24)
   })
 
   it('is the whole text when it fits', () => {
     expect(overflowStart('short', 280, 'graphemes')).toBe(5)
     expect(overflowStart('', 10, 'bytes')).toBe(0)
+  })
+
+  it('counts the link and tags a platform adds to the text', () => {
+    // 'hello world', a blank line, and '#tag' is 17 graphemes: with a limit of 12, only 'hello' and its space fit.
+    expect(overflowStart('hello world', 12, 'graphemes', { link: null, tags: ['tag'] })).toBe(6)
+    expect(overflowStart('hello world', 12, 'graphemes')).toBe(11)
   })
 })
 

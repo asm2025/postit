@@ -169,6 +169,14 @@ export function PublishDialog({
     }
   }, [open, chosen, when, at, useNative])
   const check = usePublishCheck(postId, request, state.etag)
+  // The tick confirms exactly what the dialog shows: changing the targets, the time, the native switch, the test run,
+  // or the post's version asks again, even when the change is undone.
+  const confirmKey = JSON.stringify([request, dry, state.etag])
+  const [confirmedKey, setConfirmedKey] = useState(confirmKey)
+  if (confirmedKey !== confirmKey) {
+    setConfirmedKey(confirmKey)
+    setConfirmed(false)
+  }
 
   const ambiguous = (check.result?.violations ?? []).filter((v) => v.code === 'schedule_time_ambiguous')
   const ready = check.current && check.result?.valid === true && request !== null

@@ -23,6 +23,32 @@ const serverOverride = (account: string, patch: object, options: Record<string, 
 })
 
 describe('composer state', () => {
+  it('drops removed files from every target subset, and the subset once the post has no files', () => {
+    const state = run(
+      emptyState(),
+      {
+        type: 'setBase',
+        patch: {
+          media: [
+            { media_id: 'm1', alt_text: null },
+            { media_id: 'm2', alt_text: null },
+          ],
+        },
+      },
+      { type: 'setTargets', targets: ['a1', 'a2'] },
+      { type: 'setOverride', account: 'a1', override: { patch: { media: ['m1'], text: 'own' }, options: {} } },
+      { type: 'setOverride', account: 'a2', override: { patch: { media: ['m2'] }, options: {} } },
+    )
+
+    const fewer = reduce(state, { type: 'setBase', patch: { media: [{ media_id: 'm2', alt_text: null }] } })
+    expect(fewer.overrides.a1.patch).toEqual({ media: [], text: 'own' })
+    expect(fewer.overrides.a2).toBe(state.overrides.a2)
+
+    const none = reduce(fewer, { type: 'setBase', patch: { media: [] } })
+    expect(none.overrides.a1.patch).toEqual({ text: 'own' })
+    expect(none.overrides.a2.patch).toEqual({})
+  })
+
   it('loads a post with its etag and keeps it as the saved version', () => {
     const state = loaded({
       text: 'Hi',

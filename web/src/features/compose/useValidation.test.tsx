@@ -180,4 +180,23 @@ describe('useValidation', () => {
       expect(s.calls.validates).toHaveLength(3)
     })
   })
+
+  it('a check held back by a 429 runs again once Retry-After has passed, with no change needed', async () => {
+    const { s, user, clock } = setup({ validations: [bad, good] })
+    await user.click(await screen.findByRole('button', { name: 'check' }))
+    await waitFor(() => {
+      expect(out().valid).toBe(false)
+    })
+
+    s.faults.validate.push({ status: 429, code: 'rate_limited', retryAfter: 5 })
+    await user.click(screen.getByRole('button', { name: 'check' }))
+    await waitFor(() => {
+      expect(out().paused).toBe(5)
+    })
+    await settle(clock, 5_000)
+    await waitFor(() => {
+      expect(out().valid).toBe(true)
+    })
+    expect(s.calls.validates).toHaveLength(3)
+  })
 })

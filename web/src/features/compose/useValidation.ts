@@ -12,6 +12,9 @@ export type Validation = components['schemas']['ValidationDto']
 /** After the first check, changes are checked again this long after the last one. */
 export const RECHECK_MS = 800
 
+/** The checked stamp after a `429`: never equal to a real stamp (a JSON array), so the held-back check runs again. */
+const HELD_BACK = 'held-back'
+
 function draftBody(state: ComposerState) {
   const { base } = state
   return {
@@ -75,6 +78,7 @@ export function useValidation() {
         // The last result stays; nothing is retried until the wait is over.
         const until = clock.now() + (e.retryAfter ?? 1) * 1000
         paused.current = until
+        checkedStamp.current = HELD_BACK
         setPausedUntil(until)
       } else {
         setError(e)
@@ -85,7 +89,8 @@ export function useValidation() {
     }
   }, [api, clock, current])
 
-  // After the first check, a change is checked again once typing has stopped, and never while paused.
+  // After the first check, a change is checked again once typing has stopped, and never while paused; a check held
+  // back by a `429` runs again once the pause is over.
   useEffect(() => {
     if (checkedStamp.current === null || checkedStamp.current === stamp) return
     const controller = new AbortController()
@@ -99,7 +104,7 @@ export function useValidation() {
     return () => {
       controller.abort()
     }
-  }, [stamp, clock, check])
+  }, [stamp, clock, check, pausedUntil])
 
   const now = useNow(1000)
   const pausedSeconds = pausedUntil !== null && pausedUntil > now ? Math.ceil((pausedUntil - now) / 1000) : 0

@@ -76,6 +76,17 @@ describe('leaving a workspace from the composer', () => {
     expect(sessionStorage.getItem(UNSAVED_DRAFT_KEY)).toBeNull() // offered once
   })
 
+  it('a kept draft is offered only in the post it was written in', async () => {
+    mockPostsServer({ post: postFixture({ id: 'p2', text: 'other post' }) })
+    const kept = { owner: OWNER, postId: 'p1', base: { text: 'for p1', link: null, tags: [] } }
+    sessionStorage.setItem(UNSAVED_DRAFT_KEY, JSON.stringify(kept))
+    renderRouted(routes, { route: '/compose/p2', ...delegated })
+
+    expect(await textbox()).toHaveValue('other post')
+    expect(screen.queryByText('Your unsaved changes')).toBeNull()
+    expect(JSON.parse(sessionStorage.getItem(UNSAVED_DRAFT_KEY) ?? '{}')).toMatchObject(kept)
+  })
+
   it('switching workspace from a dirty post goes home instead of staying on that post', async () => {
     mockPostsServer({ post: postFixture({ id: 'p1', text: 'v1' }) })
     const user = userEvent.setup()

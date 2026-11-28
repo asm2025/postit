@@ -176,23 +176,40 @@ export function countedText(
 
 /**
  * Where the overflow of `text` starts, as a UTF-16 index: the end of the longest run of whole graphemes that still
- * fits `max` under `measure`. A text that fits gives its own length.
+ * fits `max` under `measure`. A text that fits gives its own length. `appended` is the link and tags a platform
+ * counts with the text (`includes_link_and_tags`): each candidate cut is measured as the post the platform would
+ * count, so the overflow is found where the counter says it is.
  */
-export function overflowStart(text: string, max: number, measure: TextMeasure): number {
+export function overflowStart(
+  text: string,
+  max: number,
+  measure: TextMeasure,
+  appended?: { link?: string | null; tags: readonly string[] },
+): number {
   const graphemes = graphemesOf(text)
   const prefix = (k: number) => graphemes.slice(0, k).join('')
+  const counted = (cut: string) => (appended ? postText({ ...appended, text: cut }) : cut)
   let lo = 0
   let hi = graphemes.length
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2)
-    if (measureText(prefix(mid), measure) <= max) lo = mid
+    if (measureText(counted(prefix(mid)), measure) <= max) lo = mid
     else hi = mid - 1
   }
   let at = prefix(lo).length
-  // A link counts whole (23), so a cut inside one is meaningless: the overflow starts where the link does.
+  // A link counts whole (23), so a cut inside one is meaningless: the overflow starts where the link does. Links
+  // are found as `x_weighted` finds them: runs between Rust whitespace, without their trailing punctuation.
   if (measure === 'x_weighted') {
-    for (const { index, 0: token } of text.matchAll(/\S+/g)) {
-      if (index < at && at < index + token.length && /^https?:\/\//i.test(token)) at = index
+    let index = 0
+    for (const { run, whitespace } of runsOf(text)) {
+      if (!whitespace && hasUrlScheme(run)) {
+        const chars = Array.from(run)
+        let end = chars.length
+        while (end > 0 && URL_TRAILING.has(chars[end - 1] ?? '')) end -= 1
+        const link = chars.slice(0, end).join('')
+        if (index < at && at < index + link.length) at = index
+      }
+      index += run.length
     }
   }
   return at

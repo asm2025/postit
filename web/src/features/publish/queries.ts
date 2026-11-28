@@ -89,9 +89,10 @@ export function usePublishCheck(postId: string, request: ValidateRequest | null,
     return () => {
       controller.abort()
     }
-    // `request` is the same value as `key`, which is what changes.
+    // `request` is the same value as `key`, which is what changes. A new pause runs this again, so the request the
+    // `429` held back is checked once `Retry-After` has passed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, clock, run])
+  }, [key, clock, run, pausedUntil])
 
   const now = useNow(1000)
   const pausedSeconds = pausedUntil !== null && pausedUntil > now ? Math.ceil((pausedUntil - now) / 1000) : 0
