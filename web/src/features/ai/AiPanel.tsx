@@ -1,7 +1,5 @@
-import i18next from 'i18next'
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { ApiError } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { AccountPicker } from '@/components/kit/AccountPicker'
@@ -14,105 +12,33 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Textarea } from '@/components/ui/textarea'
 import { useAllAccounts } from '@/features/accounts/queries'
 import { useComposer } from '@/features/compose/ComposerProvider'
-import type { ComposerState, TargetOverride } from '@/features/compose/state'
 import { useMediaItems } from '@/features/media/queries'
 import { agentText } from '@/i18n/agentText'
 import { useFormat } from '@/i18n/useFormat'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useAccess } from '@/workspace/useAccess'
 import { aiErrorText } from './failures'
+import { ProviderRequired } from './ProviderRequired'
 import { GENERATION_LANGUAGES, languageName } from './languages'
 import { isOtherModel, modelOptions } from './models'
-import {
-  useAiModels,
-  useAiProviders,
-  type AiModel,
-  type AiProvider,
-  type GenerateInput,
-  type Generation,
-} from './queries'
-import {
-  MEDIA_MAX,
-  PROMPT_MAX,
-  charCount,
-  TARGETS_MAX,
-  requestProblem,
-  useAiGenerate,
-  type RequestProblem,
-} from './useAiGenerate'
-
-/**
- * Whether applying a draft for `sent` would write over something: a target that has text of its own, or
- * the shared text it falls back to, or an override the user made. Targets that are not sent never count;
- * they keep what they have.
- */
-export function wouldReplace(state: ComposerState, sent: readonly string[]): boolean {
-  return sent.some((account) => {
-    const override = state.overrides[account] as TargetOverride | undefined
-    const text = override?.patch.text ?? state.base.text
-    return text.trim() !== '' || Object.keys(override?.patch ?? {}).length > 0
-  })
-}
-
-/** The panel's request for `generate`: language and link are left out when there is none. */
-export function generateInput(form: {
-  prompt: string
-  targets: string[]
-  language: string
-  mediaIds: string[]
-  link: string | null
-  providerId: string
-  model: string
-}): GenerateInput {
-  return {
-    mode: 'post',
-    prompt: form.prompt,
-    targets: form.targets,
-    ...(form.language !== '' ? { language: form.language } : {}),
-    media_ids: form.mediaIds,
-    ...(form.link !== null && form.link.trim() !== '' ? { link: form.link } : {}),
-    provider_id: form.providerId,
-    ...(form.model !== '' ? { model: form.model } : {}),
-  }
-}
-
-const translate = i18next.t.bind(i18next) as (key: string, options?: object) => string
-
-function problemText(problem: RequestProblem, number: (n: number) => string): string {
-  switch (problem.kind) {
-    case 'promptTooLong':
-      return translate('ai:panel.problem.promptTooLong', { over: number(problem.over), max: number(PROMPT_MAX) })
-    case 'tooManyTargets':
-      return translate('ai:panel.problem.tooManyTargets', { max: TARGETS_MAX })
-    case 'tooManyMedia':
-      return translate('ai:panel.problem.tooManyMedia', { max: MEDIA_MAX })
-    default:
-      return translate(`ai:panel.problem.${problem.kind}`)
-  }
-}
-
-/** What to tell someone who cannot write because no provider is set up: the owner can fix it, a delegate cannot. */
-function ProviderRequired({ own }: { own: boolean }) {
-  const { t } = useTranslation('ai')
-  return own ? (
-    <p role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-      {t('panel.required.ownerHelp')}
-      <Button asChild size="sm">
-        <Link to="/ai/new">{t('panel.required.owner')}</Link>
-      </Button>
-    </p>
-  ) : (
-    <p role="alert" className="text-sm">
-      {t('panel.required.delegate')}
-    </p>
-  )
-}
+import { useAiModels, useAiProviders, type AiModel, type AiProvider, type Generation } from './queries'
+import { generateInput, problemText, wouldReplace } from './generateRequest'
+import { PROMPT_MAX, charCount, requestProblem, useAiGenerate } from './useAiGenerate'
 
 /**
  * Drafts variants for several targets from one prompt and fills the composer. The draft is the user's to
  * read and change; a failed request leaves the composer exactly as it was.
  */
-export function AiPanel({ onFix }: { onFix: (target: string | null, violation: Violation) => void }) {
+export function AiPanel({
+  onFix,
+  initialResult = null,
+  initiallyOpen = false,
+}: {
+  onFix: (target: string | null, violation: Violation) => void
+  /** A generation that was just applied elsewhere (random mode), to show with its undo. */
+  initialResult?: Generation | null
+  initiallyOpen?: boolean
+}) {
   const { t } = useTranslation(['ai', 'common'])
   const { number } = useFormat()
   const composer = useComposer()
@@ -124,7 +50,7 @@ export function AiPanel({ onFix }: { onFix: (target: string | null, violation: V
   const desktop = useMediaQuery('(min-width: 1024px)')
   const ids = useId()
 
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initiallyOpen)
   const [prompt, setPrompt] = useState('')
   const [excluded, setExcluded] = useState<string[]>([])
   const [language, setLanguage] = useState('')
@@ -132,7 +58,7 @@ export function AiPanel({ onFix }: { onFix: (target: string | null, violation: V
   const [providerChoice, setProviderChoice] = useState<string | null>(null)
   const [modelChoice, setModelChoice] = useState<Partial<Record<string, string>>>({})
   const [showAll, setShowAll] = useState<string | null>(null)
-  const [shown, setShown] = useState<Generation | null>(null)
+  const [shown, setShown] = useState<Generation | null>(initialResult)
   const [asking, setAsking] = useState<{ result: Generation; sent: string[] } | null>(null)
 
   const list: AiProvider[] = providers.data ?? []

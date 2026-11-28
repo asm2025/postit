@@ -122,5 +122,18 @@
     "checking": "Checking…",
     "valid": "No problems found.",
     "paused": "Checks are paused for {{seconds}} s."
+  },
+  "mode": {
+    "label": "How to write",
+    "manual": "Write it myself",
+    "ai": "Let AI write it",
+    "switchTitle": "Let AI write it?",
+    "switchBody": "AI will write this post for the accounts you choose. What you have written so far is replaced when it does; you can undo that right after.",
+    "switchConfirm": "Switch",
+    "intro": "Describe the post and choose where it goes. AI writes a version for each account, and you edit it after.",
+    "media": "Pictures and videos",
+    "addMedia": "Add files",
+    "removeMedia": "Remove {{name}}",
+    "backToEditor": "Back to the editor"
   }
 }
