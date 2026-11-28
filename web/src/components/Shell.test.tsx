@@ -1,17 +1,19 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import type { ReactElement } from 'react'
 import { Route, Routes } from 'react-router'
+import { PINNED_KEY, SIDEBAR_LAYOUT_KEY } from '@/components/shell/sidebarLayout'
 import { server } from '@/test/server'
 import { API, delegatedWorkspaceFixture, meFixture, ownWorkspaceFixture } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { Shell } from './Shell'
 
-function app() {
+function app(page: ReactElement = <div>page body</div>) {
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={<div>page body</div>} />
+        <Route index element={page} />
       </Route>
     </Routes>
   )
@@ -151,6 +153,169 @@ it('members see no admin links', async () => {
   expect(await screen.findByText('page body')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Platforms' })).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Publishing' })).not.toBeInTheDocument()
+})
+
+/** A window below `md`; `set(true)` widens it to desktop and fires `change`. */
+function mobile() {
+  const listeners = new Set<() => void>()
+  const query = {
+    matches: false,
+    addEventListener: (_: 'change', listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: 'change', listener: () => void) => listeners.delete(listener),
+  }
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => query })
+  return {
+    set(matches: boolean) {
+      query.matches = matches
+      listeners.forEach((listener) => {
+        listener()
+      })
+    },
+  }
+}
+
+describe('pinned and unpinned sidebar', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  it('pins by default with a resize handle', async () => {
+    mock('member')
+    renderApp(null, { routes: app() })
+    expect(await screen.findByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unpin sidebar' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open menu' })).not.toBeInTheDocument()
+  })
+
+  it('unpins, remembers it, and opens over the content from the edge', async () => {
+    mock('member')
+    const view = renderApp(null, { routes: app() })
+    await userEvent.click(await screen.findByRole('button', { name: 'Unpin sidebar' }))
+    expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open menu' })).toHaveFocus()
+    expect(localStorage.getItem(PINNED_KEY)).toBe('false')
+    await userEvent.hover(screen.getByTestId('sidebar-edge'))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByRole('link', { name: /home/i })).toBeInTheDocument()
+    view.unmount()
+    renderApp(null, { routes: app() })
+    expect(await screen.findByTestId('sidebar-edge')).toBeInTheDocument()
+  })
+
+  it('hovering the edge leaves focus on the page', async () => {
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app(<input aria-label="Draft" />) })
+    const draft = await screen.findByRole('textbox', { name: 'Draft' })
+    await userEvent.click(draft)
+    await userEvent.hover(screen.getByTestId('sidebar-edge'))
+    await screen.findByRole('dialog')
+    expect(draft).toHaveFocus()
+  })
+
+  it('does not reopen from the edge until the pointer has been over the page', async () => {
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    const edge = await screen.findByTestId('sidebar-edge')
+    await userEvent.hover(edge)
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    // A browser fires `pointerenter` again when the sheet leaves from under a cursor at the edge.
+    await userEvent.unhover(edge)
+    await userEvent.hover(edge)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.hover(screen.getByText('page body'))
+    await userEvent.hover(edge)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('pinning from the overlay closes it, docks the sidebar, and keeps focus nearby', async () => {
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pin sidebar' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unpin sidebar' })).toHaveFocus()
+  })
+
+  it('keeps the page state across unpin and pin', async () => {
+    mock('member')
+    renderApp(null, { routes: app(<input aria-label="Draft" />) })
+    // jsdom has no layout: every rectangle is empty, so the library takes any pointer press for a
+    // press on its handle and focuses that. Focus the field directly instead of clicking it.
+    const draft = await screen.findByRole('textbox', { name: 'Draft' })
+    act(() => {
+      draft.focus()
+    })
+    await userEvent.keyboard('hello')
+    await userEvent.click(screen.getByRole('button', { name: 'Unpin sidebar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pin sidebar' }))
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveValue('hello')
+  })
+
+  it('closes the overlay on navigation', async () => {
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('link', { name: /home/i }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+
+  it('opens the overlay at the saved width, clamped', async () => {
+    localStorage.setItem(PINNED_KEY, 'false')
+    localStorage.setItem(SIDEBAR_LAYOUT_KEY, JSON.stringify({ sidebar: 95, content: 5 }))
+    mock('member')
+    renderApp(null, { routes: app() })
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    expect((await screen.findByRole('dialog')).style.getPropertyValue('--sidebar-overlay')).toBe('90vw')
+  })
+
+  it('unpinning keeps the saved width', async () => {
+    localStorage.setItem(SIDEBAR_LAYOUT_KEY, JSON.stringify({ sidebar: 33, content: 67 }))
+    mock('member')
+    renderApp(null, { routes: app() })
+    await userEvent.click(await screen.findByRole('button', { name: 'Unpin sidebar' }))
+    expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toMatchObject({ sidebar: 33 })
+    await userEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+    expect((await screen.findByRole('dialog')).style.getPropertyValue('--sidebar-overlay')).toBe('33vw')
+  })
+
+  it('renders pinned when the saved layout is corrupt', async () => {
+    localStorage.setItem(SIDEBAR_LAYOUT_KEY, '{bad')
+    mock('member')
+    renderApp(null, { routes: app() })
+    expect(await screen.findByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()
+  })
+
+  it('keeps the modal sheet on mobile, and closes it when the window widens', async () => {
+    const query = mobile()
+    mock('member')
+    renderApp(null, { routes: app() })
+    expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).queryByRole('button', { name: /pin sidebar/i })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    act(() => {
+      query.set(true)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()
+  })
 })
 
 describe('in a right-to-left language', () => {

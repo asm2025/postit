@@ -4,6 +4,8 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  Pin,
+  PinOff,
   Plug,
   Radio,
   Share2,
@@ -14,10 +16,23 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useDefaultLayout } from 'react-resizable-panels'
 import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
 import { Eyebrow } from '@/components/kit/Eyebrow'
 import { Logo } from '@/components/Logo'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import {
+  CONTENT_PANEL_ID,
+  SIDEBAR_LAYOUT_ID,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  SIDEBAR_PANEL_ID,
+  clampPercent,
+  safeStorage,
+  useIsDesktop,
+  useSidebarPinned,
+} from '@/components/shell/sidebarLayout'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useConfig } from '@/config/ConfigContext'
 import { useMe } from '@/features/me/useMe'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
@@ -161,11 +176,38 @@ function SidebarFooter() {
   )
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+interface PinToggle {
+  pinned: boolean
+  onToggle: () => void
+}
+
+function Sidebar({
+  onNavigate,
+  pin,
+  pinRef,
+}: {
+  onNavigate?: () => void
+  pin?: PinToggle
+  /** Set on the docked sidebar, so focus can land on its pin button after pinning from the overlay. */
+  pinRef?: React.Ref<HTMLButtonElement>
+}) {
+  const { t } = useTranslation()
+  const PinIcon = pin?.pinned ? PinOff : Pin
   return (
     <div className="flex h-full flex-col gap-7">
-      <div className="px-3 py-1 text-ink">
+      <div className="flex items-center gap-2 px-3 py-1 text-ink">
         <Logo className="h-[37px] w-[92px]" />
+        {pin && (
+          <button
+            ref={pinRef}
+            type="button"
+            aria-label={t(pin.pinned ? 'shell.unpin' : 'shell.pin')}
+            onClick={pin.onToggle}
+            className="ms-auto flex size-11 flex-none cursor-pointer items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted-foreground hover:border-faint"
+          >
+            <PinIcon className="size-[18px]" aria-hidden="true" />
+          </button>
+        )}
       </div>
       <WorkspaceSwitcher />
       <Nav onNavigate={onNavigate} />
@@ -200,49 +242,146 @@ function useOpenFromPush() {
 export function Shell() {
   const { t } = useTranslation()
   const { workspaceKey } = useWorkspace()
+  const isDesktop = useIsDesktop()
+  const [pinned, setPinned] = useSidebarPinned()
+  const docked = isDesktop && pinned
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: SIDEBAR_LAYOUT_ID, storage: safeStorage })
+  const saved = clampPercent(defaultLayout?.[SIDEBAR_PANEL_ID])
   const [open, setOpen] = useState(false)
+  // A sheet left open when the sidebar docks (pinned, or the window widened) stays closed after.
+  if (open && docked) setOpen(false)
+  /** The overlay was opened by hovering the screen edge, so it must not move focus. */
+  const hoverOpened = useRef(false)
+  /**
+   * The edge opens the overlay only once the pointer has been over the page since it closed: a
+   * browser fires `pointerenter` again when the sheet leaves from under a cursor resting there.
+   */
+  const edgeArmed = useRef(true)
+  const closeSheet = () => {
+    edgeArmed.current = false
+    setOpen(false)
+  }
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const unpinButton = useRef<HTMLButtonElement>(null)
+  /** The button to focus once docking changes: the focused pin button is gone by then. */
+  const focusAfterDock = useRef<React.RefObject<HTMLButtonElement | null>>(null)
+  useEffect(() => {
+    focusAfterDock.current?.current?.focus()
+    focusAfterDock.current = null
+  }, [docked])
   useOpenFromPush()
+
+  const pin: PinToggle | undefined = isDesktop
+    ? {
+        pinned,
+        onToggle: () => {
+          focusAfterDock.current = pinned ? menuButton : unpinButton
+          setPinned(!pinned)
+        },
+      }
+    : undefined
+
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[15.5rem_1fr]">
-      <aside className="sticky top-0 hidden h-screen border-e border-line p-4 py-6 md:block">
-        <Sidebar />
-      </aside>
-      <div className="flex min-w-0 flex-col">
-        <header className="flex items-center gap-2 px-5 pt-4 md:justify-end md:px-14">
-          <button
-            type="button"
-            aria-label={t('shell.openMenu')}
-            className="flex size-11 cursor-pointer items-center justify-center rounded-[10px] border border-line bg-surface md:hidden"
-            onClick={() => {
-              setOpen(true)
-            }}
-          >
-            <Menu className="size-5" aria-hidden="true" />
-          </button>
-          <div className="ms-auto flex items-center gap-2 md:ms-0">
-            <NotificationBell />
-            <ThemeToggle />
-          </div>
-        </header>
-        <WorkspaceBanner />
-        <main className="flex min-w-0 flex-1 flex-col px-5 pt-6 pb-14 md:px-14">
-          {/* Fills the height, so a page can pin a section (the danger zone) to the bottom. */}
-          <div className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col">
-            {/* Keyed on the workspace, so every page, form, and dialog of the old one unmounts. */}
-            <Outlet key={workspaceKey} />
-          </div>
-        </main>
+    <Sheet
+      open={open && !docked}
+      onOpenChange={(next) => {
+        if (next) {
+          hoverOpened.current = false
+          setOpen(true)
+        } else {
+          closeSheet()
+        }
+      }}
+      modal={!isDesktop}
+    >
+      <div
+        className="flex h-dvh"
+        onPointerMove={() => {
+          edgeArmed.current = true
+        }}
+      >
+        <ResizablePanelGroup
+          orientation="horizontal"
+          defaultLayout={docked ? defaultLayout : undefined}
+          onLayoutChanged={(layout, meta) => {
+            // Removing the sidebar panel must not save `{"content":100}` over the saved width.
+            if (SIDEBAR_PANEL_ID in layout) onLayoutChanged(layout, meta)
+          }}
+        >
+          {docked && [
+            <ResizablePanel
+              key={SIDEBAR_PANEL_ID}
+              id={SIDEBAR_PANEL_ID}
+              defaultSize={`${String(saved)}%`}
+              minSize={`${String(SIDEBAR_MIN)}%`}
+              maxSize={`${String(SIDEBAR_MAX)}%`}
+            >
+              <aside className="h-full border-e border-line p-4 py-6">
+                <Sidebar pin={pin} pinRef={unpinButton} />
+              </aside>
+            </ResizablePanel>,
+            <ResizableHandle key="handle" aria-label={t('shell.resize')} />,
+          ]}
+          {/* The page's scroll container; keyed, so docking never remounts the page. */}
+          <ResizablePanel key={CONTENT_PANEL_ID} id={CONTENT_PANEL_ID} className="flex min-w-0 flex-col">
+            <header className="flex items-center gap-2 px-5 pt-4 md:px-14">
+              {!docked && (
+                <SheetTrigger asChild>
+                  <button
+                    ref={menuButton}
+                    type="button"
+                    aria-label={t('shell.openMenu')}
+                    className="flex size-11 cursor-pointer items-center justify-center rounded-[10px] border border-line bg-surface"
+                  >
+                    <Menu className="size-5" aria-hidden="true" />
+                  </button>
+                </SheetTrigger>
+              )}
+              <div className="ms-auto flex items-center gap-2">
+                <NotificationBell />
+                <ThemeToggle />
+              </div>
+            </header>
+            <WorkspaceBanner />
+            <main className="flex min-w-0 flex-1 flex-col px-5 pt-6 pb-14 md:px-14">
+              {/* Fills the height, so a page can pin a section (the danger zone) to the bottom. */}
+              <div className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col">
+                {/* Keyed on the workspace, so every page, form, and dialog of the old one unmounts. */}
+                <Outlet key={workspaceKey} />
+              </div>
+            </main>
+          </ResizablePanel>
+        </ResizablePanelGroup>
       </div>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="inline-start" className="w-72 p-4 pt-6">
-          <SheetTitle className="sr-only">postit</SheetTitle>
-          <Sidebar
-            onNavigate={() => {
-              setOpen(false)
-            }}
-          />
-        </SheetContent>
-      </Sheet>
-    </div>
+      {isDesktop && !pinned && (
+        <div
+          data-testid="sidebar-edge"
+          aria-hidden="true"
+          className="fixed inset-y-0 start-0 z-40 w-2"
+          onPointerEnter={() => {
+            if (open || !edgeArmed.current) return
+            hoverOpened.current = true
+            setOpen(true)
+          }}
+        />
+      )}
+      <SheetContent
+        side="inline-start"
+        showCloseButton={!isDesktop}
+        style={{ '--sidebar-overlay': `${String(saved)}vw` } as React.CSSProperties}
+        className="p-4 pt-6 md:w-(--sidebar-overlay)! md:max-w-none!"
+        onOpenAutoFocus={(event) => {
+          if (hoverOpened.current) event.preventDefault()
+        }}
+        onCloseAutoFocus={(event) => {
+          // Leave focus on the page after a hover open; with the menu button gone (docked), there is
+          // nothing to return to and the pin toggle places focus itself.
+          if (hoverOpened.current || menuButton.current === null) event.preventDefault()
+        }}
+      >
+        <SheetTitle className="sr-only">postit</SheetTitle>
+        <Sidebar pin={pin} onNavigate={closeSheet} />
+      </SheetContent>
+    </Sheet>
   )
 }
