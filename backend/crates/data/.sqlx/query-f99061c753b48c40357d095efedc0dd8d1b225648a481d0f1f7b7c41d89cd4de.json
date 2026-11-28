@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT j.id, j.post_id, j.post_version, j.recurrence_id, j.scheduled_at,\n                    j.native_schedule, j.dry_run, j.status, j.version, j.canceled_at,\n                    j.created_at, j.created_by\n             FROM publish_jobs j\n             WHERE j.owner_id = $1\n               AND ($2::uuid IS NULL OR j.post_id = $2)\n               AND ($3::text IS NULL OR j.status = $3)\n               AND ($4::uuid[] IS NULL OR EXISTS (\n                   SELECT 1 FROM deliveries d\n                   WHERE d.job_id = j.id AND d.account_id = ANY($4)))\n               AND ($7::uuid IS NULL OR EXISTS (\n                   SELECT 1 FROM posts p\n                   WHERE p.id = j.post_id AND p.campaign_id = $7))\n               AND ($8::bool IS NULL OR j.dry_run = $8)\n               AND ($9::timestamptz IS NULL OR j.scheduled_at >= $9)\n               AND ($10::timestamptz IS NULL OR j.scheduled_at < $10)\n             ORDER BY j.created_at DESC, j.id DESC\n             LIMIT $5 OFFSET $6",
+  "query": "SELECT j.id, j.post_id, j.post_version, j.recurrence_id, j.scheduled_at,\n                      j.native_schedule, j.dry_run, j.status, j.version, j.canceled_at,\n                      j.created_at, j.created_by,\n                      split_part(p.text, E'\n', 1) AS \"text_head!\",\n                      p.campaign_id,\n                      ARRAY(SELECT d.account_id FROM deliveries d\n                            WHERE d.job_id = j.id\n                              AND ($3::uuid[] IS NULL OR d.account_id = ANY($3))\n                            ORDER BY d.account_id) AS \"account_ids!\"\n               FROM publish_jobs j\n               JOIN posts p ON p.owner_id = j.owner_id AND p.id = j.post_id\n               WHERE j.owner_id = $1 AND j.id = $2\n                 AND ($3::uuid[] IS NULL OR EXISTS (\n                     SELECT 1 FROM deliveries d\n                     WHERE d.job_id = j.id AND d.account_id = ANY($3)))",
   "describe": {
     "columns": [
       {
@@ -134,20 +134,36 @@
             "name": "created_by"
           }
         }
+      },
+      {
+        "ordinal": 12,
+        "name": "text_head!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "campaign_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "posts",
+            "name": "campaign_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "account_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
         "Uuid",
-        "Text",
-        "UuidArray",
-        "Int8",
-        "Int8",
-        "Uuid",
-        "Bool",
-        "Timestamptz",
-        "Timestamptz"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -162,8 +178,11 @@
       false,
       true,
       false,
-      true
+      true,
+      null,
+      true,
+      null
     ]
   },
-  "hash": "9886f1ede64241d884da31f65d9494f63fd8571d94d78ed9b5e671473447d031"
+  "hash": "f99061c753b48c40357d095efedc0dd8d1b225648a481d0f1f7b7c41d89cd4de"
 }

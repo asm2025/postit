@@ -428,6 +428,7 @@ export 'publishing/models/get_publish_job_response500.dart';
 export 'publishing/models/get_publish_job_response500_violations_item.dart';
 export 'publishing/models/get_publish_job_response503.dart';
 export 'publishing/models/get_publish_job_response503_violations_item.dart';
+export 'publishing/models/job_phase_dto.dart';
 export 'publishing/models/job_status.dart';
 export 'publishing/models/last_error_dto.dart';
 export 'publishing/models/list_publish_jobs_response401.dart';

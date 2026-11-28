@@ -344,6 +344,7 @@ fn unwrap_described_inline(spec: &mut utoipa::openapi::OpenApi) {
         crate::dto_publishing::LastErrorDto,
         crate::dto_publishing::DirectCountsDto,
         crate::dto_publishing::DeliveryDto,
+        crate::dto_publishing::JobPhaseDto,
         crate::dto_publishing::PublishJobSummaryDto,
         crate::dto_publishing::PublishJobDto,
         crate::dto_publishing::PublishRequest,

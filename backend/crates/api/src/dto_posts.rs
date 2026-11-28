@@ -95,6 +95,10 @@ pub struct PostSummaryDto {
     pub created_at: DateTime<Utc>,
     /// When it last changed.
     pub updated_at: DateTime<Utc>,
+    /// Whether any publish job of the post is not a dry run, whatever its status now: a post
+    /// edited after publishing is a draft again but keeps its live history, and deleting it
+    /// then needs the `publish` level.
+    pub has_live_history: bool,
 }
 
 impl From<Post> for PostSummaryDto {
@@ -112,6 +116,7 @@ impl From<Post> for PostSummaryDto {
             version: post.version,
             created_at: post.created_at,
             updated_at: post.updated_at,
+            has_live_history: post.has_live_history,
         }
     }
 }

@@ -4264,6 +4264,11 @@ export interface components {
             published: number;
         };
         /**
+         * @description Whether a job is still going to run.
+         * @enum {string}
+         */
+        JobPhaseDto: "open" | "finished";
+        /**
          * @description Where a job is in its life. Clients must tolerate values added later.
          * @enum {string}
          */
@@ -5124,6 +5129,12 @@ export interface components {
             /** @description Whether the post says it was made with AI. */
             disclose_ai_generated: boolean;
             /**
+             * @description Whether any publish job of the post is not a dry run, whatever its status now: a post
+             *     edited after publishing is a draft again but keeps its live history, and deleting it
+             *     then needs the `publish` level.
+             */
+            has_live_history: boolean;
+            /**
              * Format: uuid
              * @description The post.
              */
@@ -5211,6 +5222,13 @@ export interface components {
         PublishJobId: string;
         /** @description A publish job without its deliveries: an item of the job list. */
         PublishJobSummaryDto: {
+            /** @description The accounts the job goes to that the caller's limit reaches. */
+            account_ids: string[];
+            /**
+             * Format: uuid
+             * @description The post's campaign.
+             */
+            campaign_id?: string | null;
             /**
              * Format: date-time
              * @description When it was canceled.
@@ -5253,8 +5271,13 @@ export interface components {
             /** @description Where it is, derived from its deliveries. */
             status: components["schemas"]["JobStatus"];
             /**
+             * @description The first line of the post's current text, cut to 80 graphemes. It is the post as it
+             *     is now, not the text this job froze.
+             */
+            text_head: string;
+            /**
              * Format: int64
-             * @description Bumped on every delivery change; the `ETag` is `"v{version}"`.
+             * @description Bumped on every delivery change; the `ETag` is `"v{version}-{hash}"`.
              */
             version: number;
         };
@@ -18887,6 +18910,11 @@ export interface operations {
             query?: {
                 /** @description Only jobs in this status. */
                 status?: components["schemas"]["JobStatus"];
+                /**
+                 * @description Only open jobs (`scheduled` and `publishing`, soonest first) or only finished ones
+                 *     (every other status, newest first).
+                 */
+                phase?: components["schemas"]["JobPhaseDto"];
                 /** @description Only jobs of this post. */
                 post_id?: string;
                 /** @description Only jobs of posts in this campaign. */

@@ -9,7 +9,7 @@ use common::{
 use emixdb::dto::Pagination;
 use postit_core::{AccountId, JobStatus, PublishJobId};
 use postit_data::posts::{PostContent, PostRepo};
-use postit_data::publishing::{JobFilter, JobRepo, delivery_idempotency_key};
+use postit_data::publishing::{JobFilter, JobPhase, JobRepo, delivery_idempotency_key};
 use postit_data::testkit::{callers, seed_user};
 use postit_data::{DataError, OwnerScope, ScopeError};
 use sqlx::PgPool;
@@ -348,8 +348,8 @@ async fn job_filter_by_campaign_dry_run_and_range(pool: PgPool) {
     tx.commit().await.unwrap();
 
     let mut c = pool.acquire().await.unwrap();
-    let ids = |set: emixdb::dto::ResultSet<postit_data::publishing::PublishJob>| {
-        let mut ids: Vec<_> = set.data.iter().map(|j| j.id).collect();
+    let ids = |set: emixdb::dto::ResultSet<postit_data::publishing::JobSummary>| {
+        let mut ids: Vec<_> = set.data.iter().map(|j| j.job.id).collect();
         ids.sort();
         ids
     };
@@ -408,4 +408,130 @@ async fn job_filter_by_campaign_dry_run_and_range(pool: PgPool) {
     .unwrap();
     assert_eq!(range.total, 1);
     assert_eq!(ids(range), vec![third.job]);
+}
+
+#[sqlx::test]
+async fn phase_open_lists_scheduled_and_publishing_soonest_first(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let scope = OwnerScope::own(owner);
+    let a = account(&pool, owner, "a").await;
+    let base = common::at(Utc::now() + chrono::Duration::hours(10));
+    let mut made = Vec::new();
+    for (index, hours) in [(0, 3), (1, 1), (2, 2), (3, 4)] {
+        let p = post(&pool, owner, &format!("p{index}")).await;
+        made.push(
+            create_job(
+                &pool,
+                &scope,
+                p,
+                &[a],
+                base + chrono::Duration::hours(hours),
+            )
+            .await
+            .job,
+        );
+    }
+    sqlx::query("UPDATE publish_jobs SET status = 'publishing' WHERE id = $1")
+        .bind(made[2].as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE publish_jobs SET status = 'published' WHERE id = $1")
+        .bind(made[3].as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let open = JobRepo::list(
+        &mut pool.acquire().await.unwrap(),
+        &scope,
+        page(),
+        JobFilter {
+            phase: Some(JobPhase::Open),
+            ..JobFilter::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(open.total, 3);
+    let ids: Vec<_> = open.data.iter().map(|j| j.job.id).collect();
+    assert_eq!(ids, vec![made[1], made[2], made[0]]);
+}
+
+#[sqlx::test]
+async fn phase_finished_lists_the_rest_newest_first(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let scope = OwnerScope::own(owner);
+    let a = account(&pool, owner, "a").await;
+    let mut made = Vec::new();
+    for index in 0..3 {
+        let p = post(&pool, owner, &format!("p{index}")).await;
+        made.push(create_job(&pool, &scope, p, &[a], later()).await.job);
+    }
+    sqlx::query("UPDATE publish_jobs SET status = 'published' WHERE id = ANY($1)")
+        .bind(vec![made[0].as_uuid(), made[1].as_uuid()])
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let finished = JobRepo::list(
+        &mut pool.acquire().await.unwrap(),
+        &scope,
+        page(),
+        JobFilter {
+            phase: Some(JobPhase::Finished),
+            ..JobFilter::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(finished.total, 2);
+    let ids: Vec<_> = finished.data.iter().map(|j| j.job.id).collect();
+    assert_eq!(ids, vec![made[1], made[0]]);
+}
+
+#[sqlx::test]
+async fn summary_carries_text_head_campaign_and_accounts_in_limit(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let a = account(&pool, owner, "a").await;
+    let b = account(&pool, owner, "b").await;
+    let who = callers(&pool, owner, &[a]).await;
+    let p = post(&pool, owner, "first line\nsecond line").await;
+    let campaign = Uuid::now_v7();
+    sqlx::query("INSERT INTO campaigns (id, owner_id, name) VALUES ($1, $2, 'c')")
+        .bind(campaign)
+        .bind(owner.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE posts SET campaign_id = $2 WHERE id = $1")
+        .bind(p.as_uuid())
+        .bind(campaign)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let created = create_job(&pool, &who.owner, p, &[a, b], later()).await;
+    let mut conn = pool.acquire().await.unwrap();
+
+    let own = JobRepo::list(&mut conn, &who.owner, page(), JobFilter::default())
+        .await
+        .unwrap();
+    let limited = JobRepo::list(&mut conn, &who.limited, page(), JobFilter::default())
+        .await
+        .unwrap();
+    let one = JobRepo::summary(&mut conn, &who.limited, created.job)
+        .await
+        .unwrap();
+
+    let row = &own.data[0];
+    assert_eq!(row.text_head, "first line");
+    assert_eq!(row.campaign_id.map(|c| c.as_uuid()), Some(campaign));
+    let mut both = vec![a, b];
+    both.sort();
+    assert_eq!(row.account_ids, both);
+    assert_eq!(limited.data[0].account_ids, vec![a]);
+    assert_eq!(one.account_ids, vec![a]);
+    assert_eq!(one.job.id, created.job);
 }

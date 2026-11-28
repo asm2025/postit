@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, kind, reply_to, campaign_id, text, link, tags,\n                    disclose_ai_generated, version, status, created_at, updated_at\n             FROM posts\n             WHERE owner_id = $1\n               AND ($2::text IS NULL OR status = $2)\n               AND ($3::uuid IS NULL OR campaign_id = $3)\n               AND ($4::text IS NULL OR kind = $4)\n             ORDER BY created_at DESC, id DESC\n             LIMIT $5 OFFSET $6",
+  "query": "INSERT INTO posts\n                 (id, owner_id, kind, reply_to, campaign_id, text, link, tags,\n                  disclose_ai_generated, created_by, updated_by)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)\n             RETURNING id, kind, reply_to, campaign_id, text, link, tags,\n                       disclose_ai_generated, version, status, created_at, updated_at,\n                       false AS \"has_live_history!\"",
   "describe": {
     "columns": [
       {
@@ -134,16 +134,26 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 12,
+        "name": "has_live_history!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Text",
         "Uuid",
         "Text",
-        "Int8",
-        "Int8"
+        "Jsonb",
+        "Uuid",
+        "Text",
+        "Text",
+        "TextArray",
+        "Bool",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -158,8 +168,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "9a184f1c961730a3b468da18b753104eb85de0e76eb39c91dd6bfb614e7f9f3b"
+  "hash": "a66a485764075c9d03475b87617aee237405f89a4a8fde964287ece704e388b0"
 }

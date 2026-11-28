@@ -12,6 +12,7 @@ PostSummaryDto _$PostSummaryDtoFromJson(Map<String, dynamic> json) {
     requiredKeys: const [
       'created_at',
       'disclose_ai_generated',
+      'has_live_history',
       'id',
       'kind',
       'status',
@@ -23,6 +24,7 @@ PostSummaryDto _$PostSummaryDtoFromJson(Map<String, dynamic> json) {
     disallowNullValues: const [
       'created_at',
       'disclose_ai_generated',
+      'has_live_history',
       'id',
       'kind',
       'status',
@@ -36,6 +38,7 @@ PostSummaryDto _$PostSummaryDtoFromJson(Map<String, dynamic> json) {
     campaignId: json['campaign_id'] as String?,
     createdAt: PostSummaryDto._read_createdAt(json['created_at']),
     discloseAiGenerated: json['disclose_ai_generated'] as bool,
+    hasLiveHistory: json['has_live_history'] as bool,
     id: json['id'] as String,
     kind: PostSummaryDto._read_kind(json['kind']),
     link: json['link'] as String?,
@@ -61,6 +64,7 @@ Map<String, dynamic> _$PostSummaryDtoToJson(PostSummaryDto instance) =>
       'campaign_id': ?instance.campaignId,
       'created_at': ?PostSummaryDto._write_createdAt(instance.createdAt),
       'disclose_ai_generated': instance.discloseAiGenerated,
+      'has_live_history': instance.hasLiveHistory,
       'id': instance.id,
       'kind': ?PostSummaryDto._write_kind(instance.kind),
       'link': ?instance.link,

@@ -70,6 +70,9 @@ pub struct Post {
     pub created_at: DateTime<Utc>,
     /// When it last changed.
     pub updated_at: DateTime<Utc>,
+    /// Whether any publish job of it is not a dry run. Deleting such a post needs `publish`,
+    /// whatever its status: an edited post is a draft again but keeps its live history.
+    pub has_live_history: bool,
 }
 
 struct PostRow {
@@ -85,6 +88,7 @@ struct PostRow {
     status: String,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+    has_live_history: bool,
 }
 
 impl TryFrom<PostRow> for Post {
@@ -104,6 +108,7 @@ impl TryFrom<PostRow> for Post {
             status: parse(&row.status)?,
             created_at: row.created_at,
             updated_at: row.updated_at,
+            has_live_history: row.has_live_history,
         })
     }
 }
@@ -235,7 +240,8 @@ impl PostRepo {
                   disclose_ai_generated, created_by, updated_by)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
              RETURNING id, kind, reply_to, campaign_id, text, link, tags,
-                       disclose_ai_generated, version, status, created_at, updated_at",
+                       disclose_ai_generated, version, status, created_at, updated_at,
+                       false AS \"has_live_history!\"",
             new.id.as_uuid(),
             scope.owner.as_uuid(),
             new.kind.as_str(),
@@ -266,9 +272,11 @@ impl PostRepo {
         scope.require(Capability::View)?;
         sqlx::query_as!(
             PostRow,
-            "SELECT id, kind, reply_to, campaign_id, text, link, tags,
-                    disclose_ai_generated, version, status, created_at, updated_at
-             FROM posts WHERE owner_id = $1 AND id = $2",
+            r#"SELECT id, kind, reply_to, campaign_id, text, link, tags,
+                      disclose_ai_generated, version, status, created_at, updated_at,
+                      EXISTS (SELECT 1 FROM publish_jobs j
+                            WHERE j.post_id = posts.id AND NOT j.dry_run) AS "has_live_history!"
+               FROM posts WHERE owner_id = $1 AND id = $2"#,
             scope.owner.as_uuid(),
             id.as_uuid(),
         )
@@ -296,15 +304,17 @@ impl PostRepo {
         let kind = filter.kind.map(|kind| kind.as_str());
         let rows = sqlx::query_as!(
             PostRow,
-            "SELECT id, kind, reply_to, campaign_id, text, link, tags,
-                    disclose_ai_generated, version, status, created_at, updated_at
-             FROM posts
-             WHERE owner_id = $1
-               AND ($2::text IS NULL OR status = $2)
-               AND ($3::uuid IS NULL OR campaign_id = $3)
-               AND ($4::text IS NULL OR kind = $4)
-             ORDER BY created_at DESC, id DESC
-             LIMIT $5 OFFSET $6",
+            r#"SELECT id, kind, reply_to, campaign_id, text, link, tags,
+                      disclose_ai_generated, version, status, created_at, updated_at,
+                      EXISTS (SELECT 1 FROM publish_jobs j
+                            WHERE j.post_id = posts.id AND NOT j.dry_run) AS "has_live_history!"
+               FROM posts
+               WHERE owner_id = $1
+                 AND ($2::text IS NULL OR status = $2)
+                 AND ($3::uuid IS NULL OR campaign_id = $3)
+                 AND ($4::text IS NULL OR kind = $4)
+               ORDER BY created_at DESC, id DESC
+               LIMIT $5 OFFSET $6"#,
             scope.owner.as_uuid(),
             status,
             campaign,
@@ -584,15 +594,7 @@ impl PostRepo {
     /// [`DataError::Scope`] when the caller's level is too low, and
     /// [`DataError::AccountNotInScope`] when the limit does not cover the whole post.
     pub async fn delete(conn: &mut PgConnection, locked: LockedPost) -> Result<(), DataError> {
-        let has_live_history = sqlx::query_scalar!(
-            r#"SELECT EXISTS (
-                   SELECT 1 FROM publish_jobs WHERE post_id = $1 AND NOT dry_run
-               ) AS "live!""#,
-            locked.post.id.as_uuid(),
-        )
-        .fetch_one(&mut *conn)
-        .await?;
-        locked.scope.require(if has_live_history {
+        locked.scope.require(if locked.post.has_live_history {
             Capability::Publish
         } else {
             Capability::Edit
@@ -881,9 +883,11 @@ pub(crate) async fn lock_row(
 ) -> Result<Post, DataError> {
     let post: Post = sqlx::query_as!(
         PostRow,
-        "SELECT id, kind, reply_to, campaign_id, text, link, tags,
-                disclose_ai_generated, version, status, created_at, updated_at
-         FROM posts WHERE owner_id = $1 AND id = $2 FOR UPDATE",
+        r#"SELECT id, kind, reply_to, campaign_id, text, link, tags,
+                  disclose_ai_generated, version, status, created_at, updated_at,
+                  EXISTS (SELECT 1 FROM publish_jobs j
+                            WHERE j.post_id = posts.id AND NOT j.dry_run) AS "has_live_history!"
+           FROM posts WHERE owner_id = $1 AND id = $2 FOR UPDATE"#,
         owner.as_uuid(),
         id.as_uuid(),
     )

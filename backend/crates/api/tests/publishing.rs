@@ -1039,3 +1039,138 @@ async fn job_etag_changes_with_direct_send_progress(pool: PgPool) {
     assert_eq!(after.body["version"], before.body["version"]);
     assert_eq!(after.body["deliveries"][0]["direct"]["sent"], 1);
 }
+
+async fn job_list(w: &World, query: &str) -> TestResponse {
+    w.call(
+        Who::Owner,
+        Method::GET,
+        &format!("/api/v1/publish-jobs?{query}"),
+        None,
+    )
+    .await
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn list_jobs_phase_filter(pool: PgPool) {
+    let w = world(pool).await;
+    let mut later = live(&[w.a]);
+    later["at"] = json!("2036-06-02T12:00:00Z");
+    let (_, far) = published(&w, &[w.a], later).await;
+    let mut sooner = live(&[w.a]);
+    sooner["at"] = json!("2036-06-01T12:00:00Z");
+    let (_, near) = published(&w, &[w.a], sooner).await;
+    let (_, done) = published(&w, &[w.a], live(&[w.a])).await;
+    assert!(w.app.drain_publishing().await >= 1);
+
+    let open = job_list(&w, "phase=open").await;
+    assert_eq!(open.status, 200, "{:?}", open.body);
+    let open_ids: Vec<_> = open.body["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|j| j["id"].clone())
+        .collect();
+    assert_eq!(
+        open_ids,
+        vec![near.body["id"].clone(), far.body["id"].clone()]
+    );
+    let finished = job_list(&w, "phase=finished").await;
+    assert_eq!(finished.body["total"], 1);
+    assert_eq!(finished.body["data"][0]["id"], done.body["id"]);
+    assert_eq!(job_list(&w, "").await.body["total"], 3);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn list_jobs_bad_phase_is_422(pool: PgPool) {
+    let w = world(pool).await;
+    let res = job_list(&w, "phase=sideways").await;
+    assert_problem(&res, 422, "validation_failed");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn list_jobs_rows_have_text_head(pool: PgPool) {
+    let w = world(pool).await;
+    let campaign = w
+        .call(
+            Who::Owner,
+            Method::POST,
+            "/api/v1/campaigns",
+            Some(json!({"name": "c"})),
+        )
+        .await;
+    let campaign = campaign.body["id"].as_str().unwrap().to_owned();
+    // 79 letters, then a family emoji (one grapheme, eight scalar values), then more text.
+    let family = "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+    let head = format!("{}{family}", "a".repeat(79));
+    let (post, tag) = w
+        .create_post(json!({
+            "text": format!("{head}tail\nsecond line"),
+            "campaign_id": campaign,
+            "targets": ids(&[w.a, w.b]),
+        }))
+        .await
+        .pipe_post();
+    let mut body = live(&[w.a, w.b]);
+    body["at"] = json!("2036-06-01T12:00:00Z");
+    let res = publish(&w, Who::Owner, &post, &tag, body).await;
+    assert_eq!(res.status, 201, "{:?}", res.body);
+
+    let list = job_list(&w, "").await;
+    let row = &list.body["data"][0];
+    assert_eq!(row["text_head"], head.as_str());
+    assert_eq!(row["campaign_id"], campaign);
+    let mut accounts = vec![w.a.to_string(), w.b.to_string()];
+    accounts.sort();
+    assert_eq!(row["account_ids"], json!(accounts));
+    assert_eq!(res.body["text_head"], head.as_str());
+    assert_eq!(res.body["account_ids"], json!(accounts));
+    let limited = w
+        .call(Who::Limited, Method::GET, "/api/v1/publish-jobs", None)
+        .await;
+    assert_eq!(
+        limited.body["data"][0]["account_ids"],
+        json!([w.b.to_string()])
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn post_shows_live_history_after_an_edit(pool: PgPool) {
+    let w = world(pool).await;
+    let (post, res) = published(&w, &[w.a], live(&[w.a])).await;
+    assert!(w.app.drain_publishing().await >= 1);
+    assert_eq!(
+        job(&w, Who::Owner, res.body["id"].as_str().unwrap())
+            .await
+            .body["status"],
+        "published"
+    );
+    let url = format!("/api/v1/posts/{post}");
+    let before = w.call(Who::Owner, Method::GET, &url, None).await;
+    assert_eq!(before.body["has_live_history"], true);
+    let edited = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &url,
+            Some(json!({"text": "changed"})),
+            &[("if-match", &etag(&before))],
+        )
+        .await;
+    assert_eq!(edited.status, 200, "{:?}", edited.body);
+    // The server leaves `status` alone on an edit, so only `has_live_history` tells that
+    // deleting this post still needs `publish`.
+    assert!(edited.body["version"].as_i64() > before.body["version"].as_i64());
+    assert_eq!(edited.body["has_live_history"], true);
+    let listed = w.call(Who::Owner, Method::GET, "/api/v1/posts", None).await;
+    assert_eq!(listed.body["data"][0]["has_live_history"], true);
+    let fresh = w.post_to("never sent", &[w.a]).await.0;
+    let draft = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/posts/{fresh}"),
+            None,
+        )
+        .await;
+    assert_eq!(draft.body["has_live_history"], false);
+}

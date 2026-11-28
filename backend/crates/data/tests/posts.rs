@@ -730,3 +730,40 @@ async fn media_reads_in_position_order_within_the_scope(pool: PgPool) {
         Err(DataError::NotFound)
     ));
 }
+
+#[sqlx::test]
+async fn has_live_history_ignores_dry_runs(pool: PgPool) {
+    let (owner, who) = setup(&pool, &[]).await;
+    let mut c = conn(&pool).await;
+    let draft = PostRepo::create(&mut c, &who.owner, new_post("draft"))
+        .await
+        .unwrap();
+    let sent = PostRepo::create(&mut c, &who.owner, new_post("sent"))
+        .await
+        .unwrap();
+    let rehearsed = PostRepo::create(&mut c, &who.owner, new_post("rehearsed"))
+        .await
+        .unwrap();
+    insert_job(&pool, owner, sent.id, false, "published").await;
+    insert_job(&pool, owner, rehearsed.id, true, "published").await;
+
+    assert!(!draft.has_live_history);
+    for (id, expected) in [(draft.id, false), (sent.id, true), (rehearsed.id, false)] {
+        let got = PostRepo::get(&mut c, &who.owner, id).await.unwrap();
+        assert_eq!(got.has_live_history, expected, "get {id}");
+    }
+    let listed = PostRepo::list(&mut c, &who.owner, page(), PostFilter::default())
+        .await
+        .unwrap();
+    for post in listed.data {
+        assert_eq!(
+            post.has_live_history,
+            post.id == sent.id,
+            "list {}",
+            post.id
+        );
+    }
+    let (tx, lock) = lock_in(&pool, &who.owner, sent.id).await;
+    assert!(lock.post().has_live_history);
+    tx.rollback().await.unwrap();
+}

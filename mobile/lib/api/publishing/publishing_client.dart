@@ -21,6 +21,7 @@ import 'package:retrofit/retrofit.dart'
 import 'models/calendar_dto.dart' show CalendarDto;
 import 'models/cancel_report_dto.dart' show CancelReportDto;
 import 'models/delivery_dto.dart' show DeliveryDto;
+import 'models/job_phase_dto.dart' as models show JobPhaseDto;
 import 'models/job_status.dart' as models show JobStatus;
 import 'models/page_publish_job_summary_dto.dart'
     as models
@@ -589,6 +590,10 @@ abstract class PublishingClient {
     /// Only jobs in this status.
     models.JobStatus? status,
 
+    /// Only open jobs (`scheduled` and `publishing`, soonest first) or only finished ones
+    /// (every other status, newest first).
+    models.JobPhaseDto? phase,
+
     /// Only jobs of this post.
     String? postId,
 
@@ -622,6 +627,7 @@ abstract class PublishingClient {
       options: _options,
       queryParameters: <String, Object?>{
         if (status != null) "status": status.toJson(),
+        if (phase != null) "phase": phase.toJson(),
         if (postId != null) "post_id": postId,
         if (campaignId != null) "campaign_id": campaignId,
         if (dryRun != null) "dry_run": dryRun,
