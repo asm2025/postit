@@ -14,6 +14,8 @@ import { ConnectPage } from '@/features/accounts/connect/ConnectPage'
 import { ImportPage } from '@/features/accounts/import/ImportPage'
 import { AccountsPage } from '@/features/accounts/AccountsPage'
 import { AddProviderPage } from '@/features/ai/AddProviderPage'
+import { HistoryPage as AiHistoryPage } from '@/features/ai/HistoryPage'
+import { ProvidersPage } from '@/features/ai/ProvidersPage'
 import { ProviderPage } from '@/features/ai/ProviderPage'
 import { RequireAi } from '@/features/ai/RequireAi'
 import { TargetGroupsPage } from '@/features/accounts/TargetGroupsPage'
@@ -76,10 +78,12 @@ export function createRouter() {
                     {
                       element: <RequireAi />,
                       children: [
+                        { path: 'ai', element: <ProvidersPage /> },
                         {
                           element: <RequireOwn />,
                           children: [
                             { path: 'ai/new', element: <AddProviderPage /> },
+                            { path: 'ai/history', element: <AiHistoryPage /> },
                             { path: 'ai/:id', element: <ProviderPage /> },
                           ],
                         },

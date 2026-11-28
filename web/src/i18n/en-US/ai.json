@@ -103,5 +103,57 @@
   },
   "requestTimeout": "The provider took too long. Try again, or choose a faster model.",
   "notAvailable": "AI drafting is not available on this server.",
-  "home": "Back to the home page"
+  "home": "Back to the home page",
+  "providers": {
+    "tableLabel": "AI providers",
+    "needsEdit": "You need edit access to see AI providers.",
+    "ownerManages": "The workspace owner manages these providers.",
+    "emptyOwner": "Add an AI provider to draft posts with AI",
+    "emptyDelegate": "The owner has not added an AI provider yet",
+    "history": "Generation history",
+    "col": {
+      "name": "Name",
+      "preset": "Provider",
+      "default": "Default",
+      "key": "Key",
+      "models": "Models"
+    },
+    "keySet": "Stored",
+    "keyMissing": "None",
+    "default": "Default"
+  },
+  "history": {
+    "title": "Generation history",
+    "tableLabel": "Generation history",
+    "back": "Back to providers",
+    "col": {
+      "when": "When",
+      "who": "Who",
+      "mode": "Mode",
+      "provider": "Provider",
+      "model": "Model",
+      "outcome": "Outcome",
+      "tokens": "Tokens in / out",
+      "prompt": "Prompt",
+      "post": "Post"
+    },
+    "you": "You",
+    "someone": "Someone with access",
+    "gone": "Someone who no longer has access",
+    "deletedProvider": "Deleted provider",
+    "notKept": "Not kept",
+    "showPrompt": "Show prompt",
+    "openPost": "Open the post",
+    "empty": "No generations yet"
+  },
+  "mode": {
+    "post": "Post",
+    "reply": "Reply",
+    "rewrite": "Rewrite"
+  },
+  "outcome": {
+    "ok": "Written",
+    "invalid_output": "Unusable output",
+    "failed": "Failed"
+  }
 }

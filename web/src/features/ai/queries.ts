@@ -55,11 +55,12 @@ export function presetName(provider: { preset: string }, presets: AiPreset[] | u
 }
 
 /** The providers the caller may see: the owner's view for the owner, names and models for a delegate. */
-export function useAiProviders() {
+export function useAiProviders(enabled = true) {
   const api = useApi()
   const key = useWsKey()
   return useQuery({
     queryKey: key('ai', 'providers'),
+    enabled,
     queryFn: () => unwrap(api.GET('/api/v1/ai/providers')),
   })
 }

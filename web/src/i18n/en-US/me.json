@@ -31,7 +31,11 @@
     "deleteBody": "This cannot be undone. Type your name to confirm.",
     "typeName": "Type your name ({{name}})",
     "deleteConfirm": "Delete account",
-    "dangerBody": "Deletes your account and everything you own in postit. This cannot be undone."
+    "dangerBody": "Deletes your account and everything you own in postit. This cannot be undone.",
+    "aiPrompts": {
+      "label": "Keep AI prompts",
+      "hint": "Keep the prompts written in your workspace, yours and those of people you delegate to, in your generation history for a while, so you can see what was asked for. This applies to your own workspace only."
+    }
   },
   "notifications": {
     "title": "Notifications",

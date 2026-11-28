@@ -13,6 +13,7 @@ const KEEP_ON_SWITCH = new Set([
   '/media',
   '/campaigns',
   '/brand',
+  '/ai',
   '/delegations',
   '/notifications',
   '/profile',
