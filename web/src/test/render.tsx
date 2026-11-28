@@ -8,6 +8,7 @@ import { createApiClient } from '@/api/client'
 import { createQueryClient } from '@/api/queryClient'
 import { SessionContext, type Session, type SessionStatus } from '@/auth/session'
 import { ConfigContext } from '@/config/ConfigContext'
+import { ClockProvider, systemClock, type Clock } from '@/lib/clock'
 import { setActAs } from '@/workspace/store'
 import { WorkspaceScope } from '@/workspace/WorkspaceProvider'
 import { API, delegatedWorkspaceFixture, ownWorkspaceFixture, type Workspace } from './fixtures'
@@ -23,6 +24,8 @@ export interface RenderOptions {
   actAs?: string
   /** What `GET /me/workspaces` answers; with `actAs`, the own workspace and a `publish` grant to that owner. */
   workspaces?: Workspace[]
+  /** The time source for `useNow`; tests pass a `createTestClock` to move time by hand. */
+  clock?: Clock
 }
 
 export function makeSession(status: SessionStatus, over: Partial<Session> = {}): Session {
@@ -59,7 +62,9 @@ export function renderApp(ui: ReactElement | null, opts: RenderOptions = {}) {
         <ApiContext.Provider value={api}>
           <SessionContext.Provider value={session}>
             <MemoryRouter initialEntries={[opts.route ?? '/']}>
-              {signedIn ? <WorkspaceScope>{tree}</WorkspaceScope> : tree}
+              <ClockProvider clock={opts.clock ?? systemClock}>
+                {signedIn ? <WorkspaceScope>{tree}</WorkspaceScope> : tree}
+              </ClockProvider>
             </MemoryRouter>
           </SessionContext.Provider>
         </ApiContext.Provider>

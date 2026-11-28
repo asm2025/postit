@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { messageFor } from '@/api/errors'
@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/kit/EmptyState'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { useNow } from '@/lib/clock'
 import type { components } from '@/api/schema'
 import { clearPending } from './pendingStore'
 import { useConfirmConnection, useDiscardConnection } from './queries'
@@ -14,19 +15,10 @@ type Discovered = components['schemas']['DiscoveredAccountDto']
 
 const TICK_MS = 15_000
 
-/** Whole minutes left until `expiresAt`, never below zero; re-evaluated on a timer. */
+/** Whole minutes left until `expiresAt`, never below zero; re-read on the clock's tick. */
 function useMinutesLeft(expiresAt: string): number {
-  const left = () => Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 60_000))
-  const [minutes, setMinutes] = useState(left)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setMinutes(Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 60_000)))
-    }, TICK_MS)
-    return () => {
-      clearInterval(timer)
-    }
-  }, [expiresAt])
-  return minutes
+  const now = useNow(TICK_MS)
+  return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 60_000))
 }
 
 /**
