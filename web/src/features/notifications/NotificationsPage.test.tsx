@@ -26,7 +26,7 @@ it('lists notifications with their read state and pages from the server', async 
       return HttpResponse.json({
         data: [
           notificationFixture('account_needs_reconnect', { id: 'n1' }),
-          notificationFixture('delivery_failed', { id: 'n2', read_at: '2026-11-21T10:00:00Z', severity: 'critical' }),
+          notificationFixture('new_comments', { id: 'n2', read_at: '2026-11-21T10:00:00Z', severity: 'critical' }),
         ],
         page: 1,
         page_size: 20,

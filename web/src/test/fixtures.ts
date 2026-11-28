@@ -64,6 +64,7 @@ export function notificationFixture(kind: Notification['kind'], over: Partial<No
     payload: {
       account: { account_id: '018f0000-0000-7000-8000-0000000000ac', account_name: 'Shop', platform: 'p1' },
       delegation_id: '018f0000-0000-7000-8000-0000000000d1',
+      job_id: '018f0000-0000-7000-8000-0000000000e1',
       event: 'granted',
       party_name: 'Olive Owner',
     } as unknown as Notification['payload'],

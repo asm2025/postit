@@ -18,6 +18,7 @@ import { HomePage } from '@/features/home/HomePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import { DraftsPage } from '@/features/compose/DraftsPage'
+import { PublishJobPage } from '@/features/queue/PublishJobPage'
 import { HistoryPage } from '@/features/queue/HistoryPage'
 import { QueuePage } from '@/features/queue/QueuePage'
 import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
@@ -55,6 +56,7 @@ export function createRouter() {
                     { path: 'compose', element: <DraftsPage /> },
                     { path: 'queue', element: <QueuePage /> },
                     { path: 'history', element: <HistoryPage /> },
+                    { path: 'publish-jobs/:id', element: <PublishJobPage /> },
                     { path: 'compose/:postId', element: <ComposerRoute /> },
                     { path: 'media', element: <MediaPage /> },
                     { path: 'campaigns', element: <CampaignsPage /> },

@@ -9,18 +9,8 @@ const ME = '00000000-0000-7000-8000-000000000001'
 const OTHER = '00000000-0000-7000-8000-000000000002'
 const ACCOUNT = '018f0000-0000-7000-8000-0000000000ac'
 
-// Kinds D4a leaves without a page; D4b and later fill them in.
-const NO_PAGE_YET = [
-  'delivery_dead_lettered',
-  'delivery_failed',
-  'delivery_outcome_unknown',
-  'delivery_parked',
-  'delivery_stale',
-  'delivery_published',
-  'job_partial',
-  'recurrence_skipped',
-  'new_comments',
-]
+// Kinds without a page yet: recurring posts (E1) and comments (E2) fill these in.
+const NO_PAGE_YET = ['recurrence_skipped', 'new_comments']
 
 it('linkFor covers every kind', () => {
   expect(NOTIFICATION_KINDS.length).toBeGreaterThan(0)
@@ -42,6 +32,29 @@ it('sends an account notice to the account, in the notice owner workspace', () =
       scope: 'owner',
     })
   }
+})
+
+it('sends a delivery or job notice to its job, in the notice owner workspace', () => {
+  for (const kind of [
+    'delivery_dead_lettered',
+    'delivery_failed',
+    'delivery_outcome_unknown',
+    'delivery_parked',
+    'delivery_stale',
+    'delivery_published',
+    'job_partial',
+  ] as const) {
+    expect(linkFor(notificationFixture(kind, { owner_id: OTHER }), ME)).toEqual({
+      path: '/publish-jobs/018f0000-0000-7000-8000-0000000000e1',
+      scope: 'owner',
+    })
+    expect(linkFor(notificationFixture(kind, { owner_id: null }), ME)?.scope).toBe('self')
+  }
+})
+
+it('a delivery notice with no job has nowhere to go', () => {
+  const n = notificationFixture('delivery_failed', { payload: {} as never })
+  expect(linkFor(n, ME)).toBeNull()
 })
 
 it('a notice with no owner is always about the user', () => {

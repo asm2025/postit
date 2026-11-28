@@ -15,7 +15,7 @@ function accountOf(n: NotificationDto): string | null {
   return payload.account?.account_id ?? null
 }
 
-/** The link of a notice, or null where there is nowhere to go yet (delivery, job, recurrence, and comment kinds). */
+/** The link of a notice, or null where there is nowhere to go yet (recurrence and comment kinds). */
 export function linkFor(n: NotificationDto, me: string): NotificationLink | null {
   switch (n.kind) {
     case 'account_needs_reconnect':
@@ -37,7 +37,12 @@ export function linkFor(n: NotificationDto, me: string): NotificationLink | null
     case 'delivery_parked':
     case 'delivery_stale':
     case 'delivery_published':
-    case 'job_partial':
+    case 'job_partial': {
+      // Both payloads name the job; the page shows its deliveries.
+      const job = (n.payload as { job_id?: string }).job_id
+      if (!job) return null
+      return { path: `/publish-jobs/${job}`, scope: n.owner_id ? 'owner' : 'self' }
+    }
     case 'recurrence_skipped':
     case 'new_comments':
       return null
