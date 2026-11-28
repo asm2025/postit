@@ -1,0 +1,328 @@
+import type { components } from '@/api/schema'
+
+export type PostDto = components['schemas']['PostDto']
+export type PostOverride = components['schemas']['PostOverride']
+export type PostStatusDto = components['schemas']['PostStatusDto']
+export type LastPublishedDto = components['schemas']['LastPublishedDto']
+export type AiDraftDto = components['schemas']['AiDraftDto']
+
+export interface BaseFields {
+  text: string
+  link: string | null
+  tags: string[]
+  media: { media_id: string; alt_text: string | null }[]
+  disclose_ai_generated: boolean
+  campaign_id: string | null
+}
+
+/** What one target changes: its own text, link, tags, media subset, or email document, and its publish options. */
+export interface TargetOverride {
+  /** Never carries `options`: those live beside it, in one place. */
+  patch: PostOverride
+  options: Record<string, unknown>
+}
+
+interface Content {
+  base: BaseFields
+  targets: string[]
+  overrides: Record<string, TargetOverride>
+}
+
+export interface ComposerState extends Content {
+  postId: string | null
+  /** The `ETag` header of the last answer, sent back as `If-Match`; never built from `version`. */
+  etag: string | null
+  version: number | null
+  status: PostStatusDto | null
+  /** Whether any publish job of the post was live: deleting it then needs `publish`, whatever its status. */
+  hasLiveHistory: boolean
+  /** The generation (D4c) this draft was made from; sent when it differs from `saved.generationId`. */
+  generationId: string | null
+  /** What the server holds; null until the post is created. */
+  saved: (Content & { generationId: string | null }) | null
+  lastPublished: LastPublishedDto[]
+}
+
+/** The unsaved work a conflict keeps: the shared post, the targets, and only the overrides that changed. */
+export interface UnsavedSnapshot extends Content {
+  /** Accounts whose override the user removed. */
+  removed: string[]
+}
+
+export type ComposerAction =
+  | { type: 'load'; post: PostDto; etag: string | null }
+  | { type: 'setBase'; patch: Partial<BaseFields> }
+  | { type: 'setTargets'; targets: string[] }
+  | { type: 'setOverride'; account: string; override: TargetOverride | null }
+  | { type: 'applyDraft'; draft: AiDraftDto; generationId: string; sent: string[] }
+  | { type: 'saved'; post: PostDto; etag: string | null }
+  | { type: 'savedStep'; post: PostDto; etag: string | null; part: 'base' | { account: string } }
+  | { type: 'overrideGone'; account: string }
+  | { type: 'reapply'; snapshot: UnsavedSnapshot }
+
+const emptyBase = (): BaseFields => ({
+  text: '',
+  link: null,
+  tags: [],
+  media: [],
+  disclose_ai_generated: false,
+  campaign_id: null,
+})
+
+export function emptyState(): ComposerState {
+  return {
+    postId: null,
+    etag: null,
+    version: null,
+    status: null,
+    hasLiveHistory: false,
+    base: emptyBase(),
+    targets: [],
+    overrides: {},
+    generationId: null,
+    saved: null,
+    lastPublished: [],
+  }
+}
+
+function withoutOptions(patch: PostOverride | undefined): PostOverride {
+  if (!patch) return {}
+  const rest = { ...patch }
+  delete rest.options
+  return rest
+}
+
+function baseOf(post: PostDto): BaseFields {
+  return {
+    text: post.text,
+    link: post.link ?? null,
+    tags: [...post.tags],
+    media: [...post.media]
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+      .map((m) => ({ media_id: m.media_id, alt_text: m.alt_text ?? null })),
+    disclose_ai_generated: post.disclose_ai_generated,
+    campaign_id: post.campaign_id ?? null,
+  }
+}
+
+function overridesOf(post: PostDto): Record<string, TargetOverride> {
+  const out: Record<string, TargetOverride> = {}
+  for (const o of post.overrides) {
+    out[o.account_id] = { patch: withoutOptions(o.patch), options: { ...o.options } }
+  }
+  return out
+}
+
+function contentOf(post: PostDto): Content {
+  return { base: baseOf(post), targets: [...post.targets], overrides: overridesOf(post) }
+}
+
+function fromPost(post: PostDto, etag: string | null, generationId: string | null): ComposerState {
+  const content = contentOf(post)
+  return {
+    postId: post.id,
+    etag,
+    version: post.version,
+    status: post.status,
+    hasLiveHistory: post.has_live_history,
+    ...content,
+    generationId,
+    saved: { ...structuredClone(content), generationId },
+    lastPublished: post.last_published,
+  }
+}
+
+/** JSON with sorted keys, so two equal values compare equal whatever order they were built in. */
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  )
+}
+
+const sameValue = (a: unknown, b: unknown) => stable(a) === stable(b)
+const sorted = (xs: string[]) => [...xs].sort()
+const normalized = (c: Content) => ({ base: c.base, targets: sorted(c.targets), overrides: c.overrides })
+
+/** The entries of `record` whose key passes `keep`, as a new object. */
+function pick<T>(record: Record<string, T>, keep: (key: string) => boolean): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => keep(k)))
+}
+
+/**
+ * The overrides once the post's media is `media`: a target's subset keeps only files the post still has, and is
+ * dropped when the post has none left to choose from.
+ */
+function prunedMedia(
+  overrides: Record<string, TargetOverride>,
+  media: BaseFields['media'],
+): Record<string, TargetOverride> {
+  const ids = new Set(media.map((m) => m.media_id))
+  const out: Record<string, TargetOverride> = {}
+  for (const [account, o] of Object.entries(overrides)) {
+    const subset = o.patch.media
+    if (subset === undefined || subset === null || (ids.size > 0 && subset.every((id) => ids.has(id)))) {
+      out[account] = o
+      continue
+    }
+    const patch = { ...o.patch }
+    if (ids.size === 0) delete patch.media
+    else patch.media = subset.filter((id) => ids.has(id))
+    out[account] = { ...o, patch }
+  }
+  return out
+}
+
+function pinnedTo(base: BaseFields): TargetOverride {
+  return { patch: { text: base.text, tags: [...base.tags], link: base.link }, options: {} }
+}
+
+export function reduce(state: ComposerState, action: ComposerAction): ComposerState {
+  switch (action.type) {
+    case 'load':
+      return fromPost(action.post, action.etag, null)
+    case 'setBase': {
+      const base = { ...state.base, ...action.patch }
+      const overrides = action.patch.media ? prunedMedia(state.overrides, base.media) : state.overrides
+      return { ...state, base, overrides }
+    }
+    case 'setTargets': {
+      const overrides = pick(state.overrides, (a) => action.targets.includes(a))
+      return { ...state, targets: action.targets, overrides }
+    }
+    case 'setOverride': {
+      const overrides = pick(state.overrides, (a) => a !== action.account)
+      if (action.override !== null) {
+        overrides[action.account] = {
+          patch: withoutOptions(action.override.patch),
+          options: action.override.options,
+        }
+      }
+      return { ...state, overrides }
+    }
+    case 'applyDraft': {
+      const overrides = { ...state.overrides }
+      // A target the draft was not made for keeps the text it has now, since the shared post is about to change.
+      for (const account of state.targets) {
+        if (!action.sent.includes(account) && !(account in overrides)) overrides[account] = pinnedTo(state.base)
+      }
+      const { text, link, tags } = action.draft.post
+      for (const [account, patch] of Object.entries(action.draft.overrides)) {
+        overrides[account] = {
+          patch: withoutOptions(patch),
+          options: account in overrides ? overrides[account].options : {},
+        }
+      }
+      return {
+        ...state,
+        base: { ...state.base, text, link: link ?? null, tags: tags ?? [], disclose_ai_generated: true },
+        overrides,
+        generationId: action.generationId,
+      }
+    }
+    case 'saved': {
+      // The server's answer is the whole truth; the draft's generation is now linked to it.
+      return fromPost(action.post, action.etag, state.generationId)
+    }
+    case 'savedStep': {
+      const server = contentOf(action.post)
+      const saved = state.saved ?? { ...emptyContent(), generationId: null }
+      const next = { ...saved }
+      if (action.part === 'base') {
+        next.base = server.base
+        next.targets = server.targets
+        next.generationId = state.generationId
+      } else {
+        const { account } = action.part
+        next.overrides = pick(saved.overrides, (a) => a !== account)
+        if (account in server.overrides) next.overrides[account] = server.overrides[account]
+      }
+      return {
+        ...state,
+        postId: action.post.id,
+        etag: action.etag,
+        version: action.post.version,
+        status: action.post.status,
+        hasLiveHistory: action.post.has_live_history,
+        lastPublished: action.post.last_published,
+        saved: next,
+      }
+    }
+    case 'overrideGone': {
+      if (!state.saved) return state
+      const overrides = pick(state.saved.overrides, (a) => a !== action.account)
+      return { ...state, saved: { ...state.saved, overrides } }
+    }
+    case 'reapply': {
+      const { snapshot } = action
+      const overrides = {
+        ...pick(state.overrides, (a) => !snapshot.removed.includes(a)),
+        ...snapshot.overrides,
+      }
+      return {
+        ...state,
+        base: snapshot.base,
+        targets: snapshot.targets,
+        overrides: pick(overrides, (a) => snapshot.targets.includes(a)),
+      }
+    }
+  }
+}
+
+function emptyContent(): Content {
+  return { base: emptyBase(), targets: [], overrides: {} }
+}
+
+/** Whether what the user sees differs from what the server holds (or, for a new post, from an empty one). */
+export function isDirty(state: ComposerState): boolean {
+  const reference = state.saved ?? emptyContent()
+  return !sameValue(normalized(state), normalized(reference))
+}
+
+/** The overrides to write after the post itself: those new or changed (`put`) and those gone (`remove`). */
+export function changedOverrides(state: ComposerState): { put: string[]; remove: string[] } {
+  const saved = state.saved?.overrides ?? {}
+  const put = Object.keys(state.overrides).filter(
+    (a) => state.targets.includes(a) && !sameValue(state.overrides[a], saved[a]),
+  )
+  const remove = Object.keys(saved).filter((a) => !(a in state.overrides))
+  return { put, remove }
+}
+
+/** Whether the shared post or its targets differ from the server's: the part a `PATCH` carries. */
+export function baseChanged(state: ComposerState): boolean {
+  const saved = state.saved ?? emptyContent()
+  return !sameValue(state.base, saved.base) || !sameValue(sorted(state.targets), sorted(saved.targets))
+}
+
+/** What a conflict must not lose: everything unsaved, in a form that can be put back over a newer version. */
+export function snapshotOf(state: ComposerState): UnsavedSnapshot {
+  const { put, remove } = changedOverrides(state)
+  return {
+    base: structuredClone(state.base),
+    targets: [...state.targets],
+    overrides: Object.fromEntries(put.map((a) => [a, structuredClone(state.overrides[a])])),
+    removed: remove,
+  }
+}
+
+/** The fields of the shared post that differ from the server's, as a `PATCH` body (`null` clears one). */
+export function basePatch(state: ComposerState): Record<string, unknown> {
+  const saved = state.saved?.base ?? emptyBase()
+  const { base } = state
+  const body: Record<string, unknown> = {}
+  if (base.text !== saved.text) body.text = base.text
+  if (base.link !== saved.link) body.link = base.link
+  if (!sameValue(base.tags, saved.tags)) body.tags = base.tags
+  if (!sameValue(base.media, saved.media)) {
+    body.media = base.media.map((m, position) => ({ media_id: m.media_id, position, alt_text: m.alt_text }))
+  }
+  if (base.disclose_ai_generated !== saved.disclose_ai_generated) {
+    body.disclose_ai_generated = base.disclose_ai_generated
+  }
+  if (base.campaign_id !== saved.campaign_id) body.campaign_id = base.campaign_id
+  const savedTargets = state.saved?.targets ?? []
+  if (!sameValue(sorted(state.targets), sorted(savedTargets))) body.targets = state.targets
+  return body
+}

@@ -1,8 +1,14 @@
 import {
   FileText,
   Home,
+  History,
   ListChecks,
+  ListTodo,
+  SquarePen,
+  Megaphone,
+  Palette,
   LogOut,
+  ImageIcon,
   Menu,
   Plug,
   Radio,
@@ -77,6 +83,21 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/" end Icon={Home}>
           {t('shell.home')}
         </NavItem>
+        <NavItem to="/compose" Icon={SquarePen}>
+          {t('shell.compose')}
+        </NavItem>
+        <NavItem to="/queue" Icon={ListTodo}>
+          {t('shell.queue')}
+        </NavItem>
+        <NavItem to="/history" Icon={History}>
+          {t('shell.history')}
+        </NavItem>
+        <NavItem to="/media" Icon={ImageIcon}>
+          {t('shell.media')}
+        </NavItem>
+        <NavItem to="/campaigns" Icon={Megaphone}>
+          {t('shell.campaigns')}
+        </NavItem>
         <NavItem to="/accounts" Icon={Share2}>
           {t('shell.accounts')}
         </NavItem>
@@ -85,6 +106,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         <Eyebrow className="px-3 pb-1.5 text-[11px] text-faint rtl:text-[15px]">{t('shell.settings')}</Eyebrow>
         <NavItem to="/profile" Icon={User}>
           {t('shell.profile')}
+        </NavItem>
+        <NavItem to="/brand" Icon={Palette}>
+          {t('shell.brand')}
         </NavItem>
         <NavItem to="/delegations" Icon={UserCheck}>
           {t('shell.delegations')}

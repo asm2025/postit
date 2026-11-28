@@ -43,7 +43,7 @@ async fn load_job(
     id: PublishJobId,
 ) -> Result<PublishJobDto, ApiError> {
     let mut conn = state.pool.acquire().await.map_err(DataError::from)?;
-    let job = JobRepo::get(&mut conn, scope, id).await?;
+    let job = JobRepo::summary(&mut conn, scope, id).await?;
     let deliveries = DeliveryRepo::list_for_job(&mut conn, scope, id).await?;
     let mut out = Vec::with_capacity(deliveries.len());
     for delivery in deliveries {
@@ -212,6 +212,7 @@ pub async fn list_jobs(
     }
     .to_pagination()?;
     let filter = JobFilter {
+        phase: q.phase.map(Into::into),
         post_id: q.post_id.map(PostId::from),
         status: q.status,
         campaign_id: q.campaign_id.map(postit_core::CampaignId::from),

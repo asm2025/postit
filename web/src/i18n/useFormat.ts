@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { dateLabel, greeting, relativeTime } from '@/lib/format'
+import { dateLabel, formatBytes, greeting, relativeTime } from '@/lib/format'
 import { currentLocale } from './index'
 import { formatLocale } from './locales'
 
@@ -11,6 +11,7 @@ export function useFormat() {
   return {
     locale,
     number: (n: number): string => new Intl.NumberFormat(tag).format(n),
+    bytes: (n: number): string => formatBytes(n, tag),
     date: (iso: string, opts: Intl.DateTimeFormatOptions = { dateStyle: 'medium' }): string =>
       new Intl.DateTimeFormat(tag, opts).format(new Date(iso)),
     dateTime: (iso: string): string =>

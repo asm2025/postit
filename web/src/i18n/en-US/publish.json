@@ -1,0 +1,60 @@
+{
+  "button": "Publish",
+  "saveAndPublish": "Save and publish",
+  "title": "Publish this post",
+  "description": "Choose when it goes out and to which accounts.",
+  "when": {
+    "label": "When",
+    "now": "Now",
+    "later": "Later"
+  },
+  "native": {
+    "switch": "Let platforms hold the post until then",
+    "held": "Held by {{platform}}",
+    "sent": "Sent by postit at that time"
+  },
+  "dryRun": {
+    "switch": "Test run: nothing is posted",
+    "locked": "You can test posts; publishing needs the publish level."
+  },
+  "targets": {
+    "label": "Accounts",
+    "pickOne": "Pick at least one account."
+  },
+  "summary": {
+    "title": "What will happen",
+    "already": "This version already went to {{account}} on {{date}}.",
+    "consent": "Agreed for {{account}}: {{text}}"
+  },
+  "format": {
+    "text": "Text post",
+    "link": "Link post",
+    "image": "Picture",
+    "carousel": "Carousel",
+    "video": "Video",
+    "short_video": "Short video",
+    "story": "Story",
+    "reel": "Reel",
+    "html_email": "Email"
+  },
+  "checking": "Checking the post…",
+  "paused": "Checks are paused for {{seconds}} s.",
+  "ambiguous": "Which one did you mean?",
+  "confirm_one": "I understand this publishes for real to {{count}} account.",
+  "confirm_other": "I understand this publishes for real to {{count}} accounts.",
+  "submit": {
+    "now": "Publish now",
+    "later": "Schedule it",
+    "dry": "Run a test",
+    "busy": "Working…"
+  },
+  "outcome": {
+    "scheduled": "Scheduled for {{time}}.",
+    "now": "Publishing now.",
+    "dry": "Test run started.",
+    "view": "See the job"
+  },
+  "conflict": "This post changed elsewhere. Check it again before publishing.",
+  "locked": "This post is still publishing. Finish or cancel that run first.",
+  "queue": "Open the queue"
+}

@@ -40,5 +40,12 @@
     "title": "You're the only active admin.",
     "body": "If this account is lost, nobody can approve new users. Promote a second person to admin.",
     "open": "Open Users"
+  },
+  "nextUp": {
+    "title": "Coming up",
+    "empty": "Nothing is scheduled.",
+    "compose": "Compose a post",
+    "queue": "See the queue",
+    "noText": "No text"
   }
 }

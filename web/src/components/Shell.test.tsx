@@ -49,6 +49,30 @@ it('shows admin navigation and the pending badge to admins', async () => {
   expect(await screen.findByRole('link', { name: /jobs\s*5\s*failed jobs/i })).toBeInTheDocument()
 })
 
+it('lists the publishing pages in reading order, with settings below', async () => {
+  mock('member')
+  renderApp(null, { routes: app() })
+  const nav = await screen.findByRole('navigation', { name: 'Main' })
+  await screen.findByText('page body')
+
+  expect(
+    within(nav)
+      .getAllByRole('link')
+      .map((l) => l.textContent),
+  ).toEqual([
+    'Home',
+    'Compose',
+    'Queue',
+    'History',
+    'Media',
+    'Campaigns',
+    'Accounts',
+    'Profile and preferences',
+    'Brand profile',
+    'Delegations',
+  ])
+})
+
 it('hides admin navigation from members', async () => {
   mock('member')
   renderApp(null, { routes: app() })

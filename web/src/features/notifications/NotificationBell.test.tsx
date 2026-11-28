@@ -154,11 +154,11 @@ it('opening delegation_changed never switches workspace', async () => {
 })
 
 it('a notice with no page yet leaves the user on the list', async () => {
-  mock([notificationFixture('delivery_failed')])
+  mock([notificationFixture('new_comments')])
   const user = userEvent.setup()
   renderApp(null, { routes: app() })
   await user.click(await screen.findByRole('button', { name: /Notifications/ }))
-  await user.click(await screen.findByRole('button', { name: /Post failed/ }))
+  await user.click(await screen.findByRole('button', { name: /New comments/ }))
   await waitFor(() => {
     expect(screen.getByTestId('where')).toHaveTextContent('/notifications in own')
   })

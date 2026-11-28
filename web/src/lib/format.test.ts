@@ -1,4 +1,4 @@
-import { greeting, initials, relativeTime } from './format'
+import { formatBytes, greeting, initials, relativeTime } from './format'
 
 describe('relativeTime', () => {
   const now = new Date('2026-10-05T12:00:00Z')
@@ -25,5 +25,15 @@ describe('greeting', () => {
     expect(greeting('en-US', new Date(2026, 9, 5, 9))).toBe('Good morning')
     expect(greeting('en-US', new Date(2026, 9, 5, 14))).toBe('Good afternoon')
     expect(greeting('en-US', new Date(2026, 9, 5, 21))).toBe('Good evening')
+  })
+})
+
+describe('formatBytes', () => {
+  it('picks the largest unit that keeps the number above one', () => {
+    expect(formatBytes(0, 'en-US')).toBe('0 byte')
+    expect(formatBytes(1023, 'en-US')).toBe('1,023 byte')
+    expect(formatBytes(1536, 'en-US')).toBe('1.5 kB')
+    expect(formatBytes(5 * 1024 * 1024, 'en-US')).toBe('5 MB')
+    expect(formatBytes(3 * 1024 ** 3, 'en-US')).toBe('3 GB')
   })
 })

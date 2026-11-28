@@ -33,6 +33,7 @@ Work an agent can do, left for the phase that needs it. Each entry names the iss
 - **Issue:** the live check on 2026-11-19 (public and private channel) showed Telegram accepts a text of 4,096 emoji (8,192 UTF-16 units) and refuses 4,097 with `message is too long`. So its limit counts characters (code points), and the agent's `TextMeasure::Utf16Units` stops an emoji-heavy post at half the length Telegram allows (2,048 emoji). Core has no code-point measure: it needs a new `TextMeasure` variant (a wire type, so `backend/openapi.json`, the generated web and mobile schemas, and the drafter's prompt wording follow), then the Telegram descriptor switches to it for text and, after the same probe on a 1,024-character caption, for captions.
 - **Why not now:** a wire-type change across core, the generated clients, and the drafter is wider than a connector fix, and the cost today is only an early stop on a rare post, never a platform refusal.
 - **Trigger:** the next change to `TextMeasure`, or phase D4 if a user hits the early stop. Probe a caption of 1,024 emoji with `live.rs` first, since the caption limit was not measured.
+- **D4b checked this (2026-11-28):** the composer's counter uses the descriptor's `utf16_units`, so an emoji-heavy Telegram text shows "too long" at 2,048 emoji, the same point the server stops; no user has reported it, so the trigger did not fire and the entry stays open.
 
 ## An album over Telegram's request size limit
 

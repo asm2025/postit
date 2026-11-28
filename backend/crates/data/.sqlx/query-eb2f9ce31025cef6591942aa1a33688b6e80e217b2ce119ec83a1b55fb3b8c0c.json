@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, kind, reply_to, campaign_id, text, link, tags,\n                disclose_ai_generated, version, status, created_at, updated_at\n         FROM posts WHERE owner_id = $1 AND id = $2 FOR UPDATE",
+  "query": "SELECT id, kind, reply_to, campaign_id, text, link, tags,\n                  disclose_ai_generated, version, status, created_at, updated_at,\n                  EXISTS (SELECT 1 FROM publish_jobs j\n                            WHERE j.post_id = posts.id AND NOT j.dry_run) AS \"has_live_history!\"\n           FROM posts WHERE owner_id = $1 AND id = $2 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -134,6 +134,12 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 12,
+        "name": "has_live_history!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -154,8 +160,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "e6f037c30efdedf071cd6e214075014955c06aaa9203f7ed9c233946e900b337"
+  "hash": "eb2f9ce31025cef6591942aa1a33688b6e80e217b2ce119ec83a1b55fb3b8c0c"
 }

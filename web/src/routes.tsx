@@ -16,6 +16,14 @@ import { AccountsPage } from '@/features/accounts/AccountsPage'
 import { TargetGroupsPage } from '@/features/accounts/TargetGroupsPage'
 import { HomePage } from '@/features/home/HomePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
+import { ComposerRoute } from '@/features/compose/ComposerPage'
+import { DraftsPage } from '@/features/compose/DraftsPage'
+import { PublishJobPage } from '@/features/queue/PublishJobPage'
+import { HistoryPage } from '@/features/queue/HistoryPage'
+import { QueuePage } from '@/features/queue/QueuePage'
+import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
+import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
+import { MediaPage } from '@/features/media/MediaPage'
 import { JobDetailPage } from '@/features/jobs/JobDetailPage'
 import { JobsDashboard } from '@/features/jobs/JobsDashboard'
 import { JobsList } from '@/features/jobs/JobsList'
@@ -45,6 +53,14 @@ export function createRouter() {
                     { path: 'notifications', element: <NotificationsPage /> },
                     { path: 'delegations', element: <DelegationsPage /> },
                     { path: 'accounts', element: <AccountsPage /> },
+                    { path: 'compose', element: <DraftsPage /> },
+                    { path: 'queue', element: <QueuePage /> },
+                    { path: 'history', element: <HistoryPage /> },
+                    { path: 'publish-jobs/:id', element: <PublishJobPage /> },
+                    { path: 'compose/:postId', element: <ComposerRoute /> },
+                    { path: 'media', element: <MediaPage /> },
+                    { path: 'campaigns', element: <CampaignsPage /> },
+                    { path: 'brand', element: <BrandProfilePage /> },
                     { path: 'oauth-done', element: <OAuthDonePage /> },
                     {
                       element: <RequireOwn />,

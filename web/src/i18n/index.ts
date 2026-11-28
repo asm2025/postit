@@ -5,12 +5,18 @@ import enAccounts from './en-US/accounts.json'
 import enAdmin from './en-US/admin.json'
 import enAgents from './en-US/agents.json'
 import enAudit from './en-US/audit.json'
+import enBrand from './en-US/brand.json'
+import enCampaigns from './en-US/campaigns.json'
 import enCommon from './en-US/common.json'
+import enCompose from './en-US/compose.json'
 import enDelegations from './en-US/delegations.json'
 import enHome from './en-US/home.json'
 import enJobs from './en-US/jobs.json'
 import enMe from './en-US/me.json'
+import enMedia from './en-US/media.json'
 import enNotifications from './en-US/notifications.json'
+import enPublish from './en-US/publish.json'
+import enQueue from './en-US/queue.json'
 import enUsers from './en-US/users.json'
 import enViolations from './en-US/violations.json'
 import { dirOf, SUPPORTED, toAppLocale, type AppLocale } from './locales'
@@ -48,6 +54,12 @@ export async function initI18n(): Promise<void> {
             delegations: enDelegations,
             accounts: enAccounts,
             admin: enAdmin,
+            media: enMedia,
+            compose: enCompose,
+            publish: enPublish,
+            queue: enQueue,
+            brand: enBrand,
+            campaigns: enCampaigns,
           },
         },
         defaultNS,
@@ -64,6 +76,12 @@ export async function initI18n(): Promise<void> {
           'delegations',
           'accounts',
           'admin',
+          'media',
+          'compose',
+          'publish',
+          'queue',
+          'brand',
+          'campaigns',
         ],
         fallbackLng: 'en-US',
         supportedLngs: [...SUPPORTED],

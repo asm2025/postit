@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) FROM publish_jobs j\n             JOIN posts p ON p.owner_id = j.owner_id AND p.id = j.post_id\n             WHERE j.owner_id = $1\n               AND ($2::uuid IS NULL OR j.post_id = $2)\n               AND ($3::text IS NULL OR j.status = $3)\n               AND ($4::uuid[] IS NULL OR EXISTS (\n                   SELECT 1 FROM deliveries d\n                   WHERE d.job_id = j.id AND d.account_id = ANY($4)))\n               AND ($5::uuid IS NULL OR p.campaign_id = $5)\n               AND ($6::bool IS NULL OR j.dry_run = $6)\n               AND ($7::timestamptz IS NULL OR j.scheduled_at >= $7)\n               AND ($8::timestamptz IS NULL OR j.scheduled_at < $8)\n               AND ($9::text IS NULL\n                    OR ($9 = 'open') = (j.status IN ('scheduled', 'publishing')))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "UuidArray",
+        "Uuid",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "63a7551ee72a635d47abf451a41b6615f7530e59452b05ff014a51877ac35783"
+}

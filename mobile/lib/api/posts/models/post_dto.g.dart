@@ -12,6 +12,7 @@ PostDto _$PostDtoFromJson(Map<String, dynamic> json) {
     requiredKeys: const [
       'created_at',
       'disclose_ai_generated',
+      'has_live_history',
       'id',
       'kind',
       'status',
@@ -27,6 +28,7 @@ PostDto _$PostDtoFromJson(Map<String, dynamic> json) {
     disallowNullValues: const [
       'created_at',
       'disclose_ai_generated',
+      'has_live_history',
       'id',
       'kind',
       'status',
@@ -44,6 +46,7 @@ PostDto _$PostDtoFromJson(Map<String, dynamic> json) {
     campaignId: json['campaign_id'] as String?,
     createdAt: PostDto._read_createdAt(json['created_at']),
     discloseAiGenerated: json['disclose_ai_generated'] as bool,
+    hasLiveHistory: json['has_live_history'] as bool,
     id: json['id'] as String,
     kind: PostDto._read_kind(json['kind']),
     link: json['link'] as String?,
@@ -77,6 +80,7 @@ Map<String, dynamic> _$PostDtoToJson(PostDto instance) => <String, dynamic>{
   'campaign_id': ?instance.campaignId,
   'created_at': ?PostDto._write_createdAt(instance.createdAt),
   'disclose_ai_generated': instance.discloseAiGenerated,
+  'has_live_history': instance.hasLiveHistory,
   'id': instance.id,
   'kind': ?PostDto._write_kind(instance.kind),
   'link': ?instance.link,

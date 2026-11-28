@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "title": "Queue",
+    "intro": "Posts that are waiting to go out or going out now.",
+    "empty": "Nothing is waiting to go out.",
+    "compose": "Compose a post"
+  },
+  "history": {
+    "title": "History",
+    "intro": "Posts that have gone out, or stopped.",
+    "empty": "Nothing has gone out yet."
+  },
+  "noText": "No text",
+  "testRun": "Test run",
+  "col": {
+    "post": "Post",
+    "accounts": "Accounts",
+    "when": "When",
+    "status": "Status",
+    "campaign": "Campaign"
+  },
+  "filter": {
+    "status": "Status",
+    "anyStatus": "Any status",
+    "runs": "Runs",
+    "anyRuns": "All runs",
+    "onlyTests": "Test runs only",
+    "noTests": "Real runs only",
+    "post": "One post",
+    "clearPost": "Show all posts"
+  },
+  "jobStatus": {
+    "scheduled": "Scheduled",
+    "publishing": "Publishing",
+    "published": "Published",
+    "canceled": "Canceled",
+    "failed": "Failed",
+    "partial": "Partly published"
+  },
+  "deliveryState": {
+    "pending": "Waiting",
+    "claimed": "Starting",
+    "in_flight": "Sending",
+    "processing": "Being processed",
+    "outcome_unknown": "Outcome unknown",
+    "parked": "On hold",
+    "published": "Published",
+    "failed": "Failed",
+    "dead_letter": "Gave up",
+    "canceled": "Canceled",
+    "simulated": "Test run done"
+  },
+  "parkReason": {
+    "owner_disabled": "The account owner is switched off.",
+    "account_needs_reconnect": "The account needs to be connected again.",
+    "platform_unavailable": "The platform is not available right now.",
+    "platform_disabled": "An admin has switched this platform off.",
+    "live_publish_disabled": "Live publishing is switched off on this server.",
+    "quota_exceeded": "The platform limit for today was reached.",
+    "outcome_unresolvable": "It may or may not be live, and postit cannot tell."
+  },
+  "parkHint": {
+    "owner_disabled": "It continues once the owner is active again.",
+    "account_needs_reconnect": "Connect the account again, then it continues.",
+    "platform_unavailable": "It continues on its own once the platform is back.",
+    "platform_disabled": "It continues once an admin switches the platform on.",
+    "live_publish_disabled": "It continues once an admin turns live publishing on.",
+    "quota_exceeded": "It continues when the platform limit resets.",
+    "outcome_unresolvable": "Check the account yourself, then mark what happened."
+  },
+  "errorClass": {
+    "retryable": "Trying again",
+    "retry_after": "Waiting to try again",
+    "permanent": "Will not work as is",
+    "needs_reconnect": "The account needs to be connected again",
+    "quota_exceeded": "Platform limit reached",
+    "ambiguous": "Unclear whether it went out",
+    "canceled": "Stopped on request",
+    "unknown": "Failed"
+  },
+  "job": {
+    "title": "Publish job",
+    "back": "Back to the queue",
+    "post": "Open the post",
+    "createdBy": "Started by",
+    "scheduledFor": "Due",
+    "test": "Test run",
+    "native": "Held by the platform",
+    "you": "You",
+    "someone": "Someone with access",
+    "deliveries": "Deliveries",
+    "noDeliveries": "No deliveries you can see.",
+    "noText": "No text",
+    "notFound": "That job no longer exists."
+  },
+  "delivery": {
+    "remote": "See it on the platform",
+    "error": "Last error: {{class}} ({{code}})",
+    "next": "Next try {{time}}",
+    "nativeAt": "The platform publishes it {{time}}",
+    "direct": "{{sent}} of {{audience}} sent, {{failed}} failed, {{bounced}} bounced, {{skipped}} skipped"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "resolve": "Mark what happened"
+  },
+  "cancel": {
+    "canceled_one": "{{count}} canceled.",
+    "canceled_other": "{{count}} canceled.",
+    "requested_one": "{{count}} will stop at its next safe point and may still go out.",
+    "requested_other": "{{count}} will stop at their next safe point and may still go out.",
+    "not": {
+      "unknown": "Its outcome is unknown: mark what happened instead.",
+      "processing": "A platform is still processing it.",
+      "held": "The platform holds it, and postit could not take it back.",
+      "finished": "It already finished, so it cannot be canceled."
+    },
+    "delivery": {
+      "title": "Cancel this delivery?",
+      "body": "It stops before it goes out.",
+      "bodyInFlight": "It is being sent now: it stops at its next safe point, and may still go out.",
+      "bodyDirect": "Mail that was already sent stays sent.",
+      "button": "Cancel delivery"
+    },
+    "job": {
+      "button": "Cancel job",
+      "title": "Cancel this job?",
+      "body": "Everything that has not gone out stops.",
+      "confirm": "Cancel job"
+    }
+  },
+  "retry": {
+    "title": "Send it again?",
+    "body": "This sends the post to this account again.",
+    "confirm": "Yes, send it again for real.",
+    "acknowledge": "This post may already be live. Send it again anyway.",
+    "button": "Send again"
+  },
+  "resolve": {
+    "title": "What happened?",
+    "body": "Check the account, then tell postit.",
+    "published": "It is live",
+    "failed": "It did not go out"
+  },
+  "reschedule": {
+    "button": "Change the time",
+    "title": "Change when this goes out",
+    "confirm": "Move it",
+    "held": "{{count}} held by the platform kept their old time.",
+    "ambiguous": "Which one did you mean?"
+  },
+  "problem": {
+    "refreshed": "The job was refreshed."
+  }
+}

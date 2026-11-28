@@ -1,9 +1,10 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes, useLocation } from 'react-router'
 import { vi } from 'vitest'
 import { API, meFixture, platformFixture } from '@/test/fixtures'
+import { createTestClock } from '@/test/clock'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 import { AccountsPage } from '../AccountsPage'
@@ -357,6 +358,32 @@ describe('the checklist clock', () => {
       />,
     )
     expect(await screen.findByText(/10 minutes left to confirm/)).toBeInTheDocument()
+  })
+
+  it('the checklist countdown goes down and closes at zero', async () => {
+    mock()
+    const clock = createTestClock(Date.parse('2030-01-01T00:00:00Z'))
+    renderApp(
+      <DiscoveryChecklist
+        connectId="cid-1"
+        pendingId="pend-1"
+        discovered={discovered}
+        expiresAt={new Date(clock.now() + 2 * 60_000).toISOString()}
+        onDone={() => undefined}
+      />,
+      { clock },
+    )
+    expect(await screen.findByText(/2 minutes left to confirm/)).toBeInTheDocument()
+
+    act(() => {
+      clock.advance(60_000)
+    })
+    expect(await screen.findByText(/1 minute left to confirm/)).toBeInTheDocument()
+
+    act(() => {
+      clock.advance(60_000)
+    })
+    expect(await screen.findByText('This connection expired. Start again.')).toBeInTheDocument()
   })
 
   it('closes with a message once the time has run out', async () => {

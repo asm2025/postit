@@ -36,6 +36,28 @@ export function useAccounts(filters: AccountFilters) {
   })
 }
 
+/** Every account of the workspace the caller reaches, whatever the page size: pages are read until the total is met. */
+export function useAllAccounts({ includeDisconnected = false }: { includeDisconnected?: boolean } = {}) {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('accounts', 'all', { includeDisconnected }),
+    queryFn: async () => {
+      const pageSize = 100 // the server's largest
+      const out: Account[] = []
+      for (let page = 1; ; page += 1) {
+        const res = await unwrap(
+          api.GET('/api/v1/accounts', {
+            params: { query: { include_disconnected: includeDisconnected, page, page_size: pageSize } },
+          }),
+        )
+        out.push(...res.data)
+        if (page * pageSize >= res.total || res.data.length === 0) return out
+      }
+    },
+  })
+}
+
 /** One account of the active workspace. A `404` is an account that is not there or outside the grant's limit. */
 export function useAccount(id: string) {
   const api = useApi()

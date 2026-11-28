@@ -10,6 +10,7 @@ PublishJobSummaryDto _$PublishJobSummaryDtoFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const [
+      'account_ids',
       'created_at',
       'dry_run',
       'id',
@@ -18,9 +19,11 @@ PublishJobSummaryDto _$PublishJobSummaryDtoFromJson(Map<String, dynamic> json) {
       'post_version',
       'scheduled_at',
       'status',
+      'text_head',
       'version',
     ],
     disallowNullValues: const [
+      'account_ids',
       'created_at',
       'dry_run',
       'id',
@@ -29,10 +32,15 @@ PublishJobSummaryDto _$PublishJobSummaryDtoFromJson(Map<String, dynamic> json) {
       'post_version',
       'scheduled_at',
       'status',
+      'text_head',
       'version',
     ],
   );
   return PublishJobSummaryDto(
+    accountIds: (json['account_ids'] as List<dynamic>)
+        .map((e) => e as String)
+        .toList(),
+    campaignId: json['campaign_id'] as String?,
     canceledAt: PublishJobSummaryDto._read_canceledAt(json['canceled_at']),
     createdAt: PublishJobSummaryDto._read_createdAt(json['created_at']),
     createdBy: json['created_by'] as String?,
@@ -43,6 +51,7 @@ PublishJobSummaryDto _$PublishJobSummaryDtoFromJson(Map<String, dynamic> json) {
     postVersion: PublishJobSummaryDto._read_postVersion(json['post_version']),
     scheduledAt: PublishJobSummaryDto._read_scheduledAt(json['scheduled_at']),
     status: PublishJobSummaryDto._read_status(json['status']),
+    textHead: json['text_head'] as String,
     version: PublishJobSummaryDto._read_version(json['version']),
     additionalProperties:
         PublishJobSummaryDto._extras(json, 'additionalProperties') == null
@@ -56,6 +65,8 @@ PublishJobSummaryDto _$PublishJobSummaryDtoFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$PublishJobSummaryDtoToJson(
   PublishJobSummaryDto instance,
 ) => <String, dynamic>{
+  'account_ids': instance.accountIds,
+  'campaign_id': ?instance.campaignId,
   'canceled_at': ?PublishJobSummaryDto._write_canceledAt(instance.canceledAt),
   'created_at': ?PublishJobSummaryDto._write_createdAt(instance.createdAt),
   'created_by': ?instance.createdBy,
@@ -70,5 +81,6 @@ Map<String, dynamic> _$PublishJobSummaryDtoToJson(
     instance.scheduledAt,
   ),
   'status': ?PublishJobSummaryDto._write_status(instance.status),
+  'text_head': instance.textHead,
   'version': ?PublishJobSummaryDto._write_version(instance.version),
 };

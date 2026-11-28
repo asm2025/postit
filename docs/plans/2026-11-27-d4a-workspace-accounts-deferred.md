@@ -10,6 +10,8 @@ Issues found while executing the D4a plan that cannot be fixed inside it.
 
 ## The checklist countdown tick has no test
 
+- **Resolved in D4b (Task 2):** `web/src/lib/clock.tsx` is the clock seam and `ConnectPage.test.tsx` has `the checklist countdown goes down and closes at zero`.
+
 - **Issue:** `DiscoveryChecklist` re-reads the minutes left every 15 seconds. The tests render it with an expiry in the past and one ten minutes out, but none advances a clock, so a tick that stopped firing would not fail a test.
 - **Why not now:** MSW's request handling and fake timers interfere in this test setup; a clean test needs a harness change (a clock the component receives, as the backend's `TestClock` does) that no D4a screen needs.
 - **Trigger:** the next plan that adds a timer-driven screen (D4b's composer autosave, or D5's calendar), which will need that clock seam anyway; add this test with it.

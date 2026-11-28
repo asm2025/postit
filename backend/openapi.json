@@ -21276,6 +21276,15 @@
             }
           },
           {
+            "name": "phase",
+            "in": "query",
+            "description": "Only open jobs (`scheduled` and `publishing`, soonest first) or only finished ones\n(every other status, newest first).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobPhaseDto"
+            }
+          },
+          {
             "name": "post_id",
             "in": "query",
             "description": "Only jobs of this post.",
@@ -29154,6 +29163,14 @@
           }
         }
       },
+      "JobPhaseDto": {
+        "type": "string",
+        "description": "Whether a job is still going to run.",
+        "enum": [
+          "open",
+          "finished"
+        ]
+      },
       "JobStateDto": {
         "type": "string",
         "description": "Where a job is in its life. Clients must tolerate values added later.",
@@ -30950,7 +30967,8 @@
           "status",
           "version",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "has_live_history"
         ],
         "properties": {
           "campaign_id": {
@@ -30969,6 +30987,10 @@
           "disclose_ai_generated": {
             "type": "boolean",
             "description": "Whether the post says it was made with AI."
+          },
+          "has_live_history": {
+            "type": "boolean",
+            "description": "Whether any publish job of the post is not a dry run, whatever its status now: a post\nedited after publishing is a draft again but keeps its live history, and deleting it\nthen needs the `publish` level."
           },
           "id": {
             "type": "string",
@@ -31177,9 +31199,27 @@
           "dry_run",
           "status",
           "version",
-          "created_at"
+          "created_at",
+          "text_head",
+          "account_ids"
         ],
         "properties": {
+          "account_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The accounts the job goes to that the caller's limit reaches."
+          },
+          "campaign_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The post's campaign."
+          },
           "canceled_at": {
             "type": [
               "string",
@@ -31233,10 +31273,14 @@
             "$ref": "#/components/schemas/JobStatus",
             "description": "Where it is, derived from its deliveries."
           },
+          "text_head": {
+            "type": "string",
+            "description": "The first line of the post's current text, cut to 80 graphemes. It is the post as it\nis now, not the text this job froze."
+          },
           "version": {
             "type": "integer",
             "format": "int64",
-            "description": "Bumped on every delivery change; the `ETag` is `\"v{version}\"`."
+            "description": "Bumped on every delivery change; the `ETag` is `\"v{version}-{hash}\"`."
           }
         }
       },

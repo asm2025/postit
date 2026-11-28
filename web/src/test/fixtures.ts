@@ -64,6 +64,7 @@ export function notificationFixture(kind: Notification['kind'], over: Partial<No
     payload: {
       account: { account_id: '018f0000-0000-7000-8000-0000000000ac', account_name: 'Shop', platform: 'p1' },
       delegation_id: '018f0000-0000-7000-8000-0000000000d1',
+      job_id: '018f0000-0000-7000-8000-0000000000e1',
       event: 'granted',
       party_name: 'Olive Owner',
     } as unknown as Notification['payload'],
@@ -106,6 +107,31 @@ export function platformFixture(id: string, name: string, over: Partial<Platform
     options_schema: { type: 'object', properties: {}, additionalProperties: false },
     ...over,
   } as Platform
+}
+
+export type Post = components['schemas']['PostDto']
+
+/** A saved draft post with no media, targets, or overrides. */
+export function postFixture(over: Partial<Post> = {}): Post {
+  return {
+    id: '018f0000-0000-7000-8000-0000000000b1',
+    kind: 'post',
+    text: 'Hello',
+    link: null,
+    tags: [],
+    disclose_ai_generated: false,
+    campaign_id: null,
+    status: 'draft',
+    version: 1,
+    has_live_history: false,
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+    media: [],
+    targets: [],
+    overrides: [],
+    last_published: [],
+    ...over,
+  }
 }
 
 export type Preferences = components['schemas']['PreferencesDto']

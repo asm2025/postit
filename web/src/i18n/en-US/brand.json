@@ -1,0 +1,17 @@
+{
+  "title": "Brand profile",
+  "intro": "Tell the drafter about your brand, so its drafts sound like you. Nothing here is posted anywhere.",
+  "description": "What your business does",
+  "audience": "Who you write for",
+  "offerings": "What you offer",
+  "avoid": "Words to avoid",
+  "defaultLanguage": "Default language",
+  "noLanguage": "None",
+  "examples": "Example posts",
+  "examplesHint": "Up to five posts that sound like you.",
+  "example": "Example {{n}}",
+  "addExample": "Add example",
+  "removeExample": "Remove example {{n}}",
+  "save": "Save",
+  "saved": "Saved."
+}

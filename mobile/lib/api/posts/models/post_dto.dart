@@ -29,6 +29,11 @@ class PostDto {
     /// Whether the post says it was made with AI.
     required this.discloseAiGenerated,
 
+    /// Whether any publish job of the post is not a dry run, whatever its status now: a post
+    /// edited after publishing is a draft again but keeps its live history, and deleting it
+    /// then needs the `publish` level.
+    required this.hasLiveHistory,
+
     /// The post.
     required this.id,
 
@@ -93,6 +98,12 @@ class PostDto {
     disallowNullValue: true,
   )
   final bool discloseAiGenerated;
+
+  /// Whether any publish job of the post is not a dry run, whatever its status now: a post
+  /// edited after publishing is a draft again but keeps its live history, and deleting it
+  /// then needs the `publish` level.
+  @JsonKey(name: "has_live_history", required: true, disallowNullValue: true)
+  final bool hasLiveHistory;
 
   /// The post.
   @JsonKey(required: true, disallowNullValue: true)
@@ -171,6 +182,7 @@ class PostDto {
     "campaign_id",
     "created_at",
     "disclose_ai_generated",
+    "has_live_history",
     "id",
     "kind",
     "link",

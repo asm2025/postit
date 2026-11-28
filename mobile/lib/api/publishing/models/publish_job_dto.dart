@@ -15,6 +15,12 @@ part 'publish_job_dto.g.dart';
 )
 class PublishJobDto {
   const PublishJobDto({
+    /// The accounts the job goes to that the caller's limit reaches.
+    required this.accountIds,
+
+    /// The post's campaign.
+    this.campaignId,
+
     /// When it was canceled.
     this.canceledAt,
 
@@ -45,7 +51,11 @@ class PublishJobDto {
     /// Where it is, derived from its deliveries.
     required this.status,
 
-    /// Bumped on every delivery change; the `ETag` is `"v{version}"`.
+    /// The first line of the post's current text, cut to 80 graphemes. It is the post as it
+    /// is now, not the text this job froze.
+    required this.textHead,
+
+    /// Bumped on every delivery change; the `ETag` is `"v{version}-{hash}"`.
     required this.version,
 
     /// Its deliveries inside the caller's account limit.
@@ -55,6 +65,14 @@ class PublishJobDto {
 
   factory PublishJobDto.fromJson(Map<String, Object?> json) =>
       _$PublishJobDtoFromJson(json);
+
+  /// The accounts the job goes to that the caller's limit reaches.
+  @JsonKey(name: "account_ids", required: true, disallowNullValue: true)
+  final List<String> accountIds;
+
+  /// The post's campaign.
+  @JsonKey(name: "campaign_id", includeIfNull: false)
+  final String? campaignId;
 
   /// When it was canceled.
   @JsonKey(
@@ -124,7 +142,12 @@ class PublishJobDto {
   )
   final JobStatus status;
 
-  /// Bumped on every delivery change; the `ETag` is `"v{version}"`.
+  /// The first line of the post's current text, cut to 80 graphemes. It is the post as it
+  /// is now, not the text this job froze.
+  @JsonKey(name: "text_head", required: true, disallowNullValue: true)
+  final String textHead;
+
+  /// Bumped on every delivery change; the `ETag` is `"v{version}-{hash}"`.
   @JsonKey(
     required: true,
     disallowNullValue: true,
@@ -138,6 +161,8 @@ class PublishJobDto {
   final List<DeliveryDto> deliveries;
 
   static const _knownKeys = <String>{
+    "account_ids",
+    "campaign_id",
     "canceled_at",
     "created_at",
     "created_by",
@@ -148,6 +173,7 @@ class PublishJobDto {
     "post_version",
     "scheduled_at",
     "status",
+    "text_head",
     "version",
     "deliveries",
   };

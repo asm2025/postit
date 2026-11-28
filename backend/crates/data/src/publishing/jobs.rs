@@ -157,6 +157,68 @@ impl TryFrom<JobRow> for PublishJob {
     }
 }
 
+/// A publish job with what a list row shows of its post.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobSummary {
+    /// The job.
+    pub job: PublishJob,
+    /// The first line of the post's current text (not the text the job froze).
+    pub text_head: String,
+    /// The post's campaign.
+    pub campaign_id: Option<CampaignId>,
+    /// The accounts the job goes to that the caller's limit reaches, in ID order.
+    pub account_ids: Vec<AccountId>,
+}
+
+struct SummaryRow {
+    id: Uuid,
+    post_id: Uuid,
+    post_version: i32,
+    recurrence_id: Option<Uuid>,
+    scheduled_at: DateTime<Utc>,
+    native_schedule: bool,
+    dry_run: bool,
+    status: String,
+    version: i32,
+    canceled_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+    created_by: Option<Uuid>,
+    text_head: String,
+    campaign_id: Option<Uuid>,
+    account_ids: Vec<Uuid>,
+}
+
+impl TryFrom<SummaryRow> for JobSummary {
+    type Error = DataError;
+
+    fn try_from(row: SummaryRow) -> Result<Self, DataError> {
+        let job = PublishJob::try_from(JobRow {
+            id: row.id,
+            post_id: row.post_id,
+            post_version: row.post_version,
+            recurrence_id: row.recurrence_id,
+            scheduled_at: row.scheduled_at,
+            native_schedule: row.native_schedule,
+            dry_run: row.dry_run,
+            status: row.status,
+            version: row.version,
+            canceled_at: row.canceled_at,
+            created_at: row.created_at,
+            created_by: row.created_by,
+        })?;
+        Ok(Self {
+            job,
+            text_head: row.text_head,
+            campaign_id: row.campaign_id.map(CampaignId::from_uuid),
+            account_ids: row
+                .account_ids
+                .into_iter()
+                .map(AccountId::from_uuid)
+                .collect(),
+        })
+    }
+}
+
 /// One scheduled live job as the calendar shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarJob {
@@ -178,9 +240,29 @@ pub struct CalendarJob {
     pub account_ids: Vec<AccountId>,
 }
 
+/// Whether a job is still going to run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobPhase {
+    /// `scheduled` or `publishing`: listed soonest first.
+    Open,
+    /// Every other status: listed newest first.
+    Finished,
+}
+
+impl JobPhase {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Finished => "finished",
+        }
+    }
+}
+
 /// Narrows [`JobRepo::list`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct JobFilter {
+    /// Only open or only finished jobs.
+    pub phase: Option<JobPhase>,
     /// Only this post's jobs.
     pub post_id: Option<PostId>,
     /// Only jobs in this status.
@@ -368,7 +450,7 @@ impl JobRepo {
             .collect()
     }
 
-    /// The jobs the scope can see, newest first.
+    /// The jobs the scope can see, newest first (soonest first for [`JobPhase::Open`]).
     ///
     /// # Errors
     ///
@@ -378,33 +460,44 @@ impl JobRepo {
         scope: &OwnerScope,
         pagination: Pagination,
         filter: JobFilter,
-    ) -> Result<ResultSet<PublishJob>, DataError> {
+    ) -> Result<ResultSet<JobSummary>, DataError> {
         scope.require(Capability::View)?;
         let (limit, offset) = paging::bounds(pagination);
         let accounts = scope.account_filter();
         let post = filter.post_id.map(|id| id.as_uuid());
         let status = filter.status.map(|status| status.as_str());
         let campaign = filter.campaign_id.map(|id| id.as_uuid());
+        let phase = filter.phase.map(JobPhase::as_str);
         let rows = sqlx::query_as!(
-            JobRow,
-            "SELECT j.id, j.post_id, j.post_version, j.recurrence_id, j.scheduled_at,
-                    j.native_schedule, j.dry_run, j.status, j.version, j.canceled_at,
-                    j.created_at, j.created_by
-             FROM publish_jobs j
-             WHERE j.owner_id = $1
-               AND ($2::uuid IS NULL OR j.post_id = $2)
-               AND ($3::text IS NULL OR j.status = $3)
-               AND ($4::uuid[] IS NULL OR EXISTS (
-                   SELECT 1 FROM deliveries d
-                   WHERE d.job_id = j.id AND d.account_id = ANY($4)))
-               AND ($7::uuid IS NULL OR EXISTS (
-                   SELECT 1 FROM posts p
-                   WHERE p.id = j.post_id AND p.campaign_id = $7))
-               AND ($8::bool IS NULL OR j.dry_run = $8)
-               AND ($9::timestamptz IS NULL OR j.scheduled_at >= $9)
-               AND ($10::timestamptz IS NULL OR j.scheduled_at < $10)
-             ORDER BY j.created_at DESC, j.id DESC
-             LIMIT $5 OFFSET $6",
+            SummaryRow,
+            r#"SELECT j.id, j.post_id, j.post_version, j.recurrence_id, j.scheduled_at,
+                      j.native_schedule, j.dry_run, j.status, j.version, j.canceled_at,
+                      j.created_at, j.created_by,
+                      split_part(p.text, E'
+', 1) AS "text_head!",
+                      p.campaign_id,
+                      ARRAY(SELECT d.account_id FROM deliveries d
+                            WHERE d.job_id = j.id
+                              AND ($4::uuid[] IS NULL OR d.account_id = ANY($4))
+                            ORDER BY d.account_id) AS "account_ids!"
+               FROM publish_jobs j
+               JOIN posts p ON p.owner_id = j.owner_id AND p.id = j.post_id
+               WHERE j.owner_id = $1
+                 AND ($2::uuid IS NULL OR j.post_id = $2)
+                 AND ($3::text IS NULL OR j.status = $3)
+                 AND ($4::uuid[] IS NULL OR EXISTS (
+                     SELECT 1 FROM deliveries d
+                     WHERE d.job_id = j.id AND d.account_id = ANY($4)))
+                 AND ($7::uuid IS NULL OR p.campaign_id = $7)
+                 AND ($8::bool IS NULL OR j.dry_run = $8)
+                 AND ($9::timestamptz IS NULL OR j.scheduled_at >= $9)
+                 AND ($10::timestamptz IS NULL OR j.scheduled_at < $10)
+                 AND ($11::text IS NULL
+                      OR ($11 = 'open') = (j.status IN ('scheduled', 'publishing')))
+               ORDER BY CASE WHEN $11::text = 'open' THEN j.scheduled_at END ASC,
+                        CASE WHEN $11::text = 'open' THEN j.id END ASC,
+                        j.created_at DESC, j.id DESC
+               LIMIT $5 OFFSET $6"#,
             scope.owner.as_uuid(),
             post,
             status,
@@ -415,23 +508,25 @@ impl JobRepo {
             filter.dry_run,
             filter.from,
             filter.to,
+            phase,
         )
         .fetch_all(&mut *conn)
         .await?;
         let total = sqlx::query_scalar!(
             "SELECT COUNT(*) FROM publish_jobs j
+             JOIN posts p ON p.owner_id = j.owner_id AND p.id = j.post_id
              WHERE j.owner_id = $1
                AND ($2::uuid IS NULL OR j.post_id = $2)
                AND ($3::text IS NULL OR j.status = $3)
                AND ($4::uuid[] IS NULL OR EXISTS (
                    SELECT 1 FROM deliveries d
                    WHERE d.job_id = j.id AND d.account_id = ANY($4)))
-               AND ($5::uuid IS NULL OR EXISTS (
-                   SELECT 1 FROM posts p
-                   WHERE p.id = j.post_id AND p.campaign_id = $5))
+               AND ($5::uuid IS NULL OR p.campaign_id = $5)
                AND ($6::bool IS NULL OR j.dry_run = $6)
                AND ($7::timestamptz IS NULL OR j.scheduled_at >= $7)
-               AND ($8::timestamptz IS NULL OR j.scheduled_at < $8)",
+               AND ($8::timestamptz IS NULL OR j.scheduled_at < $8)
+               AND ($9::text IS NULL
+                    OR ($9 = 'open') = (j.status IN ('scheduled', 'publishing')))",
             scope.owner.as_uuid(),
             post,
             status,
@@ -440,17 +535,59 @@ impl JobRepo {
             filter.dry_run,
             filter.from,
             filter.to,
+            phase,
         )
         .fetch_one(&mut *conn)
         .await?;
         Ok(ResultSet {
             data: rows
                 .into_iter()
-                .map(PublishJob::try_from)
+                .map(JobSummary::try_from)
                 .collect::<Result<_, _>>()?,
             total: paging::total(total),
             pagination: Some(pagination),
         })
+    }
+
+    /// One job as [`JobRepo::list`] shows it.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::NotFound`] when the owner has no such job in view, or none of its
+    /// deliveries is inside the scope's account limit.
+    pub async fn summary(
+        conn: &mut PgConnection,
+        scope: &OwnerScope,
+        id: PublishJobId,
+    ) -> Result<JobSummary, DataError> {
+        scope.require(Capability::View)?;
+        let accounts = scope.account_filter();
+        sqlx::query_as!(
+            SummaryRow,
+            r#"SELECT j.id, j.post_id, j.post_version, j.recurrence_id, j.scheduled_at,
+                      j.native_schedule, j.dry_run, j.status, j.version, j.canceled_at,
+                      j.created_at, j.created_by,
+                      split_part(p.text, E'
+', 1) AS "text_head!",
+                      p.campaign_id,
+                      ARRAY(SELECT d.account_id FROM deliveries d
+                            WHERE d.job_id = j.id
+                              AND ($3::uuid[] IS NULL OR d.account_id = ANY($3))
+                            ORDER BY d.account_id) AS "account_ids!"
+               FROM publish_jobs j
+               JOIN posts p ON p.owner_id = j.owner_id AND p.id = j.post_id
+               WHERE j.owner_id = $1 AND j.id = $2
+                 AND ($3::uuid[] IS NULL OR EXISTS (
+                     SELECT 1 FROM deliveries d
+                     WHERE d.job_id = j.id AND d.account_id = ANY($3)))"#,
+            scope.owner.as_uuid(),
+            id.as_uuid(),
+            accounts.as_deref(),
+        )
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(DataError::NotFound)?
+        .try_into()
     }
 
     /// Cancels a job: `pending`, `claimed`, and `parked` deliveries become `canceled`, an

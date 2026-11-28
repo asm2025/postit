@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use postit_core::{DeliveryState, JobStatus, ParkReason, ResolvedOutcome, ScheduleInput};
 use postit_data::publishing::direct::DirectCounts;
-use postit_data::publishing::{CalendarJob, Delivery, Operation, PublishJob};
+use postit_data::publishing::{CalendarJob, Delivery, JobPhase, JobSummary, Operation};
 use postit_publishing::{CancelReport, RescheduleOutcome};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -203,7 +203,7 @@ pub struct PublishJobSummaryDto {
     pub dry_run: bool,
     /// Where it is, derived from its deliveries.
     pub status: JobStatus,
-    /// Bumped on every delivery change; the `ETag` is `"v{version}"`.
+    /// Bumped on every delivery change; the `ETag` is `"v{version}-{hash}"`.
     pub version: i64,
     /// When it was canceled.
     pub canceled_at: Option<DateTime<Utc>>,
@@ -211,10 +211,18 @@ pub struct PublishJobSummaryDto {
     pub created_at: DateTime<Utc>,
     /// Who created it (a user ID).
     pub created_by: Option<Uuid>,
+    /// The first line of the post's current text, cut to 80 graphemes. It is the post as it
+    /// is now, not the text this job froze.
+    pub text_head: String,
+    /// The post's campaign.
+    pub campaign_id: Option<Uuid>,
+    /// The accounts the job goes to that the caller's limit reaches.
+    pub account_ids: Vec<Uuid>,
 }
 
-impl From<PublishJob> for PublishJobSummaryDto {
-    fn from(job: PublishJob) -> Self {
+impl From<JobSummary> for PublishJobSummaryDto {
+    fn from(summary: JobSummary) -> Self {
+        let job = summary.job;
         Self {
             id: job.id.as_uuid(),
             post_id: job.post_id.as_uuid(),
@@ -227,6 +235,13 @@ impl From<PublishJob> for PublishJobSummaryDto {
             canceled_at: job.canceled_at,
             created_at: job.created_at,
             created_by: job.created_by.map(|u| u.as_uuid()),
+            text_head: cut_text_head(&summary.text_head),
+            campaign_id: summary.campaign_id.map(|id| id.as_uuid()),
+            account_ids: summary
+                .account_ids
+                .into_iter()
+                .map(|a| a.as_uuid())
+                .collect(),
         }
     }
 }
@@ -339,6 +354,9 @@ pub struct ResolveRequest {
 pub struct JobListQuery {
     /// Only jobs in this status.
     pub status: Option<JobStatus>,
+    /// Only open jobs (`scheduled` and `publishing`, soonest first) or only finished ones
+    /// (every other status, newest first).
+    pub phase: Option<JobPhaseDto>,
     /// Only jobs of this post.
     pub post_id: Option<Uuid>,
     /// Only jobs of posts in this campaign.
@@ -355,6 +373,25 @@ pub struct JobListQuery {
     pub page_size: Option<u64>,
 }
 
+/// Whether a job is still going to run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobPhaseDto {
+    /// `scheduled` or `publishing`.
+    Open,
+    /// Every other status.
+    Finished,
+}
+
+impl From<JobPhaseDto> for JobPhase {
+    fn from(phase: JobPhaseDto) -> Self {
+        match phase {
+            JobPhaseDto::Open => Self::Open,
+            JobPhaseDto::Finished => Self::Finished,
+        }
+    }
+}
+
 /// What a calendar entry is. Recurring posts add `occurrence` later, so clients should
 /// ignore kinds they do not know.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -364,8 +401,15 @@ pub enum CalendarKindDto {
     Job,
 }
 
-/// The longest first line of a post a calendar cell shows, in graphemes.
+/// The longest first line of a post a calendar cell or a queue row shows, in graphemes.
 const TEXT_HEAD_MAX: usize = 80;
+
+/// `head` cut to [`TEXT_HEAD_MAX`] graphemes, so no emoji sequence is split.
+fn cut_text_head(head: &str) -> String {
+    use unicode_segmentation::UnicodeSegmentation as _;
+
+    head.graphemes(true).take(TEXT_HEAD_MAX).collect()
+}
 
 /// One scheduled job on the calendar.
 #[derive(Debug, Serialize, ToSchema)]
@@ -392,8 +436,6 @@ pub struct CalendarItemDto {
 
 impl From<CalendarJob> for CalendarItemDto {
     fn from(job: CalendarJob) -> Self {
-        use unicode_segmentation::UnicodeSegmentation as _;
-
         Self {
             kind: CalendarKindDto::Job,
             job_id: job.job_id.as_uuid(),
@@ -402,7 +444,7 @@ impl From<CalendarJob> for CalendarItemDto {
             status: job.status,
             campaign_id: job.campaign_id.map(|id| id.as_uuid()),
             campaign_color: job.campaign_color,
-            text_head: job.text_head.graphemes(true).take(TEXT_HEAD_MAX).collect(),
+            text_head: cut_text_head(&job.text_head),
             account_ids: job.account_ids.into_iter().map(|a| a.as_uuid()).collect(),
         }
     }

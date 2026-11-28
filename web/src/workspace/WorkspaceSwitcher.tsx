@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { OptionSelect, type Option } from '@/components/kit/OptionSelect'
 import { useWorkspace, type WorkspaceDto } from './context'
+import { hasUnsavedWork, setUnsavedWork } from './dirtyGuard'
 
 const OWN = 'own'
 
@@ -8,6 +11,8 @@ const OWN = 'own'
 export function WorkspaceSwitcher() {
   const { t } = useTranslation()
   const { workspaces, actAs, switchTo } = useWorkspace()
+  // The workspace the user picked while they had unsaved work: asked about before anything is thrown away.
+  const [asking, setAsking] = useState<string | null | undefined>(undefined)
   // Nothing to choose between.
   if (workspaces.length < 2) return null
 
@@ -24,6 +29,10 @@ export function WorkspaceSwitcher() {
     label: label(w),
     short: w.own ? undefined : t('workspace.of', { name: w.owner.display_name }),
   }))
+  const change = (owner: string | null) => {
+    if (hasUnsavedWork()) setAsking(owner)
+    else switchTo(owner)
+  }
   return (
     <div className="min-w-0 px-1">
       <OptionSelect
@@ -32,7 +41,24 @@ export function WorkspaceSwitcher() {
         value={actAs ?? OWN}
         options={options}
         onChange={(value) => {
-          switchTo(value === OWN || value === '' ? null : value)
+          change(value === OWN || value === '' ? null : value)
+        }}
+      />
+      <ConfirmDialog
+        open={asking !== undefined}
+        title={t('workspace.unsaved.title')}
+        description={t('workspace.unsaved.body')}
+        confirmLabel={t('workspace.unsaved.confirm')}
+        destructive
+        onCancel={() => {
+          setAsking(undefined)
+        }}
+        onConfirm={() => {
+          const owner = asking ?? null
+          setAsking(undefined)
+          // The user chose to throw the work away: the composer must not keep it for the next visit.
+          setUnsavedWork(false)
+          switchTo(owner)
         }}
       />
     </div>
