@@ -292,8 +292,8 @@ describe('pinned and unpinned sidebar', () => {
     expect((await screen.findByRole('dialog')).style.getPropertyValue('--sidebar-overlay')).toBe('33vw')
   })
 
-  it('renders pinned when the saved layout is corrupt', async () => {
-    localStorage.setItem(SIDEBAR_LAYOUT_KEY, '{bad')
+  it.each(['{bad', 'null'])('renders pinned when the saved layout is %s', async (saved) => {
+    localStorage.setItem(SIDEBAR_LAYOUT_KEY, saved)
     mock('member')
     renderApp(null, { routes: app() })
     expect(await screen.findByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()

@@ -60,3 +60,10 @@ it('hides a corrupt saved layout from the library', () => {
   localStorage.setItem(SIDEBAR_LAYOUT_KEY, '{"sidebar":30,"content":70}')
   expect(safeStorage.getItem(SIDEBAR_LAYOUT_KEY)).toBe('{"sidebar":30,"content":70}')
 })
+
+it('hides a saved layout that is JSON but not a map of numbers', () => {
+  for (const value of ['null', '5', '"x"', '[20,80]', '{}', '{"sidebar":"x"}']) {
+    localStorage.setItem(SIDEBAR_LAYOUT_KEY, value)
+    expect(safeStorage.getItem(SIDEBAR_LAYOUT_KEY)).toBeNull()
+  }
+})

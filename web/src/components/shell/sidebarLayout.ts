@@ -18,36 +18,53 @@ export function clampPercent(value: number | undefined): number {
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, value))
 }
 
+/** `localStorage.getItem` that never throws: blocked site data makes even reading the property throw. */
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // Storage is blocked or full: the choice lasts until reload.
+  }
+}
+
+/** A saved layout the library can read: a non-empty JSON object of finite numbers. */
+function isLayout(value: string): boolean {
+  try {
+    const layout: unknown = JSON.parse(value)
+    if (typeof layout !== 'object' || layout === null || Array.isArray(layout)) return false
+    const sizes = Object.values(layout)
+    return sizes.length > 0 && sizes.every((size) => typeof size === 'number' && Number.isFinite(size))
+  } catch {
+    return false
+  }
+}
+
 /**
- * `localStorage` that never throws: blocked site data makes even reading the property throw. The
- * library parses what `getItem` returns without a guard, so a value that is not JSON reads as
- * missing.
+ * Layout storage for the library that never throws. The library parses what `getItem` returns
+ * without a guard and reads it as a map of sizes, so anything else reads as missing.
  */
 export const safeStorage: Pick<Storage, 'getItem' | 'setItem'> = {
   getItem(key) {
-    try {
-      const value = window.localStorage.getItem(key)
-      if (value !== null) JSON.parse(value)
-      return value
-    } catch {
-      return null
-    }
+    const value = readStorage(key)
+    return value !== null && isLayout(value) ? value : null
   },
-  setItem(key, value) {
-    try {
-      window.localStorage.setItem(key, value)
-    } catch {
-      // Storage is blocked or full: the choice lasts until reload.
-    }
-  },
+  setItem: writeStorage,
 }
 
 /** Whether the sidebar is pinned; defaults to pinned. */
 export function useSidebarPinned(): [pinned: boolean, setPinned: (pinned: boolean) => void] {
-  const [pinned, setState] = useState(() => safeStorage.getItem(PINNED_KEY) !== 'false')
+  const [pinned, setState] = useState(() => readStorage(PINNED_KEY) !== 'false')
   const setPinned = useCallback((next: boolean) => {
     setState(next)
-    safeStorage.setItem(PINNED_KEY, String(next))
+    writeStorage(PINNED_KEY, String(next))
   }, [])
   return [pinned, setPinned]
 }
