@@ -28,7 +28,9 @@ export function AddProviderPage() {
   const submit = (body: CreateProviderInput, done: () => void) => {
     create.mutate(body, {
       onSuccess: (provider) => {
+        // The key leaves the form and the mutation's variables before anything else happens.
         done()
+        create.reset()
         void test
           .mutateAsync(provider.id)
           .catch(() => null)
@@ -117,8 +119,8 @@ export function AddProviderPage() {
             <CustomProviderForm
               pending={busy}
               error={create.error}
-              onSubmit={(body) => {
-                submit(body, () => undefined)
+              onSubmit={(body, clear) => {
+                submit(body, clear)
               }}
             />
           )}

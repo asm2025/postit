@@ -6,7 +6,8 @@ import { ProblemList } from './ProblemList'
 import type { CreateProviderInput } from './queries'
 
 interface Props {
-  onSubmit: (body: CreateProviderInput) => void
+  /** `clear` empties the pasted entry, which may hold a key, once the provider is added. */
+  onSubmit: (body: CreateProviderInput, clear: () => void) => void
   pending: boolean
   /** The error the last attempt ended with; its violations point inside the pasted entry. */
   error: unknown
@@ -36,7 +37,9 @@ export function CustomProviderForm({ onSubmit, pending, error }: Props) {
           return
         }
         setNotJson(false)
-        onSubmit({ opencode: parsed as Record<string, never> })
+        onSubmit({ opencode: parsed as Record<string, never> }, () => {
+          setText('')
+        })
       }}
     >
       <ProblemList error={error} />

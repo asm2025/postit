@@ -305,6 +305,70 @@ describe('AddProviderPage', () => {
     expect(document.body.innerHTML).not.toContain(KEY)
   })
 
+  describe('while the first test runs after the provider was added', () => {
+    function slowTest() {
+      let release: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      server.use(
+        http.post(`${API}/api/v1/ai/providers/new-1/test`, async () => {
+          await gate
+          return HttpResponse.json({ ok: true })
+        }),
+      )
+      return release
+    }
+
+    it('the typed key is already gone from the form, the DOM, and the caches', async () => {
+      const calls = mock()
+      const release = slowTest()
+      const user = userEvent.setup()
+      renderApp(app(), { route: '/ai/new' })
+      await openPreset('Alpha AI')
+      await user.click(await screen.findByLabelText('API key'))
+      await user.paste(KEY)
+      await user.click(screen.getByRole('button', { name: 'Add provider' }))
+      await waitFor(() => {
+        expect(calls.create).toHaveBeenCalledTimes(1)
+      })
+      await waitFor(() => {
+        expect(screen.getByLabelText('API key')).toHaveValue('')
+      })
+      expect(document.body.innerHTML).not.toContain(KEY)
+      await waitFor(() => {
+        expect(dump()).not.toContain(KEY)
+      })
+      expect(screen.queryByTestId('landing')).toBeNull() // the test is still running
+      release()
+      await screen.findByTestId('landing')
+    })
+
+    it('a key inside a pasted entry is gone too', async () => {
+      const calls = mock()
+      const release = slowTest()
+      const user = userEvent.setup()
+      renderApp(app(), { route: '/ai/new' })
+      await openPreset('Custom provider')
+      const entry = `{"provider":{"mine":{"options":{"apiKey":"${KEY}"}}}}`
+      await user.click(await screen.findByLabelText('Provider entry'))
+      await user.paste(entry)
+      await user.click(screen.getByRole('button', { name: 'Add custom provider' }))
+      await waitFor(() => {
+        expect(calls.create).toHaveBeenCalledTimes(1)
+      })
+      await waitFor(() => {
+        expect(screen.getByLabelText('Provider entry')).toHaveValue('')
+      })
+      expect(document.body.innerHTML).not.toContain(KEY)
+      await waitFor(() => {
+        expect(dump()).not.toContain(KEY)
+      })
+      release()
+      await screen.findByTestId('landing')
+    })
+  })
+
   describe.each(['ltr', 'rtl'] as const)('in %s', (dir) => {
     beforeEach(() => {
       document.documentElement.dir = dir
