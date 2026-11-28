@@ -111,7 +111,8 @@
     "settings": "Settings",
     "delegations": "Delegations",
     "platforms": "Platforms",
-    "publishing": "Publishing"
+    "publishing": "Publishing",
+    "media": "Media"
   },
   "theme": {
     "group": "Theme",

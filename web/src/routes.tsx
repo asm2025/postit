@@ -16,6 +16,7 @@ import { AccountsPage } from '@/features/accounts/AccountsPage'
 import { TargetGroupsPage } from '@/features/accounts/TargetGroupsPage'
 import { HomePage } from '@/features/home/HomePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
+import { MediaPage } from '@/features/media/MediaPage'
 import { JobDetailPage } from '@/features/jobs/JobDetailPage'
 import { JobsDashboard } from '@/features/jobs/JobsDashboard'
 import { JobsList } from '@/features/jobs/JobsList'
@@ -45,6 +46,7 @@ export function createRouter() {
                     { path: 'notifications', element: <NotificationsPage /> },
                     { path: 'delegations', element: <DelegationsPage /> },
                     { path: 'accounts', element: <AccountsPage /> },
+                    { path: 'media', element: <MediaPage /> },
                     { path: 'oauth-done', element: <OAuthDonePage /> },
                     {
                       element: <RequireOwn />,

@@ -10,6 +10,7 @@ import enDelegations from './en-US/delegations.json'
 import enHome from './en-US/home.json'
 import enJobs from './en-US/jobs.json'
 import enMe from './en-US/me.json'
+import enMedia from './en-US/media.json'
 import enNotifications from './en-US/notifications.json'
 import enUsers from './en-US/users.json'
 import enViolations from './en-US/violations.json'
@@ -48,6 +49,7 @@ export async function initI18n(): Promise<void> {
             delegations: enDelegations,
             accounts: enAccounts,
             admin: enAdmin,
+            media: enMedia,
           },
         },
         defaultNS,
@@ -64,6 +66,7 @@ export async function initI18n(): Promise<void> {
           'delegations',
           'accounts',
           'admin',
+          'media',
         ],
         fallbackLng: 'en-US',
         supportedLngs: [...SUPPORTED],

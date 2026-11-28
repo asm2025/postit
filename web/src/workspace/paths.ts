@@ -7,6 +7,7 @@ const KEEP_ON_SWITCH = new Set([
   '/',
   '/accounts',
   '/accounts/groups',
+  '/media',
   '/delegations',
   '/notifications',
   '/profile',

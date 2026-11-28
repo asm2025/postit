@@ -1,0 +1,59 @@
+{
+  "title": "Media",
+  "upload": "Upload",
+  "uploading": "Uploads",
+  "dropHere": "Drop pictures or videos here to upload them, or use Upload.",
+  "dropActive": "Release to upload",
+  "dropZone": "Upload files",
+  "usage": "{{used}} of {{quota}} used",
+  "usageUnlimited": "{{used}} used (no limit)",
+  "usageLabel": "Storage used",
+  "empty": "No files yet.",
+  "kind": {
+    "image": "Picture",
+    "video": "Video"
+  },
+  "status": {
+    "uploading": "Uploading",
+    "processing": "Processing",
+    "failed": "Failed",
+    "ready": "Ready"
+  },
+  "resume": "Pick the same file to continue",
+  "resumeFile": "Continue the upload of {{name}}",
+  "queue": {
+    "queued": "Waiting",
+    "uploading": "Uploading",
+    "stalled": "Paused",
+    "failed": "Failed",
+    "done": "Done",
+    "progress": "Uploading {{name}}",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "switchBack": "Switch back to that workspace to resume."
+  },
+  "detail": {
+    "title": "File details",
+    "kind": "Type",
+    "size": "Size",
+    "dimensions": "Dimensions",
+    "duration": "Length",
+    "fileName": "File name",
+    "created": "Added",
+    "status": "Status"
+  },
+  "delete": {
+    "button": "Delete",
+    "title": "Delete this file?",
+    "body": "The file and its thumbnail are removed for good.",
+    "inUse": "This file is used by a post or a scheduled job, so it cannot be deleted yet."
+  },
+  "picker": {
+    "title": "Choose files",
+    "description": "Pick the files for this post, in the order they should appear.",
+    "confirm_one": "Use {{count}} file",
+    "confirm_other": "Use {{count}} files",
+    "none": "No ready files yet. Upload one to get started.",
+    "order": "Position {{n}}"
+  }
+}

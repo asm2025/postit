@@ -3,6 +3,7 @@ import {
   Home,
   ListChecks,
   LogOut,
+  ImageIcon,
   Menu,
   Plug,
   Radio,
@@ -79,6 +80,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         </NavItem>
         <NavItem to="/accounts" Icon={Share2}>
           {t('shell.accounts')}
+        </NavItem>
+        <NavItem to="/media" Icon={ImageIcon}>
+          {t('shell.media')}
         </NavItem>
       </div>
       <div className="flex flex-col gap-0.5">
