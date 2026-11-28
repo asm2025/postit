@@ -2,6 +2,8 @@ import {
   FileText,
   Home,
   ListChecks,
+  Megaphone,
+  Palette,
   LogOut,
   ImageIcon,
   Menu,
@@ -84,11 +86,17 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/media" Icon={ImageIcon}>
           {t('shell.media')}
         </NavItem>
+        <NavItem to="/campaigns" Icon={Megaphone}>
+          {t('shell.campaigns')}
+        </NavItem>
       </div>
       <div className="flex flex-col gap-0.5">
         <Eyebrow className="px-3 pb-1.5 text-[11px] text-faint rtl:text-[15px]">{t('shell.settings')}</Eyebrow>
         <NavItem to="/profile" Icon={User}>
           {t('shell.profile')}
+        </NavItem>
+        <NavItem to="/brand" Icon={Palette}>
+          {t('shell.brand')}
         </NavItem>
         <NavItem to="/delegations" Icon={UserCheck}>
           {t('shell.delegations')}

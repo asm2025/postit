@@ -112,7 +112,9 @@
     "delegations": "Delegations",
     "platforms": "Platforms",
     "publishing": "Publishing",
-    "media": "Media"
+    "media": "Media",
+    "campaigns": "Campaigns",
+    "brand": "Brand profile"
   },
   "theme": {
     "group": "Theme",
@@ -193,5 +195,9 @@
     "blue": "Blue",
     "violet": "Violet",
     "pink": "Pink"
+  },
+  "tagInput": {
+    "remove": "Remove {{tag}}",
+    "hint": "Press Enter to add"
   }
 }

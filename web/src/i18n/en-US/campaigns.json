@@ -1,0 +1,43 @@
+{
+  "title": "Campaigns",
+  "intro": "A campaign groups the posts that belong together.",
+  "create": "New campaign",
+  "empty": "No campaigns yet.",
+  "showArchived": "Show archived",
+  "archivedBadge": "Archived",
+  "col": {
+    "color": "Color",
+    "name": "Name",
+    "dates": "Dates",
+    "actions": "Actions"
+  },
+  "noDates": "No dates",
+  "dates": "{{from}} to {{to}}",
+  "from": "From {{date}}",
+  "until": "Until {{date}}",
+  "dialog": {
+    "createTitle": "New campaign",
+    "editTitle": "Edit campaign",
+    "name": "Name",
+    "starts": "Starts on",
+    "ends": "Ends on",
+    "color": "Color",
+    "save": "Save"
+  },
+  "endBeforeStart": "The end date can't be before the start date.",
+  "edit": "Edit {{name}}",
+  "archive": "Archive",
+  "archiveLabel": "Archive {{name}}",
+  "restore": "Restore",
+  "restoreLabel": "Restore {{name}}",
+  "deleteLabel": "Delete {{name}}",
+  "delete": {
+    "title": "Delete this campaign?",
+    "body": "Posts in this campaign stay; they just leave it.",
+    "button": "Delete"
+  },
+  "select": {
+    "label": "Campaign",
+    "none": "No campaign"
+  }
+}
