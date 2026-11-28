@@ -290,6 +290,17 @@ export function AiPanel({
             <div className="flex flex-col gap-1.5">
               <p className="text-sm font-medium">{t('ai:panel.problems')}</p>
               <ViolationList violations={[]} targets={reports} accounts={accounts.data ?? []} onFix={onFix} />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                onClick={() => {
+                  // What was wrong when the draft arrived; the Check button below shows what is wrong now.
+                  setShown((current) => (current ? { ...current, violations: {} } : current))
+                }}
+              >
+                {t('ai:panel.hideProblems')}
+              </Button>
             </div>
           )}
           {shown.notes.length > 0 && (

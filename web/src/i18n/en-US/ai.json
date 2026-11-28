@@ -205,6 +205,7 @@
     "notes": "Notes from the AI",
     "problems": "Fix these before you publish",
     "usage": "{{input}} in, {{output}} out tokens",
-    "ignoresImages": "Ignores images"
+    "ignoresImages": "Ignores images",
+    "hideProblems": "Hide this list"
   }
 }

@@ -261,6 +261,27 @@ describe('AiPanel', () => {
     expect(shared()).toHaveValue('AI first')
   })
 
+  it('the list of problems can be hidden once they are dealt with, and the undo stays', async () => {
+    setup({
+      answer: () =>
+        HttpResponse.json(
+          generation({
+            violations: {
+              [A1]: [{ code: 'text_too_long', path: 'text', params: { actual: 301, max: 280 } }],
+            } as never,
+          }),
+        ),
+    })
+    const { user, ai } = await open()
+    await write(user, ai, 'Long one')
+    expect(await ai.findByText('The text is 301 characters; this platform allows 280.')).toBeInTheDocument()
+    await user.click(ai.getByRole('button', { name: 'Hide this list' }))
+    expect(ai.queryByText('The text is 301 characters; this platform allows 280.')).toBeNull()
+    expect(ai.queryByRole('button', { name: 'Hide this list' })).toBeNull()
+    expect(ai.getByRole('button', { name: 'Undo AI draft' })).toBeInTheDocument()
+    expect(shared()).toHaveValue('AI first')
+  })
+
   it('repair notes show through agentText', async () => {
     setup({
       answer: () =>
