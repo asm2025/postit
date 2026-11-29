@@ -107,6 +107,7 @@
     "jobs": "Jobs",
     "failedJobs": "failed jobs",
     "needsAttention": "needs attention",
+    "pendingUsers": "waiting for approval",
     "openMenu": "Open menu",
     "pin": "Pin sidebar",
     "unpin": "Unpin sidebar",

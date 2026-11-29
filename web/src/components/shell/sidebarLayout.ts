@@ -69,66 +69,6 @@ export function useSidebarPinned(): [pinned: boolean, setPinned: (pinned: boolea
   return [pinned, setPinned]
 }
 
-export const COLLAPSED_KEY = 'postit.sidebar.collapsed'
-
-/** The collapsed sections' ids, as saved: a JSON array of strings, anything else reads as none. */
-function readCollapsed(): readonly string[] {
-  try {
-    const saved: unknown = JSON.parse(readStorage(COLLAPSED_KEY) ?? '[]')
-    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-// One store for every sidebar on the page (the docked one and the overlay), so they agree.
-let collapsed: readonly string[] | null = null
-const collapsedListeners = new Set<() => void>()
-
-function collapsedSnapshot(): readonly string[] {
-  collapsed ??= readCollapsed()
-  return collapsed
-}
-
-function notifyCollapsed(): void {
-  collapsedListeners.forEach((listener) => {
-    listener()
-  })
-}
-
-/** Another tab folded or unfolded a section: follow it. */
-function onStorage(event: StorageEvent): void {
-  if (event.key !== COLLAPSED_KEY && event.key !== null) return
-  collapsed = readCollapsed()
-  notifyCollapsed()
-}
-
-function subscribeCollapsed(onChange: () => void): () => void {
-  if (collapsedListeners.size === 0) window.addEventListener('storage', onStorage)
-  collapsedListeners.add(onChange)
-  return () => {
-    collapsedListeners.delete(onChange)
-    if (collapsedListeners.size === 0) window.removeEventListener('storage', onStorage)
-  }
-}
-
-/** Forgets the cached sections, so the next read comes from storage (tests clear storage). */
-export function resetCollapsedSections(): void {
-  collapsed = null
-}
-
-/** Whether a sidebar section is collapsed, remembered across reloads; sections start expanded. */
-export function useSectionCollapsed(id: string): [collapsed: boolean, toggle: () => void] {
-  const ids = useSyncExternalStore(subscribeCollapsed, collapsedSnapshot)
-  const toggle = useCallback(() => {
-    const current = collapsedSnapshot()
-    collapsed = current.includes(id) ? current.filter((s) => s !== id) : [...current, id]
-    writeStorage(COLLAPSED_KEY, JSON.stringify(collapsed))
-    notifyCollapsed()
-  }, [id])
-  return [ids.includes(id), toggle]
-}
-
 const DESKTOP_QUERY = '(min-width: 48rem)'
 
 function desktopQuery(): MediaQueryList | null {

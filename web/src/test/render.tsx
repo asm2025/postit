@@ -26,6 +26,8 @@ export interface RenderOptions {
   workspaces?: Workspace[]
   /** The time source for `useNow`; tests pass a `createTestClock` to move time by hand. */
   clock?: Clock
+  /** The deployment environment the runtime config names; `development` by default. */
+  env?: string
 }
 
 export function makeSession(status: SessionStatus, over: Partial<Session> = {}): Session {
@@ -51,7 +53,7 @@ function harness(opts: RenderOptions) {
     <QueryClientProvider client={queryClient}>
       <ConfigContext.Provider
         value={{
-          runtime: { API_BASE_URL: API, ENV: 'development' },
+          runtime: { API_BASE_URL: API, ENV: opts.env ?? 'development' },
           auth: { issuer: 'https://idp.test', client_id: 'c', scopes: ['openid'] },
         }}
       >

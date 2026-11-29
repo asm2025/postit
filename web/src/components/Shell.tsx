@@ -1,32 +1,20 @@
 import {
-  ChevronDown,
-  FileText,
   Home,
   History,
-  ListChecks,
-  ListTodo,
-  SquarePen,
-  Megaphone,
-  Palette,
-  LogOut,
   ImageIcon,
+  ListTodo,
+  Megaphone,
   Menu,
   Pin,
   PinOff,
-  Plug,
-  Radio,
   Share2,
-  Sparkles,
-  User,
-  UserCheck,
-  Users,
+  SquarePen,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDefaultLayout } from 'react-resizable-panels'
-import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { Eyebrow } from '@/components/kit/Eyebrow'
+import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
 import { Logo } from '@/components/Logo'
 import {
   CONTENT_PANEL_ID,
@@ -37,26 +25,17 @@ import {
   clampPercent,
   safeStorage,
   useIsDesktop,
-  useSectionCollapsed,
   useSidebarPinned,
 } from '@/components/shell/sidebarLayout'
+import { UserMenu } from '@/components/shell/UserMenu'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { useConfig } from '@/config/ConfigContext'
-import { useAiAvailable } from '@/features/ai/queries'
-import { useMe } from '@/features/me/useMe'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useNotification } from '@/features/notifications/queries'
 import { useOpenNotification } from '@/features/notifications/useOpenNotification'
 import { useWorkspace } from '@/workspace/context'
-import { useAccess } from '@/workspace/useAccess'
 import { WorkspaceBanner } from '@/workspace/WorkspaceBanner'
 import { WorkspaceSwitcher } from '@/workspace/WorkspaceSwitcher'
-import { useSignOut } from '@/features/me/useSignOut'
-import { useFailedJobCount } from '@/features/jobs/queries'
-import { usePendingCount } from '@/features/users/queries'
-import { useFormat } from '@/i18n/useFormat'
-import { initials } from '@/lib/format'
 import { ThemeToggle } from '@/theme/ThemeToggle'
 
 function NavItem({
@@ -90,188 +69,33 @@ function NavItem({
   )
 }
 
-/**
- * A titled group of links that folds away under its title, remembered across reloads. Folded, its
- * title shows when the current page is inside, and a dot when something inside needs attention.
- */
-function NavSection({
-  id,
-  title,
-  paths,
-  attention = false,
-  children,
-}: {
-  id: string
-  title: string
-  /** The pages the section links to, to tell when the current page is inside it. */
-  paths: readonly string[]
-  attention?: boolean
-  children: React.ReactNode
-}) {
-  const { t } = useTranslation()
-  const [collapsed, toggle] = useSectionCollapsed(id)
-  const { pathname } = useLocation()
-  const listId = useId()
-  const current = collapsed && paths.some((p) => pathname === p || pathname.startsWith(`${p}/`))
-  return (
-    <div className="flex flex-col gap-0.5">
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        aria-controls={listId}
-        onClick={toggle}
-        className={`flex min-h-8 cursor-pointer items-center gap-2 rounded-[10px] border-0 bg-transparent px-3 hover:bg-raised ${
-          current ? 'text-foreground' : 'text-faint'
-        }`}
-      >
-        <Eyebrow as="span" className="text-[11px] text-current rtl:text-[15px]">
-          {title}
-        </Eyebrow>
-        {collapsed && attention && (
-          <span className="size-1.5 rounded-full bg-pink">
-            <span className="sr-only"> {t('shell.needsAttention')}</span>
-          </span>
-        )}
-        <ChevronDown
-          aria-hidden="true"
-          className={`ms-auto size-4 transition-transform ${collapsed ? '-rotate-90 rtl:rotate-90' : ''}`}
-        />
-      </button>
-      <div id={listId} hidden={collapsed} className="flex flex-col gap-0.5">
-        {children}
-      </div>
-    </div>
-  )
-}
-
-const SETTINGS_PATHS = ['/profile', '/brand', '/ai', '/delegations']
-const ADMIN_PATHS = ['/users', '/admin/platforms', '/admin/publishing', '/audit', '/jobs']
-
+/** The publishing pages. Settings and admin pages are in the account menu on the user card. */
 function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
-  const { number } = useFormat()
-  const me = useMe()
-  const isAdmin = me.data?.role === 'admin'
-  const pending = usePendingCount(isAdmin)
-  const failed = useFailedJobCount(isAdmin)
-  const access = useAccess()
-  // Providers are for people who can write posts, and only where the server has AI at all.
-  const showAi = useAiAvailable() === true && access.atLeast('edit')
   return (
-    <nav
-      aria-label={t('shell.mainNav')}
-      className="flex flex-col gap-[22px]"
-      // Following a link closes the overlay; folding a section does not.
-      onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest('a')) onNavigate?.()
-      }}
-    >
-      <div className="flex flex-col gap-0.5">
-        <NavItem to="/" end Icon={Home}>
-          {t('shell.home')}
-        </NavItem>
-        <NavItem to="/compose" Icon={SquarePen}>
-          {t('shell.compose')}
-        </NavItem>
-        <NavItem to="/queue" Icon={ListTodo}>
-          {t('shell.queue')}
-        </NavItem>
-        <NavItem to="/history" Icon={History}>
-          {t('shell.history')}
-        </NavItem>
-        <NavItem to="/media" Icon={ImageIcon}>
-          {t('shell.media')}
-        </NavItem>
-        <NavItem to="/campaigns" Icon={Megaphone}>
-          {t('shell.campaigns')}
-        </NavItem>
-        <NavItem to="/accounts" Icon={Share2}>
-          {t('shell.accounts')}
-        </NavItem>
-      </div>
-      <NavSection id="settings" title={t('shell.settings')} paths={SETTINGS_PATHS}>
-        <NavItem to="/profile" Icon={User}>
-          {t('shell.profile')}
-        </NavItem>
-        <NavItem to="/brand" Icon={Palette}>
-          {t('shell.brand')}
-        </NavItem>
-        {showAi && (
-          <NavItem to="/ai" Icon={Sparkles}>
-            {t('shell.ai')}
-          </NavItem>
-        )}
-        <NavItem to="/delegations" Icon={UserCheck}>
-          {t('shell.delegations')}
-        </NavItem>
-      </NavSection>
-      {isAdmin && (
-        <NavSection id="admin" title={t('shell.admin')} paths={ADMIN_PATHS} attention={!!pending.data || !!failed.data}>
-          <NavItem to="/users" Icon={Users}>
-            <span className="flex-1">{t('shell.users')}</span>
-            {!!pending.data && <span className="text-xs text-faint tabular-nums">{number(pending.data)}</span>}
-          </NavItem>
-          <NavItem to="/admin/platforms" Icon={Plug}>
-            {t('shell.platforms')}
-          </NavItem>
-          <NavItem to="/admin/publishing" Icon={Radio}>
-            {t('shell.publishing')}
-          </NavItem>
-          <NavItem to="/audit" Icon={FileText}>
-            {t('shell.audit')}
-          </NavItem>
-          <NavItem to="/jobs" Icon={ListChecks}>
-            <span className="flex-1">{t('shell.jobs')}</span>
-            {!!failed.data && (
-              <span className="text-xs text-faint tabular-nums">
-                {number(failed.data)}
-                <span className="sr-only"> {t('shell.failedJobs')}</span>
-              </span>
-            )}
-          </NavItem>
-        </NavSection>
-      )}
+    <nav aria-label={t('shell.mainNav')} className="flex flex-col gap-0.5" onClick={onNavigate}>
+      <NavItem to="/" end Icon={Home}>
+        {t('shell.home')}
+      </NavItem>
+      <NavItem to="/compose" Icon={SquarePen}>
+        {t('shell.compose')}
+      </NavItem>
+      <NavItem to="/queue" Icon={ListTodo}>
+        {t('shell.queue')}
+      </NavItem>
+      <NavItem to="/history" Icon={History}>
+        {t('shell.history')}
+      </NavItem>
+      <NavItem to="/media" Icon={ImageIcon}>
+        {t('shell.media')}
+      </NavItem>
+      <NavItem to="/campaigns" Icon={Megaphone}>
+        {t('shell.campaigns')}
+      </NavItem>
+      <NavItem to="/accounts" Icon={Share2}>
+        {t('shell.accounts')}
+      </NavItem>
     </nav>
-  )
-}
-
-function SidebarFooter() {
-  const { t } = useTranslation()
-  const me = useMe()
-  const signOut = useSignOut()
-  const { runtime } = useConfig()
-  const name = me.data?.display_name ?? ''
-  return (
-    <div className="flex flex-none flex-col gap-3 border-t border-line pt-4">
-      <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-        <span className="size-[7px] rounded-full bg-warn-icon" aria-hidden="true" />
-        {runtime.ENV}
-      </div>
-      <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface p-2.5">
-        <div
-          aria-hidden="true"
-          className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-pink font-display text-sm font-bold text-on-pink"
-        >
-          {initials(name)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div dir="auto" className="truncate text-sm font-semibold">
-            {name}
-          </div>
-          <div dir="ltr" className="truncate text-xs text-muted-foreground rtl:text-end">
-            {me.data?.email ?? ''}
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-label={t('actions.signOut')}
-          onClick={signOut}
-          className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted-foreground hover:border-faint"
-        >
-          <LogOut className="size-[18px] rtl:-scale-x-100" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
   )
 }
 
@@ -316,7 +140,7 @@ function Sidebar({
         <WorkspaceSwitcher />
         <Nav onNavigate={onNavigate} />
       </div>
-      <SidebarFooter />
+      <UserMenu onNavigate={onNavigate} />
     </div>
   )
 }
