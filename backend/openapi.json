@@ -32351,7 +32351,7 @@
               "string",
               "null"
             ],
-            "description": "New default model; added to the models when missing."
+            "description": "New default model, added to the models when missing, or `null` to clear it (requests must\nthen name their model)."
           },
           "headers": {
             "type": [

@@ -66,6 +66,12 @@ Still open from earlier slices, and waiting for you: the D4a file
   default model can be typed when no models are known or the one wanted is not listed (the
   maintainer found it could not be edited after adding a provider). The add page still takes the
   preset's address as is; change it on the provider page after adding.
+- **Fixed 2026-11-29 (branch `provider-ollama-defaults`):** the maintainer's Ollama stayed
+  unreachable because the address was still `localhost` (from the container,
+  `host.docker.internal:11434` answered with the model list). The Docker hint now has a "Use this
+  address" button, and any saved address is tested at once. The default model can be cleared
+  ("No default model"; the API takes `default_model: null`), after which each request names its
+  model.
 
 ## 4. A server built without AI
 

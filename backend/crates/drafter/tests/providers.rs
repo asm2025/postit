@@ -477,7 +477,7 @@ async fn update_key_writes_key_changed_other_changes_updated(pool: PgPool) {
             UpdateProvider {
                 base_url: Some(Url::parse("https://other.example.com/v2/").unwrap()),
                 models: Some(models),
-                default_model: Some("m2".to_owned()),
+                default_model: Some(Some("m2".to_owned())),
                 ..UpdateProvider::default()
             },
         )
@@ -488,6 +488,23 @@ async fn update_key_writes_key_changed_other_changes_updated(pool: PgPool) {
     assert_eq!(f.default_model.as_deref(), Some("m2"));
     assert_eq!(f.models, ["m1", "m2"]);
     assert_eq!(updated().await.len(), 2);
+    // Clearing the default model keeps the models and records the change.
+    let view = h
+        .svc
+        .update_provider(
+            &scope,
+            id,
+            UpdateProvider {
+                default_model: Some(None),
+                ..UpdateProvider::default()
+            },
+        )
+        .await
+        .unwrap();
+    let f = owner_view(&view);
+    assert_eq!(f.default_model, None);
+    assert_eq!(f.models, ["m1", "m2"]);
+    assert_eq!(updated().await.len(), 3);
     for url in [
         "http://other.example.com/v1",
         "https://127.0.0.1/v1",
@@ -1134,7 +1151,7 @@ async fn concurrent_updates_keep_both_changes(pool: PgPool) {
             &scope,
             id,
             UpdateProvider {
-                default_model: Some(model.clone()),
+                default_model: Some(Some(model.clone())),
                 ..UpdateProvider::default()
             },
         );

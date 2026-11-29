@@ -58,7 +58,7 @@ function mock(
         ...(typeof body.name === 'string' ? { name: body.name } : {}),
         ...(typeof body.base_url === 'string' ? { base_url: body.base_url } : {}),
         ...(body.make_default ? { is_default: true } : {}),
-        ...(typeof body.default_model === 'string' ? { default_model: body.default_model } : {}),
+        ...('default_model' in body ? { default_model: body.default_model as string | null } : {}),
         ...(typeof body.api_key === 'string' ? { has_key: true } : {}),
       }
       return HttpResponse.json(current)
@@ -197,7 +197,12 @@ describe('ProviderPage', () => {
     renderApp(app(), { route: `/ai/${ID}` })
     await user.click(await screen.findByRole('combobox', { name: 'Default model' }))
     const options = screen.getAllByRole('option').map((o) => o.textContent)
-    expect(options).toEqual(['writer-1', 'embed-1 (Probably not for writing posts)', 'Another model…'])
+    expect(options).toEqual([
+      'No default model',
+      'writer-1',
+      'embed-1 (Probably not for writing posts)',
+      'Another model…',
+    ])
     await user.click(screen.getByRole('option', { name: /embed-1/ }))
     await waitFor(() => {
       expect(calls.patch).toHaveBeenCalledWith({ default_model: 'embed-1' })
@@ -218,6 +223,23 @@ describe('ProviderPage', () => {
     })
   })
 
+  it('the default model can be cleared', async () => {
+    const calls = mock({ models: [aiModelFixture({ id: 'writer-1' })], default_model: 'writer-1' })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    const select = await screen.findByRole('combobox', { name: 'Default model' })
+    expect(select).toHaveTextContent('writer-1')
+    await user.click(select)
+    await user.click(screen.getByRole('option', { name: 'No default model' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ default_model: null })
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Default model' })).toHaveTextContent('No default model')
+    })
+    expect(screen.getByText('Used when a request does not name a model.')).toBeInTheDocument()
+  })
+
   it('with no known models, the default model is typed instead of picked', async () => {
     const calls = mock({ models: [], default_model: null })
     const user = userEvent.setup()
@@ -232,12 +254,17 @@ describe('ProviderPage', () => {
     })
   })
 
-  it('changes the address and drops the old test result', async () => {
+  it('changes the address and tests the new one', async () => {
     const calls = mock({ base_url: 'http://localhost:11434/v1' }, { testBody: { ok: false, reason: 'unavailable' } })
     const user = userEvent.setup()
     renderApp(app(), { route: `/ai/${ID}` })
     await user.click(await screen.findByRole('button', { name: 'Test connection' }))
-    const failed = await screen.findByRole('status')
+    expect(
+      await screen.findByText('The provider is not available right now. Try again in a few minutes.'),
+    ).toBeInTheDocument()
+    server.use(
+      http.post(`${API}/api/v1/ai/providers/${ID}/test`, () => HttpResponse.json({ ok: true, models_found: 2 })),
+    )
     const input = screen.getByLabelText('Address')
     expect(input).toHaveValue('http://localhost:11434/v1')
     await user.clear(input)
@@ -246,9 +273,8 @@ describe('ProviderPage', () => {
     await waitFor(() => {
       expect(calls.patch).toHaveBeenCalledWith({ base_url: 'http://host.docker.internal:11434/v1' })
     })
-    await waitFor(() => {
-      expect(failed).not.toBeInTheDocument()
-    })
+    expect(await screen.findByText('The provider answered and lists 2 models.')).toBeInTheDocument()
+    expect(screen.queryByText(/not available right now/)).toBeNull()
   })
 
   it('a refused address says why', async () => {
@@ -287,14 +313,24 @@ describe('ProviderPage', () => {
   })
 
   it('a local preset explains what localhost means inside Docker', async () => {
-    mock({ preset: 'ollama', base_url: 'http://localhost:11434/v1' })
+    const calls = mock({ preset: 'ollama', base_url: 'http://localhost:11434/v1' })
     server.use(
       http.get(`${API}/api/v1/ai/presets`, () =>
         HttpResponse.json([aiPresetFixture({ key: 'ollama', name: 'Ollama (local)', local: true })]),
       ),
     )
+    const user = userEvent.setup()
     renderApp(app(), { route: `/ai/${ID}` })
-    expect(await screen.findByText(/host\.docker\.internal/)).toBeInTheDocument()
+    expect(await screen.findByText('http://host.docker.internal:11434/v1')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Use this address' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ base_url: 'http://host.docker.internal:11434/v1' })
+    })
+    expect(await screen.findByText('The provider answered and lists 3 models.')).toBeInTheDocument()
+    expect(calls.test).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('Address')).toHaveValue('http://host.docker.internal:11434/v1')
+    // The new address is not on localhost, so the hint is gone.
+    expect(screen.queryByRole('button', { name: 'Use this address' })).toBeNull()
   })
 
   it('a hosted preset has no Docker hint', async () => {

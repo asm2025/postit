@@ -21,6 +21,8 @@ use url::Url;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::dto_contacts::present;
+
 /// The wire protocol a provider speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 pub enum AiProtocolDto {
@@ -448,8 +450,11 @@ pub struct UpdateAiProviderDto {
     pub name: Option<String>,
     /// New base URL.
     pub base_url: Option<Url>,
-    /// New default model; added to the models when missing.
-    pub default_model: Option<String>,
+    /// New default model, added to the models when missing, or `null` to clear it (requests must
+    /// then name their model).
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub default_model: Option<Option<String>>,
     /// Replaces every configured model, by model ID.
     pub models: Option<BTreeMap<String, AiModelConfigDto>>,
     /// Replaces the API key. Write-only: never returned.

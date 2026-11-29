@@ -5806,7 +5806,10 @@ export interface components {
              * @description New base URL.
              */
             base_url?: string | null;
-            /** @description New default model; added to the models when missing. */
+            /**
+             * @description New default model, added to the models when missing, or `null` to clear it (requests must
+             *     then name their model).
+             */
             default_model?: string | null;
             /**
              * @description Replaces every header and its value, by header name. Write-only: only the names are

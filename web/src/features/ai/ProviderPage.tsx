@@ -108,7 +108,7 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
   const live = useAiModels(provider.id, { enabled: showAll })
   const [name, setName] = useState(provider.name)
   const [address, setAddress] = useState(provider.base_url ?? '')
-  // A test from before the address changed says nothing about the new one.
+  // Set once the address changes: the test from when the provider was added no longer applies.
   const [moved, setMoved] = useState(false)
   const [newKey, setNewKey] = useState('')
   const [keyDone, setKeyDone] = useState(false)
@@ -129,6 +129,22 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
   const local = presets.data?.find((p) => p.key === provider.preset)?.local ?? false
   const dockerHint = local ? dockerAddress(provider.base_url) : null
   const newAddress = address.trim()
+
+  // A test from before the address changed says nothing about the new one, so the new address
+  // is tested at once.
+  const saveAddress = (url: string) => {
+    move.mutate(
+      { base_url: url },
+      {
+        onSuccess: () => {
+          setAddress(url)
+          setMoved(true)
+          tester.reset()
+          tester.mutate(provider.id)
+        },
+      },
+    )
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -214,16 +230,7 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
           className="flex flex-col gap-1.5"
           onSubmit={(e) => {
             e.preventDefault()
-            if (newAddress === '') return
-            move.mutate(
-              { base_url: newAddress },
-              {
-                onSuccess: () => {
-                  setMoved(true)
-                  tester.reset()
-                },
-              },
-            )
+            if (newAddress !== '') saveAddress(newAddress)
           }}
         >
           <label htmlFor={addressId} className="text-sm font-medium">
@@ -252,7 +259,19 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
               {t('ai:provider.dockerHint')}{' '}
               <code dir="ltr" className="rounded bg-muted px-1">
                 {dockerHint}
-              </code>
+              </code>{' '}
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs"
+                disabled={move.isPending}
+                onClick={() => {
+                  saveAddress(dockerHint)
+                }}
+              >
+                {t('ai:provider.useAddress')}
+              </Button>
             </p>
           )}
           <ProblemList error={move.error} title={t('ai:provider.problems')} />
@@ -310,14 +329,18 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
             <OptionSelect
               aria-label={t('ai:defaultModel.label')}
               value={typing ? ANOTHER_MODEL : chosen}
+              anyLabel={t('ai:defaultModel.none')}
               options={[...modelOptions(models), { value: ANOTHER_MODEL, label: t('ai:defaultModel.another') }]}
               disabled={setup.isPending}
               onChange={(v) => {
                 setTyping(v === ANOTHER_MODEL)
-                if (v !== ANOTHER_MODEL && v !== '') setup.mutate({ default_model: v })
+                if (v === ANOTHER_MODEL || v === chosen) return
+                // An empty choice clears the default: each request then names its model.
+                setup.mutate({ default_model: v === '' ? null : v })
               }}
             />
           )}
+          <p className="text-xs text-muted-foreground">{t('ai:defaultModel.help')}</p>
           {(!known || typing) && (
             <form
               className="flex flex-col gap-1.5"
