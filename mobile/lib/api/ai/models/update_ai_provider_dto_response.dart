@@ -17,7 +17,8 @@ class UpdateAiProviderDto$Response {
     /// New base URL.
     this.baseUrl,
 
-    /// New default model; added to the models when missing.
+    /// New default model, added to the models when missing, or `null` to clear it (requests must
+    /// then name their model).
     this.defaultModel,
 
     /// Replaces every header and its value, by header name. Write-only: only the names are
@@ -45,7 +46,8 @@ class UpdateAiProviderDto$Response {
   @JsonKey(name: "base_url", includeIfNull: false)
   final String? baseUrl;
 
-  /// New default model; added to the models when missing.
+  /// New default model, added to the models when missing, or `null` to clear it (requests must
+  /// then name their model).
   @JsonKey(name: "default_model", includeIfNull: false)
   final String? defaultModel;
 

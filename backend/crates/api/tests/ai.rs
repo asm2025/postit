@@ -235,6 +235,23 @@ mod with_ai {
             .await;
         assert_eq!(renamed.status, StatusCode::OK, "{:?}", renamed.body);
         assert_eq!(renamed.body["name"], "Work OpenAI");
+        // Leaving `default_model` out keeps it; `null` clears it and keeps the model listed.
+        assert_eq!(renamed.body["default_model"], "gpt-test");
+        let cleared = app
+            .call(
+                Method::PATCH,
+                &location,
+                Some(&alice),
+                Some(json!({ "default_model": null })),
+            )
+            .await;
+        assert_eq!(cleared.status, StatusCode::OK, "{:?}", cleared.body);
+        assert!(
+            cleared.body["default_model"].is_null(),
+            "{:?}",
+            cleared.body
+        );
+        assert_eq!(cleared.body["models"][0]["id"], "gpt-test");
 
         let deleted = app
             .call(Method::DELETE, &location, Some(&alice), None)

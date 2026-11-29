@@ -234,8 +234,9 @@ pub struct UpdateProvider {
     pub name: Option<String>,
     /// New base URL; checked and normalized for the protocol.
     pub base_url: Option<Url>,
-    /// New default model; added to the models when missing.
-    pub default_model: Option<String>,
+    /// New default model, added to the models when missing; `Some(None)` clears it, so a request
+    /// must then name its model.
+    pub default_model: Option<Option<String>>,
     /// Replaces every configured model.
     pub models: Option<BTreeMap<String, ModelConfig>>,
     /// Replaces the API key. There is no way to clear it short of replacing it.
@@ -803,7 +804,9 @@ impl DrafterService {
                 .collect();
         }
         if let Some(model) = &change.default_model {
-            config.default_model = Some(check_model(model, "default_model", &mut violations));
+            config.default_model = model
+                .as_deref()
+                .map(|m| check_model(m, "default_model", &mut violations));
         }
         ensure_default_listed(&mut config);
         // The header names follow the header values, which are the key change's to report.
