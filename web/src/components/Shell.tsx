@@ -1,4 +1,5 @@
 import {
+  ChevronDown,
   FileText,
   Home,
   History,
@@ -21,10 +22,10 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDefaultLayout } from 'react-resizable-panels'
-import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Eyebrow } from '@/components/kit/Eyebrow'
 import { Logo } from '@/components/Logo'
 import {
@@ -36,6 +37,7 @@ import {
   clampPercent,
   safeStorage,
   useIsDesktop,
+  useSectionCollapsed,
   useSidebarPinned,
 } from '@/components/shell/sidebarLayout'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -88,6 +90,63 @@ function NavItem({
   )
 }
 
+/**
+ * A titled group of links that folds away under its title, remembered across reloads. Folded, its
+ * title shows when the current page is inside, and a dot when something inside needs attention.
+ */
+function NavSection({
+  id,
+  title,
+  paths,
+  attention = false,
+  children,
+}: {
+  id: string
+  title: string
+  /** The pages the section links to, to tell when the current page is inside it. */
+  paths: readonly string[]
+  attention?: boolean
+  children: React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const [collapsed, toggle] = useSectionCollapsed(id)
+  const { pathname } = useLocation()
+  const listId = useId()
+  const current = collapsed && paths.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  return (
+    <div className="flex flex-col gap-0.5">
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        aria-controls={listId}
+        onClick={toggle}
+        className={`flex min-h-8 cursor-pointer items-center gap-2 rounded-[10px] border-0 bg-transparent px-3 hover:bg-raised ${
+          current ? 'text-foreground' : 'text-faint'
+        }`}
+      >
+        <Eyebrow as="span" className="text-[11px] text-current rtl:text-[15px]">
+          {title}
+        </Eyebrow>
+        {collapsed && attention && (
+          <span className="size-1.5 rounded-full bg-pink">
+            <span className="sr-only"> {t('shell.needsAttention')}</span>
+          </span>
+        )}
+        <ChevronDown
+          aria-hidden="true"
+          className={`ms-auto size-4 transition-transform ${collapsed ? '-rotate-90 rtl:rotate-90' : ''}`}
+        />
+      </button>
+      <div id={listId} hidden={collapsed} className="flex flex-col gap-0.5">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+const SETTINGS_PATHS = ['/profile', '/brand', '/ai', '/delegations']
+const ADMIN_PATHS = ['/users', '/admin/platforms', '/admin/publishing', '/audit', '/jobs']
+
 function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const { number } = useFormat()
@@ -99,7 +158,14 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
   // Providers are for people who can write posts, and only where the server has AI at all.
   const showAi = useAiAvailable() === true && access.atLeast('edit')
   return (
-    <nav aria-label={t('shell.mainNav')} className="flex flex-col gap-[22px]" onClick={onNavigate}>
+    <nav
+      aria-label={t('shell.mainNav')}
+      className="flex flex-col gap-[22px]"
+      // Following a link closes the overlay; folding a section does not.
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('a')) onNavigate?.()
+      }}
+    >
       <div className="flex flex-col gap-0.5">
         <NavItem to="/" end Icon={Home}>
           {t('shell.home')}
@@ -123,8 +189,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
           {t('shell.accounts')}
         </NavItem>
       </div>
-      <div className="flex flex-col gap-0.5">
-        <Eyebrow className="px-3 pb-1.5 text-[11px] text-faint rtl:text-[15px]">{t('shell.settings')}</Eyebrow>
+      <NavSection id="settings" title={t('shell.settings')} paths={SETTINGS_PATHS}>
         <NavItem to="/profile" Icon={User}>
           {t('shell.profile')}
         </NavItem>
@@ -139,10 +204,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/delegations" Icon={UserCheck}>
           {t('shell.delegations')}
         </NavItem>
-      </div>
+      </NavSection>
       {isAdmin && (
-        <div className="flex flex-col gap-0.5">
-          <Eyebrow className="px-3 pb-1.5 text-[11px] text-faint rtl:text-[15px]">{t('shell.admin')}</Eyebrow>
+        <NavSection id="admin" title={t('shell.admin')} paths={ADMIN_PATHS} attention={!!pending.data || !!failed.data}>
           <NavItem to="/users" Icon={Users}>
             <span className="flex-1">{t('shell.users')}</span>
             {!!pending.data && <span className="text-xs text-faint tabular-nums">{number(pending.data)}</span>}
@@ -165,7 +229,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
               </span>
             )}
           </NavItem>
-        </div>
+        </NavSection>
       )}
     </nav>
   )
@@ -178,7 +242,7 @@ function SidebarFooter() {
   const { runtime } = useConfig()
   const name = me.data?.display_name ?? ''
   return (
-    <div className="mt-auto flex flex-col gap-3">
+    <div className="flex flex-none flex-col gap-3 border-t border-line pt-4">
       <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
         <span className="size-[7px] rounded-full bg-warn-icon" aria-hidden="true" />
         {runtime.ENV}
@@ -229,9 +293,10 @@ function Sidebar({
   const { t } = useTranslation()
   const PinIcon = pin?.pinned ? PinOff : Pin
   return (
-    // Grows to fill its column, so the footer sits at the bottom; a taller sidebar scrolls instead.
-    <div className="flex flex-1 flex-col gap-7">
-      <div className="flex items-center gap-2 px-3 py-1 text-ink">
+    // Fills its column: the logo row stays at the top and the user card at the bottom, and only the
+    // part between them scrolls.
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-none items-center gap-2 px-3 py-1 text-ink">
         <Logo className="h-[37px] w-[92px]" />
         {pin && (
           <button
@@ -245,8 +310,12 @@ function Sidebar({
           </button>
         )}
       </div>
-      <WorkspaceSwitcher />
-      <Nav onNavigate={onNavigate} />
+      {/* Reaches the sidebar's edges, so its scrollbar sits on the border and focus rings are not
+          cut off. */}
+      <div data-testid="sidebar-scroll" className="-mx-4 flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-4 py-3">
+        <WorkspaceSwitcher />
+        <Nav onNavigate={onNavigate} />
+      </div>
       <SidebarFooter />
     </div>
   )
@@ -368,9 +437,7 @@ export function Shell() {
               minSize={`${String(SIDEBAR_MIN)}%`}
               maxSize={`${String(SIDEBAR_MAX)}%`}
             >
-              {/* At least the panel's height, and taller with its content, so the bottom padding
-                  scrolls into view below the user card instead of being cut off. */}
-              <aside className="flex min-h-full flex-col border-e border-line p-4 py-6">
+              <aside className="flex h-full flex-col border-e border-line p-4 py-6">
                 <Sidebar pin={pin} pinRef={unpinButton} />
               </aside>
             </ResizablePanel>,
@@ -425,7 +492,7 @@ export function Shell() {
         side="inline-start"
         showCloseButton={!isDesktop}
         style={{ '--sidebar-overlay': `${String(saved)}vw` } as React.CSSProperties}
-        className="overflow-y-auto p-4 py-6 md:w-(--sidebar-overlay)! md:max-w-none!"
+        className="p-4 py-6 md:w-(--sidebar-overlay)! md:max-w-none!"
         onOpenAutoFocus={(event) => {
           if (hoverOpened.current) event.preventDefault()
         }}

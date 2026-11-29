@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
-import { PINNED_KEY, SIDEBAR_LAYOUT_KEY } from '@/components/shell/sidebarLayout'
+import { COLLAPSED_KEY, PINNED_KEY, SIDEBAR_LAYOUT_KEY, resetCollapsedSections } from '@/components/shell/sidebarLayout'
 import { initI18n, setLocale } from '@/i18n'
 import { setActAs } from '@/workspace/store'
 import { server } from './server'
@@ -30,6 +30,8 @@ afterEach(() => {
   localStorage.removeItem('postit.tzAsked')
   localStorage.removeItem(PINNED_KEY)
   localStorage.removeItem(SIDEBAR_LAYOUT_KEY)
+  localStorage.removeItem(COLLAPSED_KEY)
+  resetCollapsedSections()
   server.resetHandlers()
 })
 afterAll(() => {

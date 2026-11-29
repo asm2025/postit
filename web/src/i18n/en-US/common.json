@@ -106,6 +106,7 @@
     "audit": "Audit",
     "jobs": "Jobs",
     "failedJobs": "failed jobs",
+    "needsAttention": "needs attention",
     "openMenu": "Open menu",
     "pin": "Pin sidebar",
     "unpin": "Unpin sidebar",
