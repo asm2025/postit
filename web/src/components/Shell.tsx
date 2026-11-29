@@ -229,7 +229,8 @@ function Sidebar({
   const { t } = useTranslation()
   const PinIcon = pin?.pinned ? PinOff : Pin
   return (
-    <div className="flex h-full flex-col gap-7">
+    // Grows to fill its column, so the footer sits at the bottom; a taller sidebar scrolls instead.
+    <div className="flex flex-1 flex-col gap-7">
       <div className="flex items-center gap-2 px-3 py-1 text-ink">
         <Logo className="h-[37px] w-[92px]" />
         {pin && (
@@ -367,7 +368,9 @@ export function Shell() {
               minSize={`${String(SIDEBAR_MIN)}%`}
               maxSize={`${String(SIDEBAR_MAX)}%`}
             >
-              <aside className="h-full border-e border-line p-4 py-6">
+              {/* At least the panel's height, and taller with its content, so the bottom padding
+                  scrolls into view below the user card instead of being cut off. */}
+              <aside className="flex min-h-full flex-col border-e border-line p-4 py-6">
                 <Sidebar pin={pin} pinRef={unpinButton} />
               </aside>
             </ResizablePanel>,
@@ -422,7 +425,7 @@ export function Shell() {
         side="inline-start"
         showCloseButton={!isDesktop}
         style={{ '--sidebar-overlay': `${String(saved)}vw` } as React.CSSProperties}
-        className="p-4 pt-6 md:w-(--sidebar-overlay)! md:max-w-none!"
+        className="overflow-y-auto p-4 py-6 md:w-(--sidebar-overlay)! md:max-w-none!"
         onOpenAutoFocus={(event) => {
           if (hoverOpened.current) event.preventDefault()
         }}
