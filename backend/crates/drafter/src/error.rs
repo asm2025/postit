@@ -48,15 +48,24 @@ impl FailureReason {
     }
 }
 
-/// A failed provider call: its reason, and the provider's `Retry-After` when it sent one.
-#[derive(Clone, Copy, PartialEq, Eq, thiserror::Error)]
+/// A failed provider call: its reason, the provider's `Retry-After` when it sent one, and the
+/// provider's own explanation when its error body had one.
+#[derive(Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{}", .reason.as_str())]
 pub struct LlmError {
     /// What went wrong.
     pub reason: FailureReason,
     /// How long the provider asked to wait.
     pub retry_after: Option<Duration>,
+    /// The provider's message from its error body: secrets redacted, on one line, at most
+    /// [`PROVIDER_MESSAGE_CHARS`] characters. It may quote the request, the user's prompt
+    /// included, so it goes back only to the person who made the call, in the answer: never
+    /// into `Debug` or `Display`, a log, or the generation history.
+    pub provider_message: Option<String>,
 }
+
+/// The most characters of a provider's message kept.
+pub const PROVIDER_MESSAGE_CHARS: usize = 300;
 
 impl std::fmt::Debug for LlmError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -65,12 +74,13 @@ impl std::fmt::Debug for LlmError {
 }
 
 impl LlmError {
-    /// An error with no `Retry-After`.
+    /// An error with no `Retry-After` and no provider message.
     #[must_use]
     pub const fn new(reason: FailureReason) -> Self {
         Self {
             reason,
             retry_after: None,
+            provider_message: None,
         }
     }
 }

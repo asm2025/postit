@@ -254,15 +254,19 @@ pub struct ModelList {
     pub models: Vec<ModelView>,
     /// Why the live list could not be read; the configured models are still returned.
     pub remote_error: Option<FailureReason>,
+    /// The provider's own message for that failure (see [`crate::LlmError::provider_message`]).
+    pub remote_message: Option<String>,
 }
 
 /// What a connection test found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TestResult {
     /// Whether the provider answered.
     pub ok: bool,
     /// Why not.
     pub reason: Option<FailureReason>,
+    /// The provider's own message for that failure (see [`crate::LlmError::provider_message`]).
+    pub provider_message: Option<String>,
     /// How many models the live list holds, when it was read.
     pub models_found: Option<usize>,
 }
@@ -927,6 +931,7 @@ impl DrafterService {
             return Ok(ModelList {
                 models,
                 remote_error: None,
+                remote_message: None,
             });
         }
         let provider = self.build(&loaded)?;
@@ -953,11 +958,13 @@ impl DrafterService {
                 Ok(ModelList {
                     models,
                     remote_error: None,
+                    remote_message: None,
                 })
             }
             Err(e) => Ok(ModelList {
                 models,
                 remote_error: Some(e.reason),
+                remote_message: e.provider_message,
             }),
         }
     }
@@ -1010,6 +1017,7 @@ impl DrafterService {
                 return Ok(TestResult {
                     ok: false,
                     reason: Some(e.reason),
+                    provider_message: e.provider_message,
                     models_found: None,
                 });
             }
@@ -1027,6 +1035,7 @@ impl DrafterService {
             return Ok(TestResult {
                 ok: true,
                 reason: None,
+                provider_message: None,
                 models_found: None,
             });
         }
@@ -1034,11 +1043,14 @@ impl DrafterService {
             Ok(list) => TestResult {
                 ok: true,
                 reason: None,
+                provider_message: None,
                 models_found: Some(list.len()),
             },
+            // After a chat that worked, a failed listing is not the test's failure.
             Err(e) => TestResult {
                 ok: chatted,
                 reason: (!chatted).then_some(e.reason),
+                provider_message: if chatted { None } else { e.provider_message },
                 models_found: None,
             },
         })

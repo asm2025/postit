@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { ApiError } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { AccountPicker } from '@/components/kit/AccountPicker'
-import { ErrorText } from '@/components/kit/ErrorText'
 import { OptionSelect } from '@/components/kit/OptionSelect'
 import { ViolationList, type Violation } from '@/components/kit/ViolationList'
 import { Button } from '@/components/ui/button'
@@ -17,11 +16,11 @@ import { agentText } from '@/i18n/agentText'
 import { useFormat } from '@/i18n/useFormat'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useAccess } from '@/workspace/useAccess'
-import { aiErrorText } from './failures'
 import { ProviderRequired } from './ProviderRequired'
 import { GENERATION_LANGUAGES, languageName } from './languages'
 import { isOtherModel, modelOptions } from './models'
 import { useAiModels, useAiProviders, type AiModel, type AiProvider, type Generation } from './queries'
+import { AiErrorText } from './ProviderSaid'
 import { generateInput, problemText, wouldReplace } from './generateRequest'
 import { PROMPT_MAX, charCount, requestProblem, useAiGenerate } from './useAiGenerate'
 
@@ -254,7 +253,7 @@ export function AiPanel({
                   </Button>
                 )}
                 {live.isFetching && <p className="text-xs text-muted-foreground">{t('ai:panel.loadingModels')}</p>}
-                {live.error ? <ErrorText error={aiErrorText(live.error)} /> : null}
+                <AiErrorText error={live.error} />
                 {model !== '' && isOtherModel(models, model) && (
                   <p role="status" className="text-xs text-muted-foreground">
                     {t('ai:models.otherWarning')}
@@ -280,8 +279,7 @@ export function AiPanel({
               <p className="text-xs text-muted-foreground">{problemText(problem, number)}</p>
             )}
           </div>
-          {ai.error != null &&
-            (refused ? <ViolationText violations={refused} /> : <ErrorText error={aiErrorText(ai.error)} />)}
+          {ai.error != null && (refused ? <ViolationText violations={refused} /> : <AiErrorText error={ai.error} />)}
         </>
       )}
 

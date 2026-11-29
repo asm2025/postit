@@ -13,12 +13,16 @@ describe('ModelList', () => {
             aiModelFixture({ id: 'writer-2', source: 'both', images: false }),
           ],
           remote_error: 'key_rejected',
+          remote_message: 'Invalid x-api-key',
         }}
       />,
     )
     expect(
       screen.getByText('The provider refused the key. Check that it is copied whole and still active.'),
     ).toBeInTheDocument()
+    expect(screen.getByText('The provider said:', { exact: false })).toHaveTextContent(
+      'The provider said: Invalid x-api-key',
+    )
     expect(screen.getByText('Showing the models from the settings only.')).toBeInTheDocument()
     const writing = screen.getByRole('list', { name: 'Models for writing' })
     expect(writing).toHaveTextContent('writer-1')

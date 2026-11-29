@@ -1,6 +1,7 @@
 //! Request sending shared by both protocols: one deadline bounds every attempt, every wait
-//! between attempts, and the body read; failures map to a [`FailureReason`] and never carry
-//! text from the provider's body.
+//! between attempts, and the body read; failures map to a [`FailureReason`], with the
+//! provider's own message from a refused request's error body (see
+//! [`LlmError::provider_message`]).
 
 use std::sync::Arc;
 
@@ -13,7 +14,9 @@ use postit_http::{
 use tokio::time::Instant;
 use url::Url;
 
-use crate::error::{FailureReason, LlmError};
+use serde_json::Value;
+
+use crate::error::{FailureReason, LlmError, PROVIDER_MESSAGE_CHARS};
 
 /// The largest success body read.
 pub(crate) const BODY_CAP: usize = 4 * 1024 * 1024;
@@ -139,27 +142,108 @@ fn lost(deadline: Instant) -> FailureReason {
     }
 }
 
-/// Maps what `send_with_retry` returned. Only the status and `Retry-After` are kept; the body
-/// excerpt is dropped.
+/// Maps what `send_with_retry` returned: the status, `Retry-After`, and the message the
+/// provider wrote in its (already redacted) error body.
 fn map_error(err: &HttpError, deadline: Instant) -> LlmError {
     match err {
         HttpError::Status {
             status,
             retry_after,
-            ..
+            body_excerpt,
         } => LlmError {
             reason: status_reason(*status),
             retry_after: *retry_after,
+            provider_message: body_excerpt.as_deref().and_then(provider_message),
         },
         HttpError::RateLimited { retry_after } => LlmError {
             reason: FailureReason::RateLimited,
             retry_after: *retry_after,
+            provider_message: None,
         },
         HttpError::OutcomeUnknown(_) => LlmError::new(lost(deadline)),
         HttpError::Transient(_) => LlmError::new(FailureReason::Unavailable),
         HttpError::AddressRejected { .. } => LlmError::new(FailureReason::AddressRefused),
         HttpError::Permanent(_) => LlmError::new(FailureReason::InvalidResponse),
     }
+}
+
+/// The provider's explanation in an error body, tidied for showing: the `message` (or `error`,
+/// or `detail`) field where every error shape the presets answer with puts it, else a
+/// plain-text body. The excerpt may be cut mid-JSON, so a `"message"` string is also read
+/// straight from the text. HTML pages (a proxy's error page) and anything unreadable give
+/// none.
+pub(crate) fn provider_message(body: &str) -> Option<String> {
+    let text = match serde_json::from_str::<Value>(body) {
+        Ok(value) => message_in(&value)?,
+        Err(_) => quoted_message(body).or_else(|| plain_text(body))?,
+    };
+    tidy(&text)
+}
+
+fn message_in(value: &Value) -> Option<String> {
+    match value {
+        Value::Array(items) => items.iter().find_map(message_in),
+        Value::Object(map) => {
+            if let Some(Value::String(message)) = map.get("message") {
+                return Some(message.clone());
+            }
+            match map.get("error") {
+                Some(Value::String(message)) => Some(message.clone()),
+                Some(inner @ (Value::Object(_) | Value::Array(_))) => message_in(inner),
+                _ => map.get("detail").and_then(Value::as_str).map(str::to_owned),
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The `"message"` string of JSON cut short, up to its closing quote or the cut.
+fn quoted_message(body: &str) -> Option<String> {
+    const KEY: &str = "\"message\"";
+    let after = &body[body.find(KEY)? + KEY.len()..];
+    let rest = after
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start()
+        .strip_prefix('"')?;
+    let mut escaped = false;
+    let mut end = rest.len();
+    for (i, c) in rest.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => {
+                end = i;
+                break;
+            }
+            _ => {}
+        }
+    }
+    // A cut can leave half an escape; dropping the trailing backslashes keeps the rest.
+    let raw = rest[..end].trim_end_matches('\\');
+    serde_json::from_str::<String>(&format!("\"{raw}\"")).ok()
+}
+
+/// A body that is plain text, not markup or broken JSON.
+fn plain_text(body: &str) -> Option<String> {
+    let trimmed = body.trim_start();
+    (!trimmed.starts_with(['<', '{', '['])).then(|| trimmed.to_owned())
+}
+
+/// One line, at most [`PROVIDER_MESSAGE_CHARS`] characters (an ellipsis marks a cut), or none
+/// when nothing is left.
+fn tidy(text: &str) -> Option<String> {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    if line.chars().count() <= PROVIDER_MESSAGE_CHARS {
+        return Some(line);
+    }
+    let mut cut: String = line.chars().take(PROVIDER_MESSAGE_CHARS - 1).collect();
+    cut.truncate(cut.trim_end().len());
+    cut.push('…');
+    Some(cut)
 }
 
 /// The reason a non-success status gives.
@@ -249,6 +333,64 @@ fn in_prose(text: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_message_reads_each_error_shape() {
+        let cases = [
+            // Anthropic.
+            (
+                r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low."}}"#,
+                Some("Your credit balance is too low."),
+            ),
+            // OpenAI and the compatible servers.
+            (
+                r#"{"error":{"message":"Unsupported parameter: 'max_tokens'.","type":"invalid_request_error"}}"#,
+                Some("Unsupported parameter: 'max_tokens'."),
+            ),
+            // Gemini's OpenAI-compatible endpoint answers with a list.
+            (
+                r#"[{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}]"#,
+                Some("API key not valid."),
+            ),
+            // Ollama.
+            (
+                r#"{"error":"model \"qwen9\" not found"}"#,
+                Some(r#"model "qwen9" not found"#),
+            ),
+            // vLLM and other FastAPI servers.
+            (r#"{"detail":"Not Found"}"#, Some("Not Found")),
+            (
+                "upstream connect error\n  reset",
+                Some("upstream connect error reset"),
+            ),
+            ("<html><body>502 Bad Gateway</body></html>", None),
+            (r#"{"error":{"code":400}}"#, None),
+            ("   ", None),
+        ];
+        for (body, expected) in cases {
+            assert_eq!(provider_message(body).as_deref(), expected, "{body}");
+        }
+    }
+
+    #[test]
+    fn provider_message_reads_a_cut_json_body() {
+        let body = r#"{"type":"error","error":{"type":"invalid_request_error","message":"The \"model\" field is req"#;
+        assert_eq!(
+            provider_message(body).as_deref(),
+            Some(r#"The "model" field is req"#)
+        );
+        // Cut inside an escape.
+        let body = r#"{"error":{"message":"a quote \"#;
+        assert_eq!(provider_message(body).as_deref(), Some("a quote"));
+    }
+
+    #[test]
+    fn provider_message_is_one_short_line() {
+        let long = format!(r#"{{"error":{{"message":"{}"}}}}"#, "word ".repeat(100));
+        let message = provider_message(&long).unwrap_or_default();
+        assert_eq!(message.chars().count(), PROVIDER_MESSAGE_CHARS);
+        assert!(message.ends_with("word…"), "{message}");
+    }
 
     #[test]
     fn join_keeps_one_slash_and_the_base_path() {

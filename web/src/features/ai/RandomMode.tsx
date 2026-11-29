@@ -1,7 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '@/api/errors'
-import { ErrorText } from '@/components/kit/ErrorText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAllAccounts } from '@/features/accounts/queries'
@@ -12,8 +11,8 @@ import { useMediaItems } from '@/features/media/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { useAccess } from '@/workspace/useAccess'
 import { generateInput, problemText } from './generateRequest'
-import { aiErrorText } from './failures'
 import { ProviderRequired } from './ProviderRequired'
+import { AiErrorText } from './ProviderSaid'
 import { useAiProviders, type Generation } from './queries'
 import { PROMPT_MAX, charCount, requestProblem, useAiGenerate } from './useAiGenerate'
 
@@ -173,8 +172,8 @@ export function RandomMode({ onDone, onBack }: { onDone: (result: Generation) =>
               <p className="text-xs text-muted-foreground">{problemText(problem, number)}</p>
             )}
           </div>
-          {ai.error != null && <ErrorText error={aiErrorText(ai.error)} />}
-          {providers.isError && <ErrorText error={aiErrorText(providers.error)} />}
+          <AiErrorText error={ai.error} />
+          {providers.isError && <AiErrorText error={providers.error} />}
         </section>
       )}
     </div>

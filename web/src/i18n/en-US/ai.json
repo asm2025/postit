@@ -13,6 +13,7 @@
     "invalid_response": "The provider sent an answer postit could not read. Check the address and the protocol.",
     "invalid_output": "The model's answer could not be turned into a post. Try again, or choose another model."
   },
+  "providerSaid": "The provider said:",
   "title": "AI providers",
   "addProvider": "Add provider",
   "add": {

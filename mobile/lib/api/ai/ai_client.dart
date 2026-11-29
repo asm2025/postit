@@ -101,7 +101,8 @@ abstract class AiClient {
   /// when no provider is given and the owner has no default, or the given one is gone; 422
   /// `validation_failed` with `violations` (prompt over 8,000 characters, not 1 to 20 targets,
   /// over 10 media, media not ready, a comment that cannot be answered); 502 `ai_provider_failed`
-  /// with the reason in `detail` (`Retry-After` when the provider is rate limiting the key).
+  /// with the reason in `detail` (`Retry-After` when the provider is rate limiting the key) and
+  /// the provider's own explanation in `provider_message` when it gave one.
   @POST('/api/v1/ai/generate')
   @Headers({'Content-Type': 'application/json'})
   Future<GenerationDto> generateAiDraft({

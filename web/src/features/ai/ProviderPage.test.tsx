@@ -130,6 +130,19 @@ describe('ProviderPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('a refused test adds the provider message under the reason', async () => {
+    mock({}, { testBody: { ok: false, reason: 'bad_request', provider_message: 'Your credit balance is too low.' } })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Test connection' }))
+    expect(
+      await screen.findByText('The provider could not accept this request. Try another model, or shorten the prompt.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('The provider said:', { exact: false })).toHaveTextContent(
+      'The provider said: Your credit balance is too low.',
+    )
+  })
+
   it('a rate-limited test names the wait', async () => {
     mock({}, { testBody: { code: 'rate_limited' }, testStatus: 429 })
     server.use(

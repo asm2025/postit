@@ -18,6 +18,10 @@ class AiModelListDto {
     /// Configured models first, then listed ones the configuration does not name.
     required this.models,
     this.remoteError,
+
+    /// The provider's own message for that failure, when it gave one: secrets redacted, one
+    /// line, at most 300 characters, in the provider's language.
+    this.remoteMessage,
     this.additionalProperties = const {},
   });
 
@@ -36,7 +40,16 @@ class AiModelListDto {
   )
   final AiFailureReasonDto? remoteError;
 
-  static const _knownKeys = <String>{"models", "remote_error"};
+  /// The provider's own message for that failure, when it gave one: secrets redacted, one
+  /// line, at most 300 characters, in the provider's language.
+  @JsonKey(name: "remote_message", includeIfNull: false)
+  final String? remoteMessage;
+
+  static const _knownKeys = <String>{
+    "models",
+    "remote_error",
+    "remote_message",
+  };
 
   @JsonKey(
     readValue: AiModelListDto._extras,

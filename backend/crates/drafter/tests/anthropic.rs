@@ -264,9 +264,32 @@ async fn error_body_maps_like_openai() {
     ] {
         let err = failure(status).await;
         assert_eq!(err.reason, reason, "{status}");
+        // A refusal keeps the provider's words for the caller, never shown by `Display` or
+        // `Debug`; an outage (`5xx`) reaches the drafter as one, without a body.
+        let expected = (status < 500).then_some("BODY-SECRET echo");
+        assert_eq!(err.provider_message.as_deref(), expected, "{status}");
         let shown = format!("{err} {err:?}");
         assert!(!shown.contains("BODY-SECRET"), "{shown}");
     }
+
+    let server = MockServer::start().await;
+    mount(
+        &server,
+        ResponseTemplate::new(400).set_body_json(json!({
+            "type": "error",
+            "error": {
+                "type": "invalid_request_error",
+                "message": "Your credit balance is too low to access the Anthropic API."
+            }
+        })),
+    )
+    .await;
+    let err = provider(&server).chat(&text_request()).await.unwrap_err();
+    assert_eq!(err.reason, FailureReason::BadRequest);
+    assert_eq!(
+        err.provider_message.as_deref(),
+        Some("Your credit balance is too low to access the Anthropic API.")
+    );
 
     let server = MockServer::start().await;
     mount(

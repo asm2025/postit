@@ -6725,7 +6725,7 @@
           "ai"
         ],
         "summary": "Drafts text for each target in its limits, validated against its platform, with one\nrepair when the model's answer is not usable. Nothing is published and no post is created:\nthe draft has the shape of a post plus per-account overrides, for the user to review and\nsave. Targets that still break a rule come back with their `violations`. Needs `edit`, with\nevery target inside the caller's account limit; charges the per-user AI bucket.",
-        "description": "# Errors\n\n404 for a target, media, or comment outside the caller's scope; 409 `ai_provider_required`\nwhen no provider is given and the owner has no default, or the given one is gone; 422\n`validation_failed` with `violations` (prompt over 8,000 characters, not 1 to 20 targets,\nover 10 media, media not ready, a comment that cannot be answered); 502 `ai_provider_failed`\nwith the reason in `detail` (`Retry-After` when the provider is rate limiting the key).",
+        "description": "# Errors\n\n404 for a target, media, or comment outside the caller's scope; 409 `ai_provider_required`\nwhen no provider is given and the owner has no default, or the given one is gone; 422\n`validation_failed` with `violations` (prompt over 8,000 characters, not 1 to 20 targets,\nover 10 media, media not ready, a comment that cannot be answered); 502 `ai_provider_failed`\nwith the reason in `detail` (`Retry-After` when the provider is rate limiting the key) and\nthe provider's own explanation in `provider_message` when it gave one.",
         "operationId": "generate_ai_draft",
         "requestBody": {
           "content": {
@@ -6829,7 +6829,7 @@
             }
           },
           "502": {
-            "description": "`ai_provider_failed`; `detail` is `key_rejected`, `model_not_found`, `rate_limited` (see `Retry-After`), `bad_request`, `unavailable`, `timeout`, `address_refused`, `invalid_response`, or `invalid_output`",
+            "description": "`ai_provider_failed`; `detail` is `key_rejected`, `model_not_found`, `rate_limited` (see `Retry-After`), `bad_request`, `unavailable`, `timeout`, `address_refused`, `invalid_response`, or `invalid_output`; `provider_message`, when present, is the provider's own explanation (secrets redacted, one line, at most 300 characters)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26196,6 +26196,13 @@
                 "type": "null"
               }
             ]
+          },
+          "remote_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's own message for that failure, when it gave one: secrets redacted, one\nline, at most 300 characters, in the provider's language."
           }
         }
       },
@@ -26379,6 +26386,13 @@
           "ok": {
             "type": "boolean",
             "description": "Whether the provider answered."
+          },
+          "provider_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's own message for that failure, when it gave one: secrets redacted, one\nline, at most 300 characters, in the provider's language."
           },
           "reason": {
             "oneOf": [
