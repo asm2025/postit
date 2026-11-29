@@ -702,8 +702,13 @@ impl From<postit_drafter::DrafterError> for ApiError {
         match err {
             E::ProviderRequired => Self::new(ErrorCode::AiProviderRequired),
             E::ProviderFailed(failure) => {
-                let error =
+                let mut error =
                     Self::new(ErrorCode::AiProviderFailed).with_detail(failure.reason.as_str());
+                // The provider's own words, for the person who made the call only: the
+                // answer is never logged, and the message may quote their prompt.
+                if let Some(message) = failure.provider_message {
+                    error = error.with_extension("provider_message", message);
+                }
                 // Only a rate limit asks the client to wait; any other failure's wait is the
                 // provider's business.
                 match (failure.reason, failure.retry_after) {

@@ -19,6 +19,10 @@ class AiTestResultDto {
 
     /// Whether the provider answered.
     required this.ok,
+
+    /// The provider's own message for that failure, when it gave one: secrets redacted, one
+    /// line, at most 300 characters, in the provider's language.
+    this.providerMessage,
     this.reason,
     this.additionalProperties = const {},
   });
@@ -39,6 +43,11 @@ class AiTestResultDto {
   @JsonKey(required: true, disallowNullValue: true)
   final bool ok;
 
+  /// The provider's own message for that failure, when it gave one: secrets redacted, one
+  /// line, at most 300 characters, in the provider's language.
+  @JsonKey(name: "provider_message", includeIfNull: false)
+  final String? providerMessage;
+
   @JsonKey(
     includeIfNull: false,
     fromJson: AiTestResultDto._read_reason,
@@ -46,7 +55,12 @@ class AiTestResultDto {
   )
   final AiFailureReasonDto? reason;
 
-  static const _knownKeys = <String>{"models_found", "ok", "reason"};
+  static const _knownKeys = <String>{
+    "models_found",
+    "ok",
+    "provider_message",
+    "reason",
+  };
 
   @JsonKey(
     readValue: AiTestResultDto._extras,

@@ -472,6 +472,7 @@ mod with_ai {
         provider.push(Err(LlmError {
             reason: FailureReason::RateLimited,
             retry_after: Some(Duration::from_secs(7)),
+            provider_message: None,
         }));
         let res = generate(&app, &alice, &[a]).await;
         assert_code(&res, StatusCode::BAD_GATEWAY, "ai_provider_failed", "429");
@@ -486,13 +487,28 @@ mod with_ai {
         provider.push(Err(LlmError {
             reason: FailureReason::Unavailable,
             retry_after: Some(Duration::from_secs(3)),
+            provider_message: None,
         }));
         let res = generate(&app, &alice, &[a]).await;
         assert_code(&res, StatusCode::BAD_GATEWAY, "ai_provider_failed", "503");
         assert_eq!(res.body["detail"], "unavailable");
+        assert!(res.body.get("provider_message").is_none(), "{:?}", res.body);
         assert!(
             res.headers.get(header::RETRY_AFTER).is_none(),
             "Retry-After only for rate_limited"
+        );
+
+        // The provider's own words go back with the reason.
+        provider.push(Err(LlmError {
+            provider_message: Some("Your credit balance is too low.".to_owned()),
+            ..LlmError::new(FailureReason::BadRequest)
+        }));
+        let res = generate(&app, &alice, &[a]).await;
+        assert_code(&res, StatusCode::BAD_GATEWAY, "ai_provider_failed", "400");
+        assert_eq!(res.body["detail"], "bad_request");
+        assert_eq!(
+            res.body["provider_message"],
+            "Your credit balance is too low."
         );
 
         provider.push(Err(LlmError::new(FailureReason::KeyRejected)));

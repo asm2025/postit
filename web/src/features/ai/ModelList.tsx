@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { failureText } from './failures'
+import { ProviderSaid } from './ProviderSaid'
 import { splitModels } from './models'
 import type { AiModel, AiModelList } from './queries'
 
@@ -41,6 +42,7 @@ export function ModelList({ list }: { list: AiModelList }) {
           <span>{failureText(list.remote_error, {})}</span> <span>{t('models.remoteError')}</span>
         </p>
       )}
+      {list.remote_error && <ProviderSaid message={list.remote_message} />}
       {list.models.length === 0 && <EmptyState>{t('models.none')}</EmptyState>}
       <Models title={t('models.text')} models={text} />
       <Models title={t('models.other')} models={other} />

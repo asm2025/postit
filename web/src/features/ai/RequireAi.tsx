@@ -2,9 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { Link, Outlet } from 'react-router'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { Button } from '@/components/ui/button'
-import { ErrorText } from '@/components/kit/ErrorText'
-import { aiErrorText } from './failures'
 import { useAiAvailable, useAiPresets } from './queries'
+import { AiErrorText } from './ProviderSaid'
 
 /**
  * A route element for the `/ai` pages. A server built without AI answers every `/ai` route with
@@ -18,7 +17,7 @@ export function RequireAi() {
   if (available === undefined && presets.isError && !presets.isFetching) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <ErrorText error={aiErrorText(presets.error)} />
+        <AiErrorText error={presets.error} />
         <Button variant="outline" onClick={() => void presets.refetch()}>
           {t('common:actions.retry')}
         </Button>

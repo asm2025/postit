@@ -35,6 +35,11 @@ export function problemReason(error: unknown): AiFailureReason | null {
   return error.detail !== undefined && isReason(error.detail) ? error.detail : null
 }
 
+/** The provider's own words an `ai_provider_failed` answer carries, when it gave any. */
+export function providerMessageOf(error: unknown): string | undefined {
+  return error instanceof ApiError && error.code === 'ai_provider_failed' ? error.providerMessage : undefined
+}
+
 /**
  * The sentence for any error an AI call can end with: a provider failure by its reason, our own
  * rate limit with the wait, a request timeout, and the generic message for the rest.

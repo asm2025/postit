@@ -511,6 +511,9 @@ pub struct AiModelListDto {
     pub models: Vec<AiModelDto>,
     /// Why the live list could not be read; the configured models are still returned.
     pub remote_error: Option<AiFailureReasonDto>,
+    /// The provider's own message for that failure, when it gave one: secrets redacted, one
+    /// line, at most 300 characters, in the provider's language.
+    pub remote_message: Option<String>,
 }
 
 impl From<ModelList> for AiModelListDto {
@@ -518,6 +521,7 @@ impl From<ModelList> for AiModelListDto {
         Self {
             models: list.models.into_iter().map(AiModelDto::from).collect(),
             remote_error: list.remote_error.map(Into::into),
+            remote_message: list.remote_message,
         }
     }
 }
@@ -529,6 +533,9 @@ pub struct AiTestResultDto {
     pub ok: bool,
     /// Why not.
     pub reason: Option<AiFailureReasonDto>,
+    /// The provider's own message for that failure, when it gave one: secrets redacted, one
+    /// line, at most 300 characters, in the provider's language.
+    pub provider_message: Option<String>,
     /// How many models the provider's live list holds, when it was read.
     pub models_found: Option<u64>,
 }
@@ -538,6 +545,7 @@ impl From<TestResult> for AiTestResultDto {
         Self {
             ok: r.ok,
             reason: r.reason.map(Into::into),
+            provider_message: r.provider_message,
             models_found: r.models_found.map(|n| u64::try_from(n).unwrap_or(u64::MAX)),
         }
     }

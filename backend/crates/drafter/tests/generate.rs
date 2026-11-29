@@ -501,7 +501,7 @@ async fn unparseable_twice_is_invalid_output(pool: PgPool) {
         .await
         .unwrap_err();
     assert!(
-        matches!(err, DrafterError::ProviderFailed(e) if e.reason == FailureReason::InvalidOutput),
+        matches!(err, DrafterError::ProviderFailed(ref e) if e.reason == FailureReason::InvalidOutput),
         "{err:?}"
     );
     assert_eq!(h.provider.chat_calls(), 2);
@@ -605,7 +605,7 @@ async fn no_known_target_twice_is_invalid_output(pool: PgPool) {
         .await
         .unwrap_err();
     assert!(
-        matches!(err, DrafterError::ProviderFailed(e) if e.reason == FailureReason::InvalidOutput),
+        matches!(err, DrafterError::ProviderFailed(ref e) if e.reason == FailureReason::InvalidOutput),
         "{err:?}"
     );
     assert_eq!(h.provider.chat_calls(), 2);
@@ -699,7 +699,7 @@ async fn provider_failure_before_answer_writes_no_row(pool: PgPool) {
         .await
         .unwrap_err();
     assert!(
-        matches!(err, DrafterError::ProviderFailed(e) if e.reason == FailureReason::Unavailable),
+        matches!(err, DrafterError::ProviderFailed(ref e) if e.reason == FailureReason::Unavailable),
         "{err:?}"
     );
     assert!(rows(&pool).await.is_empty());
@@ -762,7 +762,7 @@ async fn unparseable_then_repair_failure_is_failed(pool: PgPool) {
         .await
         .unwrap_err();
     assert!(
-        matches!(err, DrafterError::ProviderFailed(e) if e.reason == FailureReason::RateLimited),
+        matches!(err, DrafterError::ProviderFailed(ref e) if e.reason == FailureReason::RateLimited),
         "{err:?}"
     );
     let rows = rows(&pool).await;
@@ -1631,7 +1631,7 @@ async fn empty_choices_twice_is_invalid_output(pool: PgPool) {
         .await
         .unwrap_err();
     assert!(
-        matches!(err, DrafterError::ProviderFailed(e) if e.reason == FailureReason::InvalidOutput),
+        matches!(err, DrafterError::ProviderFailed(ref e) if e.reason == FailureReason::InvalidOutput),
         "{err:?}"
     );
     assert_eq!(h.provider.chat_calls(), 2);
@@ -1659,7 +1659,7 @@ async fn length_twice_is_invalid_output(pool: PgPool) {
         .await
         .unwrap_err();
     assert!(
-        matches!(err, DrafterError::ProviderFailed(e) if e.reason == FailureReason::InvalidOutput),
+        matches!(err, DrafterError::ProviderFailed(ref e) if e.reason == FailureReason::InvalidOutput),
         "{err:?}"
     );
     assert_eq!(h.provider.chat_calls(), 2);

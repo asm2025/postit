@@ -755,7 +755,8 @@ export interface paths {
          *     when no provider is given and the owner has no default, or the given one is gone; 422
          *     `validation_failed` with `violations` (prompt over 8,000 characters, not 1 to 20 targets,
          *     over 10 media, media not ready, a comment that cannot be answered); 502 `ai_provider_failed`
-         *     with the reason in `detail` (`Retry-After` when the provider is rate limiting the key).
+         *     with the reason in `detail` (`Retry-After` when the provider is rate limiting the key) and
+         *     the provider's own explanation in `provider_message` when it gave one.
          */
         post: operations["generate_ai_draft"];
         delete?: never;
@@ -2945,6 +2946,11 @@ export interface components {
             /** @description Configured models first, then listed ones the configuration does not name. */
             models: components["schemas"]["AiModelDto"][];
             remote_error?: components["schemas"]["AiFailureReasonDto"] | null;
+            /**
+             * @description The provider's own message for that failure, when it gave one: secrets redacted, one
+             *     line, at most 300 characters, in the provider's language.
+             */
+            remote_message?: string | null;
         };
         /**
          * @description Where a listed model comes from.
@@ -3026,6 +3032,11 @@ export interface components {
             models_found?: number | null;
             /** @description Whether the provider answered. */
             ok: boolean;
+            /**
+             * @description The provider's own message for that failure, when it gave one: secrets redacted, one
+             *     line, at most 300 characters, in the provider's language.
+             */
+            provider_message?: string | null;
             reason?: components["schemas"]["AiFailureReasonDto"] | null;
         };
         /** @description Tokens a generation spent, summed over the repair call. */
@@ -10318,7 +10329,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `ai_provider_failed`; `detail` is `key_rejected`, `model_not_found`, `rate_limited` (see `Retry-After`), `bad_request`, `unavailable`, `timeout`, `address_refused`, `invalid_response`, or `invalid_output` */
+            /** @description `ai_provider_failed`; `detail` is `key_rejected`, `model_not_found`, `rate_limited` (see `Retry-After`), `bad_request`, `unavailable`, `timeout`, `address_refused`, `invalid_response`, or `invalid_output`; `provider_message`, when present, is the provider's own explanation (secrets redacted, one line, at most 300 characters) */
             502: {
                 headers: {
                     [name: string]: unknown;

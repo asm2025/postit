@@ -164,9 +164,11 @@ fn debug_shows_no_secret_and_no_prompt() {
 
     for reason in REASONS {
         let plain = LlmError::new(reason);
+        // A provider's message may quote the prompt: it must not show either.
         let delayed = LlmError {
             reason,
             retry_after: Some(Duration::from_secs(7)),
+            provider_message: Some(format!("Could not read: {PROMPT}")),
         };
         for error in [plain, delayed] {
             push("LlmError", format!("{error:?}"));

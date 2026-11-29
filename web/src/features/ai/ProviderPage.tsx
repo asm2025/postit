@@ -14,10 +14,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { isolate } from '@/i18n/bidi'
-import { aiErrorText, failureText } from './failures'
+import { failureText } from './failures'
 import { ModelList } from './ModelList'
 import { isOtherModel, modelOptions } from './models'
 import { ProblemList } from './ProblemList'
+import { AiErrorText, ProviderSaid } from './ProviderSaid'
 import { cleanKey, type JustAdded } from './providerForm'
 import {
   presetName,
@@ -65,9 +66,12 @@ function TestResultLine({ result }: { result: AiTestResult }) {
     )
   }
   return (
-    <p role="status" className="text-sm text-destructive">
-      {result.reason ? failureText(result.reason, {}) : t('provider.testFailed')}
-    </p>
+    <div className="flex flex-col gap-1">
+      <p role="status" className="text-sm text-destructive">
+        {result.reason ? failureText(result.reason, {}) : t('provider.testFailed')}
+      </p>
+      <ProviderSaid message={result.provider_message} />
+    </div>
   )
 }
 
@@ -195,7 +199,7 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
           )}
         </div>
         {result && <TestResultLine result={result} />}
-        {tester.error ? <ErrorText error={aiErrorText(tester.error)} /> : null}
+        <AiErrorText error={tester.error} />
       </section>
 
       <section className="flex max-w-lg flex-col gap-4">
@@ -407,7 +411,7 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
             >
               {live.isFetching ? t('ai:provider.loadingModels') : t('ai:provider.showModels')}
             </Button>
-            {live.error ? <ErrorText error={aiErrorText(live.error)} /> : null}
+            <AiErrorText error={live.error} />
           </>
         )}
       </section>
