@@ -127,10 +127,6 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="min-w-56">
-          <DropdownMenuLabel dir="ltr" className="truncate font-normal rtl:text-end">
-            {email}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
           <DropdownMenuGroup aria-label={t('shell.settings')}>
             <DropdownMenuLabel className="text-faint">{t('shell.settings')}</DropdownMenuLabel>
             <MenuLink to="/profile" Icon={User} onNavigate={onNavigate}>
