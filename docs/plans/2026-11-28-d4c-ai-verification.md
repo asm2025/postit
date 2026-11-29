@@ -72,6 +72,43 @@ Still open from earlier slices, and waiting for you: the D4a file
   address" button, and any saved address is tested at once. The default model can be cleared
   ("No default model"; the API takes `default_model: null`), after which each request names its
   model.
+- **Status 2026-11-29, second pass (open, more done):** an agent walked Chrome as the delegate
+  (`publish`) in the owner's workspace, with the maintainer's providers: Google Gemini
+  (`models/gemini-flash-lite-latest`), Ollama (`host.docker.internal`, `qwen3.5:4b`), Anthropic
+  (no credit), and Abacus AI RouteLLM. Passed: Gemini drafts from the panel (text and tags); a
+  confirmed replace ("Replace the text for 1 account? ... You can undo this right after.") fills
+  the draft and turns "Say this was made with AI" on, and "Undo AI draft" puts back the earlier
+  text, removes the per-account copy, and turns the switch off (seen twice); parallel generates
+  answered `429` with `Retry-After: 3`, and the panel said "You are using AI faster than allowed.
+  Try again in 1 second."; random mode ("Let AI write it", then "Switch") drafted with the default
+  provider (Gemini) and came back to the composer with the draft filled; at 390px wide the drawer
+  (290px, full height, focus inside, no sideways overflow) generates and fills the draft. The
+  delegation covers one account, so a drawer with two variants was not seen.
+  Findings:
+  - nginx's `proxy_read_timeout 90s` (`docker/shared/nginx/app.conf`) is shorter than the
+    drafter's `request_timeout` (120s). A cold Ollama call failed after about 100s with nginx's
+    504, which has no CORS headers, so the browser reported a CORS error and the panel said
+    "Something went wrong. Try again." The warm retry answered in under 30s. The proxy timeout
+    should be above the AI timeout, or the AI timeout below the proxy's.
+  - One Ollama (`qwen3.5:4b`) draft ended with a stray `",` in the post text, so a fragment of
+    the JSON answer got through the parser.
+  - With no default model the Model picker still offers "Provider default"; generating then
+    answers `422` and the panel says "Choose a model, or set a default model for this provider."
+  - For Abacus AI RouteLLM the Model picker lists only "Provider default" until "Show all models"
+    (then about 140 models).
+  - Anthropic with no credit answered `502` `bad_request`, and the panel said "The provider could
+    not accept this request. Try another model, or shorten the prompt.", which misleads for a
+    billing refusal.
+  - Abacus `route-llm` answered "The provider is limiting requests. Wait a little and try again."
+    twice, 20s apart (`rate_limited`, as on 2026-11-22; likely no credit).
+  - The rate-limit message is fixed text: it does not count down or clear when the wait ends.
+  - The drawer's text holds its description line twice (one copy may be screen-reader only;
+    check by eye).
+  - After random mode returns to the composer, the panel's brief is empty and shows "Describe what
+    the post should say." under a draft that is already filled.
+  Not done: the owner's provider pages (Test connection, "Show all models") and `/ai/history`
+  (need the owner's window), and the private-endpoints-off half. Left behind: an unsaved new post
+  in the delegate's tab (not saved, nothing published).
 
 ## 4. A server built without AI
 

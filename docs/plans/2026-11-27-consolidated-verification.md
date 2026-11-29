@@ -47,14 +47,17 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 ### Anthropic key: request shape, paging, schema, temperature
 - **Item:** create a provider from the `anthropic` preset with a real key, test it, and generate once. Confirm: the pinned `anthropic-version` `2026-10-21` (`ANTHROPIC_VERSION` in `backend/crates/drafter/src/anthropic.rs`) is current; `output_config.format` with a `json_schema` is accepted with no beta header, and the drafter's answer schema (`output_schema` in `backend/crates/drafter/src/prompt.rs`) is not refused with a 400 (`ai_provider_failed` with `bad_request`); `GET /v1/models` pages with `after_id`, `has_more`, `last_id` (`GET /ai/providers/{id}/models` lists every model); a configured `options.temperature` still succeeds, since the drafter never sends it to Anthropic. Change the one constant if the version moved.
 - **Why an agent cannot:** needs a paid Anthropic key.
+- **2026-11-29 (still open):** a key with no credit answered `502` `ai_provider_failed` with `bad_request`, so the schema itself is still unconfirmed; the panel's text for `bad_request` ("Try another model, or shorten the prompt.") misleads for a billing refusal.
 
 ### Gemini accepts the structured-output schema
 - **Item:** confirm Gemini's OpenAI-compatible endpoint accepts the drafter's answer schema (a refusal shows as `ai_provider_failed` with `bad_request`; fix by simplifying the schema or setting that preset to `json_object`). The live test `live_gemini_post_mode` passed on 2026-11-20 with `gemini-flash-lite-latest`, so this is likely already confirmed; tick it off if a generate with a schema-bearing request has worked.
 - **Why an agent cannot:** needs a Google key.
+- **Resolved 2026-11-29:** a schema-bearing generate with `models/gemini-flash-lite-latest` from the composer's AI panel worked (post text and tags, 468 in / 95 out tokens), and random mode worked with the same provider.
 
 ### RouteLLM (Abacus AI)
 - **Item:** with a paid ChatLLM subscription and credit, run `POST .../test` and generate; then set `modalities.input` to include `image` on a vision model and generate with an image, confirming RouteLLM accepts the OpenAI `image_url` data-URL content array. If it works, consider turning the preset's `images_by_default` on. History: on 2026-11-22 listing worked (OpenAI shape, `route-llm` listed) but test and generate answered `rate_limited` because the monthly credit was spent.
 - **Why an agent cannot:** needs a paid subscription with credit.
+- **2026-11-29 (still open):** from the composer's AI panel, "Show all models" listed about 140 models (the curated list is empty: the picker shows only "Provider default" until then), and a generate with `route-llm` answered `rate_limited` twice, 20s apart, as on 2026-11-22.
 
 ### Moonshot (Kimi) model listing
 - **Item:** call `GET {base}/models` with a real key. The preset sets `lists_models: false`; if it answers in the OpenAI shape, turn listing on in `presets.rs`.
