@@ -313,6 +313,24 @@ describe('pinned and unpinned sidebar', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  // jsdom has no layout, so these check the classes; the browser check measures the real thing.
+  it('scrolls the overlay and keeps space below the user card', async () => {
+    localStorage.setItem(PINNED_KEY, 'false')
+    mock('member')
+    renderApp(null, { routes: app() })
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    expect(await screen.findByRole('dialog')).toHaveClass('overflow-y-auto', 'py-6')
+  })
+
+  it('grows the docked sidebar with its content, so its bottom padding scrolls into view', async () => {
+    mock('member')
+    const { container } = renderApp(null, { routes: app() })
+    await screen.findByRole('separator', { name: 'Resize sidebar' })
+    const aside = container.querySelector('aside')
+    expect(aside).toHaveClass('min-h-full', 'py-6')
+    expect(aside).not.toHaveClass('h-full')
+  })
+
   it('pinning from the overlay closes it, docks the sidebar, and keeps focus nearby', async () => {
     localStorage.setItem(PINNED_KEY, 'false')
     mock('member')
