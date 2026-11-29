@@ -67,3 +67,31 @@ its Papercut check for D4d.
   tab (`sessionStorage`), so a link to an owner's post opened in a new tab answers "Something went
   wrong / That post no longer exists." with Try again and Sign out, instead of saying the post is
   in another workspace and offering the switch.
+- **Status 2026-11-29, later (open, more done):** Passed: the revoke notice. The member's tab
+  acted in Postit Admin's workspace on `/accounts`; the maintainer revoked the grant in the admin
+  window; the tab kept the banner until its next request, and clicking "Target groups" then cleared
+  `postit.actAs` and showed "Your access to that workspace ended. You are back in your own
+  workspace." on the member's own page. The member's access is left revoked. Blocked: the 5 MiB
+  byte limit cannot be reached on the Docker `-App` stack. `docker/shared/nginx/app.conf` sets no
+  `client_max_body_size`, so nginx keeps its 1 MiB default and answers `413` without CORS headers:
+  a 1.2 MB Mock CSV fails with "Something went wrong. Try again." (the browser reports a CORS
+  error), while a 0.9 MB one is read. The same limit refuses media chunks (`media.chunk_max` is 16
+  MB): a 4.9 MB PNG stayed "Uploading" with the client retrying `HEAD` then `PUT` until canceled,
+  so a 200 MB upload (D4b item 2) cannot work through nginx either. Set `client_max_body_size`
+  above `media.chunk_max` and `accounts.csv_max_bytes` plus framing (and see the D4c note on
+  `proxy_read_timeout`). Still not done: the mock OAuth connect (no `mock_oauth` in dev builds, see
+  item 1) and the Web Push click. New findings: the import report shows raw placeholders
+  ("{{name}} can be at most {{max}} characters.") for an over-long token; the notifications
+  popover lists five, "needs attention" first, so the newest "Shared access changed" (the revoke)
+  is counted in the badge but not shown; the media page reads "0 byte of 20 GB used". Left behind:
+  a checked (not connected) Mock import of 150 rows named `sz-150-*`.
+- **Status 2026-11-29, after the nginx fix (open):** with `client_max_body_size 51m` the 1.2 MB
+  file is read, but the 5 MiB byte limit still cannot be reached from a browser, and this is a server
+  defect: a browser always sends `Content-Length`, and the import route's `RequestBodyLimitLayer`
+  (`csv_max_bytes + 1`, `v1_custom_limits_router`) answers `413` to a 5.4 MB file before the
+  handler's reader runs, so the "stopped" report with "Connect the rows read" never appears. The
+  upload is cut short, so `fetch` fails and the page says only "Something went wrong. Try again."
+  The comment there ("the handler's own reader trips first") holds only for a body of unknown
+  length. Either let the layer allow a declared length past the limit (the reader stops at
+  `csv_max_bytes`, and the handler must still drain or close cleanly), or have the web client check
+  `file.size` against the limit first and explain; the plan's "stopped" choices need the first.

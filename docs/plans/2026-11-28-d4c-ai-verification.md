@@ -23,6 +23,12 @@ Still open from earlier slices, and waiting for you: the D4a file
   selectors were checked against the components only by reading them.
 - **Trigger:** before merging D4c. Like the D4a and D4b specs it shares the dev stack's state and is not
   re-runnable on one database (it connects `e2e-ai-one` and `e2e-ai-two`).
+- **Resolved 2026-11-29:** the maintainer ran it against the Docker `-App` stack with the Gemini
+  preset: 3 passed (provider added and tested; drafts for two accounts, one variant edited, dry run
+  and live publish; random mode saved). Two fixes first: `e2e/support.ts` now fills the password
+  with an exact `Password` label (Zitadel's "Show password" toggle also matched `/password/i`), and
+  the spec turns on only "Mock" (it never connects through OAuth, and dev builds register no Mock
+  OAuth).
 
 ## 2. The D2 provider checks, now from the AI providers screen
 

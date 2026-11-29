@@ -23,6 +23,19 @@ Playwright run and its walk-through are waiting for you.
 - **Trigger:** before merging D4b. Like the D4a spec it shares the dev stack's state and is not
   re-runnable on one database (it connects `e2e-pub` and makes a campaign); run it on an emptied
   database with the member signed in once and approved.
+- **Resolved 2026-11-29:** the maintainer ran it against the Docker `-App` stack: 6 passed (upload
+  and thumbnail; brand profile and campaign; compose, check, save; dry run; a live publish scheduled
+  two minutes ahead reached history with "See it on the platform"; the delegate's dry run and live
+  publish). Fixes made first: `e2e/support.ts` fills the password by its exact label (Zitadel's "Show
+  password" toggle also matched); the spec turns on only "Mock" (dev builds register no Mock OAuth);
+  the picture, campaign, and post text carry a per-run suffix so the spec re-runs on one database;
+  the schedule fills the exact `Time` label ("Time zone" also matched); the live test has a 7-minute
+  limit and reloads `/history?tests=none` until the post shows (the dry run is already in history
+  under the same text); nginx (`docker/shared/nginx/app.conf`) gets `client_max_body_size 51m`,
+  `proxy_request_buffering off`, and `proxy_read_timeout 630s` (its 1 MiB default refused the
+  spec's picture). The scheduled publish first failed on defect (a) of item 3; that is fixed in
+  `PublishDialog.tsx` (below). Left behind: `member@postit.com` again holds a `publish` grant from
+  the spec, plus the spec's posts, campaigns, pictures, and `e2e-pub`.
 
 ## 2. Resume a large upload by hand
 
@@ -34,6 +47,18 @@ Playwright run and its walk-through are waiting for you.
 - **Why an agent cannot do it:** it needs a real browser, a real file, and a person to throttle and
   reload; the tests prove the protocol against a scripted server only.
 - **Trigger:** before merging D4b.
+- **Status 2026-11-29 (open, mostly done):** an agent walked Chrome as the owner on the Docker
+  `-App` stack after the nginx fix, with a 37 MB PNG generated the same way twice (three 16 MB
+  chunks) instead of a 200 MB video. The connection was cut after the first chunk (every later
+  `PUT` failed): the client checked the offset with `HEAD` (16,000,000) before each of seven more
+  tries, then left the item "Uploading". After a reload the page offered "Pick the same file to
+  continue"; picking the same file sent `HEAD`, then only `bytes 16000000-31999999` and
+  `32000000-37155370`, completed, and the picture ended ready with its thumbnail. Pass. Not done:
+  DevTools throttling with a real 200 MB video, a full minute offline, and switching workspace
+  mid-upload. Findings: picking a different file in the "continue" input (same name, other size)
+  is not refused: it starts a new upload, which ends as a "Failed" tile in the media grid with no
+  reason shown; the quota reads 41.7 MB while the first try was waiting, so an unfinished upload
+  holds its full reservation.
 
 ## 3. Walk the composer and the queue by hand
 
@@ -82,3 +107,23 @@ Playwright run and its walk-through are waiting for you.
   page shows times in the saved zone ("Nov 28, 6:37 PM") while Notifications shows the same moment
   in the browser's zone ("Nov 29, 1:37 AM"), neither labelled. The draft's mock options are left at
   "Response lost after posting" / "Cannot tell".
+- **Fixed 2026-11-29 (defects (a) and (b)):** while the account zone is the `UTC` default, the
+  publish dialog now reads the date and time in the zone its picker shows (the browser's), and once
+  the picker is shown it stays for that dialog, so saving a zone no longer hides the zone in force.
+  `PublishDialogState.test.tsx` checks both; the web suite passed (1017 tests). Still open: (c) to
+  (f). New finding: a finished test-run delivery also shows "Next try ..." (like (e)).
+- **Status 2026-11-29, later (open, more done):** as the owner, with a Mock Direct account
+  (`e2e-direct`, connected by the maintainer). Two platforms in one post cannot be done yet: Mock
+  Direct is a direct (email-like) platform, its tab reads "Email content can be written once the
+  email editor arrives.", and Check names "Option lists: lists is required." and "This platform
+  has no way to post this kind of content (image)." with no fix; every other connectable platform
+  in the dev build is Mock, email, or Telegram (a real bot). So this part waits for D4d or a real
+  Telegram account. Passed, removing files: five pictures on a Mock account (it takes 2 to 4 in a
+  carousel) make Check say "This platform takes 2 to 4 files; the post has 5." with "Remove all
+  files"; the fix gives the account its own copy with every file unticked, and Check then says "No
+  problems found."; ticking four passes too; removing a file from the shared post ("Remove
+  small-test.png") also drops it from the account's own list; saved ("All changes saved.") and
+  reloaded with the same state. Finding: the count fix removes every file when one too many would
+  do. Item 2 is blocked on the Docker `-App` stack by nginx's 1 MiB body limit (see the D4a status
+  of the same day). Left behind: the draft "Two-platform verification post..." (owner, to e2e-shop
+  only) and five small test pictures in the owner's media.
