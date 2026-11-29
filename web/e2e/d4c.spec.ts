@@ -43,7 +43,8 @@ async function connectMock(page: Page, name: string) {
 test('the owner adds a provider from a preset and sees its test result', async ({ browser }) => {
   const owner = await signedIn(browser)
   await owner.goto('/admin/platforms')
-  for (const name of ['Mock', 'Mock OAuth']) {
+  // Only the credential mock: this spec never connects through OAuth, and dev builds register no Mock OAuth.
+  for (const name of ['Mock']) {
     const toggle = owner.getByRole('switch', { name: `Offer ${name} to people` })
     if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()
   }

@@ -13,7 +13,11 @@ test.describe.configure({ mode: 'serial' })
 const OWNER = 'admin@postit.com'
 const DELEGATE = 'member@postit.com'
 const ACCOUNT = 'e2e-pub'
-const CAMPAIGN = 'e2e spring'
+// A per-run suffix keeps the names unique, so the spec can run again on the same database.
+const RUN = Date.now().toString(36)
+const CAMPAIGN = `e2e spring ${RUN}`
+const POST = `Fresh loaves at eight, e2e run ${RUN}`
+const PICTURE = `e2e-picture-${RUN}.png`
 
 const ownerPassword = () => process.env.POSTIT_ADMIN_PASSWORD ?? ''
 const delegatePassword = () => process.env.POSTIT_MEMBER_PASSWORD ?? ''
@@ -86,7 +90,8 @@ async function compose(page: Page, text: string) {
 test('the owner uploads a picture and sees its thumbnail', async ({ browser }) => {
   const owner = await signedIn(browser, OWNER, ownerPassword())
   await owner.goto('/admin/platforms')
-  for (const name of ['Mock', 'Mock OAuth']) {
+  // Only the credential mock: this spec never connects through OAuth, and dev builds register no Mock OAuth.
+  for (const name of ['Mock']) {
     const toggle = owner.getByRole('switch', { name: `Offer ${name} to people` })
     if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()
   }
@@ -97,11 +102,11 @@ test('the owner uploads a picture and sees its thumbnail', async ({ browser }) =
     .locator('input[type=file]')
     .first()
     .setInputFiles({
-      name: 'e2e-picture.png',
+      name: PICTURE,
       mimeType: 'image/png',
       buffer: png(600, 600),
     })
-  await expect(owner.getByRole('button', { name: 'e2e-picture.png' })).toBeVisible({ timeout: 60_000 })
+  await expect(owner.getByRole('button', { name: PICTURE })).toBeVisible({ timeout: 60_000 })
   await expect(owner.locator('img[src*="thumbnail"], img[src*="thumb"]').first()).toBeVisible()
 })
 
@@ -126,10 +131,10 @@ test('the owner writes a brand profile and makes a campaign', async ({ browser }
 test('the owner composes, checks, and saves a post with the picture and the campaign', async ({ browser }) => {
   const owner = await signedIn(browser, OWNER, ownerPassword())
   await owner.goto('/compose/new')
-  await owner.getByLabel('What do you want to say?').fill('Fresh loaves at eight, e2e run')
+  await owner.getByLabel('What do you want to say?').fill(POST)
   await owner.getByRole('checkbox', { name: ACCOUNT }).check()
   await owner.getByRole('button', { name: 'Add files' }).click()
-  await owner.getByRole('dialog').getByRole('button', { name: 'e2e-picture.png' }).first().click()
+  await owner.getByRole('dialog').getByRole('button', { name: PICTURE }).first().click()
   await owner
     .getByRole('dialog')
     .getByRole('button', { name: /Use 1 file/ })
@@ -148,7 +153,7 @@ test('a dry run ends published with simulated deliveries', async ({ browser }) =
   const owner = await signedIn(browser, OWNER, ownerPassword())
   await owner.goto('/compose')
   await owner
-    .getByRole('link', { name: /Fresh loaves at eight/ })
+    .getByRole('link', { name: POST })
     .first()
     .click()
 
@@ -165,13 +170,15 @@ test('a dry run ends published with simulated deliveries', async ({ browser }) =
 test('a live publish scheduled two minutes ahead shows in the queue and ends published with a link', async ({
   browser,
 }) => {
+  // Two minutes of waiting for the worker, then up to four for history: past the default 30 s.
+  test.setTimeout(7 * 60_000)
   const owner = await signedIn(browser, OWNER, ownerPassword())
   const zone = await owner.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
   const ahead = new Date(Date.now() + 2 * 60_000).toLocaleString('sv-SE', { timeZone: zone }) // YYYY-MM-DD HH:MM:SS
 
   await owner.goto('/compose')
   await owner
-    .getByRole('link', { name: /Fresh loaves at eight/ })
+    .getByRole('link', { name: POST })
     .first()
     .click()
   await owner.getByRole('button', { name: 'Publish', exact: true }).click()
@@ -181,21 +188,23 @@ test('a live publish scheduled two minutes ahead shows in the queue and ends pub
   const ask = dialog.getByRole('group', { name: 'Time zone question' })
   if (await ask.isVisible()) await ask.getByRole('button', { name: /^Use / }).click()
   await dialog.getByLabel('Date').fill(ahead.slice(0, 10))
-  await dialog.getByLabel('Time').fill(ahead.slice(11, 16))
+  // Exact: "Time zone" also matches a plain 'Time' label.
+  await dialog.getByLabel('Time', { exact: true }).fill(ahead.slice(11, 16))
   await dialog.getByRole('checkbox', { name: /publishes for real/ }).check()
   await dialog.getByRole('button', { name: 'Schedule it' }).click()
   await expect(owner.getByText(/Scheduled for/)).toBeVisible()
 
   await owner.goto('/queue')
-  await expect(owner.getByRole('link', { name: /Fresh loaves at eight/ }).first()).toBeVisible()
+  await expect(owner.getByRole('link', { name: POST }).first()).toBeVisible()
 
   // The worker publishes it when the time comes; history shows it with its link on the platform.
-  await owner.goto('/history')
-  await expect(owner.getByRole('link', { name: /Fresh loaves at eight/ }).first()).toBeVisible({ timeout: 4 * 60_000 })
-  await owner
-    .getByRole('link', { name: /Fresh loaves at eight/ })
-    .first()
-    .click()
+  // Test runs are filtered out: the dry run above is already in history under the same text.
+  const published = owner.getByRole('link', { name: POST }).first()
+  await expect(async () => {
+    await owner.goto('/history?tests=none')
+    await expect(published).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 4 * 60_000, intervals: [10_000] })
+  await published.click()
   await expect(owner.getByRole('link', { name: 'See it on the platform' })).toBeVisible()
 })
 
