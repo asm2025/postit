@@ -82,7 +82,8 @@ describe('account menu', () => {
     const signOut = within(menu).getByRole('menuitem', { name: 'Sign out' })
     expect(signOut.previousElementSibling).toHaveAttribute('role', 'separator')
     expect(signOut.nextElementSibling).toBeNull()
-    expect(within(menu).getByText('user@postit.com')).toBeInTheDocument()
+    // The card already shows the email, so the menu does not repeat it.
+    expect(within(menu).queryByText('user@postit.com')).toBeNull()
   })
 
   it('signs out from the menu', async () => {
