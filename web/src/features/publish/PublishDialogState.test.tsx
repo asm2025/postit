@@ -66,7 +66,7 @@ describe('the publish dialog across openings', () => {
     expect(within(again).getByRole('checkbox', { name: /publishes for real/ })).not.toBeChecked()
   })
 
-  it('a time typed before the zone question is answered is sent in the zone that was chosen', async () => {
+  it('a time is read in the zone the picker shows, before and after that zone is saved', async () => {
     const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
     const real = spy.getMockImplementation() ?? ((): Intl.ResolvedDateTimeFormatOptions => ({}) as never)
     spy.mockImplementation(function (this: Intl.DateTimeFormat) {
@@ -78,10 +78,12 @@ describe('the publish dialog across openings', () => {
     await user.type(within(dialog).getByLabelText('Date'), '2036-06-01')
     await user.type(within(dialog).getByLabelText('Time'), '10:00')
     await waitFor(() => {
-      expect(s.calls.validates.at(-1)?.body).toMatchObject({ at: { local: '2036-06-01T10:00:00', zone: 'UTC' } })
+      // The account is still on UTC, but the picker shows Europe/Berlin: the time means Berlin.
+      expect(s.calls.validates.at(-1)?.body).toMatchObject({
+        at: { local: '2036-06-01T10:00:00', zone: 'Europe/Berlin' },
+      })
     })
 
-    // The zone the person saves for this browser is the one the time was meant in.
     await user.click(await within(dialog).findByRole('button', { name: 'Save Europe/Berlin' }))
 
     await waitFor(() => {
@@ -89,6 +91,8 @@ describe('the publish dialog across openings', () => {
         at: { local: '2036-06-01T10:00:00', zone: 'Europe/Berlin' },
       })
     })
+    // Saving does not hide the zone in force.
+    expect(within(dialog).getByRole('combobox', { name: 'Time zone' })).toBeInTheDocument()
     vi.restoreAllMocks()
   })
 

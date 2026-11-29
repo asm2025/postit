@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
@@ -134,14 +134,22 @@ export function PublishDialog({
   const [problem, setProblem] = useState<{ violations?: Violation[]; message?: string; locked?: boolean } | null>(null)
   const dry = dryRun || !canLive
 
-  const zone = prefs.data?.timezone ?? DEFAULT_ZONE
+  const saved = prefs.data?.timezone ?? DEFAULT_ZONE
+  const browser = browserZone()
+  // Still on the default, the picker shows the browser's zone (`TimeZoneSetting`), so a time is read
+  // in that zone too: the zone the person sees is the zone the time means.
+  const prefilled = saved === DEFAULT_ZONE && browser !== null && browser !== DEFAULT_ZONE
+  const zone = prefilled ? browser : saved
   // A time is read in the zone in force now: saving another zone in this dialog moves it with the inputs.
   const at = useMemo<ScheduleValue | null>(
     () => (picked && 'local' in picked ? { local: picked.local, zone } : picked),
     [picked, zone],
   )
-  const browser = browserZone()
-  const askZone = zone === DEFAULT_ZONE && browser !== null && browser !== DEFAULT_ZONE
+  // Once shown, the picker stays for this dialog: saving a zone must not hide the zone in force.
+  const [showZone, setShowZone] = useState(false)
+  useEffect(() => {
+    if (prefilled) setShowZone(true)
+  }, [prefilled])
 
   const nativeFits = (account: Account) => {
     const descriptor = platforms.data?.find((p) => p.platform === account.platform)
@@ -260,7 +268,7 @@ export function PublishDialog({
           </RadioGroup>
           {when === 'later' && (
             <div className="flex flex-col gap-3">
-              {askZone && <TimeZoneSetting />}
+              {showZone && <TimeZoneSetting />}
               <ScheduleInput value={at} onChange={setAt} zone={zone} min={clock.now()} />
               {nativeOffered && (
                 <div className="flex flex-col gap-2">
