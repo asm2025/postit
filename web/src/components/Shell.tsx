@@ -1,31 +1,20 @@
 import {
-  FileText,
   Home,
   History,
-  ListChecks,
-  ListTodo,
-  SquarePen,
-  Megaphone,
-  Palette,
-  LogOut,
   ImageIcon,
+  ListTodo,
+  Megaphone,
   Menu,
   Pin,
   PinOff,
-  Plug,
-  Radio,
   Share2,
-  Sparkles,
-  User,
-  UserCheck,
-  Users,
+  SquarePen,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
-import { Eyebrow } from '@/components/kit/Eyebrow'
 import { Logo } from '@/components/Logo'
 import {
   CONTENT_PANEL_ID,
@@ -38,23 +27,15 @@ import {
   useIsDesktop,
   useSidebarPinned,
 } from '@/components/shell/sidebarLayout'
+import { UserMenu } from '@/components/shell/UserMenu'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { useConfig } from '@/config/ConfigContext'
-import { useAiAvailable } from '@/features/ai/queries'
-import { useMe } from '@/features/me/useMe'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useNotification } from '@/features/notifications/queries'
 import { useOpenNotification } from '@/features/notifications/useOpenNotification'
 import { useWorkspace } from '@/workspace/context'
-import { useAccess } from '@/workspace/useAccess'
 import { WorkspaceBanner } from '@/workspace/WorkspaceBanner'
 import { WorkspaceSwitcher } from '@/workspace/WorkspaceSwitcher'
-import { useSignOut } from '@/features/me/useSignOut'
-import { useFailedJobCount } from '@/features/jobs/queries'
-import { usePendingCount } from '@/features/users/queries'
-import { useFormat } from '@/i18n/useFormat'
-import { initials } from '@/lib/format'
 import { ThemeToggle } from '@/theme/ThemeToggle'
 
 function NavItem({
@@ -88,126 +69,33 @@ function NavItem({
   )
 }
 
+/** The publishing pages. Settings and admin pages are in the account menu on the user card. */
 function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
-  const { number } = useFormat()
-  const me = useMe()
-  const isAdmin = me.data?.role === 'admin'
-  const pending = usePendingCount(isAdmin)
-  const failed = useFailedJobCount(isAdmin)
-  const access = useAccess()
-  // Providers are for people who can write posts, and only where the server has AI at all.
-  const showAi = useAiAvailable() === true && access.atLeast('edit')
   return (
-    <nav aria-label={t('shell.mainNav')} className="flex flex-col gap-[22px]" onClick={onNavigate}>
-      <div className="flex flex-col gap-0.5">
-        <NavItem to="/" end Icon={Home}>
-          {t('shell.home')}
-        </NavItem>
-        <NavItem to="/compose" Icon={SquarePen}>
-          {t('shell.compose')}
-        </NavItem>
-        <NavItem to="/queue" Icon={ListTodo}>
-          {t('shell.queue')}
-        </NavItem>
-        <NavItem to="/history" Icon={History}>
-          {t('shell.history')}
-        </NavItem>
-        <NavItem to="/media" Icon={ImageIcon}>
-          {t('shell.media')}
-        </NavItem>
-        <NavItem to="/campaigns" Icon={Megaphone}>
-          {t('shell.campaigns')}
-        </NavItem>
-        <NavItem to="/accounts" Icon={Share2}>
-          {t('shell.accounts')}
-        </NavItem>
-      </div>
-      <div className="flex flex-col gap-0.5">
-        <Eyebrow className="px-3 pb-1.5 text-[11px] text-faint rtl:text-[15px]">{t('shell.settings')}</Eyebrow>
-        <NavItem to="/profile" Icon={User}>
-          {t('shell.profile')}
-        </NavItem>
-        <NavItem to="/brand" Icon={Palette}>
-          {t('shell.brand')}
-        </NavItem>
-        {showAi && (
-          <NavItem to="/ai" Icon={Sparkles}>
-            {t('shell.ai')}
-          </NavItem>
-        )}
-        <NavItem to="/delegations" Icon={UserCheck}>
-          {t('shell.delegations')}
-        </NavItem>
-      </div>
-      {isAdmin && (
-        <div className="flex flex-col gap-0.5">
-          <Eyebrow className="px-3 pb-1.5 text-[11px] text-faint rtl:text-[15px]">{t('shell.admin')}</Eyebrow>
-          <NavItem to="/users" Icon={Users}>
-            <span className="flex-1">{t('shell.users')}</span>
-            {!!pending.data && <span className="text-xs text-faint tabular-nums">{number(pending.data)}</span>}
-          </NavItem>
-          <NavItem to="/admin/platforms" Icon={Plug}>
-            {t('shell.platforms')}
-          </NavItem>
-          <NavItem to="/admin/publishing" Icon={Radio}>
-            {t('shell.publishing')}
-          </NavItem>
-          <NavItem to="/audit" Icon={FileText}>
-            {t('shell.audit')}
-          </NavItem>
-          <NavItem to="/jobs" Icon={ListChecks}>
-            <span className="flex-1">{t('shell.jobs')}</span>
-            {!!failed.data && (
-              <span className="text-xs text-faint tabular-nums">
-                {number(failed.data)}
-                <span className="sr-only"> {t('shell.failedJobs')}</span>
-              </span>
-            )}
-          </NavItem>
-        </div>
-      )}
+    <nav aria-label={t('shell.mainNav')} className="flex flex-col gap-0.5" onClick={onNavigate}>
+      <NavItem to="/" end Icon={Home}>
+        {t('shell.home')}
+      </NavItem>
+      <NavItem to="/compose" Icon={SquarePen}>
+        {t('shell.compose')}
+      </NavItem>
+      <NavItem to="/queue" Icon={ListTodo}>
+        {t('shell.queue')}
+      </NavItem>
+      <NavItem to="/history" Icon={History}>
+        {t('shell.history')}
+      </NavItem>
+      <NavItem to="/media" Icon={ImageIcon}>
+        {t('shell.media')}
+      </NavItem>
+      <NavItem to="/campaigns" Icon={Megaphone}>
+        {t('shell.campaigns')}
+      </NavItem>
+      <NavItem to="/accounts" Icon={Share2}>
+        {t('shell.accounts')}
+      </NavItem>
     </nav>
-  )
-}
-
-function SidebarFooter() {
-  const { t } = useTranslation()
-  const me = useMe()
-  const signOut = useSignOut()
-  const { runtime } = useConfig()
-  const name = me.data?.display_name ?? ''
-  return (
-    <div className="mt-auto flex flex-col gap-3">
-      <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-        <span className="size-[7px] rounded-full bg-warn-icon" aria-hidden="true" />
-        {runtime.ENV}
-      </div>
-      <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface p-2.5">
-        <div
-          aria-hidden="true"
-          className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-pink font-display text-sm font-bold text-on-pink"
-        >
-          {initials(name)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div dir="auto" className="truncate text-sm font-semibold">
-            {name}
-          </div>
-          <div dir="ltr" className="truncate text-xs text-muted-foreground rtl:text-end">
-            {me.data?.email ?? ''}
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-label={t('actions.signOut')}
-          onClick={signOut}
-          className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted-foreground hover:border-faint"
-        >
-          <LogOut className="size-[18px] rtl:-scale-x-100" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
   )
 }
 
@@ -229,9 +117,10 @@ function Sidebar({
   const { t } = useTranslation()
   const PinIcon = pin?.pinned ? PinOff : Pin
   return (
-    // Grows to fill its column, so the footer sits at the bottom; a taller sidebar scrolls instead.
-    <div className="flex flex-1 flex-col gap-7">
-      <div className="flex items-center gap-2 px-3 py-1 text-ink">
+    // Fills its column: the logo row stays at the top and the user card at the bottom, and only the
+    // part between them scrolls.
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-none items-center gap-2 px-3 py-1 text-ink">
         <Logo className="h-[37px] w-[92px]" />
         {pin && (
           <button
@@ -245,9 +134,13 @@ function Sidebar({
           </button>
         )}
       </div>
-      <WorkspaceSwitcher />
-      <Nav onNavigate={onNavigate} />
-      <SidebarFooter />
+      {/* Reaches the sidebar's edges, so its scrollbar sits on the border and focus rings are not
+          cut off. */}
+      <div data-testid="sidebar-scroll" className="-mx-4 flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-4 py-3">
+        <WorkspaceSwitcher />
+        <Nav onNavigate={onNavigate} />
+      </div>
+      <UserMenu onNavigate={onNavigate} />
     </div>
   )
 }
@@ -368,9 +261,7 @@ export function Shell() {
               minSize={`${String(SIDEBAR_MIN)}%`}
               maxSize={`${String(SIDEBAR_MAX)}%`}
             >
-              {/* At least the panel's height, and taller with its content, so the bottom padding
-                  scrolls into view below the user card instead of being cut off. */}
-              <aside className="flex min-h-full flex-col border-e border-line p-4 py-6">
+              <aside className="flex h-full flex-col border-e border-line p-4 py-6">
                 <Sidebar pin={pin} pinRef={unpinButton} />
               </aside>
             </ResizablePanel>,
@@ -425,7 +316,7 @@ export function Shell() {
         side="inline-start"
         showCloseButton={!isDesktop}
         style={{ '--sidebar-overlay': `${String(saved)}vw` } as React.CSSProperties}
-        className="overflow-y-auto p-4 py-6 md:w-(--sidebar-overlay)! md:max-w-none!"
+        className="p-4 py-6 md:w-(--sidebar-overlay)! md:max-w-none!"
         onOpenAutoFocus={(event) => {
           if (hoverOpened.current) event.preventDefault()
         }}
