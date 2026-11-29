@@ -41,7 +41,11 @@
   "defaultModel": {
     "label": "Default model",
     "optional": "Default model (optional)",
-    "help": "Used when a request does not name a model."
+    "help": "Used when a request does not name a model.",
+    "another": "Another model…",
+    "id": "Model ID",
+    "idHelp": "The exact name the provider uses for the model.",
+    "save": "Save model"
   },
   "custom": {
     "label": "Provider entry",
@@ -72,6 +76,10 @@
     "makeDefault": "Make default",
     "name": "Name",
     "rename": "Rename",
+    "address": "Address",
+    "saveAddress": "Save address",
+    "problems": "The change was not saved:",
+    "dockerHint": "When postit runs in Docker, localhost is postit's own container. For a server on this computer, use:",
     "replaceKey": "Replace the key",
     "saveKey": "Replace key",
     "keyReplaced": "The key was replaced.",

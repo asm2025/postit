@@ -56,6 +56,7 @@ function mock(
       current = {
         ...current,
         ...(typeof body.name === 'string' ? { name: body.name } : {}),
+        ...(typeof body.base_url === 'string' ? { base_url: body.base_url } : {}),
         ...(body.make_default ? { is_default: true } : {}),
         ...(typeof body.default_model === 'string' ? { default_model: body.default_model } : {}),
         ...(typeof body.api_key === 'string' ? { has_key: true } : {}),
@@ -196,12 +197,111 @@ describe('ProviderPage', () => {
     renderApp(app(), { route: `/ai/${ID}` })
     await user.click(await screen.findByRole('combobox', { name: 'Default model' }))
     const options = screen.getAllByRole('option').map((o) => o.textContent)
-    expect(options).toEqual(['writer-1', 'embed-1 (Probably not for writing posts)'])
+    expect(options).toEqual(['writer-1', 'embed-1 (Probably not for writing posts)', 'Another model…'])
     await user.click(screen.getByRole('option', { name: /embed-1/ }))
     await waitFor(() => {
       expect(calls.patch).toHaveBeenCalledWith({ default_model: 'embed-1' })
     })
     expect(await screen.findByText('This model may not write text; generation may fail.')).toBeInTheDocument()
+  })
+
+  it('a model missing from the list can be typed as the default', async () => {
+    const calls = mock({ models: [aiModelFixture({ id: 'writer-1' })], default_model: 'writer-1' })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('combobox', { name: 'Default model' }))
+    await user.click(screen.getByRole('option', { name: 'Another model…' }))
+    await user.type(screen.getByLabelText('Model ID'), ' llama3.2 ')
+    await user.click(screen.getByRole('button', { name: 'Save model' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ default_model: 'llama3.2' })
+    })
+  })
+
+  it('with no known models, the default model is typed instead of picked', async () => {
+    const calls = mock({ models: [], default_model: null })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    const input = await screen.findByLabelText('Model ID')
+    expect(screen.queryByRole('combobox', { name: 'Default model' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save model' })).toBeDisabled()
+    await user.type(input, 'qwen3')
+    await user.click(screen.getByRole('button', { name: 'Save model' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ default_model: 'qwen3' })
+    })
+  })
+
+  it('changes the address and drops the old test result', async () => {
+    const calls = mock({ base_url: 'http://localhost:11434/v1' }, { testBody: { ok: false, reason: 'unavailable' } })
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await user.click(await screen.findByRole('button', { name: 'Test connection' }))
+    const failed = await screen.findByRole('status')
+    const input = screen.getByLabelText('Address')
+    expect(input).toHaveValue('http://localhost:11434/v1')
+    await user.clear(input)
+    await user.type(input, 'http://host.docker.internal:11434/v1')
+    await user.click(screen.getByRole('button', { name: 'Save address' }))
+    await waitFor(() => {
+      expect(calls.patch).toHaveBeenCalledWith({ base_url: 'http://host.docker.internal:11434/v1' })
+    })
+    await waitFor(() => {
+      expect(failed).not.toBeInTheDocument()
+    })
+  })
+
+  it('a refused address says why', async () => {
+    mock({ base_url: 'http://localhost:11434/v1' })
+    server.use(
+      http.patch(`${API}/api/v1/ai/providers/${ID}`, () =>
+        HttpResponse.json(
+          {
+            code: 'validation_failed',
+            violations: [
+              {
+                code: 'agent_rule',
+                path: 'base_url',
+                params: {
+                  message: {
+                    key: 'ai.private_endpoint_refused',
+                    en: 'Local and private addresses need ai.allow_private_endpoints turned on by the administrator.',
+                  },
+                },
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp(app(), { route: `/ai/${ID}` })
+    const input = await screen.findByLabelText('Address')
+    await user.clear(input)
+    await user.type(input, 'http://10.0.0.5/v1')
+    await user.click(screen.getByRole('button', { name: 'Save address' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The change was not saved:')
+    expect(alert).toHaveTextContent('Local and private addresses need ai.allow_private_endpoints turned on')
+  })
+
+  it('a local preset explains what localhost means inside Docker', async () => {
+    mock({ preset: 'ollama', base_url: 'http://localhost:11434/v1' })
+    server.use(
+      http.get(`${API}/api/v1/ai/presets`, () =>
+        HttpResponse.json([aiPresetFixture({ key: 'ollama', name: 'Ollama (local)', local: true })]),
+      ),
+    )
+    renderApp(app(), { route: `/ai/${ID}` })
+    expect(await screen.findByText(/host\.docker\.internal/)).toBeInTheDocument()
+  })
+
+  it('a hosted preset has no Docker hint', async () => {
+    mock()
+    renderApp(app(), { route: `/ai/${ID}` })
+    await screen.findByText('Hosted One')
+    expect(screen.queryByText(/host\.docker\.internal/)).toBeNull()
   })
 
   it('loads the live model list only on request, and the select agrees with the list', async () => {

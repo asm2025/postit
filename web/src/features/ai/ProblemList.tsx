@@ -17,14 +17,14 @@ function violationText(v: ProblemViolation): string {
  * entry's paths point inside the pasted JSON), the one `field` problem the server names, or the
  * error's own message.
  */
-export function ProblemList({ error }: { error: unknown }) {
+export function ProblemList({ error, title }: { error: unknown; title?: string }) {
   const { t } = useTranslation('ai')
   if (error == null) return null
   if (error instanceof ApiError && error.code === 'validation_failed') {
     if (error.violations.length > 0) {
       return (
         <div role="alert" className="flex flex-col gap-1.5 text-sm text-destructive">
-          <p className="font-medium">{t('add.problems')}</p>
+          <p className="font-medium">{title ?? t('add.problems')}</p>
           <ul className="flex flex-col gap-1 ps-4">
             {error.violations.map((v, i) => (
               <li key={i} className="list-disc">

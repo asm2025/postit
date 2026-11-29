@@ -71,6 +71,27 @@ function TestResultLine({ result }: { result: AiTestResult }) {
   )
 }
 
+/** The picker's value for "type a model ID"; a real model ID never starts with a space. */
+const ANOTHER_MODEL = ' another'
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/**
+ * The same address on `host.docker.internal`, when it names this machine: inside the postit
+ * container, `localhost` is the container itself.
+ */
+function dockerAddress(baseUrl: string | null | undefined): string | null {
+  if (!baseUrl) return null
+  try {
+    const url = new URL(baseUrl)
+    if (!LOOPBACK.has(url.hostname)) return null
+    url.hostname = 'host.docker.internal'
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 function Detail({ provider }: { provider: AiOwnerProvider }) {
   const { t } = useTranslation(['ai', 'common'])
   const navigate = useNavigate()
@@ -82,19 +103,32 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
   const rename = useUpdateProvider(provider.id)
   const keyChange = useUpdateProvider(provider.id)
   const setup = useUpdateProvider(provider.id)
+  const move = useUpdateProvider(provider.id)
   const [showAll, setShowAll] = useState(false)
   const live = useAiModels(provider.id, { enabled: showAll })
   const [name, setName] = useState(provider.name)
+  const [address, setAddress] = useState(provider.base_url ?? '')
+  // A test from before the address changed says nothing about the new one.
+  const [moved, setMoved] = useState(false)
   const [newKey, setNewKey] = useState('')
   const [keyDone, setKeyDone] = useState(false)
+  const [typing, setTyping] = useState(false)
+  const [typed, setTyped] = useState('')
   const [confirming, setConfirming] = useState(false)
   const nameId = useId()
+  const addressId = useId()
   const keyId = useId()
+  const modelId = useId()
 
   const first = (location.state as JustAdded | null)?.test ?? null
-  const result = tester.data ?? (tester.isIdle ? first : null)
+  const result = tester.data ?? (tester.isIdle && !moved ? first : null)
   const models = live.data?.models ?? provider.models
   const chosen = provider.default_model ?? ''
+  // With no known models (a local server postit cannot reach yet), the model is typed.
+  const known = models.length > 0
+  const local = presets.data?.find((p) => p.key === provider.preset)?.local ?? false
+  const dockerHint = local ? dockerAddress(provider.base_url) : null
+  const newAddress = address.trim()
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -173,8 +207,56 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
               {t('ai:provider.rename')}
             </Button>
           </div>
-          <ProblemList error={rename.error} />
+          <ProblemList error={rename.error} title={t('ai:provider.problems')} />
         </div>
+
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (newAddress === '') return
+            move.mutate(
+              { base_url: newAddress },
+              {
+                onSuccess: () => {
+                  setMoved(true)
+                  tester.reset()
+                },
+              },
+            )
+          }}
+        >
+          <label htmlFor={addressId} className="text-sm font-medium">
+            {t('ai:provider.address')}
+          </label>
+          <div className="flex gap-2">
+            <Input
+              id={addressId}
+              type="url"
+              dir="ltr"
+              value={address}
+              onChange={(e) => {
+                setAddress(e.target.value)
+              }}
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={move.isPending || newAddress === '' || newAddress === provider.base_url}
+            >
+              {t('ai:provider.saveAddress')}
+            </Button>
+          </div>
+          {dockerHint && (
+            <p className="text-xs text-muted-foreground">
+              {t('ai:provider.dockerHint')}{' '}
+              <code dir="ltr" className="rounded bg-muted px-1">
+                {dockerHint}
+              </code>
+            </p>
+          )}
+          <ProblemList error={move.error} title={t('ai:provider.problems')} />
+        </form>
 
         <form
           className="flex flex-col gap-1.5"
@@ -219,26 +301,67 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
               {t('ai:provider.keyReplaced')}
             </p>
           )}
-          <ProblemList error={keyChange.error} />
+          <ProblemList error={keyChange.error} title={t('ai:provider.problems')} />
         </form>
 
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">{t('ai:defaultModel.label')}</span>
-          <OptionSelect
-            aria-label={t('ai:defaultModel.label')}
-            value={chosen}
-            options={modelOptions(models)}
-            disabled={setup.isPending || models.length === 0}
-            onChange={(v) => {
-              if (v !== '') setup.mutate({ default_model: v })
-            }}
-          />
+          {known && (
+            <OptionSelect
+              aria-label={t('ai:defaultModel.label')}
+              value={typing ? ANOTHER_MODEL : chosen}
+              options={[...modelOptions(models), { value: ANOTHER_MODEL, label: t('ai:defaultModel.another') }]}
+              disabled={setup.isPending}
+              onChange={(v) => {
+                setTyping(v === ANOTHER_MODEL)
+                if (v !== ANOTHER_MODEL && v !== '') setup.mutate({ default_model: v })
+              }}
+            />
+          )}
+          {(!known || typing) && (
+            <form
+              className="flex flex-col gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const id = typed.trim()
+                if (id === '') return
+                setup.mutate(
+                  { default_model: id },
+                  {
+                    onSuccess: () => {
+                      setTyped('')
+                      setTyping(false)
+                    },
+                  },
+                )
+              }}
+            >
+              <label htmlFor={modelId} className="text-xs text-muted-foreground">
+                {t('ai:defaultModel.id')}
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id={modelId}
+                  dir="ltr"
+                  value={typed}
+                  disabled={setup.isPending}
+                  onChange={(e) => {
+                    setTyped(e.target.value)
+                  }}
+                />
+                <Button type="submit" variant="outline" disabled={setup.isPending || typed.trim() === ''}>
+                  {t('ai:defaultModel.save')}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('ai:defaultModel.idHelp')}</p>
+            </form>
+          )}
           {chosen !== '' && isOtherModel(models, chosen) && (
             <p role="status" className="text-sm text-muted-foreground">
               {t('ai:models.otherWarning')}
             </p>
           )}
-          <ProblemList error={setup.error} />
+          <ProblemList error={setup.error} title={t('ai:provider.problems')} />
         </div>
       </section>
 

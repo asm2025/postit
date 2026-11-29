@@ -61,6 +61,11 @@ Still open from earlier slices, and waiting for you: the D4a file
   and the like); neither the add nor the edit page lets a local preset's address be changed, so in
   Docker `localhost` is the container and a server on the host is unreachable except through a
   custom provider. Left behind: an "Ollama (local)" provider in the member's workspace.
+- **Fixed 2026-11-29 (branch `web-sidebar-ai-fixes`):** the provider page now changes the address
+  (a local preset on `localhost` shows the `host.docker.internal` form to use in Docker), and the
+  default model can be typed when no models are known or the one wanted is not listed (the
+  maintainer found it could not be edited after adding a provider). The add page still takes the
+  preset's address as is; change it on the provider page after adding.
 
 ## 4. A server built without AI
 
