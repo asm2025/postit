@@ -127,3 +127,13 @@ Playwright run and its walk-through are waiting for you.
   do. Item 2 is blocked on the Docker `-App` stack by nginx's 1 MiB body limit (see the D4a status
   of the same day). Left behind: the draft "Two-platform verification post..." (owner, to e2e-shop
   only) and five small test pictures in the owner's media.
+- **Status 2026-11-30 (open):** defect (e) rechecked against a native `cargo run`: the canceled
+  job "Fresh loaves at eight, e2e run mx1fozpu" still shows "Next try Nov 29, 2026, 8:06 AM" under
+  its canceled delivery. Item 2's switch of workspace mid-upload was not tried (no delegation to the
+  owner, and the member's grant is revoked).
+- **Status 2026-12-01 (open, waiting for the maintainer):** recheck live publishes to the Mock. On 11-29
+  "Try again" after a failed delivery sent again, but the job page showed no new attempt or time. The recheck
+  takes two or three live publishes to Mock accounts: set a Mock account to fail permanently, publish live,
+  press "Try again", and check the job page for a second attempt; then recheck "Resolve unknown". The Mock is
+  fake and nothing leaves the machine, but every live publish needs the maintainer's explicit OK
+  ("Yes, send it again for real."), so an agent does it only when told "go ahead with live publishes to the mock".

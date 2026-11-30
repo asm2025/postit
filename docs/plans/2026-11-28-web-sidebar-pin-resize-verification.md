@@ -18,6 +18,7 @@ window widens, and RTL placement of the panel, handle, edge strip, and sheet.
 - **Why an agent cannot do it:** needs a real touch device; the browser tools only send mouse and
   keyboard input.
 - **Trigger:** before merging this branch.
+- **Skipped 2026-11-30:** the maintainer chose not to run this check.
 
 ## 2. Screen reader
 
@@ -26,3 +27,4 @@ window widens, and RTL placement of the panel, handle, edge strip, and sheet.
   from the menu button is announced as a dialog.
 - **Why an agent cannot do it:** needs a person listening to a real screen reader.
 - **Trigger:** before merging this branch.
+- **Skipped 2026-11-30:** the maintainer chose not to run this check.

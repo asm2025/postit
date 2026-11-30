@@ -95,3 +95,26 @@ its Papercut check for D4d.
   length. Either let the layer allow a declared length past the limit (the reader stops at
   `csv_max_bytes`, and the handler must still drain or close cleanly), or have the web client check
   `file.size` against the limit first and explain; the plan's "stopped" choices need the first.
+- **Status 2026-11-30 (open, more done):** an agent walked Chrome as the owner against a native
+  `cargo run` (no nginx, no mock agent) and `pnpm dev`, after `3385af9f`. Passed: the 5 MiB byte
+  limit. A 5.6 MB Telegram file (header `bot_token,chats`, 800 rows with a 7,000-character token)
+  answered `202`; the check said "The check stopped after line 749: the file is larger than this
+  server accepts. The rows up to there are checked below." "Connect valid rows" (`commit=true`,
+  `202`) then said "The file stopped after line 749 ... Nothing is connected yet." with "Connect the
+  748 rows read" and "Cancel import"; cancel asked "Cancel this import?" and ended with "Import
+  canceled. Nothing was connected." Still not done: the mock OAuth connect (no `mock_oauth` in dev
+  builds, see item 1) and the Web Push click; defect (a) not rechecked (it needs rows that connect).
+  Findings: the raw placeholders ("{{name}} can be at most {{max}} characters.") are still shown;
+  "Connect valid rows" is enabled when no row is valid, and the stopped run then offers to connect
+  all 748 rows read although none is valid. Left behind: a checked (not connected) Telegram import
+  of 748 rows from `tg-over-limit.csv`, and its canceled connect run.
+- **Status 2026-11-30, under `cargo dev` (open):** an agent walked Chrome as the owner. Defects
+  (a) and (b) rechecked and still open: a 2-row Mock import (`v1130-a`, `v1130-b`) checked "Ready to
+  connect: 2", and after "Connect valid rows" both accounts are connected (Accounts lists them) but
+  the connect run's report still reads "Ready to connect: 2"; a 1,050-row Mock file stopped at line
+  1001 ("the file has more rows than this server reads at once"), the check counted "Ready to
+  connect: 1,000", and the connect run offered "Connect the 1000 rows read" (unformatted); cancel
+  ended "Import canceled. Nothing was connected." Web Push: the maintainer turned notifications on
+  in Chrome, and a live publish to `e2e-a` that failed showed Chrome's "Post failed / A post to e2e-a
+  on mock failed." notice (and sent the alert email); the click on it is still to be reported.
+  Left behind: the Mock accounts `v1130-a` and `v1130-b`, and the canceled `mock-1050.csv` import.

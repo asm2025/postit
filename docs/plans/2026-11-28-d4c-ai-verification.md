@@ -5,9 +5,9 @@ passwords, or a signed-in browser on the dev stack. Each entry says why an agent
 it is due.
 
 Still open from earlier slices, and waiting for you: the D4a file
-`2026-11-27-d4a-workspace-accounts-verification.md`, the D4b file
-`2026-11-28-d4b-compose-publish-verification.md`, and every "AI drafter providers (D2)" entry of
-`2026-11-27-consolidated-verification.md` (entry 2 below).
+`2026-11-27-d4a-workspace-accounts-verification.md` and the D4b file
+`2026-11-28-d4b-compose-publish-verification.md`. The provider checks (entry 2 below) moved to
+`2026-11-30-ai-providers-verification-deferred.md`.
 
 ## 1. Run the D4c end-to-end spec
 
@@ -32,13 +32,8 @@ Still open from earlier slices, and waiting for you: the D4a file
 
 ## 2. The D2 provider checks, now from the AI providers screen
 
-- **Item:** every entry under "AI drafter providers (D2)" in `2026-11-27-consolidated-verification.md`
-  (OpenAI, Anthropic, Gemini, RouteLLM, Moonshot, llama.cpp, NVIDIA NIM / DeepSeek / Z.ai, vLLM with
-  images). Each can now be done from the UI: add the provider on `/ai/new`, read the test result on its
-  page, list its models with "Show all models", and generate from the composer's AI panel. When you
-  confirm one, mark it resolved in that file with the date and the result.
-- **Why an agent cannot do it:** keys, subscriptions, and hardware only the maintainer holds.
-- **Trigger:** D4c, as that file says.
+- **Moved 2026-11-30** to `2026-11-30-ai-providers-verification-deferred.md`: they wait for provider
+  keys and no longer block this file.
 
 ## 3. Walk the AI screens as people use them
 
@@ -115,6 +110,29 @@ Still open from earlier slices, and waiting for you: the D4a file
   Not done: the owner's provider pages (Test connection, "Show all models") and `/ai/history`
   (need the owner's window), and the private-endpoints-off half. Left behind: an unsaved new post
   in the delegate's tab (not saved, nothing published).
+- **Status 2026-11-30 (open, more done):** an agent walked Chrome as the owner against a native
+  `cargo run` (no mock agent, `ai.allow_private_endpoints` at its `false` default) and `pnpm dev`.
+  Passed, the private-endpoints-off half: `/ai/new` offers no "On your own machine" presets (none of
+  Ollama, llama.cpp, vLLM); the existing "Ollama (local)" provider's Test connection says "postit
+  may not reach this address. Local servers need the deployment to allow private addresses.", and
+  "Show all models" says the same, adds "Showing the models from the settings only.", and keeps the
+  settings' list. Passed, the owner's provider pages: Google Gemini's Test connection says "The
+  provider answered and lists 65 models." and "Show all models" lists them; `/ai/history` lists six
+  generations (the owner's two with "Open the post", the delegate's four, one with Ollama), with
+  pagination. Not done: a drawer with two variants. At 388px (a same-origin frame; the maximized
+  window would not resize) the drawer opened at 291px for `e2e-ai-one` and `e2e-ai-two`, but each
+  account answered "This account's platform is not available on this server." because the build has
+  no mock agent; run it under `cargo dev`. The doubled description line is one `sr-only` copy (the
+  dialog's `aria-describedby`) plus the visible one, so a screen reader hears it twice.
+- **Resolved 2026-11-30, under `cargo dev`:** the last part, a drawer with two variants. In a
+  388px same-origin frame, as the owner with `e2e-ai-one` and `e2e-ai-two` ticked, the drawer
+  (291 by 738px, no sideways overflow) wrote with Gemini ("568 in, 181 out tokens"), said "The draft
+  is filled in. Read each account's text before you publish." with "Undo AI draft", and each account
+  got its own text ("Good news for early risers! ..." and "We are opening our doors earlier on
+  weekdays! ..."). Every part of this item has now passed. The findings above stay open as defects
+  to fix (nginx timeout, the stray `",`, "Provider default" with no default model, RouteLLM's empty
+  curated list, the billing message, the fixed rate-limit text, the description read twice, the
+  empty brief after random mode). The unsaved draft was left (not saved).
 
 ## 4. A server built without AI
 
@@ -124,3 +142,5 @@ Still open from earlier slices, and waiting for you: the D4a file
 - **Why an agent cannot do it:** it needs a second server build running next to the web client. The
   backend test `routes_absent_without_ai_feature` and the web tests cover the `404` and the hiding.
 - **Trigger:** before merging D4c, or when D4d adds its setup step (which must also wait for the same check).
+- **Skipped 2026-11-30:** the maintainer chose not to run this check; the backend test and the web
+  tests stand for it.

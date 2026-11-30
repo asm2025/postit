@@ -1,4 +1,5 @@
 import {
+  Bell,
   Home,
   History,
   ImageIcon,
@@ -94,6 +95,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
       </NavItem>
       <NavItem to="/accounts" Icon={Share2}>
         {t('shell.accounts')}
+      </NavItem>
+      <NavItem to="/notifications" Icon={Bell}>
+        {t('shell.notifications')}
       </NavItem>
     </nav>
   )

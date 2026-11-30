@@ -68,7 +68,7 @@ it('lists only the publishing pages in the sidebar', async () => {
     within(nav)
       .getAllByRole('link')
       .map((l) => l.textContent),
-  ).toEqual(['Home', 'Compose', 'Queue', 'History', 'Media', 'Campaigns', 'Accounts'])
+  ).toEqual(['Home', 'Compose', 'Queue', 'History', 'Media', 'Campaigns', 'Accounts', 'Notifications'])
 })
 
 describe('account menu', () => {
