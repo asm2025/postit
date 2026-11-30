@@ -249,11 +249,14 @@ pub fn v1_router() -> Router<AppState> {
 /// AI service answers). Tests also get `/_test/raised/*`, which allow 8x the configured
 /// limits.
 pub fn v1_custom_limits_router(settings: &crate::settings::ApiSettings) -> Router<AppState> {
-    // One byte over the configured size: the handler's own reader trips first and answers
-    // with a problem; the layer still refuses a declared `Content-Length` far beyond it.
+    // A browser always declares `Content-Length`, which the layer checks before any byte is
+    // read: at `csv_max_bytes + 1` a file just over the limit was refused with a bare `413`
+    // instead of the "stopped" report. The layer now lets a file up to `IMPORT_READ_FACTOR`
+    // times the limit through; the handler's reader stops at the limit, the import is
+    // reported stopped (`max_bytes`), and the rest is drained. Beyond that, `413`.
     let import = crate::router::with_limits(
         Router::new().route("/accounts/import/{platform}", post(accounts::import)),
-        settings.csv_max_bytes.saturating_add(1),
+        settings.csv_max_bytes.saturating_mul(IMPORT_READ_FACTOR),
         settings.csv_timeout,
     );
     // A real SMTP exchange: the connect and each command may take `email.command_timeout`.
@@ -274,6 +277,11 @@ pub fn v1_custom_limits_router(settings: &crate::settings::ApiSettings) -> Route
     let router = router.nest("/_test/raised", testing::raised_router(settings));
     router
 }
+
+/// How many times `accounts.csv_max_bytes` the account import accepts as a body: the file is
+/// read to the limit and reported stopped, and the rest is read and dropped. With the default
+/// 5 MiB that is 25 MiB, under the API proxy's `client_max_body_size`.
+const IMPORT_READ_FACTOR: usize = 5;
 
 /// Overhead allowed on top of `contacts.csv_max_bytes` for the import's multipart framing and
 /// its `options` part.

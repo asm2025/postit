@@ -625,15 +625,27 @@ pub async fn import(
 
     let stream = body.into_data_stream().map_err(io::Error::other);
     let too_large = Arc::new(AtomicBool::new(false));
-    let reader = LimitedReader {
+    let mut reader = LimitedReader {
         inner: StreamReader::new(Box::pin(stream)),
         remaining: state.settings.csv_max_bytes,
         too_large: Arc::clone(&too_large),
     };
     let result = state
         .accounts
-        .start_import(&scope, &platform, reader, q.commit.unwrap_or(false), audit)
+        .start_import(
+            &scope,
+            &platform,
+            &mut reader,
+            q.commit.unwrap_or(false),
+            audit,
+        )
         .await;
+    if too_large.load(Ordering::Relaxed) {
+        // The rest of a body past the limit is read and dropped: a browser that is still sending
+        // when the answer comes sees the upload cut off, and its `fetch` fails with no answer.
+        // The body-limit layer bounds how much is read (`IMPORT_READ_FACTOR`).
+        let _ = tokio::io::copy(&mut reader.inner, &mut tokio::io::sink()).await;
+    }
     let import = match result {
         // The header did not fit in the limit: nothing was created.
         Err(AccountError::CsvInvalid(_)) if too_large.load(Ordering::Relaxed) => {

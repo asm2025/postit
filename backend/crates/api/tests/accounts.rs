@@ -549,8 +549,8 @@ async fn staged_rows(pool: &PgPool) -> i64 {
 }
 
 /// A body of unknown size, as a chunked upload sends it: the body-limit layer cannot refuse it
-/// up front, so the importer's own reader meets the limit. With `csv_max_bytes = 30` the layer
-/// (one byte more) fails on the second chunk and the first row is the only one read whole.
+/// up front, so the importer's own reader meets the limit. With `csv_max_bytes = 30` the reader
+/// stops inside the second chunk and the first row is the only one read whole.
 fn streamed_csv_request(path: &str, token: &str, chunks: &[&str]) -> Request<Body> {
     let parts: Vec<Result<axum::body::Bytes, std::convert::Infallible>> = chunks
         .iter()
@@ -975,7 +975,9 @@ async fn import_isolation_matrix(pool: PgPool) {
 #[sqlx::test(migrations = "../data/migrations")]
 async fn oversized_content_length_answers_413(pool: PgPool) {
     let f = fixture_with(pool.clone(), &["a"], |s| s.csv_max_bytes = 64).await;
-    let csv = format!("account_name,token\n{}", "a,x\n".repeat(20));
+    // Past five times the limit (`IMPORT_READ_FACTOR`): refused before a byte is read.
+    let csv = format!("account_name,token\n{}", "a,x\n".repeat(100));
+    assert!(csv.len() > 5 * 64);
     let request = Request::builder()
         .method(Method::POST)
         .uri("/api/v1/accounts/import/fake")
@@ -994,6 +996,29 @@ async fn oversized_content_length_answers_413(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(imports, 0);
+}
+
+/// A browser declares `Content-Length`: a file over the limit but within five times it is read
+/// to the limit and answered with the stopped report, not a bare `413`.
+#[sqlx::test(migrations = "../data/migrations")]
+async fn declared_length_over_the_limit_answers_202_stopped(pool: PgPool) {
+    let f = fixture_with(pool.clone(), &["a"], |s| s.csv_max_bytes = 64).await;
+    one_account_per_token(&f);
+    let csv = format!("account_name,token\n{}", "a,x\n".repeat(40));
+    assert!(csv.len() > 64 && csv.len() <= 5 * 64);
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/accounts/import/fake")
+        .header(header::AUTHORIZATION, format!("Bearer {}", f.token))
+        .header(header::CONTENT_TYPE, "text/csv")
+        .header(header::CONTENT_LENGTH, csv.len().to_string())
+        .body(Body::from(csv))
+        .unwrap();
+
+    let res = f.app.send(request).await;
+
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.body);
+    assert_eq!(res.body["stopped"], "max_bytes");
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
