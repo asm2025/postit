@@ -104,7 +104,9 @@ async fn serve() -> Dev {
     let addr = listener.local_addr().unwrap();
     let dir = config_dir(&format!("http://{addr}"), true);
     let settings = settings(&dir);
-    let router = dev_oauth::router(&settings).unwrap().expect("configured");
+    let router = dev_oauth::router(&settings, Environment::Development)
+        .unwrap()
+        .expect("configured");
     tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
@@ -197,7 +199,11 @@ fn param(url: &Url, name: &str) -> Option<String> {
 #[tokio::test]
 async fn a_server_without_the_platform_configured_serves_nothing() {
     let dir = config_dir("http://127.0.0.1:1", false);
-    assert!(dev_oauth::router(&settings(&dir)).unwrap().is_none());
+    assert!(
+        dev_oauth::router(&settings(&dir), Environment::Development)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -228,9 +234,12 @@ async fn the_approval_page_is_locked_down_and_escapes_what_it_echoes() {
     let response = dev.page(&dev.authorize_query(hostile, "c")).await;
     assert_eq!(response.status(), StatusCode::OK);
     let headers = response.headers().clone();
+    // `form-action` is checked on every redirect of the decision: the callback (`'self'`), then the
+    // web app's `/oauth-done` on its own port, or the mobile app's scheme.
     assert_eq!(
         headers["content-security-policy"],
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
+        "default-src 'none'; style-src 'unsafe-inline'; \
+         form-action 'self' http://127.0.0.1:44315 postit-dev:; frame-ancestors 'none'"
     );
     assert_eq!(headers["cache-control"], "no-store");
     assert_eq!(headers["referrer-policy"], "no-referrer");

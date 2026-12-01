@@ -58,6 +58,11 @@ impl ReturnToAllowlist {
     pub fn web(&self) -> &Url {
         &self.web
     }
+
+    /// Every allowed entry, `web` included, in serialized form.
+    pub fn entries(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(String::as_str)
+    }
 }
 
 /// `oauth-done` under `base`: one `/oauth-done` whether or not `base` ends in `/`.

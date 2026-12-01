@@ -454,7 +454,7 @@ async fn start_inner(
         let api = api_router(state);
         // The development OAuth provider's routes carry their own layers, outside the API's authentication.
         #[cfg(feature = "mock-agent")]
-        let api = match dev_oauth::router(&settings)? {
+        let api = match dev_oauth::router(&settings, env)? {
             Some(dev) => api.merge(dev),
             None => api,
         };

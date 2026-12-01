@@ -35,8 +35,10 @@ pub struct WebHosting {
 }
 
 /// Paths the API owns: never answered with the SPA fallback. Keep in step with
-/// `postit_api::api_router` (add a prefix here if the API gains a top-level path).
-const RESERVED: [&str; 5] = ["/api", "/docs", "/health", "/ready", "/public"];
+/// `postit_api::api_router` and the routes merged onto it (add a prefix here if the API gains a
+/// top-level path). `/dev` is the development OAuth provider (`dev_oauth`, `mock-agent` builds
+/// only); the web app has no page under it, so it is reserved in every build.
+const RESERVED: [&str; 6] = ["/api", "/dev", "/docs", "/health", "/ready", "/public"];
 
 const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 

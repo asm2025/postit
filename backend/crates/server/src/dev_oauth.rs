@@ -9,7 +9,8 @@
 //! The routes sit under `/dev/mock-oauth/`, outside bearer authentication (the browser opens
 //! `authorize` by navigation and carries no token) and outside `openapi.json` (scaffolding, not
 //! contract). They add what the API router's own layers would have given them: the act-as refusal,
-//! a small body limit, `nosniff`, and for the one HTML page the same lock-down the public email pages have.
+//! a small body limit, `nosniff`, and for the one HTML page the public email pages' lock-down, with
+//! `form-action` opened to where the decision's redirects end.
 
 use std::sync::Arc;
 
@@ -28,8 +29,7 @@ use axum::routing::{get, post};
 use postit_agent_kit::mock_oauth::MockOAuthCore;
 use postit_agent_mock::descriptor::MOCK_OAUTH;
 use postit_api::middleware::reject_act_as;
-use postit_api::routes::public_email::PAGE_CSP;
-use postit_config::Settings;
+use postit_config::{Environment, Settings};
 use postit_core::PlatformId;
 use serde::Deserialize;
 use tower_http::limit::RequestBodyLimitLayer;
@@ -57,6 +57,33 @@ struct Provider {
     /// The one `redirect_uri` the provider sends the user back to: the engine's callback for `mock_oauth`.
     callback: Url,
     base: Url,
+    /// The approval page's `Content-Security-Policy`.
+    page_csp: HeaderValue,
+}
+
+/// The approval page's policy: the public email pages' lock-down (`PAGE_CSP`), with `form-action` widened to
+/// where the decision ends up. Browsers check `form-action` against every redirect a form
+/// submission follows, and this one goes on from the callback to a `return_to` (the web app's
+/// `/oauth-done` on another port, or the mobile app's scheme), so `'self'` alone blocks the last step.
+fn page_csp(return_to: &postit_oauth::ReturnToAllowlist) -> anyhow::Result<HeaderValue> {
+    let mut sources = vec!["'self'".to_owned()];
+    for entry in return_to.entries() {
+        let Ok(url) = Url::parse(entry) else { continue };
+        let origin = url.origin();
+        let source = if origin.is_tuple() {
+            origin.ascii_serialization()
+        } else {
+            format!("{}:", url.scheme())
+        };
+        if !sources.contains(&source) {
+            sources.push(source);
+        }
+    }
+    let policy = format!(
+        "default-src 'none'; style-src 'unsafe-inline'; form-action {}; frame-ancestors 'none'",
+        sources.join(" ")
+    );
+    HeaderValue::from_str(&policy).context("the approval page's Content-Security-Policy")
 }
 
 type Shared = State<Arc<Provider>>;
@@ -67,7 +94,7 @@ type Shared = State<Arc<Provider>>;
 /// # Errors
 ///
 /// Fails only if the platform ID is invalid, which it is not.
-pub fn router(settings: &Settings) -> anyhow::Result<Option<Router>> {
+pub fn router(settings: &Settings, environment: Environment) -> anyhow::Result<Option<Router>> {
     let Some(table) = settings.platforms.get(MOCK_OAUTH) else {
         return Ok(None);
     };
@@ -86,11 +113,17 @@ pub fn router(settings: &Settings) -> anyhow::Result<Option<Router>> {
     let core = MockOAuthCore::new();
     core.set_client(&client_id, &client_secret);
     core.set_strict_codes(true);
+    let return_to = postit_oauth::ReturnToAllowlist::new(
+        &settings.app.public_url,
+        environment,
+        &settings.oauth.return_to_allowlist,
+    );
     let provider = Arc::new(Provider {
         core,
         client_id,
         callback: postit_oauth::redirect_uri(&settings.server.public_url, &platform),
         base: provider_url(&settings.server.public_url),
+        page_csp: page_csp(&return_to)?,
     });
     let routes = Router::new()
         .route("/dev/mock-oauth/authorize", get(page).post(decide))
@@ -214,7 +247,7 @@ async fn page(State(provider): Shared, Query(request): Query<Authorize>) -> Resp
         CONTENT_TYPE,
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
-    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(PAGE_CSP));
+    headers.insert(CONTENT_SECURITY_POLICY, provider.page_csp.clone());
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     (headers, html).into_response()
