@@ -1,11 +1,13 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { server } from '@/test/server'
 import { API, meFixture } from '@/test/fixtures'
-import { renderApp } from '@/test/render'
+import { Shell } from '@/components/Shell'
+import { pageRoutes } from '@/routes'
+import { renderApp, renderRouted } from '@/test/render'
 import { JobDetailPage } from './JobDetailPage'
 
 const ID = '11111111-1111-7111-8111-111111111111'
@@ -169,5 +171,16 @@ it('refetches the job after a 409 so the actions update', async () => {
   await vi.waitFor(() => {
     expect(gets).toBe(2)
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+})
+
+it('shows its place in the breadcrumb trail: Jobs, then the job type', async () => {
+  detail()
+  renderRouted([{ element: <Shell />, children: pageRoutes }], { route: `/jobs/${ID}` })
+  expect(await screen.findByText(ID)).toBeInTheDocument()
+  const nav = await screen.findByRole('navigation', { name: 'Breadcrumb' })
+  expect(within(nav).getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/jobs')
+  await waitFor(() => {
+    expect(within(nav).getByText('mail.send').parentElement).toHaveAttribute('aria-current', 'page')
   })
 })

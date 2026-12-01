@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorText } from '@/components/kit/ErrorText'
@@ -38,8 +38,8 @@ export function ImportPage() {
   // A reloaded page knows its import, not the file or the choice made before.
   const platform = importDto?.platform ?? platformChoice
   const descriptor = credentialPlatforms.find((p) => p.platform === platform)
-  const columns =
-    descriptor?.connect.method === 'credentials' ? parseSchema(descriptor.connect.schema).map((f) => f.name) : []
+  const fields = descriptor?.connect.method === 'credentials' ? parseSchema(descriptor.connect.schema) : []
+  const columns = fields.map((f) => f.name)
 
   const show = (id: string) => {
     const next = new URLSearchParams(params)
@@ -78,9 +78,6 @@ export function ImportPage() {
     <div className="flex flex-1 flex-col gap-6">
       <PageHeader eyebrow={t('accounts:title')} title={t('accounts:import.title')}>
         <p className="text-sm text-muted-foreground">{t('accounts:import.intro')}</p>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/accounts">{t('accounts:back')}</Link>
-        </Button>
       </PageHeader>
 
       <section className="flex max-w-lg flex-col gap-4">
@@ -129,7 +126,8 @@ export function ImportPage() {
             (file ? (
               <Button
                 variant="outline"
-                disabled={busy}
+                // Nothing to connect when the check found no valid row.
+                disabled={busy || ((importDto.counts.ok as number | undefined) ?? 0) === 0}
                 onClick={() => {
                   run(true)
                 }}
@@ -163,7 +161,7 @@ export function ImportPage() {
           number={number}
         />
       )}
-      {importDto && importDto.rows.length > 0 && <ImportReport importDto={importDto} />}
+      {importDto && importDto.rows.length > 0 && <ImportReport importDto={importDto} fields={fields} />}
       <ConfirmDialog
         open={confirmCancel}
         title={t('accounts:import.cancelTitle')}

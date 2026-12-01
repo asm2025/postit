@@ -14,18 +14,18 @@ path = "src/lib.rs"
 
 [features]
 default = []
+# The mock OAuth provider's rules as plain code, with no server: `testkit` wraps them in wiremock and
+# the development server serves them itself.
+mock-oauth = ["dep:base64", "dep:emixcrypto", "dep:serde_json", "dep:url"]
 # Fakes, test contexts, a mock OAuth provider, and the conformance suite for agent crates' tests.
 testkit = [
     "dep:async-trait",
-    "dep:base64",
     "dep:chrono",
-    "dep:emixcrypto",
     "dep:postit-config",
     "dep:secrecy",
-    "dep:serde_json",
-    "dep:url",
     "dep:uuid",
     "dep:wiremock",
+    "mock-oauth",
     "postit-http/testkit",
 ]
 
@@ -50,6 +50,9 @@ uuid = { workspace = true, optional = true }
 wiremock = { workspace = true, optional = true }
 
 [dev-dependencies]
+# Makes the test builds see the mock OAuth provider's rules, so `cargo test -p postit-agent-kit` runs
+# `mock_oauth_core` without a flag on the command line.
+postit-agent-kit = { path = ".", features = ["mock-oauth"] }
 async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true

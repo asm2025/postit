@@ -2,8 +2,13 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Outlet } from 'react-router'
 import { delegatedWorkspaceFixture, ownWorkspaceFixture, postFixture } from '@/test/fixtures'
+import { http, HttpResponse } from 'msw'
+import { API, meFixture } from '@/test/fixtures'
+import { server } from '@/test/server'
 import { mockPostsServer } from '@/test/postsServer'
 import { renderRouted } from '@/test/render'
+import { Shell } from '@/components/Shell'
+import { pageRoutes } from '@/routes'
 import { getActAs, setActAs } from '@/workspace/store'
 import { WorkspaceSwitcher } from '@/workspace/WorkspaceSwitcher'
 import { ComposerRoute } from './ComposerPage'
@@ -76,6 +81,150 @@ describe('ComposerPage', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
     await waitFor(() => {
       expect(here(router)).toBe('/compose')
+    })
+  })
+
+  describe('a post that is in another workspace', () => {
+    const OWNER = '0000000a-0000-7000-8000-00000000000a'
+    const workspaces = [ownWorkspaceFixture(), delegatedWorkspaceFixture(OWNER)]
+    const problem = { code: 'not_found', status: 404 }
+
+    /** The post exists in the workspace of `owner` (null: the user's own) and nowhere else. */
+    function postOf(owner: string | null) {
+      mockPostsServer()
+      server.use(
+        http.get(`${API}/api/v1/posts/p-9`, ({ request }) =>
+          request.headers.get('X-Postit-Act-As') === owner
+            ? HttpResponse.json(postFixture({ id: 'p-9', text: 'Hers' }), { headers: { ETag: '"v1-x"' } })
+            : HttpResponse.json(problem, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }),
+        ),
+      )
+    }
+
+    it('offers the switch to the workspace the post is in, then opens it there', async () => {
+      postOf(OWNER)
+      const user = userEvent.setup()
+      const { router } = renderRouted(routes, { route: '/compose/p-9', workspaces })
+
+      expect(await screen.findByText("That post is in Olive Owner's workspace.")).toBeInTheDocument()
+      expect(screen.queryByText('That post no longer exists.')).toBeNull()
+      await user.click(screen.getByRole('button', { name: "Switch to Olive Owner's workspace" }))
+
+      expect(await screen.findByDisplayValue('Hers')).toBeInTheDocument()
+      expect(getActAs()).toBe(OWNER)
+      expect(here(router)).toBe('/compose/p-9')
+    })
+
+    it('the switch adds no history entry: Back leaves the post', async () => {
+      postOf(OWNER)
+      const user = userEvent.setup()
+      const { router } = renderRouted(routes, { route: '/compose', workspaces })
+      await act(() => router.navigate('/compose/p-9'))
+
+      await user.click(await screen.findByRole('button', { name: "Switch to Olive Owner's workspace" }))
+      expect(await screen.findByDisplayValue('Hers')).toBeInTheDocument()
+
+      await act(() => router.navigate(-1))
+      expect(here(router)).toBe('/compose')
+    })
+
+    it('a grant that ended on a workspace it looked in leaves the active one alone', async () => {
+      const ENDED = '0000000e-0000-7000-8000-00000000000e'
+      mockPostsServer()
+      server.use(
+        http.get(`${API}/api/v1/posts/p-9`, ({ request }) =>
+          request.headers.get('X-Postit-Act-As') === ENDED
+            ? HttpResponse.json(
+                { code: 'delegation_invalid', status: 403 },
+                { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+              )
+            : HttpResponse.json(problem, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }),
+        ),
+      )
+      renderRouted(routes, {
+        route: '/compose/p-9',
+        actAs: OWNER,
+        workspaces: [...workspaces, delegatedWorkspaceFixture(ENDED)],
+      })
+
+      expect(await screen.findByText('That post no longer exists.')).toBeInTheDocument()
+      expect(getActAs()).toBe(OWNER)
+      expect(screen.queryByText(/access to that workspace ended/i)).toBeNull()
+    })
+
+    it("offers the user's own workspace when the tab is in a delegated one", async () => {
+      postOf(null)
+      const user = userEvent.setup()
+      renderRouted(routes, { route: '/compose/p-9', workspaces, actAs: OWNER })
+
+      expect(await screen.findByText('That post is in your own workspace.')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Switch to my workspace' }))
+
+      expect(await screen.findByDisplayValue('Hers')).toBeInTheDocument()
+      expect(getActAs()).toBeNull()
+    })
+
+    it('says the post is gone when no workspace has it', async () => {
+      postOf('00000000-0000-7000-8000-0000000000ff')
+      renderRouted(routes, { route: '/compose/p-9', workspaces })
+
+      expect(await screen.findByText('That post no longer exists.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Switch to/ })).toBeNull()
+    })
+
+    it('says the post is gone when there is only one workspace to look in', async () => {
+      postOf(OWNER)
+      renderRouted(routes, { route: '/compose/p-9', workspaces: [ownWorkspaceFixture()] })
+
+      expect(await screen.findByText('That post no longer exists.')).toBeInTheDocument()
+    })
+  })
+
+  describe('breadcrumb trail', () => {
+    const shell = [{ element: <Shell />, children: pageRoutes }]
+    const trail = () => screen.findByRole('navigation', { name: 'Breadcrumb' })
+
+    it('says "New post" for a post not made yet', async () => {
+      mockPostsServer()
+      renderRouted(shell, { route: '/compose/new' })
+      await textbox()
+      const nav = await trail()
+      expect(within(nav).getByRole('link', { name: 'Compose' })).toHaveAttribute('href', '/compose')
+      expect(within(nav).getByText('New post')).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('names a saved post by the first line of its text, with no request of its own', async () => {
+      const s = mockPostsServer({ post: postFixture({ id: 'p1', text: 'Spring sale\nstarts today' }) })
+      renderRouted(shell, { route: '/compose/p1' })
+      await screen.findByDisplayValue(/Spring sale/)
+      const nav = await trail()
+      await waitFor(() => {
+        expect(within(nav).getByText('Spring sale').parentElement).toHaveAttribute('aria-current', 'page')
+      })
+      expect(s.calls.gets).toBe(1)
+    })
+
+    it('asks before leaving when a crumb is clicked with unsaved text', async () => {
+      mockPostsServer()
+      server.use(http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())))
+      const user = userEvent.setup()
+      const { router } = renderRouted(shell, { route: '/compose/new' })
+      // jsdom has no layout, so the shell's resize library swallows a pointer press; focus and type from the keyboard.
+      const field = await textbox()
+      act(() => {
+        field.focus()
+      })
+      await user.keyboard('draft')
+      expect(field).toHaveValue('draft')
+
+      const link = within(await trail()).getByRole('link', { name: 'Compose' })
+      act(() => {
+        link.focus()
+      })
+      await user.keyboard('{Enter}')
+      const dialog = await screen.findByRole('alertdialog')
+      expect(within(dialog).getByText('Leave without saving?')).toBeInTheDocument()
+      expect(here(router)).toBe('/compose/new')
     })
   })
 

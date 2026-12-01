@@ -30,6 +30,10 @@
     "failed": "Failed",
     "canceled": "Canceled"
   },
+  "crumb": {
+    "post": "Post",
+    "newPost": "New post"
+  },
   "drafts": {
     "title": "Compose",
     "new": "New post",
@@ -52,6 +56,10 @@
     "unsaved": "You have changes that are not saved.",
     "loading": "Loading the post…",
     "notFound": "That post no longer exists.",
+    "elsewhere": "That post is in {{name}}'s workspace.",
+    "elsewhereOwn": "That post is in your own workspace.",
+    "switchTo": "Switch to {{name}}'s workspace",
+    "switchOwn": "Switch to my workspace",
     "readOnly": "You can read this post. Changing it needs the edit level.",
     "delete": "Delete",
     "deleteTitle": "Delete this post?",

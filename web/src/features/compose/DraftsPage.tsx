@@ -12,6 +12,7 @@ import { useCampaigns } from '@/features/campaigns/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { useListParams } from '@/lib/listParams'
 import { useAccess } from '@/workspace/useAccess'
+import { postHeadline } from './postHeadline'
 import { usePosts, type PostStatus, type PostSummary } from './queries'
 
 const STATUSES: PostStatus[] = ['draft', 'scheduled', 'publishing', 'published', 'partial', 'failed', 'canceled']
@@ -42,10 +43,9 @@ export function DraftsPage() {
         header: t('compose:drafts.col.post'),
         meta: { className: 'max-w-md whitespace-normal' },
         cell: ({ row: { original: p } }) => {
-          const head = p.text.split('\n')[0] ?? ''
           return (
             <Link to={`/compose/${p.id}`} className="block truncate font-medium underline">
-              <bdi dir="auto">{head === '' ? t('compose:drafts.noText') : head}</bdi>
+              <bdi dir="auto">{postHeadline(p.text, t('compose:drafts.noText'))}</bdi>
             </Link>
           )
         },

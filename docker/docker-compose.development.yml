@@ -184,6 +184,13 @@ services:
             postit-net:
                 # The one trusted proxy (POSTIT__SERVER__TRUSTED_PROXIES on postit-server).
                 ipv4_address: 172.30.0.10
+                # postit-server calls its own public URL for the development OAuth provider's token
+                # exchange (the mock_oauth platform), https://postit.local:44310. The alias is shared with
+                # postit-nginx-infra (44300): each answers its own port and refuses the other's at once.
+                # Every outbound call of postit-server is a reqwest client built by postit-http, whose
+                # connector tries each resolved address in turn, so a refusal moves on to the other one.
+                aliases:
+                    - postit.local
 
 networks:
     postit-net:

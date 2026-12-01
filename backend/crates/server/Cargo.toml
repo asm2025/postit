@@ -32,6 +32,7 @@ postit-mail.workspace = true
 postit-media.workspace = true
 postit-notify.workspace = true
 postit-agent-email = { workspace = true, optional = true }
+postit-agent-kit = { workspace = true, optional = true }
 postit-agent-mock = { workspace = true, optional = true }
 postit-agent-telegram = { workspace = true, optional = true }
 postit-oauth.workspace = true
@@ -69,7 +70,8 @@ ai = ["dep:postit-drafter", "postit-api/ai"]
 # `ffmpeg`.
 ffprobe = ["postit-media/ffprobe"]
 # Compiles the scripted mock agent in (development and CI images only; production refuses it).
-mock-agent = ["dep:postit-agent-mock"]
+# It also serves the development OAuth provider (`dev_oauth`) that the `mock_oauth` platform connects through.
+mock-agent = ["dep:postit-agent-mock", "dep:postit-agent-kit", "postit-agent-kit/mock-oauth"]
 # Compiles the email agent in (platform `email`).
 email = ["dep:postit-agent-email"]
 # Compiles the Telegram agent in (platform `telegram`).
@@ -78,6 +80,7 @@ telegram = ["dep:postit-agent-telegram"]
 [dev-dependencies]
 # Makes the test builds see the mock agent without a flag on the command line.
 postit-server = { path = ".", features = ["mock-agent"] }
+base64.workspace = true
 bytes.workspace = true
 futures.workspace = true
 hex.workspace = true

@@ -318,7 +318,16 @@ async fn start(pool: &PgPool) -> Flow {
     let oauth =
         MockAgent::oauth(&provider.base_url()).with_platform(PlatformId::new(OAUTH).unwrap());
     oauth.script().set_oauth_accounts(1);
-    let mut registry = compose::agent_registry(&settings).unwrap();
+    // The compiled-in registry connects `mock_oauth` through the development provider; this flow scripts
+    // its own, so the registry is the compiled-in agents minus that one, plus the scripted agent.
+    let compiled = compose::agent_registry(&settings).unwrap();
+    let mut registry = postit_core::AgentRegistry::new();
+    for agent in compiled
+        .iter()
+        .filter(|a| a.descriptor().platform.as_str() != OAUTH)
+    {
+        registry.register(std::sync::Arc::clone(agent)).unwrap();
+    }
     registry
         .register(std::sync::Arc::new(oauth) as std::sync::Arc<dyn Agent>)
         .unwrap();

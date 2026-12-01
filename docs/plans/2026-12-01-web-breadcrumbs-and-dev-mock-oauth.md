@@ -313,3 +313,22 @@ Pulled from the verification files; each is agent work, with a test that fails b
 Rechecking "Try again" and "Resolve unknown" with live publishes to Mock accounts needs the maintainer's
 explicit go-ahead for each live publish (every live publish is confirmed by a person). It is a human check
 and is recorded in the D4b verification file, not here.
+
+## Execution notes (2026-12-01)
+
+All three tasks are done on `feat/breadcrumbs-mock-oauth`. Where the code differs from the text above:
+
+- **Task 1.** `renderApp` (the test harness) now runs its tree on a data router, as the app does, because `Shell`
+  reads `useMatches()`. The helper test for the post's first line is `features/compose/postHeadline.test.ts`.
+  A trail item that names `to` on its last position renders as a link: it is the parent standing in when the page
+  has no name (the account is gone), so the trail still leads somewhere.
+- **Task 2.** `MockOAuthCore::token` answers `Err((u16, Value))`, not an `http::StatusCode`: `agent-kit` has no `http`
+  dependency. `server/tests/deletion.rs` also loads the real `development.toml` and needed the client secret in its
+  variables, which the plan did not list. The maintainer packed the vault with the secret before the merge. Still
+  waiting for the maintainer, in `2026-12-01-web-breadcrumbs-and-dev-mock-oauth-verification.md`: the Mock OAuth
+  connect on the Docker `-App` stack, which exercises the shared `postit.local` alias.
+- **Task 3.** The post-in-another-workspace fix looks the post up in the user's other workspaces after a 404 (a
+  request may now name its workspace itself; `''` is the own one). The popover sorts the fetched list newest first on
+  the client; the server already orders by `created_at DESC`, so the reported hiding was not reproduced, and the
+  sort is a guard. The import report fills a violation message from the platform's own schema (name, limits).
+- Also fixed because it blocked `pnpm lint`: the state-in-effect error in `PublishDialog.tsx`.

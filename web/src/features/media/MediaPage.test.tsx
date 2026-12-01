@@ -59,6 +59,17 @@ describe('MediaPage', () => {
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
+  it('says "0 bytes" for an empty library and "1 byte" for one byte, in the plural', async () => {
+    mockLibrary([], { used_bytes: 0, quota_bytes: 20 * 1024 * MB })
+    const first = renderApp(<MediaPage />)
+    expect(await screen.findByText('0 bytes of 20 GB used')).toBeInTheDocument()
+    first.unmount()
+
+    mockLibrary([], { used_bytes: 1, quota_bytes: 20 * 1024 * MB })
+    renderApp(<MediaPage />)
+    expect(await screen.findByText('1 byte of 20 GB used')).toBeInTheDocument()
+  })
+
   it('after a reload an unfinished upload asks for the same file and resumes', async () => {
     const s = mockUploadServer({ chunkMax: 4 })
     s.seed('old', { size: 10, offset: 4 })

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use postit_config::{Environment, Settings, load_with};
-use postit_core::{AgentKind, PlatformId};
+use postit_core::{AgentKind, ConnectMethod, PlatformId};
 use postit_server::compose::{agent_registry, refuse_mock_in_production};
 
 fn config_dir() -> PathBuf {
@@ -83,12 +83,34 @@ fn telegram_is_registered() {
 }
 
 #[test]
-fn registry_has_both_mocks() {
+fn registry_has_the_three_mocks() {
     let registry = agent_registry(&development()).unwrap();
-    for id in ["mock", "mock_direct"] {
+    for id in ["mock", "mock_direct", "mock_oauth"] {
         let id = PlatformId::new(id).unwrap();
         assert!(registry.get(&id).is_some(), "{id} is registered");
     }
+}
+
+/// `mock_oauth` connects through the provider this same server serves under `/dev/mock-oauth/`.
+#[test]
+fn mock_oauth_connects_through_the_development_provider() {
+    let settings = development();
+    let registry = agent_registry(&settings).unwrap();
+    let agent = registry
+        .get(&PlatformId::new("mock_oauth").unwrap())
+        .expect("registered");
+    let ConnectMethod::OAuth(spec) = &agent.descriptor().connect else {
+        panic!("mock_oauth connects through OAuth");
+    };
+    let public = settings.server.public_url.as_str().trim_end_matches('/');
+    assert_eq!(
+        spec.token_url.as_str(),
+        format!("{public}/dev/mock-oauth/token")
+    );
+    assert_eq!(
+        spec.authorize_url.as_str(),
+        format!("{public}/dev/mock-oauth/authorize")
+    );
 }
 
 /// Only the registry: the self dev-dependency compiles the mock into every server test, so

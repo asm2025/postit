@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { accountFixture, delegatedWorkspaceFixture, ownWorkspaceFixture } from '@/test/fixtures'
 import { createTestClock } from '@/test/clock'
 import { deliveryFixture, jobFixture, mockJobServer } from '@/test/jobsServer'
+import { Shell } from '@/components/Shell'
+import { pageRoutes } from '@/routes'
 import { renderRouted } from '@/test/render'
 import { pollInterval } from './jobQueries'
 import { PublishJobPage } from './PublishJobPage'
@@ -368,5 +370,49 @@ describe('PublishJobPage job actions', () => {
     expect(await screen.findByText('1 canceled.')).toBeInTheDocument()
     expect(screen.getByText('1 will stop at its next safe point and may still go out.')).toBeInTheDocument()
     expect(screen.getByText('Its outcome is unknown: mark what happened instead.')).toBeInTheDocument()
+  })
+})
+
+describe('PublishJobPage breadcrumb trail', () => {
+  const shell = [{ element: <Shell />, children: pageRoutes }]
+  const trail = () => screen.findByRole('navigation', { name: 'Breadcrumb' })
+
+  it('leads from Queue while a delivery can still change', async () => {
+    mockJobServer()
+    renderRouted(shell, { route: '/publish-jobs/j1', clock: createTestClock(start) })
+    await screen.findByText('Spring sale starts')
+    const nav = await trail()
+    expect(within(nav).getByRole('link', { name: 'Queue' })).toHaveAttribute('href', '/queue')
+    expect(within(nav).getByText('Job')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('leads from History once the job has ended', async () => {
+    mockJobServer({ job: jobFixture({ status: 'published', deliveries: [deliveryFixture({ state: 'published' })] }) })
+    renderRouted(shell, { route: '/publish-jobs/j1', clock: createTestClock(start) })
+    await screen.findByText('Spring sale starts')
+    const nav = await trail()
+    await waitFor(() => {
+      expect(within(nav).getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history')
+    })
+    expect(within(nav).queryByRole('link', { name: 'Queue' })).toBeNull()
+  })
+
+  it('moves from Queue to History when the job ends while the page polls, with one read per poll', async () => {
+    const clock = createTestClock(start)
+    const s = mockJobServer()
+    renderRouted(shell, { route: '/publish-jobs/j1', clock })
+    await screen.findByText('Spring sale starts')
+    expect(s.calls.gets).toBe(1)
+    expect(within(await trail()).getByRole('link', { name: 'Queue' })).toBeInTheDocument()
+
+    s.update({ status: 'published', deliveries: [deliveryFixture({ state: 'published' })] })
+    await tick(clock, 5_000)
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'History' }),
+      ).toBeInTheDocument()
+    })
+    // The trail read the page's answer: the one poll is the only read since the first.
+    expect(s.calls.gets).toBe(2)
   })
 })

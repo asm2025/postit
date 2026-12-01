@@ -28,6 +28,7 @@ import {
   useIsDesktop,
   useSidebarPinned,
 } from '@/components/shell/sidebarLayout'
+import { TrailBar } from '@/components/shell/TrailBar'
 import { UserMenu } from '@/components/shell/UserMenu'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -295,6 +296,7 @@ export function Shell() {
             <main className="flex min-w-0 flex-1 flex-col px-5 pt-6 pb-14 md:px-14">
               {/* Fills the height, so a page can pin a section (the danger zone) to the bottom. */}
               <div className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col">
+                <TrailBar />
                 {/* Keyed on the workspace, so every page, form, and dialog of the old one unmounts. */}
                 <Outlet key={workspaceKey} />
               </div>

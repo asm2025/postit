@@ -59,3 +59,9 @@ vapid_subject = "mailto:admin@postit.local"
 [identity_mail]
 enabled = true
 bind = "0.0.0.0:44312"
+
+# The mock_oauth platform connects through the OAuth provider this server serves under /dev/mock-oauth/ (the
+# mock-agent build). platforms.mock_oauth.client_secret comes from !ref/vault/development/postit.env; run
+# `./vault.sh unpack` after pulling this, or the server refuses to start.
+[platforms.mock_oauth]
+client_id = "postit-dev"

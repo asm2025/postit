@@ -86,7 +86,7 @@ it('a connection that expired says so', async () => {
   )
   renderApp(null, { routes: app(), route: '/oauth-done?result=ok&connect_id=cid-9' })
   expect(await screen.findByText('This connection expired. Start again.')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Back to accounts' })).toHaveAttribute('href', '/accounts')
+  expect(screen.queryByRole('link', { name: /^Back to/ })).toBeNull()
 })
 
 it('oauth-done error codes are translated (every code)', async () => {
@@ -95,7 +95,7 @@ it('oauth-done error codes are translated (every code)', async () => {
   for (const code of OAUTH_RESULT_CODES) {
     const view = renderApp(null, { routes: app(), route: `/oauth-done?result=error&code=${code}` })
     expect(await screen.findByText(enAccounts.oauthResult[code])).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back to accounts' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^Back to/ })).toBeNull()
     view.unmount()
   }
 })

@@ -24,7 +24,14 @@
     "startAgain": "Start again"
   },
   "notFound": "Account not found",
-  "back": "Back to accounts",
+  "crumb": {
+    "connect": "Connect an account",
+    "import": "Import",
+    "groups": "Groups",
+    "connecting": "Connecting",
+    "account": "Account",
+    "platform": "Platform"
+  },
   "fact": {
     "platform": "Platform",
     "remoteId": "Platform ID",
@@ -136,8 +143,16 @@
     }
   },
   "importMalformed": "This row does not have the same number of columns as the header.",
+  "importExpected": {
+    "text": "text",
+    "integer": "a whole number",
+    "choice": "one of the listed choices",
+    "boolean": "true or false",
+    "datetime": "a date and time"
+  },
   "importStatus": {
     "ok": "Ready to connect",
+    "connected": "Connected",
     "already_connected": "Already connected",
     "invalid_fields": "Fields to fix",
     "invalid_credentials": "Credentials rejected",
@@ -176,8 +191,8 @@
     "stoppedCheck": "The check stopped after line {{line}}: {{reason}}. The rows up to there are checked below.",
     "stoppedCommit": "The file stopped after line {{line}}: {{reason}}.",
     "waiting": "The file stopped after line {{line}}: {{reason}}. Nothing is connected yet.",
-    "connectRead_one": "Connect the {{count}} row read",
-    "connectRead_other": "Connect the {{count}} rows read",
+    "connectRead_one": "Connect the {{count, number}} row read",
+    "connectRead_other": "Connect the {{count, number}} rows read",
     "cancelButton": "Cancel import",
     "cancelTitle": "Cancel this import?",
     "cancelBody": "Nothing is connected and the rows read are deleted.",

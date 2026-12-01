@@ -24,7 +24,8 @@ export function useOpenNotification(): (n: NotificationDto) => void {
         return
       }
       if (link.scope === 'owner' && n.owner_id && n.owner_id !== (actAs ?? myId)) {
-        switchTo(n.owner_id === myId ? null : n.owner_id)
+        // The navigation below moves the tab: the switch adds no home-page entry before it.
+        switchTo(n.owner_id === myId ? null : n.owner_id, { stay: true })
       }
       void navigate(link.path)
     },

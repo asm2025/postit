@@ -142,7 +142,8 @@ pub fn redirect_uri(public_url: &Url, platform: &PlatformId) -> Url {
 /// `relative` joined under `base`'s path, its query and fragment dropped: the path is made to
 /// end in `/` first, so a base with or without a trailing slash gives one `/` before
 /// `relative`, never a double or a dropped segment.
-pub(crate) fn join_under(base: &Url, relative: &str) -> Url {
+#[must_use]
+pub fn join_under(base: &Url, relative: &str) -> Url {
     let mut base = base.clone();
     base.set_query(None);
     base.set_fragment(None);

@@ -1,11 +1,13 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes, useLocation } from 'react-router'
 import { vi } from 'vitest'
 import { API, meFixture, platformFixture } from '@/test/fixtures'
 import { createTestClock } from '@/test/clock'
-import { renderApp } from '@/test/render'
+import { Shell } from '@/components/Shell'
+import { pageRoutes } from '@/routes'
+import { renderApp, renderRouted } from '@/test/render'
 import { server } from '@/test/server'
 import { AccountsPage } from '../AccountsPage'
 import { ConnectPage } from './ConnectPage'
@@ -403,5 +405,33 @@ describe('the checklist clock', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Start again' }))
     expect(done).toHaveBeenCalledWith('expired')
+  })
+})
+
+describe('breadcrumb trail', () => {
+  const inShell = (route: string) => renderRouted([{ element: <Shell />, children: pageRoutes }], { route })
+  const trail = () => screen.findByRole('navigation', { name: 'Breadcrumb' })
+
+  it('names the platform from the catalog the page loads', async () => {
+    mock()
+    inShell('/accounts/connect/p1')
+    await screen.findByLabelText(/Server/)
+    const nav = await trail()
+    expect(within(nav).getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/accounts')
+    expect(within(nav).getByRole('link', { name: 'Connect an account' })).toHaveAttribute('href', '/accounts/connect')
+    await waitFor(() => {
+      expect(within(nav).getByText('Pixelfed').parentElement).toHaveAttribute('aria-current', 'page')
+    })
+  })
+
+  it('stops at Connect an account for a platform the catalog does not have', async () => {
+    mock()
+    inShell('/accounts/connect/nope')
+    expect(await screen.findByText(/not available|unknown|no longer/i)).toBeInTheDocument()
+    const nav = await trail()
+    await waitFor(() => {
+      expect(within(nav).getAllByRole('listitem')).toHaveLength(2)
+    })
+    expect(within(nav).getByRole('link', { name: 'Connect an account' })).toBeInTheDocument()
   })
 })

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/kit/DangerZone'
@@ -30,14 +30,7 @@ export function AccountDetailPage() {
   if (account.isError) {
     // An account that is gone, or outside a delegate's limit, looks the same.
     const notFound = account.error instanceof ApiError && account.error.status === 404
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <EmptyState>{notFound ? t('accounts:notFound') : messageFor(account.error)}</EmptyState>
-        <Button asChild variant="outline">
-          <Link to="/accounts">{t('accounts:back')}</Link>
-        </Button>
-      </div>
-    )
+    return <EmptyState>{notFound ? t('accounts:notFound') : messageFor(account.error)}</EmptyState>
   }
   return <Detail account={account.data} />
 }

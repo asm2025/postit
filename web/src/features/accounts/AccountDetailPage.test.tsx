@@ -4,7 +4,9 @@ import { http, HttpResponse } from 'msw'
 import { Route, Routes, useLocation } from 'react-router'
 import { vi } from 'vitest'
 import { API, delegatedWorkspaceFixture, meFixture, ownWorkspaceFixture } from '@/test/fixtures'
-import { renderApp } from '@/test/render'
+import { Shell } from '@/components/Shell'
+import { renderApp, renderRouted } from '@/test/render'
+import { pageRoutes } from '@/routes'
 import { server } from '@/test/server'
 import { AccountDetailPage } from './AccountDetailPage'
 import type { Account, WritingStyle } from './queries'
@@ -49,7 +51,7 @@ function app() {
 }
 
 function mock(over: { account?: Account | 'missing' } = {}) {
-  const calls = { patch: vi.fn(), check: vi.fn(), put: vi.fn(), del: vi.fn() }
+  const calls = { patch: vi.fn(), check: vi.fn(), put: vi.fn(), del: vi.fn(), get: vi.fn() }
   server.use(
     http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())),
     http.get(`${API}/api/v1/platforms`, () =>
@@ -65,11 +67,12 @@ function mock(over: { account?: Account | 'missing' } = {}) {
       ]),
     ),
     http.get(`${API}/api/v1/platforms/:id/icon`, () => new Promise(() => undefined)),
-    http.get(`${API}/api/v1/accounts/:id`, () =>
-      over.account === 'missing'
+    http.get(`${API}/api/v1/accounts/:id`, () => {
+      calls.get()
+      return over.account === 'missing'
         ? HttpResponse.json({ code: 'not_found', status: 404, title: 'Not found' }, { status: 404 })
-        : HttpResponse.json(over.account ?? account),
-    ),
+        : HttpResponse.json(over.account ?? account)
+    }),
     http.get(`${API}/api/v1/accounts/:id/writing-style`, () => HttpResponse.json(style)),
     http.put(`${API}/api/v1/accounts/:id/writing-style`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
@@ -177,7 +180,8 @@ it('an account outside the limit is not found', async () => {
   mock({ account: 'missing' })
   renderApp(null, { routes: app(), route: `/accounts/${ID}`, ...delegated('publish', ['x']) })
   expect(await screen.findByText('Account not found')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Back to accounts' })).toHaveAttribute('href', '/accounts')
+  // The breadcrumb trail leads back to Accounts; the page has no link of its own.
+  expect(screen.queryByRole('link', { name: /^Back to/ })).toBeNull()
 })
 
 it('disconnect asks first and returns to the list', async () => {
@@ -208,5 +212,47 @@ describe('in a right-to-left language', () => {
     const { container } = renderApp(null, { routes: app(), route: `/accounts/${ID}` })
     await screen.findByRole('heading', { name: 'Shop', level: 1 })
     expect(container.querySelector('[class*="ml-"], [class*="mr-"]')).toBeNull()
+  })
+})
+
+describe('breadcrumb trail', () => {
+  const inShell = (route: string) => renderRouted([{ element: <Shell />, children: pageRoutes }], { route })
+  const trail = () => screen.findByRole('navigation', { name: 'Breadcrumb' })
+
+  it('names the account from the page read, with no request of its own', async () => {
+    const calls = mock()
+    inShell(`/accounts/${ID}`)
+    expect(await screen.findByRole('heading', { name: 'Shop', level: 1 })).toBeInTheDocument()
+    const nav = await trail()
+    await waitFor(() => {
+      expect(within(nav).getByText('Shop').parentElement).toHaveAttribute('aria-current', 'page')
+    })
+    expect(within(nav).getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/accounts')
+    expect(calls.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the generic name while the account loads', async () => {
+    mock()
+    inShell(`/accounts/${ID}`)
+    expect(within(await trail()).getByText('Account')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('wraps the name in bdi and keeps its full text in the title', async () => {
+    const long = 'Shop with a very long display name that goes on and on and on'
+    mock({ account: { ...account, display_name: long } })
+    inShell(`/accounts/${ID}`)
+    const nav = await trail()
+    const name = await within(nav).findByText(long)
+    expect(name.tagName).toBe('BDI')
+    expect(name.parentElement).toHaveAttribute('title', long)
+  })
+
+  it('stops at Accounts when the account is gone', async () => {
+    mock({ account: 'missing' })
+    inShell(`/accounts/${ID}`)
+    expect(await screen.findByText('Account not found')).toBeInTheDocument()
+    const nav = await trail()
+    expect(within(nav).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(nav).getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/accounts')
   })
 })

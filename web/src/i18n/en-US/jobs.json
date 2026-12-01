@@ -1,5 +1,8 @@
 {
   "title": "Jobs",
+  "crumb": {
+    "job": "Job"
+  },
   "nav": {
     "label": "Jobs sections",
     "dashboard": "Dashboard",

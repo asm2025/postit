@@ -17,12 +17,15 @@
 //! its constructor, and shares it with its clients through an `Arc`. The agent context does not
 //! change for this.
 //!
-//! The `testkit` feature adds [`testkit`]: fakes, test contexts, and a mock OAuth provider.
+//! The `testkit` feature adds [`testkit`]: fakes, test contexts, and a mock OAuth provider. The
+//! `mock-oauth` feature alone adds [`mock_oauth`], that provider's rules without a server.
 #![warn(missing_docs)]
 
 pub mod declare;
 pub mod error;
 pub mod http;
+#[cfg(feature = "mock-oauth")]
+pub mod mock_oauth;
 pub mod poll;
 #[cfg(feature = "testkit")]
 pub mod testkit;

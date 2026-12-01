@@ -11,7 +11,7 @@ Built so far: plan 02 (P1â€¦P11) and plan 03 through D3, D4a, D4b, and D4c (B3â€
 Things the code will not tell you:
 
 - The server's `email` and `telegram` features are on by default, so every build, production included, registers those agents; `--no-default-features` builds one with no agents. The drafter sits behind the default-on `ai` feature.
-- To try the scripted mock platforms, run `cargo dev` natively from `backend/` (alias for `cargo run --features mock-agent --`); the development Docker image builds with the mock; the server refuses to start in production with it compiled in.
+- To try the scripted mock platforms, run `cargo dev` natively from `backend/` (alias for `cargo run --features mock-agent --`); the development Docker image builds with the mock; the server refuses to start in production with it compiled in. The mock build also serves a development OAuth provider under `/dev/mock-oauth/` (an approval page, then token and revoke; `server/src/dev_oauth.rs`) that the `mock_oauth` platform connects through; its client secret is `POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET` in the development vault, so run `./vault.sh unpack` after pulling.
 - Zitadel's identity emails (verification, reset, and the rest, in English) are sent by postit through Zitadel's HTTP email provider webhook on an internal listener (`identity_mail`, port 44312), with the texts and branding applied by `cargo xtask zitadel-bootstrap` (`--check` verifies); the qa and production steps are the G1 checklist in `docs/deployment.md`.
 - Live tests are opt-in: `POSTIT_LIVE_TESTS=1` plus a per-provider key (for example `POSTIT_LIVE_GEMINI_KEY`).
 - Hosting is undecided; the image is host-neutral.

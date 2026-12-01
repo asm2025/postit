@@ -50,11 +50,7 @@ export function ConnectPage() {
   const chosen = id === undefined ? undefined : platforms.data.find((p) => p.platform === id)
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <PageHeader eyebrow={t('accounts:title')} title={t('accounts:connectPage.title')}>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/accounts">{t('accounts:back')}</Link>
-        </Button>
-      </PageHeader>
+      <PageHeader eyebrow={t('accounts:title')} title={t('accounts:connectPage.title')} />
       {id === undefined ? (
         <PlatformGrid platforms={platforms.data} />
       ) : chosen ? (

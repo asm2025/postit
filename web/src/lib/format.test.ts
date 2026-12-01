@@ -30,10 +30,17 @@ describe('greeting', () => {
 
 describe('formatBytes', () => {
   it('picks the largest unit that keeps the number above one', () => {
-    expect(formatBytes(0, 'en-US')).toBe('0 byte')
-    expect(formatBytes(1023, 'en-US')).toBe('1,023 byte')
+    expect(formatBytes(0, 'en-US')).toBe('0 bytes')
+    expect(formatBytes(1, 'en-US')).toBe('1 byte')
+    expect(formatBytes(2, 'en-US')).toBe('2 bytes')
+    expect(formatBytes(1023, 'en-US')).toBe('1,023 bytes')
     expect(formatBytes(1536, 'en-US')).toBe('1.5 kB')
     expect(formatBytes(5 * 1024 * 1024, 'en-US')).toBe('5 MB')
     expect(formatBytes(3 * 1024 ** 3, 'en-US')).toBe('3 GB')
+  })
+
+  it('moves up a unit when rounding reaches the next one', () => {
+    expect(formatBytes(1023.6, 'en-US')).toBe('1 kB')
+    expect(formatBytes(1024 * 1024 - 20, 'en-US')).toBe('1 MB')
   })
 })

@@ -152,10 +152,7 @@ test('the owner composes, checks, and saves a post with the picture and the camp
 test('a dry run ends published with simulated deliveries', async ({ browser }) => {
   const owner = await signedIn(browser, OWNER, ownerPassword())
   await owner.goto('/compose')
-  await owner
-    .getByRole('link', { name: POST })
-    .first()
-    .click()
+  await owner.getByRole('link', { name: POST }).first().click()
 
   await owner.getByRole('button', { name: 'Publish', exact: true }).click()
   const dialog = owner.getByRole('dialog', { name: 'Publish this post' })
@@ -177,10 +174,7 @@ test('a live publish scheduled two minutes ahead shows in the queue and ends pub
   const ahead = new Date(Date.now() + 2 * 60_000).toLocaleString('sv-SE', { timeZone: zone }) // YYYY-MM-DD HH:MM:SS
 
   await owner.goto('/compose')
-  await owner
-    .getByRole('link', { name: POST })
-    .first()
-    .click()
+  await owner.getByRole('link', { name: POST }).first().click()
   await owner.getByRole('button', { name: 'Publish', exact: true }).click()
   const dialog = owner.getByRole('dialog', { name: 'Publish this post' })
   await dialog.getByRole('radio', { name: 'Later' }).click()

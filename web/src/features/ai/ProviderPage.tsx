@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/kit/DangerZone'
@@ -41,14 +41,7 @@ export function ProviderPage() {
   if (provider.isError || provider.data.view !== 'owner') {
     const notFound = provider.isError && provider.error instanceof ApiError && provider.error.status === 404
     return (
-      <div className="flex flex-col items-start gap-3">
-        <EmptyState>
-          {notFound || !provider.isError ? t('ai:provider.notFound') : messageFor(provider.error)}
-        </EmptyState>
-        <Button asChild variant="outline">
-          <Link to="/ai">{t('ai:provider.back')}</Link>
-        </Button>
-      </div>
+      <EmptyState>{notFound || !provider.isError ? t('ai:provider.notFound') : messageFor(provider.error)}</EmptyState>
     )
   }
   return <Detail provider={provider.data} />

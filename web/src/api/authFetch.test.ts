@@ -80,6 +80,18 @@ describe('act-as', () => {
     expect(await (await fetchAs(at('/api/v1/accounts'))).text()).toBe('none')
   })
 
+  it("sends the workspace a request names itself, over the tab's", async () => {
+    const fetchAs = createAuthFetch(source(), echo, () => 'owner-1')
+    const named = new Request('http://api.test/api/v1/posts/p1', { headers: { 'X-Postit-Act-As': 'owner-2' } })
+    expect(await (await fetchAs(named)).text()).toBe('owner-2')
+  })
+
+  it('sends no workspace for a request that names an empty one, even when the tab is in a workspace', async () => {
+    const fetchAs = createAuthFetch(source(), echo, () => 'owner-1')
+    const own = new Request('http://api.test/api/v1/posts/p1', { headers: { 'X-Postit-Act-As': '' } })
+    expect(await (await fetchAs(own)).text()).toBe('none')
+  })
+
   it('keeps the same owner on the retry after a renewal', async () => {
     let owner: string | null = 'owner-1'
     const sent: (string | null)[] = []

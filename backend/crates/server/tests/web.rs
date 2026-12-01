@@ -102,6 +102,7 @@ async fn reserved_prefixes_never_get_the_spa_fallback() {
     for path in [
         "/api/v1/nope",
         "/api",
+        "/dev/mock-oauth/authorize",
         "/docs/x",
         "/health",
         "/ready",
@@ -128,9 +129,15 @@ async fn dispatch_sends_reserved_paths_to_the_api_router() {
     let app = dispatch(api, router(dir.path(), cfg()));
     let (status, _, body) = get_path(&app, "/health").await;
     assert_eq!((status, body.as_str()), (StatusCode::OK, "ok"));
-    let (status, headers, _) = get_path(&app, "/api/v1/nope").await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(headers[header::CONTENT_TYPE], "application/problem+json");
+    for path in ["/api/v1/nope", "/dev/mock-oauth/authorize"] {
+        let (status, headers, _) = get_path(&app, path).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(
+            headers[header::CONTENT_TYPE],
+            "application/problem+json",
+            "{path}"
+        );
+    }
     let (status, _, body) = get_path(&app, "/users/1").await;
     assert_eq!(
         (status, body.as_str()),

@@ -108,6 +108,17 @@ function withoutOptions(patch: PostOverride | undefined): PostOverride {
   return rest
 }
 
+/** `patch` without the fields that say what the shared post already says. */
+function differingFrom(shared: Pick<BaseFields, 'text' | 'link' | 'tags'>, patch: PostOverride): PostOverride {
+  const out = { ...patch }
+  if (out.text !== undefined && out.text === shared.text) delete out.text
+  if (out.link !== undefined && out.link === shared.link) delete out.link
+  const sameTags = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((t, i) => t === b[i])
+  if (out.tags && sameTags(out.tags, shared.tags)) delete out.tags
+  return out
+}
+
 function baseOf(post: PostDto): BaseFields {
   return {
     text: post.text,
@@ -225,18 +236,23 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
         if (!action.sent.includes(account) && !(account in overrides)) overrides[account] = pinnedTo(state.base)
       }
       const { text, link, tags } = action.draft.post
+      const shared = { text, link: link ?? null, tags: tags ?? [] }
+      const empty = new Set<string>()
       for (const [account, patch] of Object.entries(action.draft.overrides)) {
         // A target removed while the draft was being written gets nothing: no save would ever write or clear it.
         if (!state.targets.includes(account)) continue
-        overrides[account] = {
-          patch: withoutOptions(patch),
+        const own = {
+          patch: differingFrom(shared, withoutOptions(patch)),
           options: account in overrides ? overrides[account].options : {},
         }
+        // An override that repeats the shared post says nothing: the account uses the shared post.
+        if (Object.keys(own.patch).length > 0 || Object.keys(own.options).length > 0) overrides[account] = own
+        else empty.add(account)
       }
       return {
         ...state,
         base: { ...state.base, text, link: link ?? null, tags: tags ?? [], disclose_ai_generated: true },
-        overrides,
+        overrides: pick(overrides, (account) => !empty.has(account)),
         generationId: action.generationId,
         beforeDraft: {
           base: structuredClone(state.base),

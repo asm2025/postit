@@ -7,7 +7,6 @@ import { EmptyState } from '@/components/kit/EmptyState'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { PageHeader } from '@/components/kit/PageHeader'
 import { columnHelper } from '@/components/kit/tableColumns'
-import { Button } from '@/components/ui/button'
 import { useGranted } from '@/features/delegations/queries'
 import { useMe } from '@/features/me/useMe'
 import { createdByLabel } from '@/features/queue/createdBy'
@@ -113,11 +112,7 @@ export function HistoryPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader eyebrow={t('ai:title')} title={t('ai:history.title')}>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/ai">{t('ai:history.back')}</Link>
-        </Button>
-      </PageHeader>
+      <PageHeader eyebrow={t('ai:title')} title={t('ai:history.title')} />
       {generations.isError ? (
         <ErrorText error={messageFor(generations.error)} />
       ) : (
