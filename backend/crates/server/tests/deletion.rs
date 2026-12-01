@@ -17,6 +17,11 @@ fn settings(root: &Path) -> Settings {
         ("POSTIT__DATABASE__USERNAME", "unused"),
         ("POSTIT__DATABASE__PASSWORD", "unused"),
         ("POSTIT__AUDIT__PSEUDONYM_KEY", "deletion-test-key"),
+        // The secret the development vault supplies for `[platforms.mock_oauth]`.
+        (
+            "POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET",
+            "deletion-test-oauth-secret",
+        ),
         (
             "POSTIT__IDENTITY_MAIL__SIGNING_KEY",
             "identity-mail-test-key-0123456789",

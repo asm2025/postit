@@ -10,8 +10,9 @@
 //! - [`MockAgent::broadcast`] (`mock`): posts to an audience, connected with pasted
 //!   credentials.
 //! - [`MockAgent::direct`] (`mock_direct`): sends to individual recipients, same credentials.
-//! - [`MockAgent::oauth`] (`mock_oauth`): `mock` connected through an OAuth provider, for tests
-//!   against the agent kit's `MockOAuthProvider`. It is not registered in a running server.
+//! - [`MockAgent::oauth`] (`mock_oauth`): `mock` connected through an OAuth provider. A running
+//!   development server registers it against the provider it serves itself (`postit-server`'s
+//!   `dev_oauth`); tests point it at the agent kit's `MockOAuthProvider`.
 //!
 //! # OAuth hooks
 //!

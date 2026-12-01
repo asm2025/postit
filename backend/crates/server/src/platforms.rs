@@ -15,18 +15,6 @@ pub use postit_oauth::catalog::{
     Availability, PlatformConfigs, availability, resolve_platform_configs,
 };
 
-/// The OAuth callback a platform's developer app must register:
-/// `{public_url}/api/v1/platforms/{id}/oauth/callback`, keeping any base path.
-#[must_use]
-pub fn oauth_redirect_uri(public_url: &Url, id: &PlatformId) -> Url {
-    let mut url = public_url.clone();
-    let base = url.path().trim_end_matches('/').to_owned();
-    url.set_path(&format!("{base}/api/v1/platforms/{id}/oauth/callback"));
-    url.set_query(None);
-    url.set_fragment(None);
-    url
-}
-
 /// What the vault and platform startup step needs.
 pub struct PlatformStartup<'a> {
     /// The configured vault.
@@ -87,7 +75,7 @@ pub async fn check_vault_and_platforms(
         if matches!(d.connect, ConnectMethod::OAuth(_)) {
             tracing::info!(
                 platform = %d.platform,
-                redirect_uri = %oauth_redirect_uri(startup.public_url, &d.platform),
+                redirect_uri = %postit_oauth::redirect_uri(startup.public_url, &d.platform),
                 "register this OAuth redirect URI with the platform's developer app"
             );
         }
@@ -101,8 +89,6 @@ mod tests {
     use postit_core::PlatformId;
     use url::Url;
 
-    use super::*;
-
     fn id(s: &str) -> PlatformId {
         PlatformId::new(s).unwrap()
     }
@@ -111,17 +97,17 @@ mod tests {
     fn redirect_uri_keeps_base_path() {
         let base = Url::parse("https://h/x/").unwrap();
         assert_eq!(
-            oauth_redirect_uri(&base, &id("tiktok")).as_str(),
+            postit_oauth::redirect_uri(&base, &id("tiktok")).as_str(),
             "https://h/x/api/v1/platforms/tiktok/oauth/callback"
         );
         let root = Url::parse("https://h").unwrap();
         assert_eq!(
-            oauth_redirect_uri(&root, &id("tiktok")).as_str(),
+            postit_oauth::redirect_uri(&root, &id("tiktok")).as_str(),
             "https://h/api/v1/platforms/tiktok/oauth/callback"
         );
         let no_slash = Url::parse("https://h/x").unwrap();
         assert_eq!(
-            oauth_redirect_uri(&no_slash, &id("tiktok")).as_str(),
+            postit_oauth::redirect_uri(&no_slash, &id("tiktok")).as_str(),
             "https://h/x/api/v1/platforms/tiktok/oauth/callback"
         );
     }

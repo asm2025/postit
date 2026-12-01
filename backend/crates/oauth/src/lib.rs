@@ -27,6 +27,8 @@ pub mod testkit;
 pub use catalog::{Availability, PlatformCatalog, PlatformConfigs, QUOTA_KEY, ResolvedPlatform};
 pub use connect::{AccountChange, Confirmed, ConnectId, CredentialCheck};
 pub use disconnect::{DisconnectHook, DisconnectOutcome, NativeCleanup};
+// The one function that builds an OAuth callback URL, and the join it and the development provider share.
+pub use engine::{join_under, redirect_uri};
 pub use error::AccountError;
 pub use flow::{CallbackCode, CallbackParams, OAuthStart, PendingSummary, PendingView};
 pub use import::{ImportRow, ImportStatus};

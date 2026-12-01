@@ -4,6 +4,9 @@
 
 /// Wiring of settings into services, per role.
 pub mod compose;
+/// The development OAuth provider behind the `mock_oauth` platform.
+#[cfg(feature = "mock-agent")]
+pub mod dev_oauth;
 /// The `healthcheck` subcommand used by container health checks.
 pub mod healthcheck;
 /// Platform configuration, availability, and the vault startup step.
@@ -271,8 +274,9 @@ fn refuse_injected_agents(env: Environment, injected: bool) -> anyhow::Result<()
 }
 
 /// [`start`] over `agents` instead of the compiled-in ones, so a test can serve an agent the
-/// build does not register (the test-only `mock_oauth`). `None` is the compiled-in set. A test
-/// seam, hidden from the docs: production refuses an injected registry.
+/// build registers differently: `d3_flow` swaps the compiled-in `mock_oauth` (which connects
+/// through the development provider) for one pointed at a scripted provider. `None` is the
+/// compiled-in set. A test seam, hidden from the docs: production refuses an injected registry.
 ///
 /// # Errors
 ///
@@ -447,11 +451,14 @@ async fn start_inner(
             Arc::clone(&readiness),
             &mut background,
         );
-        let router = shared_port(
-            api_router(state),
-            web_router.as_ref(),
-            web_listener.is_some(),
-        );
+        let api = api_router(state);
+        // The development OAuth provider's routes carry their own layers, outside the API's authentication.
+        #[cfg(feature = "mock-agent")]
+        let api = match dev_oauth::router(&settings)? {
+            Some(dev) => api.merge(dev),
+            None => api,
+        };
+        let router = shared_port(api, web_router.as_ref(), web_listener.is_some());
         tasks.spawn(serve::serve(
             listener,
             router,
