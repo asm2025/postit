@@ -1,6 +1,7 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { useApi } from '@/api/ApiContext'
+import { useCachedQuery } from '@/api/cachedQuery'
 import { ensureOk, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import type { components } from '@/api/schema'
@@ -81,7 +82,7 @@ export function useAiProvider(id: string | undefined) {
 /** The provider `useAiProvider` loaded, read from the cache: it never sends a request. */
 export function useAiProviderCached(id: string) {
   const key = useWsKey()
-  return useQuery<AiProvider>({ queryKey: providerKey(key, id), queryFn: skipToken, retry: false })
+  return useCachedQuery<AiProvider>(providerKey(key, id))
 }
 
 /**

@@ -115,6 +115,43 @@ describe('ComposerPage', () => {
       expect(here(router)).toBe('/compose/p-9')
     })
 
+    it('the switch adds no history entry: Back leaves the post', async () => {
+      postOf(OWNER)
+      const user = userEvent.setup()
+      const { router } = renderRouted(routes, { route: '/compose', workspaces })
+      await act(() => router.navigate('/compose/p-9'))
+
+      await user.click(await screen.findByRole('button', { name: "Switch to Olive Owner's workspace" }))
+      expect(await screen.findByDisplayValue('Hers')).toBeInTheDocument()
+
+      await act(() => router.navigate(-1))
+      expect(here(router)).toBe('/compose')
+    })
+
+    it('a grant that ended on a workspace it looked in leaves the active one alone', async () => {
+      const ENDED = '0000000e-0000-7000-8000-00000000000e'
+      mockPostsServer()
+      server.use(
+        http.get(`${API}/api/v1/posts/p-9`, ({ request }) =>
+          request.headers.get('X-Postit-Act-As') === ENDED
+            ? HttpResponse.json(
+                { code: 'delegation_invalid', status: 403 },
+                { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+              )
+            : HttpResponse.json(problem, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }),
+        ),
+      )
+      renderRouted(routes, {
+        route: '/compose/p-9',
+        actAs: OWNER,
+        workspaces: [...workspaces, delegatedWorkspaceFixture(ENDED)],
+      })
+
+      expect(await screen.findByText('That post no longer exists.')).toBeInTheDocument()
+      expect(getActAs()).toBe(OWNER)
+      expect(screen.queryByText(/access to that workspace ended/i)).toBeNull()
+    })
+
     it("offers the user's own workspace when the tab is in a delegated one", async () => {
       postOf(null)
       const user = userEvent.setup()

@@ -18,9 +18,23 @@ function rowStatus(importDto: AccountImport, row: Row): Row['status'] | 'connect
   return importDto.commit && row.status === 'ok' && row.account_ids.length > 0 ? 'connected' : row.status
 }
 
-/** The label of a count: once a connecting run has finished, its `ok` rows are the connected ones. */
-function countStatus(importDto: AccountImport, status: Row['status']): Row['status'] | 'connected' {
-  return importDto.commit && importDto.status === 'completed' && status === 'ok' ? 'connected' : status
+type Shown = ReturnType<typeof rowStatus>
+
+/** The count badges, in order: `connected` reads next to `ok`, the rows a connecting run has not reached yet. */
+const SHOWN: Shown[] = IMPORT_STATUSES.flatMap((s): Shown[] => (s === 'ok' ? ['connected', 'ok'] : [s]))
+
+/**
+ * How many rows read each way, counted from the rows with the same rule the table uses, so a badge and the
+ * rows under it never disagree. The server's counts are the same tally of `status`, which cannot tell a row
+ * a connecting run has connected from one it has not reached.
+ */
+function shownCounts(importDto: AccountImport): Map<Shown, number> {
+  const counts = new Map<Shown, number>()
+  for (const r of importDto.rows) {
+    const s = rowStatus(importDto, r)
+    counts.set(s, (counts.get(s) ?? 0) + 1)
+  }
+  return counts
 }
 
 const translate = i18next.t.bind(i18next) as (key: string, params?: object) => string
@@ -38,6 +52,7 @@ export function ImportReport({ importDto, fields }: { importDto: AccountImport; 
   const list = useListParams()
   const rows = importDto.rows
   const shown = rows.slice((list.page - 1) * list.pageSize, list.page * list.pageSize)
+  const counts = useMemo(() => shownCounts(importDto), [importDto])
 
   const columns = useMemo(() => {
     const col = columnHelper<Row>()
@@ -89,10 +104,10 @@ export function ImportReport({ importDto, fields }: { importDto: AccountImport; 
         {t('import.report')}
       </h2>
       <ul className="flex flex-wrap gap-2" aria-label={t('import.counts')}>
-        {IMPORT_STATUSES.filter((s) => (importDto.counts[s] ?? 0) > 0).map((s) => (
+        {SHOWN.filter((s) => (counts.get(s) ?? 0) > 0).map((s) => (
           <li key={s}>
             <Badge variant="secondary">
-              {t(`importStatus.${countStatus(importDto, s)}`)}: {number(importDto.counts[s] ?? 0)}
+              {t(`importStatus.${s}`)}: {number(counts.get(s) ?? 0)}
             </Badge>
           </li>
         ))}

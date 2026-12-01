@@ -10,7 +10,12 @@ export interface WorkspaceValue {
   workspaceKey: string
   workspaces: WorkspaceDto[]
   current: WorkspaceDto | undefined
-  switchTo: (owner: string | null) => void
+  /**
+   * Acts for `owner` (null: the user's own workspace). A page that cannot carry over to the next workspace goes
+   * to the home page, unless `stay` is set: the caller then keeps the address or moves the tab itself, so the
+   * switch adds no history entry of its own.
+   */
+  switchTo: (owner: string | null, options?: { stay?: boolean }) => void
   /** Why the tab was sent back to the own workspace, until dismissed. */
   endedNotice: string | null
   clearEndedNotice: () => void

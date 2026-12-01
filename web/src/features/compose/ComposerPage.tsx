@@ -356,7 +356,9 @@ export function ComposerRoute() {
   }
   const id = param === 'new' ? null : param
   const post = usePost(id)
-  const missing = post.isError && post.error instanceof ApiError && post.error.status === 404
+  // Only a post never loaded is missing: a later refetch that fails keeps the copy on screen.
+  const missing =
+    id !== null && !post.data && post.isError && post.error instanceof ApiError && post.error.status === 404
   // A link opened in a new tab starts in the user's own workspace: look for the post in the others before
   // saying it is gone.
   const elsewhere = usePostElsewhere(id, missing)

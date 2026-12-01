@@ -1,6 +1,7 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useApi } from '@/api/ApiContext'
+import { useCachedQuery } from '@/api/cachedQuery'
 import { unwrap, unwrapWithEtag } from '@/api/client'
 import type { components } from '@/api/schema'
 import { sleep, useClock } from '@/lib/clock'
@@ -96,7 +97,7 @@ export function usePublishJob(id: string) {
  */
 export function usePublishJobCached(id: string) {
   const key = useWsKey()
-  return useQuery<TaggedJob>({ queryKey: jobKey(key, id), queryFn: skipToken, retry: false })
+  return useCachedQuery<TaggedJob>(jobKey(key, id))
 }
 
 function useRefresh() {

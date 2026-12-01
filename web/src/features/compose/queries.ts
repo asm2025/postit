@@ -1,6 +1,8 @@
-import { keepPreviousData, skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
+import { useCachedQuery } from '@/api/cachedQuery'
 import { ensureOk, unwrap, unwrapWithEtag } from '@/api/client'
+import { ApiError } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { useWsKey, wsKey } from '@/workspace/keys'
 import { useWorkspace, type WorkspaceDto } from '@/workspace/context'
@@ -52,13 +54,16 @@ export function usePost(id: string | null) {
  */
 export function usePostCached(id: string | null) {
   const key = useWsKey()
-  return useQuery<TaggedPost>({ queryKey: postKey(key, id), queryFn: skipToken, retry: false })
+  return useCachedQuery<TaggedPost>(postKey(key, id))
 }
 
 /**
  * Which other workspace of the user's holds the post `id`, once the active one has answered that it has none:
  * a link opened in a new tab starts in the user's own workspace, whichever one the post is in. Each workspace is
  * looked in by naming it on the request (`''` is the user's own), one read each, never retried.
+ *
+ * A refusal from the API is the answer "not here" and stays inside the probe: the app-wide error handling would
+ * read a `delegation_invalid` from a workspace named here as the end of the active one's grant.
  */
 export function usePostElsewhere(
   id: string | null,
@@ -77,18 +82,23 @@ export function usePostElsewhere(
         retry: false,
         staleTime: Infinity,
         queryFn: async () => {
-          await unwrap(
-            api.GET('/api/v1/posts/{id}', {
-              params: { path: { id: id ?? '' } },
-              headers: { 'X-Postit-Act-As': owner },
-            }),
-          )
-          return true
+          try {
+            await unwrap(
+              api.GET('/api/v1/posts/{id}', {
+                params: { path: { id: id ?? '' } },
+                headers: { 'X-Postit-Act-As': owner },
+              }),
+            )
+            return true
+          } catch (error) {
+            if (error instanceof ApiError) return false
+            throw error
+          }
         },
       }
     }),
   })
-  const at = looks.findIndex((look) => look.isSuccess)
+  const at = looks.findIndex((look) => look.data === true)
   return {
     workspace: at === -1 ? undefined : others[at],
     searching: enabled && at === -1 && looks.some((look) => look.isFetching || look.isPending),

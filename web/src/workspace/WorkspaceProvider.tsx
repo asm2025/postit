@@ -57,11 +57,11 @@ export function WorkspaceScope({ children }: { children: ReactNode }) {
   }, [qc])
 
   const switchTo = useCallback(
-    (owner: string | null) => {
+    (owner: string | null, { stay = false }: { stay?: boolean } = {}) => {
       dropWorkspaceData()
       setActAs(owner)
       setGeneration((g) => g + 1)
-      if (!keepsOnSwitch(path.current)) void navigate('/')
+      if (!stay && !keepsOnSwitch(path.current)) void navigate('/')
     },
     [dropWorkspaceData, navigate],
   )

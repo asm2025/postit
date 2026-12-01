@@ -143,6 +143,13 @@
     }
   },
   "importMalformed": "This row does not have the same number of columns as the header.",
+  "importExpected": {
+    "text": "text",
+    "integer": "a whole number",
+    "choice": "one of the listed choices",
+    "boolean": "true or false",
+    "datetime": "a date and time"
+  },
   "importStatus": {
     "ok": "Ready to connect",
     "connected": "Connected",

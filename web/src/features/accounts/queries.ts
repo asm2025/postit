@@ -1,5 +1,6 @@
-import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
+import { useCachedQuery } from '@/api/cachedQuery'
 import { ensureOk, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
 import { useWsKey } from '@/workspace/keys'
@@ -75,7 +76,7 @@ export function useAccount(id: string) {
 /** The account `useAccount` loaded, read from the cache: it never sends a request. */
 export function useAccountCached(id: string) {
   const key = useWsKey()
-  return useQuery<Account>({ queryKey: accountKey(key, id), queryFn: skipToken, retry: false })
+  return useCachedQuery<Account>(accountKey(key, id))
 }
 
 /** The owner's actions on an account. The routes are owner-only: a delegate never gets to call them. */

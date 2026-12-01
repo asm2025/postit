@@ -360,6 +360,33 @@ it('a 1,000-row report renders and paginates', async () => {
   expect(within(second).getByText('22')).toBeInTheDocument()
 })
 
+it('while a connecting run goes, the badges count the rows as the table shows them', async () => {
+  const row = (n: number, connected: boolean) => ({
+    row: n,
+    line: n + 1,
+    status: 'ok' as const,
+    violations: [],
+    field: null,
+    account_ids: connected ? ['0000000c-0000-7000-8000-00000000000c'] : [],
+    display_name_ignored: false,
+  })
+  mock({
+    get: () =>
+      dto({
+        commit: true,
+        status: 'processing',
+        rows_total: 3,
+        rows_done: 3,
+        counts: { ok: 3 },
+        rows: [row(1, true), row(2, true), row(3, false)],
+      }),
+  })
+  renderApp(<ImportPage />, { route: `/?import=${ID}` })
+  const counts = await screen.findByRole('list', { name: 'Rows by result' })
+  expect(within(counts).getByText('Connected: 2')).toBeInTheDocument()
+  expect(within(counts).getByText('Ready to connect: 1')).toBeInTheDocument()
+})
+
 it('malformed rows read in words', async () => {
   mock({
     get: () =>

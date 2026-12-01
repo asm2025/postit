@@ -50,10 +50,11 @@ const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as c
  * its long form would put "gigabytes" next to the short "GB" of the larger sizes.
  */
 export function formatBytes(bytes: number, locale: AppLocale): string {
-  let value = Math.max(0, bytes)
-  if (value < 1024) return i18next.t('format.bytes', { count: Math.round(value), lng: locale })
+  let value = Math.max(0, Math.round(bytes))
+  if (value < 1024) return i18next.t('format.bytes', { count: value, lng: locale })
   let unit = 0
-  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+  // Compared as shown (one decimal), so 1023.96 KB reads "1 MB", not "1,024 KB".
+  while (Math.round(value * 10) / 10 >= 1024 && unit < BYTE_UNITS.length - 1) {
     value /= 1024
     unit += 1
   }

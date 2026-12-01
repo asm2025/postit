@@ -1,6 +1,7 @@
-import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useApi } from '@/api/ApiContext'
+import { useCachedQuery } from '@/api/cachedQuery'
 import { unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
 
@@ -24,7 +25,7 @@ export function usePlatforms() {
 
 /** The platform list `usePlatforms` loaded, read from the cache: it never sends a request. */
 export function usePlatformsCached() {
-  return useQuery<Platform[]>({ queryKey: PLATFORMS_KEY, queryFn: skipToken })
+  return useCachedQuery<Platform[]>(PLATFORMS_KEY)
 }
 
 /** One platform of that list, or undefined while it loads or when the deployment does not offer it. */

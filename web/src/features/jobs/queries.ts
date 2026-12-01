@@ -1,5 +1,6 @@
-import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
+import { useCachedQuery } from '@/api/cachedQuery'
 import { ensureOk, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
 
@@ -63,7 +64,7 @@ export function useJob(id: string) {
 
 /** The job `useJob` loaded, read from the cache: it never sends a request and never polls. */
 export function useJobCached(id: string) {
-  return useQuery<JobDetail>({ queryKey: jobKey(id), queryFn: skipToken, retry: false })
+  return useCachedQuery<JobDetail>(jobKey(id))
 }
 
 export function useJobStats({
