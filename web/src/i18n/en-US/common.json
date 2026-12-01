@@ -78,6 +78,8 @@
   },
   "format": {
     "justNow": "just now",
+    "bytes_one": "{{count, number}} byte",
+    "bytes_other": "{{count, number}} bytes",
     "greeting": {
       "workingLate": "Working late",
       "morning": "Good morning",

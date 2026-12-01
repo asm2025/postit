@@ -13,7 +13,11 @@ function withToken(request: Request, token: string | null, owner: string | null)
   const next = new Request(request)
   next.headers.set('Accept-Language', currentLocale())
   if (token) next.headers.set('Authorization', `Bearer ${token}`)
-  if (owner && needsActAs(request.url)) next.headers.set('X-Postit-Act-As', owner)
+  const named = request.headers.get('X-Postit-Act-As')
+  if (named !== null) {
+    // A request that names its workspace is looking in one the tab is not in: `''` is the user's own.
+    if (named === '') next.headers.delete('X-Postit-Act-As')
+  } else if (owner && needsActAs(request.url)) next.headers.set('X-Postit-Act-As', owner)
   return next
 }
 

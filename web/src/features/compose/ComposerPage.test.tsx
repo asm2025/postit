@@ -84,6 +84,65 @@ describe('ComposerPage', () => {
     })
   })
 
+  describe('a post that is in another workspace', () => {
+    const OWNER = '0000000a-0000-7000-8000-00000000000a'
+    const workspaces = [ownWorkspaceFixture(), delegatedWorkspaceFixture(OWNER)]
+    const problem = { code: 'not_found', status: 404 }
+
+    /** The post exists in the workspace of `owner` (null: the user's own) and nowhere else. */
+    function postOf(owner: string | null) {
+      mockPostsServer()
+      server.use(
+        http.get(`${API}/api/v1/posts/p-9`, ({ request }) =>
+          request.headers.get('X-Postit-Act-As') === owner
+            ? HttpResponse.json(postFixture({ id: 'p-9', text: 'Hers' }), { headers: { ETag: '"v1-x"' } })
+            : HttpResponse.json(problem, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }),
+        ),
+      )
+    }
+
+    it('offers the switch to the workspace the post is in, then opens it there', async () => {
+      postOf(OWNER)
+      const user = userEvent.setup()
+      const { router } = renderRouted(routes, { route: '/compose/p-9', workspaces })
+
+      expect(await screen.findByText("That post is in Olive Owner's workspace.")).toBeInTheDocument()
+      expect(screen.queryByText('That post no longer exists.')).toBeNull()
+      await user.click(screen.getByRole('button', { name: "Switch to Olive Owner's workspace" }))
+
+      expect(await screen.findByDisplayValue('Hers')).toBeInTheDocument()
+      expect(getActAs()).toBe(OWNER)
+      expect(here(router)).toBe('/compose/p-9')
+    })
+
+    it("offers the user's own workspace when the tab is in a delegated one", async () => {
+      postOf(null)
+      const user = userEvent.setup()
+      renderRouted(routes, { route: '/compose/p-9', workspaces, actAs: OWNER })
+
+      expect(await screen.findByText('That post is in your own workspace.')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Switch to my workspace' }))
+
+      expect(await screen.findByDisplayValue('Hers')).toBeInTheDocument()
+      expect(getActAs()).toBeNull()
+    })
+
+    it('says the post is gone when no workspace has it', async () => {
+      postOf('00000000-0000-7000-8000-0000000000ff')
+      renderRouted(routes, { route: '/compose/p-9', workspaces })
+
+      expect(await screen.findByText('That post no longer exists.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Switch to/ })).toBeNull()
+    })
+
+    it('says the post is gone when there is only one workspace to look in', async () => {
+      postOf(OWNER)
+      renderRouted(routes, { route: '/compose/p-9', workspaces: [ownWorkspaceFixture()] })
+
+      expect(await screen.findByText('That post no longer exists.')).toBeInTheDocument()
+    })
+  })
+
   describe('breadcrumb trail', () => {
     const shell = [{ element: <Shell />, children: pageRoutes }]
     const trail = () => screen.findByRole('navigation', { name: 'Breadcrumb' })

@@ -32,7 +32,8 @@ import { useValidation } from './useValidation'
 import { ValidationSection } from './ValidationSection'
 import type { Violation } from '@/components/kit/ViolationList'
 import { UnsavedPanel } from './UnsavedPanel'
-import { useDeletePost, usePost } from './queries'
+import { PostElsewhere } from './PostElsewhere'
+import { useDeletePost, usePost, usePostElsewhere } from './queries'
 
 /** The save error that needs words and a way out of its own: the post is still being published. */
 function SaveProblem({ error, postId }: { error: unknown; postId: string | null }) {
@@ -355,10 +356,15 @@ export function ComposerRoute() {
   }
   const id = param === 'new' ? null : param
   const post = usePost(id)
+  const missing = post.isError && post.error instanceof ApiError && post.error.status === 404
+  // A link opened in a new tab starts in the user's own workspace: look for the post in the others before
+  // saying it is gone.
+  const elsewhere = usePostElsewhere(id, missing)
 
   if (id !== null && !post.data) {
     if (post.isError) {
-      const missing = post.error instanceof ApiError && post.error.status === 404
+      if (missing && elsewhere.searching) return <Loading />
+      if (missing && elsewhere.workspace) return <PostElsewhere workspace={elsewhere.workspace} />
       return (
         <ErrorScreen
           message={missing ? t('page.notFound') : messageFor(post.error)}

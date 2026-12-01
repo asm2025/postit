@@ -163,3 +163,36 @@ it('a notice with no page yet leaves the user on the list', async () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/notifications in own')
   })
 })
+
+it('lists the newest notification first, whatever order the answer came in', async () => {
+  const old = (id: string, day: number) =>
+    notificationFixture('account_needs_reconnect', { id, created_at: `2026-11-${String(day)}T10:00:00Z` })
+  mock([
+    old('n1', 10),
+    old('n2', 11),
+    old('n3', 12),
+    old('n4', 13),
+    old('n5', 14),
+    notificationFixture('delegation_changed', { id: 'n-new', created_at: '2026-11-25T10:00:00Z' }),
+  ])
+  const user = userEvent.setup()
+  renderApp(null, { routes: app() })
+  await user.click(await screen.findByRole('button', { name: /^Notifications/ }))
+  const items = await screen.findAllByRole('button', { name: /Reconnect an account|Shared access changed/ })
+  expect(items).toHaveLength(6)
+  expect(items[0]).toHaveTextContent('Shared access changed')
+  expect(items[5]).toHaveTextContent('Reconnect an account')
+})
+
+it('keeps the order of notifications made in the same instant', async () => {
+  const at = '2026-11-20T10:00:00Z'
+  mock([
+    notificationFixture('delegation_changed', { id: 'n-a', created_at: at }),
+    notificationFixture('account_needs_reconnect', { id: 'n-b', created_at: at }),
+  ])
+  const user = userEvent.setup()
+  renderApp(null, { routes: app() })
+  await user.click(await screen.findByRole('button', { name: /^Notifications/ }))
+  const items = await screen.findAllByRole('button', { name: /Reconnect an account|Shared access changed/ })
+  expect(items[0]).toHaveTextContent('Shared access changed')
+})

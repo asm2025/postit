@@ -187,6 +187,45 @@ describe('composer state', () => {
     expect(changedOverrides(state)).toEqual({ put: ['a1'], remove: [] })
   })
 
+  it('applyDraft drops an override that says what the shared post says, so the account uses the shared post', () => {
+    const state = run(loaded({ text: 'old', targets: ['a1', 'a2'] }), {
+      type: 'applyDraft',
+      draft: draft({ overrides: { a1: { text: 'AI text', tags: ['ai'], link: null }, a2: { text: 'for a2' } } }),
+      generationId: 'g1',
+      sent: ['a1', 'a2'],
+    })
+
+    expect(state.overrides.a1).toBeUndefined()
+    expect(state.overrides.a2.patch).toEqual({ text: 'for a2' })
+    expect(changedOverrides(state)).toEqual({ put: ['a2'], remove: [] })
+  })
+
+  it('applyDraft keeps only the override fields that differ from the shared post', () => {
+    const state = run(loaded({ text: 'old', targets: ['a1'] }), {
+      type: 'applyDraft',
+      draft: draft({ overrides: { a1: { text: 'AI text', tags: ['other'] } } }),
+      generationId: 'g1',
+      sent: ['a1'],
+    })
+
+    expect(state.overrides.a1.patch).toEqual({ tags: ['other'] })
+  })
+
+  it('applyDraft keeps an account that has its own options even when its text matches the shared post', () => {
+    const state = run(
+      loaded({ text: 'old', targets: ['a1'] }),
+      { type: 'setOverride', account: 'a1', override: { patch: {}, options: { board: 'b' } } },
+      {
+        type: 'applyDraft',
+        draft: draft({ overrides: { a1: { text: 'AI text' } } }),
+        generationId: 'g1',
+        sent: ['a1'],
+      },
+    )
+
+    expect(state.overrides.a1).toEqual({ patch: {}, options: { board: 'b' } })
+  })
+
   it('saved records the generation', () => {
     const state = run(
       loaded(),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
@@ -147,9 +147,7 @@ export function PublishDialog({
   )
   // Once shown, the picker stays for this dialog: saving a zone must not hide the zone in force.
   const [showZone, setShowZone] = useState(false)
-  useEffect(() => {
-    if (prefilled) setShowZone(true)
-  }, [prefilled])
+  if (prefilled && !showZone) setShowZone(true)
 
   const nativeFits = (account: Account) => {
     const descriptor = platforms.data?.find((p) => p.platform === account.platform)

@@ -11,7 +11,7 @@ export function useFormat() {
   return {
     locale,
     number: (n: number): string => new Intl.NumberFormat(tag).format(n),
-    bytes: (n: number): string => formatBytes(n, tag),
+    bytes: (n: number): string => formatBytes(n, locale),
     date: (iso: string, opts: Intl.DateTimeFormatOptions = { dateStyle: 'medium' }): string =>
       new Intl.DateTimeFormat(tag, opts).format(new Date(iso)),
     dateTime: (iso: string): string =>

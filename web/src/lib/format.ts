@@ -44,15 +44,20 @@ export function dateLabel(locale: AppLocale, now: Date = new Date()): string {
 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
 
-/** A size in the largest unit that keeps it above one, binary steps ("1.5 MB"), in the given locale. */
-export function formatBytes(bytes: number, localeTag: string): string {
+/**
+ * A size in the largest unit that keeps it above one, binary steps ("1.5 MB"), in the given locale. Below a
+ * kilobyte the unit is a translated plural ("1 byte", "0 bytes"): `Intl` has no plural short form for it, and
+ * its long form would put "gigabytes" next to the short "GB" of the larger sizes.
+ */
+export function formatBytes(bytes: number, locale: AppLocale): string {
   let value = Math.max(0, bytes)
+  if (value < 1024) return i18next.t('format.bytes', { count: Math.round(value), lng: locale })
   let unit = 0
   while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
     value /= 1024
     unit += 1
   }
-  return new Intl.NumberFormat(localeTag, {
+  return new Intl.NumberFormat(formatLocale(locale), {
     style: 'unit',
     unit: BYTE_UNITS[unit],
     unitDisplay: 'short',

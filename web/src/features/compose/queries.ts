@@ -1,8 +1,9 @@
-import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap, unwrapWithEtag } from '@/api/client'
 import type { components } from '@/api/schema'
-import { useWsKey } from '@/workspace/keys'
+import { useWsKey, wsKey } from '@/workspace/keys'
+import { useWorkspace, type WorkspaceDto } from '@/workspace/context'
 import type { PostDto } from './state'
 
 export type PostSummary = components['schemas']['PostSummaryDto']
@@ -52,6 +53,46 @@ export function usePost(id: string | null) {
 export function usePostCached(id: string | null) {
   const key = useWsKey()
   return useQuery<TaggedPost>({ queryKey: postKey(key, id), queryFn: skipToken, retry: false })
+}
+
+/**
+ * Which other workspace of the user's holds the post `id`, once the active one has answered that it has none:
+ * a link opened in a new tab starts in the user's own workspace, whichever one the post is in. Each workspace is
+ * looked in by naming it on the request (`''` is the user's own), one read each, never retried.
+ */
+export function usePostElsewhere(
+  id: string | null,
+  enabled: boolean,
+): { workspace: WorkspaceDto | undefined; searching: boolean } {
+  const api = useApi()
+  const { workspaces, actAs } = useWorkspace()
+  const others = workspaces.filter((w) => (w.own ? null : w.owner.id) !== actAs)
+  const looks = useQueries({
+    queries: others.map((w) => {
+      const owner = w.own ? '' : w.owner.id
+      return {
+        // Keyed like the workspace data it is, so a switch drops it with the rest.
+        queryKey: wsKey(w.own ? null : w.owner.id, 'postElsewhere', id),
+        enabled: enabled && id !== null,
+        retry: false,
+        staleTime: Infinity,
+        queryFn: async () => {
+          await unwrap(
+            api.GET('/api/v1/posts/{id}', {
+              params: { path: { id: id ?? '' } },
+              headers: { 'X-Postit-Act-As': owner },
+            }),
+          )
+          return true
+        },
+      }
+    }),
+  })
+  const at = looks.findIndex((look) => look.isSuccess)
+  return {
+    workspace: at === -1 ? undefined : others[at],
+    searching: enabled && at === -1 && looks.some((look) => look.isFetching || look.isPending),
+  }
 }
 
 export interface PostFilters {

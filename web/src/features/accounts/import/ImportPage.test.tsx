@@ -20,7 +20,12 @@ const fake = platformFixture('p1', 'Pixelfed', {
       type: 'object',
       properties: {
         host: { type: 'string', 'x-postit-label': { key: 'p1.host', en: 'Server' } },
-        token: { type: 'string', 'x-postit-secret': true, 'x-postit-label': { key: 'p1.token', en: 'Token' } },
+        token: {
+          type: 'string',
+          maxLength: 64,
+          'x-postit-secret': true,
+          'x-postit-label': { key: 'p1.token', en: 'Token' },
+        },
       },
       required: ['host', 'token'],
       additionalProperties: false,
@@ -323,7 +328,8 @@ it('every import status has a label', () => {
   for (const status of IMPORT_STATUSES) {
     expect(enAccounts.importStatus[status].trim(), status).not.toBe('')
   }
-  expect(Object.keys(enAccounts.importStatus).sort()).toEqual([...IMPORT_STATUSES].sort())
+  // `connected` is not a status of the API: it is how a committed run labels the rows it connected.
+  expect(Object.keys(enAccounts.importStatus).sort()).toEqual([...IMPORT_STATUSES, 'connected'].sort())
 })
 
 it('every stop reason has a label', () => {
@@ -382,4 +388,138 @@ it('the second import of a commit run is shown by its own id in the URL', async 
   renderApp(<ImportPage />)
   await chooseAndCheck(user)
   expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+})
+
+describe('the report after the rows were connected', () => {
+  const connected = () =>
+    dto({
+      commit: true,
+      counts: { ok: 1 },
+      rows: [
+        {
+          row: 1,
+          line: 2,
+          status: 'ok',
+          violations: [],
+          field: null,
+          account_ids: ['a1'],
+          display_name_ignored: false,
+        },
+      ],
+    })
+
+  it('says a connected row is connected, not ready to connect', async () => {
+    mock({ get: connected })
+    renderApp(<ImportPage />, { route: `/?import=${ID}` })
+    const table = await screen.findByRole('table', { name: 'Report' })
+    expect(within(table).getByText('Connected')).toBeInTheDocument()
+    expect(within(table).queryByText('Ready to connect')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Rows by result' })).toHaveTextContent('Connected: 1')
+  })
+
+  it('still says ready to connect for a check that connected nothing', async () => {
+    mock({ get: () => dto() })
+    renderApp(<ImportPage />, { route: `/?import=${ID}` })
+    const table = await screen.findByRole('table', { name: 'Report' })
+    expect(within(table).getByText('Ready to connect')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Rows by result' })).toHaveTextContent('Ready to connect: 1')
+  })
+})
+
+it('formats the number of rows read for the locale', async () => {
+  mock({
+    get: () =>
+      dto({
+        commit: true,
+        status: 'awaiting_decision',
+        stopped: 'max_rows',
+        rows_total: 1000,
+        rows: [],
+        counts: {},
+      }),
+  })
+  renderApp(<ImportPage />, { route: `/?import=${ID}` })
+  expect(await screen.findByRole('button', { name: 'Connect the 1,000 rows read' })).toBeInTheDocument()
+})
+
+describe('a row that a field limit rejected', () => {
+  const rejected = (code: string, field = 'token') =>
+    dto({
+      counts: { invalid_fields: 1 },
+      rows: [
+        {
+          row: 1,
+          line: 2,
+          status: 'invalid_fields',
+          violations: [code],
+          field,
+          account_ids: [],
+          display_name_ignored: false,
+        },
+      ],
+    })
+
+  it('names the field and its limit instead of showing placeholders', async () => {
+    mock({ get: () => rejected('option_too_long') })
+    renderApp(<ImportPage />, { route: `/?import=${ID}` })
+    const table = await screen.findByRole('table', { name: 'Report' })
+    expect(within(table).getByText('Token can be at most 64 characters.')).toBeInTheDocument()
+    expect(table.textContent).not.toContain('{{')
+  })
+
+  it('names the field when the message needs nothing else', async () => {
+    mock({ get: () => rejected('option_required') })
+    renderApp(<ImportPage />, { route: `/?import=${ID}` })
+    expect(await screen.findByText('Token is required.')).toBeInTheDocument()
+  })
+
+  it('falls back to the field name the server gave when the schema has no such field', async () => {
+    mock({ get: () => rejected('option_required', 'mystery') })
+    renderApp(<ImportPage />, { route: `/?import=${ID}` })
+    expect(await screen.findByText('mystery is required.')).toBeInTheDocument()
+  })
+})
+
+describe('connecting after a check', () => {
+  it('is not offered when no row is valid', async () => {
+    mock({
+      start: dto({
+        counts: { invalid_fields: 2 },
+        rows: [
+          {
+            row: 1,
+            line: 2,
+            status: 'invalid_fields',
+            violations: ['option_required'],
+            field: 'token',
+            account_ids: [],
+            display_name_ignored: false,
+          },
+          {
+            row: 2,
+            line: 3,
+            status: 'invalid_fields',
+            violations: ['option_required'],
+            field: 'host',
+            account_ids: [],
+            display_name_ignored: false,
+          },
+        ],
+      }),
+    })
+    const user = userEvent.setup()
+    renderApp(<ImportPage />)
+    await chooseAndCheck(user)
+    await screen.findByRole('table', { name: 'Report' })
+    expect(screen.getByRole('button', { name: 'Connect valid rows' })).toBeDisabled()
+  })
+
+  it('is offered when a row is valid', async () => {
+    mock()
+    const user = userEvent.setup()
+    renderApp(<ImportPage />)
+    await chooseAndCheck(user)
+    await screen.findByRole('table', { name: 'Report' })
+    expect(screen.getByRole('button', { name: 'Connect valid rows' })).toBeEnabled()
+  })
 })
