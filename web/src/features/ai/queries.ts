@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap } from '@/api/client'
@@ -65,14 +65,23 @@ export function useAiProviders(enabled = true) {
   })
 }
 
+type WsKey = ReturnType<typeof useWsKey>
+const providerKey = (key: WsKey, id: string | undefined) => key('ai', 'provider', id)
+
 export function useAiProvider(id: string | undefined) {
   const api = useApi()
   const key = useWsKey()
   return useQuery({
-    queryKey: key('ai', 'provider', id),
+    queryKey: providerKey(key, id),
     enabled: id !== undefined,
     queryFn: () => unwrap(api.GET('/api/v1/ai/providers/{id}', { params: { path: { id: id ?? '' } } })),
   })
+}
+
+/** The provider `useAiProvider` loaded, read from the cache: it never sends a request. */
+export function useAiProviderCached(id: string) {
+  const key = useWsKey()
+  return useQuery<AiProvider>({ queryKey: providerKey(key, id), queryFn: skipToken, retry: false })
 }
 
 /**

@@ -78,9 +78,11 @@
     "canceled": "Stopped on request",
     "unknown": "Failed"
   },
+  "crumb": {
+    "job": "Job"
+  },
   "job": {
     "title": "Publish job",
-    "back": "Back to the queue",
     "post": "Open the post",
     "createdBy": "Started by",
     "scheduledFor": "Due",

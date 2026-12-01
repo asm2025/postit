@@ -18,10 +18,7 @@ function RadioGroupItem({ className, children, ...props }: React.ComponentProps<
       )}
       {...props}
     >
-      <RadioGroupPrimitive.Indicator
-        data-slot="radio-group-indicator"
-        className="flex items-center justify-center"
-      >
+      <RadioGroupPrimitive.Indicator data-slot="radio-group-indicator" className="flex items-center justify-center">
         <span className="size-2 rounded-full bg-pink" />
       </RadioGroupPrimitive.Indicator>
       {children}

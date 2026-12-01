@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap, unwrapWithEtag } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -25,12 +25,15 @@ export function usePublishOptions(accountId: string) {
   })
 }
 
+type WsKey = ReturnType<typeof useWsKey>
+const postKey = (key: WsKey, id: string | null) => key('posts', id)
+
 /** One post of the active workspace, keeping its `ETag`. */
 export function usePost(id: string | null) {
   const api = useApi()
   const key = useWsKey()
   return useQuery({
-    queryKey: key('posts', id),
+    queryKey: postKey(key, id),
     enabled: id !== null,
     retry: false,
     // A post being edited is the user's working copy; it is re-read on demand, not behind their back.
@@ -40,6 +43,15 @@ export function usePost(id: string | null) {
       return { post: data, etag }
     },
   })
+}
+
+/**
+ * The post `usePost` loaded, read from the cache: it never sends a request. For a part of the page
+ * that only shows the post, such as the breadcrumb trail, which re-renders when the page's own query lands.
+ */
+export function usePostCached(id: string | null) {
+  const key = useWsKey()
+  return useQuery<TaggedPost>({ queryKey: postKey(key, id), queryFn: skipToken, retry: false })
 }
 
 export interface PostFilters {

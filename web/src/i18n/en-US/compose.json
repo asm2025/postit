@@ -30,6 +30,10 @@
     "failed": "Failed",
     "canceled": "Canceled"
   },
+  "crumb": {
+    "post": "Post",
+    "newPost": "New post"
+  },
   "drafts": {
     "title": "Compose",
     "new": "New post",

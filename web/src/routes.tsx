@@ -1,4 +1,5 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, type RouteObject } from 'react-router'
+import { SECTIONS, type TrailHandle } from '@/components/shell/crumbs'
 import { Shell } from '@/components/Shell'
 import { CallbackPage } from '@/features/me/CallbackPage'
 import { Gate, RequireAdmin, RequireSession } from '@/features/me/Gate'
@@ -9,6 +10,7 @@ import { PublishingPage } from '@/features/admin/PublishingPage'
 import { AuditPage } from '@/features/audit/AuditPage'
 import { DelegationsPage } from '@/features/delegations/DelegationsPage'
 import { AccountDetailPage } from '@/features/accounts/AccountDetailPage'
+import { AccountTrail, ConnectPlatformTrail } from '@/features/accounts/trails'
 import { OAuthDonePage } from '@/features/accounts/connect/OAuthDonePage'
 import { ConnectPage } from '@/features/accounts/connect/ConnectPage'
 import { ImportPage } from '@/features/accounts/import/ImportPage'
@@ -17,25 +19,141 @@ import { AddProviderPage } from '@/features/ai/AddProviderPage'
 import { HistoryPage as AiHistoryPage } from '@/features/ai/HistoryPage'
 import { ProvidersPage } from '@/features/ai/ProvidersPage'
 import { ProviderPage } from '@/features/ai/ProviderPage'
+import { ProviderTrail } from '@/features/ai/ProviderTrail'
 import { RequireAi } from '@/features/ai/RequireAi'
 import { TargetGroupsPage } from '@/features/accounts/TargetGroupsPage'
 import { HomePage } from '@/features/home/HomePage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
+import { PostTrail } from '@/features/compose/PostTrail'
 import { DraftsPage } from '@/features/compose/DraftsPage'
 import { PublishJobPage } from '@/features/queue/PublishJobPage'
+import { PublishJobTrail } from '@/features/queue/JobTrail'
 import { HistoryPage } from '@/features/queue/HistoryPage'
 import { QueuePage } from '@/features/queue/QueuePage'
 import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
 import { MediaPage } from '@/features/media/MediaPage'
 import { JobDetailPage } from '@/features/jobs/JobDetailPage'
+import { JobTrail } from '@/features/jobs/JobTrail'
 import { JobsDashboard } from '@/features/jobs/JobsDashboard'
 import { JobsList } from '@/features/jobs/JobsList'
 import { RecurringPage } from '@/features/jobs/RecurringPage'
 import { UsersPage } from '@/features/users/UsersPage'
 import { RequireOwn } from '@/workspace/RequireOwn'
 import { WorkspaceProvider } from '@/workspace/WorkspaceProvider'
+
+/**
+ * Pages reached from the shell's own navigation: the sidebar, the account menu, and the jobs tabs. They show
+ * no breadcrumb trail; every other page inside the shell must carry one in `handle`.
+ */
+export const TOP_LEVEL_PATHS: readonly string[] = [
+  '/',
+  '/compose',
+  '/queue',
+  '/history',
+  '/media',
+  '/campaigns',
+  '/accounts',
+  '/notifications',
+  '/profile',
+  '/brand',
+  '/ai',
+  '/delegations',
+  '/users',
+  '/admin/platforms',
+  '/admin/publishing',
+  '/audit',
+  '/jobs',
+  '/jobs/list',
+  '/jobs/recurring',
+]
+
+const accounts = SECTIONS.accounts
+const aiProviders = SECTIONS.ai
+
+/** The pages inside the shell. Each one that is not top level carries its breadcrumb trail in `handle`. */
+export const pageRoutes: RouteObject[] = [
+  { index: true, element: <HomePage /> },
+  { path: 'profile', element: <ProfilePage /> },
+  { path: 'notifications', element: <NotificationsPage /> },
+  { path: 'delegations', element: <DelegationsPage /> },
+  { path: 'accounts', element: <AccountsPage /> },
+  { path: 'compose', element: <DraftsPage /> },
+  { path: 'queue', element: <QueuePage /> },
+  { path: 'history', element: <HistoryPage /> },
+  { path: 'publish-jobs/:id', element: <PublishJobPage />, handle: { Trail: PublishJobTrail } satisfies TrailHandle },
+  { path: 'compose/:postId', element: <ComposerRoute />, handle: { Trail: PostTrail } satisfies TrailHandle },
+  { path: 'media', element: <MediaPage /> },
+  { path: 'campaigns', element: <CampaignsPage /> },
+  { path: 'brand', element: <BrandProfilePage /> },
+  {
+    path: 'oauth-done',
+    element: <OAuthDonePage />,
+    handle: { trail: [accounts, { label: 'accounts:crumb.connecting' }] } satisfies TrailHandle,
+  },
+  {
+    element: <RequireOwn />,
+    children: [
+      {
+        path: 'accounts/connect',
+        element: <ConnectPage />,
+        handle: { trail: [accounts, { label: 'accounts:crumb.connect' }] } satisfies TrailHandle,
+      },
+      {
+        path: 'accounts/connect/:platform',
+        element: <ConnectPage />,
+        handle: { Trail: ConnectPlatformTrail } satisfies TrailHandle,
+      },
+      {
+        path: 'accounts/import',
+        element: <ImportPage />,
+        handle: { trail: [accounts, { label: 'accounts:crumb.import' }] } satisfies TrailHandle,
+      },
+    ],
+  },
+  {
+    element: <RequireAi />,
+    children: [
+      { path: 'ai', element: <ProvidersPage /> },
+      {
+        element: <RequireOwn />,
+        children: [
+          {
+            path: 'ai/new',
+            element: <AddProviderPage />,
+            handle: { trail: [aiProviders, { label: 'ai:crumb.add' }] } satisfies TrailHandle,
+          },
+          {
+            path: 'ai/history',
+            element: <AiHistoryPage />,
+            handle: { trail: [aiProviders, { label: 'ai:crumb.history' }] } satisfies TrailHandle,
+          },
+          { path: 'ai/:id', element: <ProviderPage />, handle: { Trail: ProviderTrail } satisfies TrailHandle },
+        ],
+      },
+    ],
+  },
+  {
+    path: 'accounts/groups',
+    element: <TargetGroupsPage />,
+    handle: { trail: [accounts, { label: 'accounts:crumb.groups' }] } satisfies TrailHandle,
+  },
+  { path: 'accounts/:id', element: <AccountDetailPage />, handle: { Trail: AccountTrail } satisfies TrailHandle },
+  {
+    element: <RequireAdmin />,
+    children: [
+      { path: 'users', element: <UsersPage /> },
+      { path: 'audit', element: <AuditPage /> },
+      { path: 'admin/platforms', element: <PlatformsPage /> },
+      { path: 'admin/publishing', element: <PublishingPage /> },
+      { path: 'jobs', element: <JobsDashboard /> },
+      { path: 'jobs/list', element: <JobsList /> },
+      { path: 'jobs/recurring', element: <RecurringPage /> },
+      { path: 'jobs/:id', element: <JobDetailPage />, handle: { Trail: JobTrail } satisfies TrailHandle },
+    ],
+  },
+]
 
 export function createRouter() {
   return createBrowserRouter([
@@ -52,59 +170,7 @@ export function createRouter() {
               children: [
                 {
                   element: <Shell />,
-                  children: [
-                    { index: true, element: <HomePage /> },
-                    { path: 'profile', element: <ProfilePage /> },
-                    { path: 'notifications', element: <NotificationsPage /> },
-                    { path: 'delegations', element: <DelegationsPage /> },
-                    { path: 'accounts', element: <AccountsPage /> },
-                    { path: 'compose', element: <DraftsPage /> },
-                    { path: 'queue', element: <QueuePage /> },
-                    { path: 'history', element: <HistoryPage /> },
-                    { path: 'publish-jobs/:id', element: <PublishJobPage /> },
-                    { path: 'compose/:postId', element: <ComposerRoute /> },
-                    { path: 'media', element: <MediaPage /> },
-                    { path: 'campaigns', element: <CampaignsPage /> },
-                    { path: 'brand', element: <BrandProfilePage /> },
-                    { path: 'oauth-done', element: <OAuthDonePage /> },
-                    {
-                      element: <RequireOwn />,
-                      children: [
-                        { path: 'accounts/connect', element: <ConnectPage /> },
-                        { path: 'accounts/connect/:platform', element: <ConnectPage /> },
-                        { path: 'accounts/import', element: <ImportPage /> },
-                      ],
-                    },
-                    {
-                      element: <RequireAi />,
-                      children: [
-                        { path: 'ai', element: <ProvidersPage /> },
-                        {
-                          element: <RequireOwn />,
-                          children: [
-                            { path: 'ai/new', element: <AddProviderPage /> },
-                            { path: 'ai/history', element: <AiHistoryPage /> },
-                            { path: 'ai/:id', element: <ProviderPage /> },
-                          ],
-                        },
-                      ],
-                    },
-                    { path: 'accounts/groups', element: <TargetGroupsPage /> },
-                    { path: 'accounts/:id', element: <AccountDetailPage /> },
-                    {
-                      element: <RequireAdmin />,
-                      children: [
-                        { path: 'users', element: <UsersPage /> },
-                        { path: 'audit', element: <AuditPage /> },
-                        { path: 'admin/platforms', element: <PlatformsPage /> },
-                        { path: 'admin/publishing', element: <PublishingPage /> },
-                        { path: 'jobs', element: <JobsDashboard /> },
-                        { path: 'jobs/list', element: <JobsList /> },
-                        { path: 'jobs/recurring', element: <RecurringPage /> },
-                        { path: 'jobs/:id', element: <JobDetailPage /> },
-                      ],
-                    },
-                  ],
+                  children: [...pageRoutes],
                 },
               ],
             },

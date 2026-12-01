@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { PageHeader } from '@/components/kit/PageHeader'
 import { SecretInput } from '@/components/kit/SecretInput'
@@ -109,9 +109,6 @@ export function AddProviderPage() {
               </li>
             </ul>
             {presets.isError && <EmptyState>{t('common:errors.generic')}</EmptyState>}
-            <Button asChild variant="outline" className="self-start">
-              <Link to="/ai">{t('ai:add.back')}</Link>
-            </Button>
           </div>
         )
       ) : (

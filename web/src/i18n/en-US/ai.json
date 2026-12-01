@@ -15,6 +15,11 @@
   },
   "providerSaid": "The provider said:",
   "title": "AI providers",
+  "crumb": {
+    "add": "Add a provider",
+    "history": "History",
+    "provider": "Provider"
+  },
   "addProvider": "Add provider",
   "add": {
     "title": "Add an AI provider",
@@ -27,7 +32,6 @@
     "subscription": "Needs a paid plan with this provider; a free account may not work.",
     "customCard": "Custom provider",
     "customHint": "Any service that speaks the OpenAI or Anthropic protocol.",
-    "back": "Back to providers",
     "submit": "Add provider",
     "adding": "Adding…",
     "problems": "The provider was not added:",
@@ -57,7 +61,6 @@
   },
   "provider": {
     "notFound": "This provider does not exist.",
-    "back": "Back to providers",
     "isDefault": "Default",
     "fact": {
       "preset": "Provider",
@@ -136,7 +139,6 @@
   "history": {
     "title": "Generation history",
     "tableLabel": "Generation history",
-    "back": "Back to providers",
     "col": {
       "when": "When",
       "who": "Who",

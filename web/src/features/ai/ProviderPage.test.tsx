@@ -6,7 +6,9 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router'
 import { vi } from 'vitest'
 import { aiModelFixture, aiOwnerProviderFixture, aiPresetFixture } from '@/test/aiFixtures'
 import { API } from '@/test/fixtures'
-import { renderApp } from '@/test/render'
+import { Shell } from '@/components/Shell'
+import { pageRoutes } from '@/routes'
+import { renderApp, renderRouted } from '@/test/render'
 import { server } from '@/test/server'
 import { ProviderPage } from './ProviderPage'
 import type { AiModelList, AiOwnerProvider } from './queries'
@@ -408,5 +410,37 @@ describe('ProviderPage', () => {
     const heading = await screen.findByRole('heading', { name: 'مزود' })
     expect(heading.querySelector('bdi')).toHaveAttribute('dir', 'auto')
     document.documentElement.dir = 'ltr'
+  })
+})
+
+describe('ProviderPage breadcrumb trail', () => {
+  const inShell = (route: string) => renderRouted([{ element: <Shell />, children: pageRoutes }], { route })
+  const trail = () => screen.findByRole('navigation', { name: 'Breadcrumb' })
+
+  it('names the provider from the page read, with no request of its own', async () => {
+    mock({ name: 'My Alpha' })
+    const reads = vi.fn()
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && new URL(request.url).pathname === `/api/v1/ai/providers/${ID}`) reads()
+    })
+    inShell(`/ai/${ID}`)
+    await screen.findByRole('heading', { name: 'My Alpha' })
+    const nav = await trail()
+    expect(within(nav).getByRole('link', { name: 'AI providers' })).toHaveAttribute('href', '/ai')
+    await waitFor(() => {
+      expect(within(nav).getByText('My Alpha').parentElement).toHaveAttribute('aria-current', 'page')
+    })
+    expect(reads).toHaveBeenCalledTimes(1)
+    server.events.removeAllListeners()
+  })
+
+  it('stops at AI providers when the provider is gone', async () => {
+    mock({}, { missing: true })
+    inShell(`/ai/${ID}`)
+    expect(await screen.findByText('This provider does not exist.')).toBeInTheDocument()
+    const nav = await trail()
+    await waitFor(() => {
+      expect(within(nav).getAllByRole('listitem')).toHaveLength(1)
+    })
   })
 })

@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { createMemoryRouter, MemoryRouter, Outlet, Route, RouterProvider, Routes, type RouteObject } from 'react-router'
+import { createMemoryRouter, Outlet, Route, RouterProvider, Routes, type RouteObject } from 'react-router'
 import { ApiContext } from '@/api/ApiContext'
 import { createApiClient } from '@/api/client'
 import { createQueryClient } from '@/api/queryClient'
@@ -75,13 +75,13 @@ export function renderApp(ui: ReactElement | null, opts: RenderOptions = {}) {
       <Route path="*" element={ui} />
     </Routes>
   )
-  return render(
-    providers(
-      <MemoryRouter initialEntries={[opts.route ?? '/']}>
-        {signedIn ? <WorkspaceScope>{tree}</WorkspaceScope> : tree}
-      </MemoryRouter>,
-    ),
+  // A data router, as in the app: the shell reads the matched routes' handles, which needs one. The tree's own
+  // `<Routes>` sit under its catch-all route.
+  const router = createMemoryRouter(
+    [{ path: '*', element: signedIn ? <WorkspaceScope>{tree}</WorkspaceScope> : tree }],
+    { initialEntries: [opts.route ?? '/'] },
   )
+  return render(providers(<RouterProvider router={router} />))
 }
 
 /**

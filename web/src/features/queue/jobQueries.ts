@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useApi } from '@/api/ApiContext'
 import { unwrap, unwrapWithEtag } from '@/api/client'
@@ -43,6 +43,9 @@ function visible(): Promise<void> {
   })
 }
 
+type WsKey = ReturnType<typeof useWsKey>
+const jobKey = (key: WsKey, id: string) => key('publishJobs', 'one', id)
+
 /**
  * One job with its deliveries, kept fresh while any delivery can still change and the tab is visible. The wait
  * between reads comes from the clock, not from timers of the query library, so tests move time by hand. A job
@@ -54,7 +57,7 @@ export function usePublishJob(id: string) {
   const clock = useClock()
   const [startedAt] = useState(() => clock.now())
   const query = useQuery({
-    queryKey: key('publishJobs', 'one', id),
+    queryKey: jobKey(key, id),
     retry: false,
     staleTime: Infinity,
     queryFn: async (): Promise<TaggedJob> => {
@@ -85,6 +88,15 @@ export function usePublishJob(id: string) {
   }, [job, updated, clock, startedAt, refetch])
 
   return query
+}
+
+/**
+ * The job `usePublishJob` loaded, read from the cache: it never sends a request and never polls. The page's
+ * hook owns the poll loop, and a second caller of it would start another and cancel the page's fetch in flight.
+ */
+export function usePublishJobCached(id: string) {
+  const key = useWsKey()
+  return useQuery<TaggedJob>({ queryKey: jobKey(key, id), queryFn: skipToken, retry: false })
 }
 
 function useRefresh() {

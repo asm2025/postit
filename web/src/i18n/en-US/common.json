@@ -68,7 +68,6 @@
     "close": "Close",
     "confirm": "Confirm",
     "delete": "Delete",
-    "back": "Back",
     "next": "Next",
     "previous": "Previous",
     "refresh": "Refresh",
@@ -99,6 +98,7 @@
   },
   "shell": {
     "mainNav": "Main",
+    "breadcrumbs": "Breadcrumb",
     "home": "Home",
     "profile": "Profile and preferences",
     "admin": "Admin",

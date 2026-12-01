@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -49,14 +49,21 @@ export function useJobs(filters: JobFilters, opts: { refetchInterval?: number } 
   })
 }
 
+const jobKey = (id: string) => ['jobs', 'detail', id] as const
+
 export function useJob(id: string) {
   const api = useApi()
   return useQuery({
-    queryKey: ['jobs', 'detail', id],
+    queryKey: jobKey(id),
     queryFn: () => unwrap(api.GET('/api/v1/admin/jobs/{id}', { params: { path: { id } } })),
     refetchInterval: (q) => (visible() && LIVE_STATES.has(q.state.data?.job.state ?? '') ? DETAIL_POLL : false),
     refetchIntervalInBackground: false,
   })
+}
+
+/** The job `useJob` loaded, read from the cache: it never sends a request and never polls. */
+export function useJobCached(id: string) {
+  return useQuery<JobDetail>({ queryKey: jobKey(id), queryFn: skipToken, retry: false })
 }
 
 export function useJobStats({

@@ -2,8 +2,13 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Outlet } from 'react-router'
 import { delegatedWorkspaceFixture, ownWorkspaceFixture, postFixture } from '@/test/fixtures'
+import { http, HttpResponse } from 'msw'
+import { API, meFixture } from '@/test/fixtures'
+import { server } from '@/test/server'
 import { mockPostsServer } from '@/test/postsServer'
 import { renderRouted } from '@/test/render'
+import { Shell } from '@/components/Shell'
+import { pageRoutes } from '@/routes'
 import { getActAs, setActAs } from '@/workspace/store'
 import { WorkspaceSwitcher } from '@/workspace/WorkspaceSwitcher'
 import { ComposerRoute } from './ComposerPage'
@@ -76,6 +81,54 @@ describe('ComposerPage', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
     await waitFor(() => {
       expect(here(router)).toBe('/compose')
+    })
+  })
+
+  describe('breadcrumb trail', () => {
+    const shell = [{ element: <Shell />, children: pageRoutes }]
+    const trail = () => screen.findByRole('navigation', { name: 'Breadcrumb' })
+
+    it('says "New post" for a post not made yet', async () => {
+      mockPostsServer()
+      renderRouted(shell, { route: '/compose/new' })
+      await textbox()
+      const nav = await trail()
+      expect(within(nav).getByRole('link', { name: 'Compose' })).toHaveAttribute('href', '/compose')
+      expect(within(nav).getByText('New post')).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('names a saved post by the first line of its text, with no request of its own', async () => {
+      const s = mockPostsServer({ post: postFixture({ id: 'p1', text: 'Spring sale\nstarts today' }) })
+      renderRouted(shell, { route: '/compose/p1' })
+      await screen.findByDisplayValue(/Spring sale/)
+      const nav = await trail()
+      await waitFor(() => {
+        expect(within(nav).getByText('Spring sale').parentElement).toHaveAttribute('aria-current', 'page')
+      })
+      expect(s.calls.gets).toBe(1)
+    })
+
+    it('asks before leaving when a crumb is clicked with unsaved text', async () => {
+      mockPostsServer()
+      server.use(http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())))
+      const user = userEvent.setup()
+      const { router } = renderRouted(shell, { route: '/compose/new' })
+      // jsdom has no layout, so the shell's resize library swallows a pointer press; focus and type from the keyboard.
+      const field = await textbox()
+      act(() => {
+        field.focus()
+      })
+      await user.keyboard('draft')
+      expect(field).toHaveValue('draft')
+
+      const link = within(await trail()).getByRole('link', { name: 'Compose' })
+      act(() => {
+        link.focus()
+      })
+      await user.keyboard('{Enter}')
+      const dialog = await screen.findByRole('alertdialog')
+      expect(within(dialog).getByText('Leave without saving?')).toBeInTheDocument()
+      expect(here(router)).toBe('/compose/new')
     })
   })
 

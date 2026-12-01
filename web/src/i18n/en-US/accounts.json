@@ -24,7 +24,14 @@
     "startAgain": "Start again"
   },
   "notFound": "Account not found",
-  "back": "Back to accounts",
+  "crumb": {
+    "connect": "Connect an account",
+    "import": "Import",
+    "groups": "Groups",
+    "connecting": "Connecting",
+    "account": "Account",
+    "platform": "Platform"
+  },
   "fact": {
     "platform": "Platform",
     "remoteId": "Platform ID",

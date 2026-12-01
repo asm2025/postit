@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorText } from '@/components/kit/ErrorText'
@@ -78,9 +78,6 @@ export function ImportPage() {
     <div className="flex flex-1 flex-col gap-6">
       <PageHeader eyebrow={t('accounts:title')} title={t('accounts:import.title')}>
         <p className="text-sm text-muted-foreground">{t('accounts:import.intro')}</p>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/accounts">{t('accounts:back')}</Link>
-        </Button>
       </PageHeader>
 
       <section className="flex max-w-lg flex-col gap-4">

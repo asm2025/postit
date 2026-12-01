@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -58,15 +58,24 @@ export function useAllAccounts({ includeDisconnected = false }: { includeDisconn
   })
 }
 
+type WsKey = ReturnType<typeof useWsKey>
+const accountKey = (key: WsKey, id: string) => key('accounts', 'one', id)
+
 /** One account of the active workspace. A `404` is an account that is not there or outside the grant's limit. */
 export function useAccount(id: string) {
   const api = useApi()
   const key = useWsKey()
   return useQuery({
-    queryKey: key('accounts', 'one', id),
+    queryKey: accountKey(key, id),
     queryFn: () => unwrap(api.GET('/api/v1/accounts/{id}', { params: { path: { id } } })),
     retry: false,
   })
+}
+
+/** The account `useAccount` loaded, read from the cache: it never sends a request. */
+export function useAccountCached(id: string) {
+  const key = useWsKey()
+  return useQuery<Account>({ queryKey: accountKey(key, id), queryFn: skipToken, retry: false })
 }
 
 /** The owner's actions on an account. The routes are owner-only: a delegate never gets to call them. */

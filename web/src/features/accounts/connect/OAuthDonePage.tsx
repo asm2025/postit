@@ -1,9 +1,8 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { PageHeader } from '@/components/kit/PageHeader'
-import { Button } from '@/components/ui/button'
 import { Loading } from '@/features/me/StatusScreens'
 import { useMe } from '@/features/me/useMe'
 import { useWorkspace } from '@/workspace/context'
@@ -51,20 +50,10 @@ export function OAuthDonePage() {
   }, [view, userId, connectId])
 
   if (!access.own) return <Loading />
-  const back = (
-    <Button asChild variant="outline" className="self-start">
-      <Link to="/accounts">{t('accounts:back')}</Link>
-    </Button>
-  )
   let body
   if (result === 'ok' && connectId) {
     if (info.isError) {
-      body = (
-        <>
-          <EmptyState>{t('accounts:checklist.expired')}</EmptyState>
-          {back}
-        </>
-      )
+      body = <EmptyState>{t('accounts:checklist.expired')}</EmptyState>
     } else if (view) {
       body = (
         <DiscoveryChecklist
@@ -83,12 +72,9 @@ export function OAuthDonePage() {
     }
   } else {
     body = (
-      <>
-        <EmptyState>
-          {isOAuthResultCode(code) ? t(`accounts:oauthResult.${code}`) : t('accounts:oauthResult.unknown')}
-        </EmptyState>
-        {back}
-      </>
+      <EmptyState>
+        {isOAuthResultCode(code) ? t(`accounts:oauthResult.${code}`) : t('accounts:oauthResult.unknown')}
+      </EmptyState>
     )
   }
   return (
