@@ -14,18 +14,18 @@ path = "src/lib.rs"
 
 [features]
 default = []
+# The mock OAuth provider's rules as plain code, with no server: `testkit` wraps them in wiremock and
+# the development server serves them itself.
+mock-oauth = ["dep:base64", "dep:emixcrypto", "dep:serde_json", "dep:url"]
 # Fakes, test contexts, a mock OAuth provider, and the conformance suite for agent crates' tests.
 testkit = [
     "dep:async-trait",
-    "dep:base64",
     "dep:chrono",
-    "dep:emixcrypto",
     "dep:postit-config",
     "dep:secrecy",
-    "dep:serde_json",
-    "dep:url",
     "dep:uuid",
     "dep:wiremock",
+    "mock-oauth",
     "postit-http/testkit",
 ]
 
@@ -63,6 +63,10 @@ tokio = { workspace = true, features = ["test-util"] }
 url.workspace = true
 uuid.workspace = true
 wiremock.workspace = true
+
+[[test]]
+name = "mock_oauth_core"
+required-features = ["mock-oauth"]
 
 [lints]
 workspace = true

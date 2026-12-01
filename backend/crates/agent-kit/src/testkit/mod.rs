@@ -5,7 +5,8 @@
 //!   traits an agent context carries.
 //! - [`context`]: [`TestContext`] builds the three agent contexts over those fakes and real
 //!   `postit-http` clients.
-//! - [`oauth_provider`]: [`MockOAuthProvider`] is a scriptable OAuth server on loopback.
+//! - [`oauth_provider`]: [`MockOAuthProvider`] is a scriptable OAuth server on loopback, a wiremock wrapper over
+//!   [`crate::mock_oauth::MockOAuthCore`].
 //! - [`conformance`]: [`conformance::run_conformance`], the suite every agent passes.
 //! - [`responders`]: wiremock response templates for the failure shapes agents classify.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::missing_panics_doc)]
