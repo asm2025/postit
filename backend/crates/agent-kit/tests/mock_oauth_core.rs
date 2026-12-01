@@ -225,3 +225,31 @@ fn an_unsupported_grant_type_is_refused() {
         (400, "unsupported_grant_type".to_owned())
     );
 }
+
+#[test]
+fn a_long_running_provider_forgets_its_oldest_codes_and_revoked_hashes() {
+    let core = MockOAuthCore::new();
+    core.set_strict_codes(true);
+    let first = core.approve(&authorize_url("v-first"));
+    let mut last = String::new();
+    for _ in 0..MockOAuthCore::REMEMBERED {
+        last = core.approve(&authorize_url("v-last"));
+    }
+    // Every code is new, however many came before.
+    assert_ne!(first, last);
+    // The oldest was forgotten: under strict codes it is unknown now.
+    assert_eq!(
+        error_of(core.token(&exchange(&first, "v-first", CALLBACK), None)),
+        (400, "invalid_grant".to_owned())
+    );
+    assert!(
+        core.token(&exchange(&last, "v-last", CALLBACK), None)
+            .is_ok()
+    );
+
+    for n in 0..=MockOAuthCore::REMEMBERED {
+        core.revoke(&form(&[("token", &format!("t-{n}"))]), None)
+            .unwrap();
+    }
+    assert_eq!(core.revoked().len(), MockOAuthCore::REMEMBERED);
+}

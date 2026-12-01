@@ -51,10 +51,27 @@ struct State {
     scopes: Option<Vec<String>>,
     codes: HashMap<String, Approval>,
     used_codes: HashSet<String>,
+    /// Every code in `codes` or `used_codes`, oldest first, for forgetting the oldest.
+    remembered: VecDeque<String>,
+    /// How many codes `approve` has issued: names stay unique after old ones are forgotten.
+    codes_issued: u64,
     token_requests: usize,
     issued: u32,
     failures: VecDeque<OAuthFailure>,
-    revoked: Vec<String>,
+    revoked: VecDeque<String>,
+}
+
+impl State {
+    /// Remembers `code`, forgetting the oldest past [`MockOAuthCore::REMEMBERED`].
+    fn remember(&mut self, code: &str) {
+        self.remembered.push_back(code.to_owned());
+        while self.remembered.len() > MockOAuthCore::REMEMBERED {
+            if let Some(old) = self.remembered.pop_front() {
+                self.codes.remove(&old);
+                self.used_codes.remove(&old);
+            }
+        }
+    }
 }
 
 fn oauth_error(status: u16, error: &str, description: Option<&str>) -> OAuthError {
@@ -138,6 +155,11 @@ pub struct MockOAuthCore {
 }
 
 impl MockOAuthCore {
+    /// How many codes, and how many revoked-token hashes, the provider remembers. The development
+    /// server keeps one provider for as long as it runs; past this the oldest are forgotten, and a
+    /// forgotten code is unknown (refused under [`MockOAuthCore::set_strict_codes`]).
+    pub const REMEMBERED: usize = 1024;
+
     /// A provider with refresh-token rotation off, any client accepted, and lenient codes.
     #[must_use]
     pub fn new() -> Self {
@@ -194,8 +216,10 @@ impl MockOAuthCore {
             redirect_uri: query("redirect_uri"),
         };
         let mut state = self.lock();
-        let code = format!("code-{}", state.codes.len() + 1);
+        state.codes_issued += 1;
+        let code = format!("code-{}", state.codes_issued);
         state.codes.insert(code.clone(), approval);
+        state.remember(&code);
         code
     }
 
@@ -220,10 +244,11 @@ impl MockOAuthCore {
         self.lock().failures.push_back(failure);
     }
 
-    /// The lowercase hex SHA-256 of each revoked token, never the token itself.
+    /// The lowercase hex SHA-256 of each revoked token, never the token itself: the last
+    /// [`MockOAuthCore::REMEMBERED`], oldest first.
     #[must_use]
     pub fn revoked(&self) -> Vec<String> {
-        self.lock().revoked.clone()
+        self.lock().revoked.iter().cloned().collect()
     }
 
     /// A 401 `invalid_client` when a client is set and the request does not present it.
@@ -277,6 +302,10 @@ impl MockOAuthCore {
             }
             if let Some(code) = code {
                 let first_use = state.used_codes.insert(code.to_owned());
+                // An issued code is remembered already; an unissued one (lenient) from now on.
+                if first_use && !state.codes.contains_key(code) {
+                    state.remember(code);
+                }
                 if let Some(approval) = state.codes.get(code) {
                     let valid = first_use
                         && pkce_matches(approval, field(form, "code_verifier"))
@@ -327,7 +356,10 @@ impl MockOAuthCore {
             return Err(rejection);
         }
         if let Some(token) = field(form, "token") {
-            state.revoked.push(hash(token));
+            state.revoked.push_back(hash(token));
+            if state.revoked.len() > Self::REMEMBERED {
+                state.revoked.pop_front();
+            }
         }
         Ok(())
     }
