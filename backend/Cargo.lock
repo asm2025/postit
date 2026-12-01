@@ -2880,6 +2880,7 @@ dependencies = [
  "chrono",
  "emixcrypto",
  "futures",
+ "postit-agent-kit",
  "postit-config",
  "postit-core",
  "postit-http",

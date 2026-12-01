@@ -50,6 +50,9 @@ uuid = { workspace = true, optional = true }
 wiremock = { workspace = true, optional = true }
 
 [dev-dependencies]
+# Makes the test builds see the mock OAuth provider's rules, so `cargo test -p postit-agent-kit` runs
+# `mock_oauth_core` without a flag on the command line.
+postit-agent-kit = { path = ".", features = ["mock-oauth"] }
 async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true
@@ -63,10 +66,6 @@ tokio = { workspace = true, features = ["test-util"] }
 url.workspace = true
 uuid.workspace = true
 wiremock.workspace = true
-
-[[test]]
-name = "mock_oauth_core"
-required-features = ["mock-oauth"]
 
 [lints]
 workspace = true

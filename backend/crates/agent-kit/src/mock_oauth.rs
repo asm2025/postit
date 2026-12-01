@@ -216,8 +216,15 @@ impl MockOAuthCore {
             redirect_uri: query("redirect_uri"),
         };
         let mut state = self.lock();
-        state.codes_issued += 1;
-        let code = format!("code-{}", state.codes_issued);
+        // A lenient exchange of a code never issued marks its name used; skip any such name, or
+        // its first real exchange would be refused as a reuse.
+        let code = loop {
+            state.codes_issued += 1;
+            let code = format!("code-{}", state.codes_issued);
+            if !state.used_codes.contains(&code) {
+                break code;
+            }
+        };
         state.codes.insert(code.clone(), approval);
         state.remember(&code);
         code

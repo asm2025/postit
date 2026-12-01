@@ -144,6 +144,20 @@ fn lenient_by_default_it_accepts_a_code_it_never_issued_and_a_missing_one() {
 }
 
 #[test]
+fn an_approval_never_reuses_the_name_of_an_unissued_code_already_exchanged() {
+    let provider = MockOAuthCore::new();
+    let unissued = form(&[("grant_type", "authorization_code"), ("code", "code-1")]);
+    assert!(provider.token(&unissued, None).is_ok());
+    let code = provider.approve(&authorize_url("v"));
+    assert_ne!(code, "code-1");
+    assert!(
+        provider
+            .token(&exchange(&code, "v", CALLBACK), None)
+            .is_ok()
+    );
+}
+
+#[test]
 fn strict_codes_refuse_a_code_it_never_issued_and_a_missing_one() {
     let provider = MockOAuthCore::new();
     provider.set_strict_codes(true);

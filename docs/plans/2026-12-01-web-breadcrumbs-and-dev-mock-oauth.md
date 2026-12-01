@@ -324,10 +324,9 @@ All three tasks are done on `feat/breadcrumbs-mock-oauth`. Where the code differ
   has no name (the account is gone), so the trail still leads somewhere.
 - **Task 2.** `MockOAuthCore::token` answers `Err((u16, Value))`, not an `http::StatusCode`: `agent-kit` has no `http`
   dependency. `server/tests/deletion.rs` also loads the real `development.toml` and needed the client secret in its
-  variables, which the plan did not list. Waiting for the maintainer: pack the vault (`./vault.sh pack`) and commit
-  `!ref/vault.7z` before this branch merges, because the last commit adds `[platforms.mock_oauth]` to
-  `development.toml` and a server started without the secret refuses to start. The docker alias for
-  `postit.local:44310` inside the API container is written but was not run here.
+  variables, which the plan did not list. The maintainer packed the vault with the secret before the merge. Still
+  waiting for the maintainer, in `2026-12-01-web-breadcrumbs-and-dev-mock-oauth-verification.md`: the Mock OAuth
+  connect on the Docker `-App` stack, which exercises the shared `postit.local` alias.
 - **Task 3.** The post-in-another-workspace fix looks the post up in the user's other workspaces after a 404 (a
   request may now name its workspace itself; `''` is the own one). The popover sorts the fetched list newest first on
   the client; the server already orders by `created_at DESC`, so the reported hiding was not reproduced, and the

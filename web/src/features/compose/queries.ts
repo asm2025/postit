@@ -80,7 +80,9 @@ export function usePostElsewhere(
         queryKey: wsKey(w.own ? null : w.owner.id, 'postElsewhere', id),
         enabled: enabled && id !== null,
         retry: false,
-        staleTime: Infinity,
+        // The answer is about another workspace, which can lose the post at any time: it is asked again on every
+        // visit and dropped as soon as the page stops asking, never served from an earlier one.
+        gcTime: 0,
         queryFn: async () => {
           try {
             await unwrap(

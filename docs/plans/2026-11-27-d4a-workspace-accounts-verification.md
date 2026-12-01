@@ -32,8 +32,10 @@ its Papercut check for D4d.
   Approve. Every name the spec creates ends in a run id (`e2e-shop-<id>`, `e2e-a-<id>` to `e2e-c-<id>`,
   `e2e group <id>`), so it runs twice on one database with no cleanup; the OAuth account is the same
   one every run, so that step takes a new connection or a reconnection. Before the run on each machine:
-  `./vault.sh unpack` (the vault now holds `POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET`, and
-  `development.toml` names `[platforms.mock_oauth]`, so a server without it refuses to start). Old
+  `./vault.sh unpack`. `development.toml` names `[platforms.mock_oauth]`, so a server without
+  `POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET` refuses to start. The committed `!ref/vault.7z`
+  holds that secret since 2026-12-01 (item 1 of
+  `2026-12-01-web-breadcrumbs-and-dev-mock-oauth-verification.md`). Old
   rows pile up in the development database; `./db.ps1 drop` clears them when that matters.
 
 ## 2. Walk the D4a flow by hand in a browser

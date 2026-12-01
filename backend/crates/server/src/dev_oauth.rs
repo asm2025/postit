@@ -191,6 +191,21 @@ impl Provider {
         to.query_pairs_mut().extend_pairs(pairs);
         (StatusCode::SEE_OTHER, [(LOCATION, to.to_string())]).into_response()
     }
+
+    /// The callback with `error` and the request's `state`, as RFC 6749 §4.1.2.1 answers a request
+    /// whose client and redirect are valid.
+    fn back_with_error(&self, error: &str, request: &Authorize) -> Response {
+        let mut pairs = vec![("error", error)];
+        if let Some(state) = request.state.as_deref() {
+            pairs.push(("state", state));
+        }
+        self.back(&pairs)
+    }
+}
+
+/// Only the authorization code flow is served: anything else is refused, as a real platform does.
+fn is_code_flow(request: &Authorize) -> bool {
+    request.response_type.as_deref() == Some("code")
 }
 
 /// One hidden field of the decision form, when the request had the value.
@@ -207,6 +222,9 @@ fn hidden(name: &str, value: Option<&str>) -> String {
 async fn page(State(provider): Shared, Query(request): Query<Authorize>) -> Response {
     if let Err(why) = provider.check(&request) {
         return bad_request(why);
+    }
+    if !is_code_flow(&request) {
+        return provider.back_with_error("unsupported_response_type", &request);
     }
     let scope = request
         .scope
@@ -259,14 +277,13 @@ async fn decide(State(provider): Shared, Form(request): Form<Authorize>) -> Resp
     if let Err(why) = provider.check(&request) {
         return bad_request(why);
     }
-    let state = request.state.as_deref();
-    let with_state = |mut pairs: Vec<(&'static str, String)>| {
-        if let Some(state) = state {
-            pairs.push(("state", state.to_owned()));
-        }
-        pairs
-    };
-    let pairs: Vec<(&str, String)> = if request.decision.as_deref() == Some("approve") {
+    if !is_code_flow(&request) {
+        return provider.back_with_error("unsupported_response_type", &request);
+    }
+    if request.decision.as_deref() != Some("approve") {
+        return provider.back_with_error("access_denied", &request);
+    }
+    let code = {
         let mut authorize = provider
             .base
             .join("authorize")
@@ -281,12 +298,13 @@ async fn decide(State(provider): Shared, Form(request): Form<Authorize>) -> Resp
                 query.append_pair("code_challenge_method", method);
             }
         }
-        with_state(vec![("code", provider.core.approve(&authorize))])
-    } else {
-        with_state(vec![("error", "access_denied".to_owned())])
+        provider.core.approve(&authorize)
     };
-    let borrowed: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    provider.back(&borrowed)
+    let mut pairs = vec![("code", code.as_str())];
+    if let Some(state) = request.state.as_deref() {
+        pairs.push(("state", state));
+    }
+    provider.back(&pairs)
 }
 
 fn form_of(body: &Bytes) -> Vec<(String, String)> {

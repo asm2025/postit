@@ -281,6 +281,30 @@ async fn deny_redirects_with_access_denied_and_the_same_state() {
 }
 
 #[tokio::test]
+async fn only_the_code_flow_is_served() {
+    let dev = serve().await;
+    for response_type in [Some("token"), Some("garbage"), None] {
+        let mut query = dev.authorize_query("state-7", "c");
+        match response_type {
+            Some(value) => query[0].1 = value.to_owned(),
+            None => {
+                query.remove(0);
+            }
+        }
+        for response in [dev.page(&query).await, dev.decide(&query, "approve").await] {
+            let to = location(&response);
+            assert_eq!(
+                param(&to, "error").as_deref(),
+                Some("unsupported_response_type"),
+                "{response_type:?}"
+            );
+            assert_eq!(param(&to, "state").as_deref(), Some("state-7"));
+            assert!(param(&to, "code").is_none());
+        }
+    }
+}
+
+#[tokio::test]
 async fn the_code_is_accepted_once_at_the_token_route() {
     let dev = serve().await;
     let query = dev.authorize_query("s", &challenge_of("verifier-1"));
