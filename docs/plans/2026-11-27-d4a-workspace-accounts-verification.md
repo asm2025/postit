@@ -129,3 +129,16 @@ its Papercut check for D4d.
   in Chrome, and a live publish to `e2e-a` that failed showed Chrome's "Post failed / A post to e2e-a
   on mock failed." notice (and sent the alert email); the click on it is still to be reported.
   Left behind: the Mock accounts `v1130-a` and `v1130-b`, and the canceled `mock-1050.csv` import.
+- **Status 2026-12-04 (open, more done):** Passed: the Web Push click. With notifications on again
+  in the maintainer's everyday Chrome (re-allowing notifications in site settings had ended the old
+  subscription, so the switch read "Off" until turned on), a failed delivery's notice, clicked with
+  Chrome minimized, opened the post's page with its "Try again" button. (An earlier try did nothing;
+  that notice came from another Chrome window, likely the Playwright one.) After `af0b4e97` the dev
+  build offers "Mock OAuth" on `/admin/platforms` and `/accounts/connect`; its Connect goes to the
+  development approval page (`/dev/mock-oauth/authorize`, "The app postit-dev asks to connect a mock
+  account. It asks for: read write.", Approve and Deny). With the maintainer's go-ahead, Approve
+  returned to `/oauth-done` with nothing in the address bar but the path (no `connect_id`), which
+  showed "Choose the accounts to connect ... 8 minutes left to confirm." with `oauth @oauth` ticked;
+  Confirm landed on Accounts with "1 account connected." and `oauth` (Mock OAuth) Active. Every
+  part of this item has now passed except the defects (a) and (b) above, which stay open. Left
+  behind: the Mock OAuth account `oauth`. Item 1's spec run is still to do.

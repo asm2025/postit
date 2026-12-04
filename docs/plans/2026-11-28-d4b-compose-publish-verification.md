@@ -137,3 +137,16 @@ Playwright run and its walk-through are waiting for you.
   press "Try again", and check the job page for a second attempt; then recheck "Resolve unknown". The Mock is
   fake and nothing leaves the machine, but every live publish needs the maintainer's explicit OK
   ("Yes, send it again for real."), so an agent does it only when told "go ahead with live publishes to the mock".
+- **Status 2026-12-04 (open, more done):** Passed, two platforms in one post: as the owner, with
+  the maintainer's Telegram account (`postit`) and Mock `e2e-a`, the shared text showed one counter
+  per platform (86 / 500 Mock, 86 / 4,096 Telegram); "Change it for this account" on `e2e-a` (its
+  radio now draws the dot) took a 586-character text shown as 586 / 500 in red; Check named only
+  "Mock e2e-a Text: The text is 586 characters; this platform allows 500." with "Shorten the text
+  to 500"; after shortening, Check said "No problems found." and save "All changes saved."; the
+  publish dialog listed Telegram `postit` and Mock `e2e-a` as text posts, and a test run ("Test run:
+  nothing is posted", "Run a test") ended Published with "Test run done" on both deliveries. Still
+  open: (e) and its sibling, since both finished test-run deliveries show "Next try Dec 4, 2026,
+  3:53 PM"; and the job page's times are in the saved zone (`UTC`, the default: 3:53 PM for 17:53
+  Cairo) with no zone named. Not done: the retry and resolve recheck (needs live publishes to the
+  mock). Left behind: the draft "Verification walk: two platforms in one post (Telegram and Mock).
+  Do not publish live." and its test-run job.
