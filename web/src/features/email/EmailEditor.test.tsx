@@ -232,6 +232,21 @@ describe('EmailEditor', () => {
     expect(sent.overrides.a3.patch.email).toEqual({ ...documentFixture(), subject: 'Spring sale!' })
   })
 
+  it('leaving with only an unfinished block asks first', async () => {
+    const { user, router } = open()
+
+    await addBlock(user, 'Button')
+    await user.type(within(await block(3)).getByLabelText('Button text'), 'Shop now')
+    expect(save()).toBeDisabled()
+
+    await act(() => router.navigate('/compose'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Leave without saving?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(router.state.location.pathname).toBe('/compose/p1')
+    expect(within(await block(3)).getByLabelText('Button text')).toHaveValue('Shop now')
+  })
+
   it('a stored image without alt text opens marked, not removed', async () => {
     open({
       post: emailPost(

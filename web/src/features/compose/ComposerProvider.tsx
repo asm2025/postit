@@ -217,9 +217,11 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
 
   const owner = useRef(getActAs())
 
+  // A block the email editor holds back is unsaved work too, though the stored draft has not changed.
+  const unsaved = dirty || blockers.length > 0
   useEffect(() => {
-    setUnsavedWork(dirty)
-  }, [dirty])
+    setUnsavedWork(unsaved)
+  }, [unsaved])
   useEffect(
     () => () => {
       setUnsavedWork(false)

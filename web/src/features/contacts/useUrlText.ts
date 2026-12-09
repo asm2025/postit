@@ -13,6 +13,17 @@ export function useUrlText(list: ReturnType<typeof useListParams>, key: string) 
   const clock = useClock()
   const url = list.get(key)
   const [draft, setDraft] = useState(url)
+  // The URL value last seen, and the one this box last wrote: a change that is neither (Back, Forward, a link) is
+  // adopted by the box, so the old text is not written back over it.
+  const [seen, setSeen] = useState(url)
+  const [written, setWritten] = useState<string | null>(null)
+  if (url !== seen) {
+    setSeen(url)
+    if (url !== written && url !== draft.trim()) {
+      setDraft(url)
+      setWritten(null)
+    }
+  }
   // The latest `set`, so a filter changed while the timer runs is not overwritten with old parameters.
   const set = useRef(list.set)
   useEffect(() => {
@@ -25,6 +36,7 @@ export function useUrlText(list: ReturnType<typeof useListParams>, key: string) 
     const controller = new AbortController()
     sleep(clock, SEARCH_DEBOUNCE_MS, controller.signal).then(
       () => {
+        setWritten(next)
         set.current({ [key]: next || undefined })
       },
       () => undefined,

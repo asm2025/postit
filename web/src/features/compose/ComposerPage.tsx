@@ -147,7 +147,7 @@ function Composer() {
   }
 
   // Leaving the page with unsaved work asks first. `current()` is read when the navigation happens, so a
-  // save that has just finished is never mistaken for unsaved work.
+  // save that has just finished is never mistaken for unsaved work. An unfinished email block is unsaved work too.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       currentLocation.pathname !== nextLocation.pathname &&
@@ -155,7 +155,7 @@ function Composer() {
       !composer.creating() &&
       // A workspace switch clears this flag first: the page is going away on purpose, with its work kept or thrown away.
       hasUnsavedWork() &&
-      isDirty(composer.current()),
+      (isDirty(composer.current()) || blocked),
   )
 
   return (

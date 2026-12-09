@@ -78,6 +78,37 @@ describe('ContactsPage', () => {
     expect(router.state.location.search).toBe('?q=ada')
   })
 
+  it('the search box follows Back and Forward instead of writing its old text back', async () => {
+    const clock = createTestClock(Date.parse('2030-01-01T00:00:00Z'))
+    const calls = mockContacts({ contacts: [contactFixture()] })
+    const { router } = renderRouted(routes, { route: '/contacts?q=ada', clock })
+
+    await screen.findByText('ada@example.com')
+    const box = screen.getByRole('searchbox', { name: 'Search by email or name' })
+    expect(box).toHaveValue('ada')
+
+    await act(() => router.navigate('/contacts'))
+    await waitFor(() => {
+      expect(box).toHaveValue('')
+    })
+    await waitFor(() => {
+      expect(calls.contactQueries.at(-1)?.has('q')).toBe(false)
+    })
+    // No timer is left to put the old text back into the URL.
+    expect(clock.pending()).toBe(0)
+    act(() => {
+      clock.advance(300)
+    })
+    expect(router.state.location.search).toBe('')
+
+    await act(() => router.navigate(-1))
+    await waitFor(() => {
+      expect(box).toHaveValue('ada')
+    })
+    expect(clock.pending()).toBe(0)
+    expect(router.state.location.search).toBe('?q=ada')
+  })
+
   it('/contacts stays on a workspace switch', () => {
     expect(keepsOnSwitch('/contacts')).toBe(true)
     expect(keepsOnSwitch('/contacts/lists')).toBe(true)
