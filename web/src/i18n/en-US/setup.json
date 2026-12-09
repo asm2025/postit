@@ -9,6 +9,7 @@
   "skip": "Skip",
   "finish": "Finish",
   "skipSetup": "Skip setup",
+  "continue": "Select {{action}} to continue.",
   "language": {
     "title": "Time zone",
     "body": "Times in postit, including when your posts go out, use this time zone.",

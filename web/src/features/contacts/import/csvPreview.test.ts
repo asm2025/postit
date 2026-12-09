@@ -20,6 +20,24 @@ describe('previewCsv', () => {
     expect(preview.rows[0]).toEqual(['ada@example.com', 'web form'])
   })
 
+  it('a row cut inside a quoted cell at the 64 KiB edge is not returned', async () => {
+    let text = 'email,note\n'
+    const filler = 'f@example.com,ok\n'
+    while (text.length + filler.length <= 64 * 1024 - 40) text += filler
+    const fillerRows = (text.match(/\n/g)?.length ?? 1) - 1
+    // A quoted cell that opens before the edge and closes well after it, with a line break in it.
+    const cut = `cut@example.com,"${'q'.repeat(100)}\n${'q'.repeat(100)}"\n`
+    const big = file(`${text}${cut}${filler.repeat(10)}`)
+    expect(text.length).toBeLessThan(64 * 1024)
+    expect(text.length + cut.length).toBeGreaterThan(64 * 1024)
+
+    const preview = await previewCsv(big, 100_000)
+
+    expect(preview.rows).toHaveLength(fillerRows)
+    expect(preview.rows.at(-1)).toEqual(['f@example.com', 'ok'])
+    expect(preview.rows.some((r) => r[0] === 'cut@example.com')).toBe(false)
+  })
+
   it('preview strips a BOM and picks the delimiter as the server does', async () => {
     const semicolons = await previewCsv(file('﻿email;consent source\nada@example.com;web, form\n'))
     expect(semicolons.delimiter).toBe(';')

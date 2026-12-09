@@ -48,7 +48,8 @@ export function EmailPreview({ account, doc, options, leftOut }: Props) {
     error instanceof ApiError && error.code === 'validation_failed' && error.violations.length > 0 ? error : null
   const violations: Violation[] = refused ? (refused.violations as Violation[]) : (preview?.violations ?? [])
   const otherError = error && !refused ? error : null
-
+  // As the server filled it, with sample merge values, once a preview is in; the draft's own text until then.
+  const inboxPreheader = preview ? preview.preheader : doc.preheader
   return (
     <section id={emailPreviewId(account)} aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -78,9 +79,9 @@ export function EmailPreview({ account, doc, options, leftOut }: Props) {
         <p data-inbox-subject className="truncate font-medium" dir="auto">
           {preview?.subject ?? doc.subject}
         </p>
-        {doc.preheader && (
+        {inboxPreheader && (
           <p data-inbox-preheader className="truncate text-muted-foreground" dir="auto">
-            {doc.preheader}
+            {inboxPreheader}
           </p>
         )}
       </div>
@@ -134,7 +135,9 @@ export function EmailPreview({ account, doc, options, leftOut }: Props) {
       {violations.length > 0 && <ViolationList violations={violations} accounts={[]} />}
       <ErrorText error={otherError} />
       {otherError instanceof ApiError && otherError.status === 422 && (
-        <p className="text-sm text-muted-foreground">{t('preview.unavailable')}</p>
+        <p className="text-sm text-muted-foreground">
+          {otherError.reason === 'account_disconnected' ? t('preview.disconnected') : t('preview.unavailable')}
+        </p>
       )}
 
       <p className="text-xs text-muted-foreground">{t('preview.linksHint')}</p>

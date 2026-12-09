@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useFormat } from '@/i18n/useFormat'
 import { useSaveContact, type Contact, type ContactInput, type ContactPatch, type ContactStatus } from './queries'
 
 interface FieldRow {
@@ -43,6 +44,7 @@ export function ContactDialog({
   onSaved?: (contact: Contact) => void
 }) {
   const { t } = useTranslation(['contacts', 'common'])
+  const { number } = useFormat()
   const save = useSaveContact()
   const [email, setEmail] = useState(contact?.email ?? '')
   const [firstName, setFirstName] = useState(contact?.first_name ?? '')
@@ -56,7 +58,8 @@ export function ContactDialog({
 
   const settable = !contact || SETTABLE.includes(contact.status)
   const unsubscribing = contact !== undefined && settable && status === 'unsubscribed' && contact.status !== status
-  const canSave = contact ? source.trim() !== '' : email.trim() !== '' && source.trim() !== ''
+  // A new contact needs its consent source; an edit keeps the stored one (which may be empty) unless a new one is given.
+  const canSave = contact !== undefined || (email.trim() !== '' && source.trim() !== '')
 
   const submit = () => {
     const done = (saved: Contact) => {
@@ -86,7 +89,7 @@ export function ContactDialog({
     if (JSON.stringify(fields) !== JSON.stringify(fieldsOf(rowsOf(contact.fields)))) {
       patch.fields = fields as ContactPatch['fields']
     }
-    if (source.trim() !== (contact.consent_source ?? '')) patch.consent_source = source.trim()
+    if (source.trim() !== '' && source.trim() !== (contact.consent_source ?? '')) patch.consent_source = source.trim()
     if (consentDay !== dayOf(contact.consent_at) && consentDay) patch.consent_at = at(consentDay)
     if (settable && status !== contact.status) patch.status = status
     if (Object.keys(patch).length === 0) {
@@ -96,12 +99,15 @@ export function ContactDialog({
     save.mutate({ id: contact.id, body: patch }, { onSuccess: done })
   }
 
+  const failed = save.error instanceof ApiError ? save.error : null
   const error =
-    save.error instanceof ApiError && save.error.code === 'owner_only' && status === 'subscribed'
+    failed?.code === 'owner_only' && status === 'subscribed'
       ? t('contacts:dialog.ownerOnlySubscribe')
-      : save.error
-        ? messageFor(save.error)
-        : null
+      : failed?.code === 'contact_limit_exceeded' && failed.limit !== undefined
+        ? t('contacts:dialog.limitReached', { limit: number(failed.limit) })
+        : save.error
+          ? messageFor(save.error)
+          : null
 
   return (
     <Dialog

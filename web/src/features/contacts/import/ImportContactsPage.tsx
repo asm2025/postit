@@ -12,7 +12,7 @@ import { columnHelper } from '@/components/kit/tableColumns'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useFormat } from '@/i18n/useFormat'
-import { useContactLists, type ContactImport } from '../queries'
+import { useAllContactLists, type ContactImport } from '../queries'
 import { ColumnMapper } from './ColumnMapper'
 import { guessColumnMap, mappedHeaders, toColumnMap, type ColumnMap, type ImportOptions } from './columnMap'
 import { previewCsv, unescapeHeader, type CsvPreview } from './csvPreview'
@@ -33,7 +33,7 @@ export function ImportContactsPage() {
   const importId = params.get('import')
   const current = useContactImport(importId)
   const start = useStartContactImport()
-  const lists = useContactLists(1, 100)
+  const lists = useAllContactLists()
 
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<CsvPreview | null>(null)
@@ -62,6 +62,17 @@ export function ImportContactsPage() {
     setStartAgain(false)
     start.reset()
     keyed.current = { signature: '', key: '' }
+    // A new file starts a new import: the one the URL named is no longer what the page is about.
+    if (importId !== null) {
+      setParams(
+        (now) => {
+          const next = new URLSearchParams(now)
+          next.delete('import')
+          return next
+        },
+        { replace: true },
+      )
+    }
     if (!picked) return
     previewCsv(picked, PREVIEW_ROWS).then(
       (read) => {
@@ -181,7 +192,7 @@ export function ImportContactsPage() {
             aria-label={t('import.list')}
             value={listId}
             anyLabel={t('import.listAny')}
-            options={(lists.data?.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
+            options={(lists.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
             onChange={setListId}
           />
         </FormField>
@@ -240,6 +251,12 @@ function ImportState({ importDto, number }: { importDto: ContactImport; number: 
   const { t } = useTranslation('contacts')
   const entries = importDto.report.entries ?? []
   const totals = Object.entries(importDto.report.totals ?? {})
+  const limit = importDto.report.limit ?? null
+  // Why a row was rejected; a row refused for the contacts cap names the cap when the report has it.
+  const reason = (code: string) =>
+    code === 'contact_limit_exceeded' && limit !== null
+      ? t('import.limitReason', { limit: number(limit) })
+      : t(`importRejection.${code as keyof (typeof import('@/i18n/en-US/contacts.json'))['importRejection']}`)
   const done = importDto.rows_ok + importDto.rows_rejected
   const columns = (() => {
     const col = columnHelper<(typeof entries)[number]>()
@@ -249,7 +266,7 @@ function ImportState({ importDto, number }: { importDto: ContactImport; number: 
         id: 'why',
         header: t('import.reportReason'),
         meta: { className: 'whitespace-normal' },
-        cell: ({ row: { original: e } }) => t(`importRejection.${e.code}`),
+        cell: ({ row: { original: e } }) => reason(e.code),
       }),
     ])
   })()
@@ -290,8 +307,7 @@ function ImportState({ importDto, number }: { importDto: ContactImport; number: 
           <ul>
             {totals.map(([code, count]) => (
               <li key={code}>
-                {t(`importRejection.${code as keyof (typeof import('@/i18n/en-US/contacts.json'))['importRejection']}`)}
-                : {number(count)}
+                {reason(code)}: {number(count)}
               </li>
             ))}
           </ul>

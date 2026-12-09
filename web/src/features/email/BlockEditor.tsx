@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MediaThumb } from '@/components/kit/MediaThumb'
 import { OptionSelect } from '@/components/kit/OptionSelect'
@@ -31,6 +31,16 @@ interface Props {
   violations?: readonly Violation[]
   /** The id of the preview, which the raw HTML block links to. */
   previewId?: string
+  /**
+   * The email's language and direction, set on the fields that hold the email's own words. The block's controls
+   * (move, remove, hints) are the app's and follow its direction.
+   */
+  content: Content
+}
+
+interface Content {
+  lang: string
+  dir: 'ltr' | 'rtl'
 }
 
 /** A hint under a field, announced with it. */
@@ -55,10 +65,12 @@ function ImageFields({
   block,
   onChange,
   readOnly,
+  content,
 }: {
   block: Extract<DraftBlock, { type: 'image' }>
   onChange: (block: DraftBlock) => void
   readOnly: boolean
+  content: Content
 }) {
   const { t } = useTranslation('email')
   const id = useId()
@@ -93,7 +105,7 @@ function ImageFields({
         </Label>
         <Input
           id={`${id}-alt`}
-          dir="auto"
+          {...content}
           required
           readOnly={readOnly}
           aria-describedby={block.alt.trim() === '' ? `${id}-alt-hint` : undefined}
@@ -152,10 +164,26 @@ export function BlockEditor({
   readOnly,
   violations = [],
   previewId,
+  content,
 }: Props) {
   const { t } = useTranslation('email')
   const id = useId()
   const text = useRef<HTMLTextAreaElement>(null)
+  const up = useRef<HTMLButtonElement>(null)
+  const down = useRef<HTMLButtonElement>(null)
+  // The way this block was just moved, until the render that shows it in its new place.
+  const moved = useRef<-1 | 1 | null>(null)
+  useEffect(() => {
+    const by = moved.current
+    moved.current = null
+    // A move to the top or the bottom disables the button that did it: focus goes to the one still working.
+    if (by === -1 && first) down.current?.focus()
+    else if (by === 1 && last) up.current?.focus()
+  })
+  const move = (by: -1 | 1) => {
+    moved.current = by
+    onMove(by)
+  }
   const unfinished = !isComplete(block)
   const invalid = violations.length > 0
 
@@ -168,6 +196,7 @@ export function BlockEditor({
             <Label htmlFor={`${id}-heading`}>{t('heading.text')}</Label>
             <Input
               id={`${id}-heading`}
+              {...content}
               readOnly={readOnly}
               value={block.text}
               onChange={(e) => {
@@ -212,6 +241,7 @@ export function BlockEditor({
           <Textarea
             ref={text}
             id={`${id}-text`}
+            {...content}
             rows={4}
             readOnly={readOnly}
             value={block.text}
@@ -223,7 +253,7 @@ export function BlockEditor({
       )
       break
     case 'image':
-      fields = <ImageFields block={block} onChange={onChange} readOnly={readOnly} />
+      fields = <ImageFields block={block} onChange={onChange} readOnly={readOnly} content={content} />
       break
     case 'button': {
       const urlBad = !isSendableLink(block.url)
@@ -233,6 +263,7 @@ export function BlockEditor({
             <Label htmlFor={`${id}-label`}>{t('button.label')}</Label>
             <Input
               id={`${id}-label`}
+              {...content}
               required
               readOnly={readOnly}
               aria-describedby={block.label.trim() === '' ? `${id}-label-hint` : undefined}
@@ -328,23 +359,25 @@ export function BlockEditor({
         {!readOnly && (
           <div className="ms-auto flex gap-1">
             <Button
+              ref={up}
               type="button"
               variant="ghost"
               size="sm"
               disabled={first}
               onClick={() => {
-                onMove(-1)
+                move(-1)
               }}
             >
               {t('block.moveUp')}
             </Button>
             <Button
+              ref={down}
               type="button"
               variant="ghost"
               size="sm"
               disabled={last}
               onClick={() => {
-                onMove(1)
+                move(1)
               }}
             >
               {t('block.moveDown')}

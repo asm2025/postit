@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { createTestClock } from '@/test/clock'
 import { delay, http, HttpResponse } from 'msw'
+import email from '@/i18n/en-US/email.json'
 import { API } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
@@ -87,6 +88,20 @@ describe('EmailPreview', () => {
     expect(await screen.findByText('Only today', { selector: '[data-inbox-preheader]' })).toBeInTheDocument()
   })
 
+  it("the inbox line shows the server's preheader, with its sample merge values", async () => {
+    const { preview } = setup({ doc: documentFixture({ preheader: 'Hi {{first_name}}' }) })
+    preview.state.answer = (call) => ({
+      subject: call.body.email.subject,
+      html: '<p>x</p>',
+      text: 'x',
+      preheader: 'Hi Alex',
+      violations: [],
+    })
+
+    expect(await screen.findByText('Hi Alex', { selector: '[data-inbox-preheader]' })).toBeInTheDocument()
+    expect(screen.queryByText('Hi {{first_name}}')).toBeNull()
+  })
+
   it('width switch changes the frame width', async () => {
     const { user } = setup()
 
@@ -149,6 +164,16 @@ describe('EmailPreview', () => {
       expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale 2</p>')
     })
     expect(screen.queryByText(/Preview paused/)).not.toBeInTheDocument()
+  })
+
+  it('no timer runs while the preview is not paused', async () => {
+    const { clock } = setup()
+
+    await waitFor(() => {
+      expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale</p>')
+    })
+    // Nothing ticks once the preview is shown, so nothing renders it again every second.
+    expect(clock.pending()).toBe(0)
   })
 
   it('plain text tab', async () => {
@@ -265,8 +290,24 @@ describe('EmailPreview', () => {
     await settle(clock, PREVIEW_DELAY_MS)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The request was not valid.')
+    expect(screen.getByText(email.preview.unavailable)).toBeInTheDocument()
+    expect(screen.queryByText(email.preview.disconnected)).not.toBeInTheDocument()
     expect(screen.queryByText(/Fix the problems below/)).not.toBeInTheDocument()
     expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale</p>')
+  })
+
+  it('a disconnected account says so, not the generic hint', async () => {
+    const { clock, preview, user } = setup()
+    await waitFor(() => {
+      expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale</p>')
+    })
+
+    preview.faults.push({ status: 422, code: 'validation_failed', reason: 'account_disconnected' })
+    await user.click(screen.getByRole('button', { name: 'edit' }))
+    await settle(clock, PREVIEW_DELAY_MS)
+
+    expect(await screen.findByText(email.preview.disconnected)).toBeInTheDocument()
+    expect(screen.queryByText(email.preview.unavailable)).not.toBeInTheDocument()
   })
 
   it.each([
@@ -309,6 +350,7 @@ describe.each(['ltr', 'rtl'] as const)('EmailPreview (%s)', (dir) => {
     expect(within(section).getByText(/Images from other sites/)).toBeInTheDocument()
   })
 })
+
 describe('stale answers', () => {
   it('an older answer that lands last never replaces the newer one', async () => {
     const clock = createTestClock(START)

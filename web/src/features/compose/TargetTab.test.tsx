@@ -274,7 +274,7 @@ describe('TargetTabs', () => {
   it('a direct account shows the email placeholder instead of post fields', async () => {
     setup({ accounts: [news] }, targeted({ targets: ['a3'] }))
 
-    expect(await screen.findByText('Email content can be written once the email editor arrives.')).toBeInTheDocument()
+    expect(await screen.findByText('This kind of account has no email editor in the web app yet.')).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: 'Change it for this account' })).toBeNull()
   })
 

@@ -21,13 +21,24 @@ export class ApiError extends Error {
   readonly providerMessage?: string
   /** A `payload_too_large` answer's `max_bytes`: the most the route takes. */
   readonly maxBytes?: number
+  /** A `contact_limit_exceeded` answer's `limit`: the owner's contacts cap. */
+  readonly limit?: number
+  /** The answer's `reason`: a cause the code alone does not name, such as `account_disconnected`. */
+  readonly reason?: string
 
   constructor(
     status: number,
     code: string,
     detail?: string,
     retryAfter?: number,
-    extra: { violations?: ProblemViolation[]; field?: string; providerMessage?: string; maxBytes?: number } = {},
+    extra: {
+      violations?: ProblemViolation[]
+      field?: string
+      providerMessage?: string
+      maxBytes?: number
+      limit?: number
+      reason?: string
+    } = {},
   ) {
     super(detail ?? code)
     this.name = 'ApiError'
@@ -39,6 +50,8 @@ export class ApiError extends Error {
     this.field = extra.field
     this.providerMessage = extra.providerMessage
     this.maxBytes = extra.maxBytes
+    this.limit = extra.limit
+    this.reason = extra.reason
   }
 
   static from(status: number, body: unknown, retryAfter?: number): ApiError {
@@ -50,6 +63,8 @@ export class ApiError extends Error {
         field?: unknown
         provider_message?: unknown
         max_bytes?: unknown
+        limit?: unknown
+        reason?: unknown
       }
       const code = typeof b.code === 'string' ? b.code : 'unknown'
       const detail = typeof b.detail === 'string' ? b.detail : undefined
@@ -64,6 +79,8 @@ export class ApiError extends Error {
         field: typeof b.field === 'string' ? b.field : undefined,
         providerMessage: typeof b.provider_message === 'string' ? b.provider_message : undefined,
         maxBytes: typeof b.max_bytes === 'number' ? b.max_bytes : undefined,
+        limit: typeof b.limit === 'number' ? b.limit : undefined,
+        reason: typeof b.reason === 'string' ? b.reason : undefined,
       })
     }
     return new ApiError(status, 'unknown', undefined, retryAfter)

@@ -169,7 +169,17 @@ export function sameBlocks(a: readonly DraftBlock[], b: readonly DraftBlock[]): 
  */
 export function hasRawHtmlImage(doc: EmailDocument, own: readonly string[] = []): boolean {
   const parser = new DOMParser()
-  const ownOrigins = new Set(own.map((o) => new URL(o).origin))
+  // A relative base (an API served from the app's own origin) is read against the page; one that does not parse is
+  // no origin at all.
+  const ownOrigins = new Set(
+    own.flatMap((o) => {
+      try {
+        return [new URL(o, window.location.href).origin]
+      } catch {
+        return []
+      }
+    }),
+  )
   return doc.blocks.some(
     (block) =>
       block.type === 'html' &&

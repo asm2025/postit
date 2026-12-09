@@ -31,7 +31,7 @@
     },
     "spf_weak": {
       "title": "The list of who may send is too loose",
-      "guidance": "The record exists, but it lets receiving mail servers accept mail from anyone, so it protects little. Ask whoever runs your domain to end the SPF record with -all or ~all instead of +all or ?all."
+      "guidance": "The record exists, but it lets receiving mail servers accept mail from anyone, so it protects little. Ask whoever runs your domain to end the SPF record with -all or ~all (a record that ends with +all or ?all, or has no all term and no redirect=, lets anyone through), and to keep only one SPF record: a domain with two or more is treated as having none."
     },
     "spf_unknown": {
       "title": "We could not read this record",

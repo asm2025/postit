@@ -2,12 +2,17 @@ import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useMe } from '@/features/me/useMe'
 import { usePreferences } from '@/features/me/usePreferences'
-import { takeReturnPath } from './returnPath'
 import { useAccess } from '@/workspace/useAccess'
+import { takeReturnPath } from './returnPath'
 
 const FIRED_KEY = 'postit.setupRedirected'
 
-/** The pages a first-run user is in the middle of something on, or that are the setup itself. */
+/**
+ * The pages a first-run user is in the middle of something on, or that are the setup itself: the wizard and the
+ * connect and add-provider flows, including the OAuth round trip through `/oauth-done`. The redirect never fires on
+ * them, and they are the only pages a stored return path may sit on: on any other page the path is stale and must
+ * not redirect a later connection.
+ */
 function exempt(pathname: string): boolean {
   return (
     pathname === '/setup' ||
@@ -16,14 +21,6 @@ function exempt(pathname: string): boolean {
     pathname === '/accounts/connect' ||
     pathname.startsWith('/accounts/connect/')
   )
-}
-
-/**
- * The pages a stored return path may sit on: the wizard and the connect and add-provider flows, including the
- * OAuth round trip through `/oauth-done`. On any other page the path is stale and must not redirect a later connection.
- */
-function inFlow(pathname: string): boolean {
-  return exempt(pathname)
 }
 
 function alreadyFired(): boolean {
@@ -58,7 +55,7 @@ export function useSetupRedirect(): void {
   const ready =
     access.own && me.data?.status === 'active' && prefs.data != null && prefs.data.setup_completed_at == null
   useEffect(() => {
-    if (!inFlow(pathname)) takeReturnPath()
+    if (!exempt(pathname)) takeReturnPath()
   }, [pathname])
   useEffect(() => {
     if (!ready) return

@@ -35,12 +35,12 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useNotification } from '@/features/notifications/queries'
-import { useSetupRedirect } from '@/features/setup/useSetupRedirect'
 import { useOpenNotification } from '@/features/notifications/useOpenNotification'
+import { useSetupRedirect } from '@/features/setup/useSetupRedirect'
+import { ThemeToggle } from '@/theme/ThemeToggle'
 import { useWorkspace } from '@/workspace/context'
 import { WorkspaceBanner } from '@/workspace/WorkspaceBanner'
 import { WorkspaceSwitcher } from '@/workspace/WorkspaceSwitcher'
-import { ThemeToggle } from '@/theme/ThemeToggle'
 
 function NavItem({
   to,

@@ -260,7 +260,7 @@ describe('ComposerPage', () => {
       renderRouted(routes, { route: '/compose/p1' })
 
       const picker = await screen.findByRole('region', { name: 'Audience' })
-      const placeholder = await screen.findByText('Email content can be written once the email editor arrives.')
+      const placeholder = await screen.findByText('This kind of account has no email editor in the web app yet.')
       expect(picker.compareDocumentPosition(placeholder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(screen.queryByRole('list', { name: 'Email blocks' })).toBeNull()
     })

@@ -5,6 +5,8 @@ import { Outlet, useLocation } from 'react-router'
 import { ConnectPage } from '@/features/accounts/connect/ConnectPage'
 import { OAuthDonePage } from '@/features/accounts/connect/OAuthDonePage'
 import { HomePage } from '@/features/home/HomePage'
+import { useMe } from '@/features/me/useMe'
+import { usePreferences } from '@/features/me/usePreferences'
 import { aiOwnerProviderFixture, aiPresetFixture } from '@/test/aiFixtures'
 import {
   accountFixture,
@@ -20,6 +22,7 @@ import { renderRouted } from '@/test/render'
 import { server } from '@/test/server'
 import { SetupWizard } from './SetupWizard'
 import { setReturnPath } from './returnPath'
+import { useSetupData } from './useSetupData'
 import { useSetupRedirect } from './useSetupRedirect'
 
 const OWNER = '00000000-0000-7000-8000-0000000000aa'
@@ -133,7 +136,26 @@ function Where({ label }: { label: string }) {
 
 function Host() {
   useSetupRedirect()
-  return <Outlet />
+  const me = useMe()
+  const prefs = usePreferences()
+  return (
+    <>
+      {/* Shown once the redirect has read what it decides on: a test that expects no move waits on this. */}
+      <p data-testid="redirect-read">{me.data && prefs.data ? 'read' : ''}</p>
+      <Outlet />
+    </>
+  )
+}
+
+/** Waits until the redirect has decided: after this, a move it was going to make has happened. */
+async function redirectRead() {
+  await waitFor(() => {
+    expect(screen.getByTestId('redirect-read')).toHaveTextContent('read')
+  })
+}
+
+function SetupProbe() {
+  return <p data-testid="setup-data">{useSetupData().status}</p>
 }
 
 const routes = [
@@ -223,11 +245,7 @@ describe('the redirect', () => {
     mock()
     for (const route of ['/accounts/connect', '/accounts/connect/p1', '/oauth-done?result=error&code=x', '/ai/new']) {
       const view = renderRouted(routes, { route })
-      await waitFor(() => {
-        expect(screen.queryByText('Loading…')).toBeNull()
-      })
-      // Give the preferences a moment to load, then check nothing moved.
-      await new Promise((r) => setTimeout(r, 30))
+      await redirectRead()
       expect(view.router.state.location.pathname).toBe(route.split('?')[0])
       expect(sessionStorage.getItem('postit.setupRedirected')).toBeNull()
       view.unmount()
@@ -237,7 +255,7 @@ describe('the redirect', () => {
   it('pending accounts are never redirected', async () => {
     mock({ me: { status: 'pending' } })
     const { router } = renderRouted(routes, { route: '/' })
-    await new Promise((r) => setTimeout(r, 50))
+    await redirectRead()
     expect(router.state.location.pathname).toBe('/')
   })
 
@@ -256,7 +274,7 @@ describe('the redirect', () => {
       { route: '/', actAs: OWNER, workspaces: [ownWorkspaceFixture(), delegatedWorkspaceFixture(OWNER)] },
     )
     await screen.findByText('Your account')
-    await new Promise((r) => setTimeout(r, 50))
+    await redirectRead()
     expect(view.router.state.location.pathname).toBe('/')
     expect(screen.queryByRole('heading', { name: 'Finish setting up' })).toBeNull()
   })
@@ -322,6 +340,17 @@ describe('the wizard', () => {
     await wizardTitle()
     expect(router.state.location.pathname).toBe('/setup')
     expect(sessionStorage.getItem('postit.returnPath')).toBeNull()
+    // Back on the account step, now done: it says how to go on.
+    expect(await screen.findByText('You have an account connected.')).toBeInTheDocument()
+    expect(screen.getByText('Select Finish to continue.')).toBeInTheDocument()
+  })
+
+  it('an account step not done yet shows no continue hint', async () => {
+    mock({ prefs: { timezone: 'Europe/Paris' }, brand: true })
+    renderRouted(routes, { route: '/setup' })
+    await stepTitle('Connect an account')
+    expect(screen.getByRole('button', { name: 'Connect an account' })).toBeInTheDocument()
+    expect(screen.queryByText(/to continue\./)).toBeNull()
   })
 
   it('a return path left behind is dropped on a page outside the flows', async () => {
@@ -362,7 +391,27 @@ describe('the wizard', () => {
 
 describe('the checklist', () => {
   function home() {
-    return renderRouted([{ path: '/', element: <HomePage /> }], { route: '/' })
+    return renderRouted(
+      [
+        {
+          path: '/',
+          element: (
+            <>
+              <HomePage />
+              <SetupProbe />
+            </>
+          ),
+        },
+      ],
+      { route: '/' },
+    )
+  }
+
+  /** Waits until the checklist has what it decides on: after this, it shows or it never will. */
+  async function setupRead() {
+    await waitFor(() => {
+      expect(screen.getByTestId('setup-data')).toHaveTextContent('ready')
+    })
   }
 
   it('lists the undone items with links and hides them once dismissed', async () => {
@@ -385,16 +434,14 @@ describe('the checklist', () => {
   it('dismiss hides the checklist', async () => {
     mock({ prefs: { checklist_dismissed: true } })
     home()
-    await screen.findByText('Your account')
-    await new Promise((r) => setTimeout(r, 50))
+    await setupRead()
     expect(screen.queryByRole('heading', { name: 'Finish setting up' })).toBeNull()
   })
 
   it('all done hides the checklist', async () => {
     mock({ prefs: { timezone: 'Europe/Paris' }, brand: true, accounts: 1 })
     home()
-    await screen.findByText('Your account')
-    await new Promise((r) => setTimeout(r, 50))
+    await setupRead()
     expect(screen.queryByRole('heading', { name: 'Finish setting up' })).toBeNull()
   })
 

@@ -113,6 +113,22 @@ describe('EmailEditor', () => {
     ])
   })
 
+  it('Move down moves a block, and focus stays on a move button that still works', async () => {
+    const { user } = open()
+
+    await user.click(within(await block(1)).getByRole('button', { name: 'Move down' }))
+    expect((await blocks()).map((b) => b.getAttribute('aria-label'))).toEqual(['Block 1: Text', 'Block 2: Heading'])
+    // The heading is last now: its Move down is disabled, so focus is on its Move up.
+    const heading = await block(2)
+    expect(within(heading).getByRole('button', { name: 'Move down' })).toBeDisabled()
+    expect(within(heading).getByRole('button', { name: 'Move up' })).toHaveFocus()
+
+    await user.click(within(heading).getByRole('button', { name: 'Move up' }))
+    const first = await block(1)
+    expect(first).toHaveAttribute('aria-label', 'Block 1: Heading')
+    expect(within(first).getByRole('button', { name: 'Move down' })).toHaveFocus()
+  })
+
   it('image block needs an asset and alt text', async () => {
     const { s, user } = open()
 
@@ -442,9 +458,16 @@ describe('EmailEditor', () => {
     it('rtl app with an en-US document keeps the document ltr', async () => {
       const { container } = open()
 
-      const list = await blockList()
-      expect(list.closest('[dir]')).toHaveAttribute('dir', 'ltr')
-      expect(list.closest('[lang]')).toHaveAttribute('lang', 'en-US')
+      // The email's words run in its own language and direction; the block's controls follow the app.
+      const text = within(await block(2)).getByLabelText('Paragraph')
+      expect(text).toHaveAttribute('dir', 'ltr')
+      expect(text).toHaveAttribute('lang', 'en-US')
+      expect(within(await block(1)).getByLabelText('Heading text')).toHaveAttribute('dir', 'ltr')
+      // Nothing inside the editor sets a direction or language around the controls.
+      const editor = screen.getByRole('region', { name: 'Email' })
+      const move = within(await block(2)).getByRole('button', { name: 'Move up' })
+      expect(move.closest('[dir]')?.contains(editor)).toBe(true)
+      expect(move.closest('[lang]')?.contains(editor) ?? true).toBe(true)
       expect(screen.getByLabelText(/^Subject/)).toHaveAttribute('dir', 'auto')
       expect(screen.getByLabelText(/^Preview text/)).toHaveAttribute('dir', 'auto')
       expect(container.innerHTML).not.toMatch(/(^|\s)(left|right|ml|mr|pl|pr)-/)
@@ -467,6 +490,15 @@ describe('EmailEditor', () => {
     )
     expect(await screen.findByLabelText(/^Subject/)).toHaveAttribute('readonly')
     expect(screen.queryByRole('link', { name: 'See how it looks in the preview' })).toBeNull()
+  })
+
+  it('the sticky preview column is never taller than the window', async () => {
+    open()
+
+    const column = (await screen.findByRole('region', { name: 'Preview' })).parentElement
+    expect(column?.className).toContain('xl:sticky')
+    expect(column?.className).toContain('xl:max-h-[calc(100dvh-2rem)]')
+    expect(column?.className).toContain('xl:overflow-y-auto')
   })
 
   it('view level is read-only', async () => {

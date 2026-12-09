@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { API, delegatedWorkspaceFixture, ownWorkspaceFixture } from '@/test/fixtures'
 import { createTestClock } from '@/test/clock'
 import { renderRouted } from '@/test/render'
@@ -45,6 +45,27 @@ describe('ContactsPage', () => {
     await waitFor(() => {
       expect(calls.contactQueries.at(-1)?.get('status')).toBe('subscribed')
     })
+  })
+
+  it('the list filter offers every list, past the first page of 100', async () => {
+    mockContacts({ contacts: [contactFixture()] })
+    const all = Array.from({ length: 101 }, (_, i) =>
+      listFixture({ id: `l${String(i + 1)}`, name: `List ${String(i + 1)}` }),
+    )
+    server.use(
+      http.get(`${API}/api/v1/contact-lists`, ({ request }) => {
+        const query = new URL(request.url).searchParams
+        const size = Number(query.get('page_size'))
+        const start = (Number(query.get('page')) - 1) * size
+        return HttpResponse.json({ data: all.slice(start, start + size), total: all.length })
+      }),
+    )
+    const user = userEvent.setup()
+    renderRouted(routes, { route: '/contacts' })
+
+    await screen.findByText('ada@example.com')
+    await user.click(screen.getByRole('combobox', { name: 'List' }))
+    expect(await screen.findByRole('option', { name: 'List 101' })).toBeInTheDocument()
   })
 
   it('search is sent as q after typing stops and resets the page', async () => {
@@ -187,6 +208,21 @@ describe('ContactsPage', () => {
 
   it('contact_limit_exceeded (409) shows the cap', async () => {
     mockContacts()
+    server.use(http.post(`${API}/api/v1/contacts`, () => problem(409, 'contact_limit_exceeded', { limit: 2500 })))
+    const user = userEvent.setup()
+    renderRouted(routes, { route: '/contacts' })
+
+    await user.click(await screen.findByRole('button', { name: 'Add contact' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Email'), 'new@example.com')
+    await user.type(within(dialog).getByLabelText('Where they agreed to hear from you'), 'form')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await within(dialog).findByText(/You have reached your contacts limit of 2,500\./)).toBeInTheDocument()
+  })
+
+  it('contact_limit_exceeded without a cap still explains', async () => {
+    mockContacts()
     server.use(http.post(`${API}/api/v1/contacts`, () => problem(409, 'contact_limit_exceeded')))
     const user = userEvent.setup()
     renderRouted(routes, { route: '/contacts' })
@@ -197,7 +233,7 @@ describe('ContactsPage', () => {
     await user.type(within(dialog).getByLabelText('Where they agreed to hear from you'), 'form')
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
-    expect(await within(dialog).findByText(/You have reached your contacts limit/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/You have reached your contacts limit\. /)).toBeInTheDocument()
   })
 
   it('email is read-only when editing', async () => {
@@ -222,6 +258,25 @@ describe('ContactsPage', () => {
     await user.clear(within(dialog).getByLabelText('Last name'))
     await user.type(within(dialog).getByLabelText('Last name'), 'King')
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(calls.patches).toEqual([{ id: 'c1', body: { last_name: 'King' } }])
+    })
+  })
+
+  it('a contact with no consent source can be edited, and the empty source is not sent', async () => {
+    const calls = mockContacts({ contacts: [contactFixture({ consent_source: null })] })
+    const user = userEvent.setup()
+    renderRouted(routes, { route: '/contacts/c1' })
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Where they agreed to hear from you')).toHaveValue('')
+    await user.clear(within(dialog).getByLabelText('Last name'))
+    await user.type(within(dialog).getByLabelText('Last name'), 'King')
+    const save = within(dialog).getByRole('button', { name: 'Save' })
+    expect(save).toBeEnabled()
+    await user.click(save)
 
     await waitFor(() => {
       expect(calls.patches).toEqual([{ id: 'c1', body: { last_name: 'King' } }])
@@ -349,6 +404,37 @@ describe('ContactsPage', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/contacts')
     })
+  })
+
+  it('a deleted contact is not read again before the page leaves', async () => {
+    const calls = mockContacts({ contacts: [contactFixture()] })
+    let reads = 0
+    let gone = false
+    server.use(
+      http.get(`${API}/api/v1/contacts/c1`, () => {
+        reads += 1
+        return gone ? problem(404, 'not_found') : HttpResponse.json(contactFixture())
+      }),
+      http.delete(`${API}/api/v1/contacts/c1`, () => {
+        gone = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    const { router } = renderRouted(routes, { route: '/contacts/c1' })
+
+    await user.click(await screen.findByRole('button', { name: 'Delete contact' }))
+    const before = reads
+    const listed = calls.contactQueries.length
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete contact' }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/contacts')
+    })
+    // The list page has asked for its contacts, so anything the delete set off has been sent by now.
+    await waitFor(() => {
+      expect(calls.contactQueries.length).toBeGreaterThan(listed)
+    })
+    expect(reads).toBe(before)
   })
 
   it('view level is read-only', async () => {

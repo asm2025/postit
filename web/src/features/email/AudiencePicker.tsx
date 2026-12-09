@@ -61,7 +61,6 @@ export function AudiencePicker({ account, violations = [] }: { account: Account;
     <section aria-label={t('audience.title')} className="flex flex-col gap-4">
       <h3 className="text-sm font-semibold">{t('audience.title')}</h3>
       <fieldset
-        aria-required="true"
         aria-describedby={`${id}-lists-help`}
         aria-invalid={problems.some((p) => p.path === `options.${LISTS}`) || undefined}
         className="flex flex-col gap-2"
@@ -70,7 +69,8 @@ export function AudiencePicker({ account, violations = [] }: { account: Account;
           {t('audience.lists')}
           <span aria-hidden="true" className="ms-0.5 text-destructive">
             *
-          </span>
+          </span>{' '}
+          <span className="sr-only">{t('audience.required')}</span>
         </legend>
         <p id={`${id}-lists-help`} className="text-xs text-muted-foreground">
           {t('audience.listsHelp')}
@@ -110,7 +110,8 @@ export function AudiencePicker({ account, violations = [] }: { account: Account;
         )}
       </fieldset>
       <div className="flex flex-col gap-1.5">
-        <Label>{t('audience.tags')}</Label>
+        {/* Not a label: the tag input carries its own accessible name. */}
+        <p className="text-sm leading-none font-medium">{t('audience.tags')}</p>
         <TagInput
           label={t('audience.tags')}
           disabled={readOnly}

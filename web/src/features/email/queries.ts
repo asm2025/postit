@@ -4,7 +4,7 @@ import { useApi } from '@/api/ApiContext'
 import { unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import type { components } from '@/api/schema'
-import { sleep, useClock, useNow } from '@/lib/clock'
+import { sleep, useClock } from '@/lib/clock'
 import { useWsKey } from '@/workspace/keys'
 import type { EmailDocument } from './blocks'
 
@@ -15,6 +15,9 @@ export const PREVIEW_DELAY_MS = 600
 
 /** Never sent to the server again after this long without a change: a preview of the same document is reused. */
 const PREVIEW_STALE_MS = 60_000
+
+/** How long a rendered preview no screen shows is kept: each pause in typing caches a whole render. */
+const PREVIEW_GC_MS = 30_000
 
 /**
  * The email as one recipient would get it, through the account's own renderer. The first preview runs at once; a
@@ -47,7 +50,16 @@ export function usePreview(account: string, doc: EmailDocument, options: Record<
     }
   }, [wanted, settled, clock])
 
-  const now = useNow(1000)
+  // The clock ticks only while a pause runs, so a shown preview is not rendered again every second.
+  const [now, setNow] = useState(() => clock.now())
+  useEffect(() => {
+    if (pause === null) return
+    return clock.subscribe(() => {
+      const t = clock.now()
+      setNow(t)
+      if (t >= pause.until) setPause(null)
+    }, 1000)
+  }, [clock, pause])
   const paused = pause !== null && now < pause.until
 
   const query = useQuery({
@@ -71,6 +83,7 @@ export function usePreview(account: string, doc: EmailDocument, options: Record<
     },
     enabled: !paused,
     staleTime: PREVIEW_STALE_MS,
+    gcTime: PREVIEW_GC_MS,
     refetchOnWindowFocus: false,
     retry: (count, e) => !(e instanceof ApiError && e.status < 500) && count < 1,
   })

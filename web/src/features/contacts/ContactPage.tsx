@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useFormat } from '@/i18n/useFormat'
 import { useAccess } from '@/workspace/useAccess'
 import { ContactDialog } from './ContactDialog'
-import { useContact, useContactListsOf, useContactLists, useDeleteContact, useListMembership } from './queries'
+import { useAllContactLists, useContact, useContactListsOf, useDeleteContact, useListMembership } from './queries'
 
 /** One contact: its details, the lists it is in, and (with `edit`) the means to change them. */
 export function ContactPage() {
@@ -23,7 +23,7 @@ export function ContactPage() {
   const navigate = useNavigate()
   const contact = useContact(id)
   const memberOf = useContactListsOf(id)
-  const allLists = useContactLists(1, 100)
+  const allLists = useAllContactLists()
   const membership = useListMembership()
   const remove = useDeleteContact()
   const [editing, setEditing] = useState(false)
@@ -41,7 +41,7 @@ export function ContactPage() {
   const name = [c.first_name, c.last_name].filter(Boolean).join(' ')
   const fields = Object.entries(c.fields)
   const inLists = memberOf.data ?? []
-  const available = (allLists.data?.data ?? []).filter((l) => !inLists.some((m) => m.id === l.id))
+  const available = (allLists.data ?? []).filter((l) => !inLists.some((m) => m.id === l.id))
 
   return (
     <div className="flex flex-1 flex-col gap-6">

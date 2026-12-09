@@ -122,7 +122,7 @@
     "options": "Options for {{name}}"
   },
   "email": {
-    "notYet": "Email content can be written once the email editor arrives."
+    "notYet": "This kind of account has no email editor in the web app yet."
   },
   "check": {
     "title": "Before you publish",

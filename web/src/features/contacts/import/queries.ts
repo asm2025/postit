@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useApi } from '@/api/ApiContext'
 import { unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
@@ -43,13 +43,23 @@ export function useContactImport(id: string | null) {
 /**
  * Sends the file and its options as one multipart body. The key makes a retry or a second click answer the first
  * import; the browser sets `Content-Length` for a form body, which the server needs to honor the key. A `409
- * idempotency_in_progress` means the first upload with this key has not finished: wait two seconds and ask once more.
+ * idempotency_in_progress` means the first upload with this key has not finished: wait two seconds and ask once more,
+ * unless the page has gone away meanwhile.
  */
 export function useStartContactImport() {
   const api = useApi()
   const qc = useQueryClient()
   const key = useWsKey()
   const clock = useClock()
+  // Aborted when the page goes away, so a start waiting to retry does not send the file after it.
+  const mounted = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    mounted.current = controller
+    return () => {
+      controller.abort()
+    }
+  }, [])
   return useMutation({
     mutationFn: async ({
       file,
@@ -77,7 +87,7 @@ export function useStartContactImport() {
         return await attempt()
       } catch (e) {
         if (!(e instanceof ApiError && e.code === 'idempotency_in_progress')) throw e
-        await sleep(clock, IN_PROGRESS_RETRY_MS)
+        await sleep(clock, IN_PROGRESS_RETRY_MS, mounted.current?.signal)
         return attempt()
       }
     },

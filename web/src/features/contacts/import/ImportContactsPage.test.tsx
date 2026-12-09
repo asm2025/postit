@@ -222,11 +222,47 @@ describe('ImportContactsPage', () => {
     })
   })
 
+  it('rows refused for the contacts cap name the cap the report holds', async () => {
+    mockContacts({ lists: [] })
+    mockContactImport({
+      get: () =>
+        importFixture({
+          status: 'completed',
+          rows_total: 2,
+          rows_ok: 1,
+          rows_rejected: 1,
+          report: {
+            entries: [{ row: 3, code: 'contact_limit_exceeded' }],
+            totals: { contact_limit_exceeded: 1 },
+            limit: 1500,
+          },
+        }),
+    })
+    renderRouted(routes, { route: `${route}?import=imp1` })
+
+    const report = await screen.findByRole('table', { name: 'Rejected rows' })
+    expect(within(report).getByText('Adding this contact would pass your contacts limit of 1,500.')).toBeInTheDocument()
+    expect(screen.getByText('Adding this contact would pass your contacts limit of 1,500.: 1')).toBeInTheDocument()
+  })
+
   it('a reloaded page shows the import named in the URL', async () => {
     mockContacts({ lists: [] })
     mockContactImport({ get: () => importFixture({ status: 'completed', rows_ok: 3, rows_total: 3 }) })
     renderRouted(routes, { route: `${route}?import=imp1` })
     expect(await screen.findByText('3 contacts imported')).toBeInTheDocument()
+  })
+
+  it('picking a new file leaves the import the URL named', async () => {
+    mockContacts({ lists: [] })
+    mockContactImport({ get: () => importFixture({ status: 'completed', rows_ok: 3, rows_total: 3 }) })
+    const user = userEvent.setup()
+    const { router } = renderRouted(routes, { route: `${route}?import=imp1` })
+    expect(await screen.findByText('3 contacts imported')).toBeInTheDocument()
+
+    await pick(user)
+
+    expect(router.state.location.search).toBe('')
+    expect(screen.queryByText('3 contacts imported')).toBeNull()
   })
 
   it('a failed import says so', async () => {
@@ -304,6 +340,30 @@ describe('ImportContactsPage', () => {
       // Still running after the retry: the user is told, and nothing loops.
       expect(await screen.findByRole('alert')).toHaveTextContent(contacts.import.error.idempotency_in_progress)
       expect(calls.uploads).toHaveLength(2)
+    })
+
+    it('409 idempotency_in_progress stops waiting when the page goes away', async () => {
+      mockContacts({ lists: [] })
+      const calls = mockContactImport({ start: [() => problem(409, 'idempotency_in_progress')] })
+      const clock = createTestClock(0)
+      const user = userEvent.setup()
+      const { unmount } = renderRouted(routes, { route, clock })
+      await pick(user)
+      await user.click(screen.getByRole('checkbox', { name: ATTEST }))
+      const idle = clock.pending()
+      await user.click(start())
+      await waitFor(() => {
+        expect(clock.pending()).toBeGreaterThan(idle)
+      })
+
+      unmount()
+
+      // The wait for the retry is gone with the page, so the clock can never send the file again.
+      expect(clock.pending()).toBe(0)
+      act(() => {
+        clock.advance(2000)
+      })
+      expect(calls.uploads).toHaveLength(1)
     })
 
     it('409 idempotency_in_progress that has finished by the retry shows the first import', async () => {

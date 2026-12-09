@@ -83,7 +83,8 @@
     "tabText": "Plain text",
     "loading": "Preparing the preview…",
     "paused": "Preview paused for {{seconds}} s",
-    "unavailable": "The preview could not be built. If this account was disconnected, reconnect it and try again.",
+    "unavailable": "The preview could not be built.",
+    "disconnected": "This account is disconnected. Reconnect it to see the preview.",
     "stale": "This is the last preview that worked. Fix the problems below to see the new one.",
     "leftOut_one": "{{count}} unfinished block is not in this preview.",
     "leftOut_other": "{{count}} unfinished blocks are not in this preview.",
@@ -105,6 +106,7 @@
   "audience": {
     "title": "Audience",
     "lists": "Contact lists",
+    "required": "(required)",
     "listsHelp": "The email goes to the subscribed contacts in the lists you pick.",
     "members_one": "{{formatted}} contact",
     "members_other": "{{formatted}} contacts",

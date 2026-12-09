@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { Account } from '@/features/accounts/queries'
 import { useBrandProfile } from '@/features/brand/queries'
-import { useComposer } from '@/features/compose/ComposerProvider'
+import { useComposer, type KeptDrafts } from '@/features/compose/ComposerProvider'
 import type { ComposerState, TargetOverride } from '@/features/compose/state'
 import { useAccess } from '@/workspace/useAccess'
 import { BlockEditor } from './BlockEditor'
@@ -59,6 +59,14 @@ const BASIC: EmailBlock['type'][] = ['heading', 'text', 'image', 'button', 'divi
 function storedBlocksOf(state: ComposerState, account: string): EmailBlock[] {
   const email = account in state.overrides ? state.overrides[account].patch.email : null
   return email?.blocks ?? emptyDocument('en-US').blocks
+}
+
+/** What the composer keeps of `items` while the editor is not shown: its unfinished blocks, or nothing. */
+function keptOf(items: Item[], account: string): KeptDrafts | null {
+  const projection = storedBlocks(items.map((i) => i.block))
+  return items.some((i) => !isComplete(i.block))
+    ? { value: items, account, fits: (s) => sameBlocks(projection, storedBlocksOf(s, account)) }
+    : null
 }
 
 /** The stored block a violation's path names (`email.blocks[2].alt` is 2), or null for any other path. */
@@ -104,6 +112,8 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
     const blocks = storedBlocks(next.map((item) => item.block))
     setItems(next)
     setSeen(blocks)
+    // The composer asks whether kept work fits after every change: it must already know this one's blocks.
+    keepDrafts(blockerKey, keptOf(next, account.id))
     dispatch({
       type: 'setOverride',
       account: account.id,
@@ -116,13 +126,7 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
   // Unfinished work stays above the tabs, and keeps holding back save and publish while this editor is not shown; the
   // composer drops both when the account leaves the post or a reload stores other blocks.
   useEffect(() => {
-    const projection = storedBlocks(items.map((i) => i.block))
-    keepDrafts(
-      blockerKey,
-      unfinished > 0
-        ? { value: items, account: account.id, fits: (s) => sameBlocks(projection, storedBlocksOf(s, account.id)) }
-        : null,
-    )
+    keepDrafts(blockerKey, keptOf(items, account.id))
     setBlocker(blockerKey, reason, account.id)
   }, [keepDrafts, setBlocker, blockerKey, items, unfinished, reason, account.id])
 
@@ -134,6 +138,7 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
   }
   const subjectProblems = violations.filter((v) => v.path?.startsWith('email.subject'))
   const dir = EMAIL_LANGUAGE_DIR[doc.language]
+  const content = useMemo(() => ({ lang: doc.language, dir }), [doc.language, dir])
   // What the preview and a test send show: the finished blocks only.
   const sendable = useMemo<EmailDocument>(() => ({ ...doc, blocks: storedBlocks(drafts) }), [doc, drafts])
   const options = account.id in state.overrides ? state.overrides[account.id].options : EMPTY.options
@@ -191,32 +196,32 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
             />
           </div>
         )}
-        {/* The body is the email's, not the app's: it runs in the document's own language and direction. */}
-        <div lang={doc.language} dir={dir}>
-          <ol aria-label={t('editor.blocks')} className="flex flex-col gap-3">
-            {items.map(({ key, block }, i) => (
-              <BlockEditor
-                key={key}
-                block={block}
-                n={i + 1}
-                first={i === 0}
-                last={i === items.length - 1}
-                readOnly={readOnly}
-                violations={byDraft.get(i)}
-                previewId={readOnly ? undefined : emailPreviewId(account.id)}
-                onChange={(next) => {
-                  write(items.map((item, j) => (j === i ? { key, block: next } : item)))
-                }}
-                onMove={(by) => {
-                  write(moveBlock(items, i, i + by))
-                }}
-                onRemove={() => {
-                  write(items.filter((_, j) => j !== i))
-                }}
-              />
-            ))}
-          </ol>
-        </div>
+        {/* The blocks' words are the email's, not the app's: each field runs in the document's own language and
+            direction, while the controls around them follow the app. */}
+        <ol aria-label={t('editor.blocks')} className="flex flex-col gap-3">
+          {items.map(({ key, block }, i) => (
+            <BlockEditor
+              key={key}
+              block={block}
+              n={i + 1}
+              first={i === 0}
+              last={i === items.length - 1}
+              readOnly={readOnly}
+              violations={byDraft.get(i)}
+              previewId={readOnly ? undefined : emailPreviewId(account.id)}
+              content={content}
+              onChange={(next) => {
+                write(items.map((item, j) => (j === i ? { key, block: next } : item)))
+              }}
+              onMove={(by) => {
+                write(moveBlock(items, i, i + by))
+              }}
+              onRemove={() => {
+                write(items.filter((_, j) => j !== i))
+              }}
+            />
+          ))}
+        </ol>
         {!readOnly && (
           <div>
             <DropdownMenu>
@@ -253,7 +258,8 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
         )}
       </div>
       {!readOnly && (
-        <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:self-start">
+        // Sticky beside the blocks, but never taller than the window: the column scrolls on its own.
+        <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:self-start xl:overflow-y-auto">
           <EmailPreview account={account.id} doc={sendable} options={options} leftOut={unfinished} />
           <TestSendButton account={account.id} doc={sendable} />
         </div>

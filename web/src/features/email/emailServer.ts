@@ -125,6 +125,8 @@ export interface PreviewFault {
   code: string
   retryAfter?: number
   violations?: { code: string; path?: string }[]
+  /** The problem's `reason`, which names a cause the code alone does not. */
+  reason?: string
 }
 
 /** The preview route: every call is recorded, a queued fault answers the next call, and `answer` builds the rest. */
@@ -136,6 +138,7 @@ export function mockEmailPreview() {
       subject: call.body.email.subject,
       html: `<p>${call.body.email.subject}</p>`,
       text: `Text of ${call.body.email.subject}`,
+      preheader: call.body.email.preheader ?? null,
       violations: [],
     }),
   }
@@ -148,7 +151,7 @@ export function mockEmailPreview() {
         const headers: Record<string, string> = { 'Content-Type': 'application/problem+json' }
         if (fault.retryAfter !== undefined) headers['Retry-After'] = String(fault.retryAfter)
         return HttpResponse.json(
-          { code: fault.code, status: fault.status, violations: fault.violations },
+          { code: fault.code, status: fault.status, violations: fault.violations, reason: fault.reason },
           { status: fault.status, headers },
         )
       }

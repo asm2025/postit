@@ -152,6 +152,14 @@ describe('hasRawHtmlImage', () => {
     expect(hasRawHtmlImage(doc('<img src="https://media.example.com.evil.test/a.png">'), own)).toBe(true)
   })
 
+  it('reads a relative API base as the page origin, and skips one that does not parse', () => {
+    const own = ['/api', 'http://[bad']
+    expect(() => hasRawHtmlImage(doc('<img src="https://cdn.example.com/a.png">'), own)).not.toThrow()
+    expect(hasRawHtmlImage(doc('<img src="https://cdn.example.com/a.png">'), own)).toBe(true)
+    const page = new URL(window.location.href).origin.replace(/^http:/, 'https:')
+    expect(hasRawHtmlImage(doc(`<img src="${page}/a.png">`), [`${page}/`, '/api'])).toBe(false)
+  })
+
   it('ignores blocks that are not raw HTML', () => {
     expect(
       hasRawHtmlImage({ ...emptyDocument('en-US'), blocks: [{ type: 'text', text: '<img src="https://x.test/a">' }] }),

@@ -43,7 +43,26 @@ import { renderRouted } from '@/test/render'
 import { server } from '@/test/server'
 import { mediaFixture } from '@/test/uploadServer'
 import { RequireOwn } from '@/workspace/RequireOwn'
+import { useAiAvailable } from '@/features/ai/queries'
 import { ComposerRoute } from './ComposerPage'
+
+/** The composer, with what it knows of AI on the server: `true`, `false`, or blank while the presets load. */
+function ComposerWithAiProbe() {
+  const available = useAiAvailable()
+  return (
+    <>
+      <ComposerRoute />
+      <p data-testid="ai-known">{available === undefined ? '' : String(available)}</p>
+    </>
+  )
+}
+
+/** Waits until the composer knows whether the server has AI: anything AI shows has been drawn by then. */
+async function aiKnown(expected: boolean) {
+  await waitFor(() => {
+    expect(screen.getByTestId('ai-known')).toHaveTextContent(String(expected))
+  })
+}
 import { DraftsPage } from './DraftsPage'
 
 type Who = 'owner' | 'view' | 'edit' | 'publish' | 'limited'
@@ -99,20 +118,13 @@ interface Action {
   editable?: Record<Who, boolean>
 }
 
-/** What the AI routes were asked, so a page can wait for the answers that decide what it shows. */
-const aiAsked = { presets: false, providers: false }
-
 /** A server with AI: the owner's view of one provider, or the delegate's names-and-models view of it. */
 function mockAi(who: Who, name = 'Mine AI') {
-  aiAsked.presets = false
-  aiAsked.providers = false
   server.use(
-    http.get(`${API}/api/v1/ai/presets`, () => {
-      aiAsked.presets = true
-      return HttpResponse.json([aiPresetFixture({ key: 'hosted-one', name: 'Hosted One' })])
-    }),
+    http.get(`${API}/api/v1/ai/presets`, () =>
+      HttpResponse.json([aiPresetFixture({ key: 'hosted-one', name: 'Hosted One' })]),
+    ),
     http.get(`${API}/api/v1/ai/providers`, () => {
-      aiAsked.providers = true
       return HttpResponse.json([
         who === 'owner' ? aiOwnerProviderFixture({ id: 'p-1', name }) : aiDelegateProviderFixture({ id: 'p-1', name }),
       ])
@@ -391,6 +403,8 @@ function setupRows(): Row[] {
       ready: async (who) => {
         // The greeting names the user once `me` has loaded.
         await screen.findByRole('heading', { level: 1, name: /Test/ })
+        // The queue card has read the preferences and the queue, which load with the checklist's own queries.
+        await screen.findByText('Nothing is scheduled.')
         if (who === 'owner') await screen.findByRole('button', { name: 'Dismiss' })
       },
       actions: {
@@ -417,7 +431,7 @@ const rows: Row[] = [
     page: 'composer',
     route: '/compose/p1',
     path: '/compose/:postId',
-    element: <ComposerRoute />,
+    element: <ComposerWithAiProbe />,
     mock: (who) => {
       mockPostsServer({
         post: postFixture({ id: 'p1', targets: ['a1'], has_live_history: true }),
@@ -428,12 +442,9 @@ const rows: Row[] = [
     },
     ready: async (who) => {
       await screen.findByLabelText('What do you want to say?')
-      await waitFor(() => {
-        expect(aiAsked.presets).toBe(true)
-      })
+      await aiKnown(true)
       // A caller who cannot write never asks for providers; everyone else waits for the panel and the switch.
-      if (who === 'view') await new Promise((resolve) => setTimeout(resolve, 30))
-      else await screen.findByRole('button', { name: 'Let AI write it' })
+      if (who !== 'view') await screen.findByRole('button', { name: 'Let AI write it' })
     },
     actions: {
       'edit the text': { name: 'Add files', who: editUp },
@@ -691,12 +702,12 @@ describe.each(WHO)('on a server without AI (%s)', (who) => {
       accounts,
       platforms: [platformFixture('p1', 'Chirper')],
     })
-    renderRouted([{ path: '/compose/:postId', element: <ComposerRoute /> }], {
+    renderRouted([{ path: '/compose/:postId', element: <ComposerWithAiProbe /> }], {
       route: '/compose/p1?mode=ai',
       ...workspaceFor(who),
     })
     await screen.findByLabelText('What do you want to say?')
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await aiKnown(false)
     expect(screen.queryByRole('button', { name: 'Write with AI' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Let AI write it' })).toBeNull()
     expect(screen.queryByLabelText('What should the posts be about?')).toBeNull()
@@ -706,7 +717,7 @@ describe.each(WHO)('on a server without AI (%s)', (who) => {
 // The server lists only the accounts in a delegate's limit, so an account outside it is not offered anywhere in the
 // composer, and nothing asks for its preview.
 describe("the email account outside a limited delegate's reach", () => {
-  it('has no editor, no preview, no test send, and is never offered as a target', async () => {
+  it('the client offers only the accounts the server lists: no editor, preview, test send, or target', async () => {
     const s = mockEmailServer({ post: emailPost(documentFixture()) })
     server.use(http.get(`${API}/api/v1/accounts`, () => HttpResponse.json({ ...empty, data: [shop], total: 1 })))
     renderRouted([{ path: '/compose/:postId', element: <ComposerRoute /> }], {

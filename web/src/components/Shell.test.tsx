@@ -59,39 +59,36 @@ function itemNames(menu: HTMLElement) {
     .map((item) => item.firstChild?.nextSibling?.textContent ?? item.textContent)
 }
 
-it('lists only the publishing pages in the sidebar', async () => {
-  mock('member')
-  renderApp(null, { routes: app() })
-  const nav = await screen.findByRole('navigation', { name: 'Main' })
-  await screen.findByText('page body')
-  expect(
-    within(nav)
-      .getAllByRole('link')
-      .map((l) => l.textContent),
-  ).toEqual(['Home', 'Compose', 'Queue', 'History', 'Media', 'Campaigns', 'Contacts', 'Accounts', 'Notifications'])
-})
+it.each(['member', 'admin'] as const)(
+  'lists only the publishing pages in the sidebar, in order, for a %s',
+  async (role) => {
+    mock(role)
+    renderApp(null, { routes: app() })
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    await screen.findByText('page body')
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((l) => [l.textContent, l.getAttribute('href')]),
+    ).toEqual([
+      ['Home', '/'],
+      ['Compose', '/compose'],
+      ['Queue', '/queue'],
+      ['History', '/history'],
+      ['Media', '/media'],
+      ['Campaigns', '/campaigns'],
+      ['Contacts', '/contacts'],
+      ['Accounts', '/accounts'],
+      ['Notifications', '/notifications'],
+    ])
+  },
+)
 
-it('the sidebar and the account menu hold the final D4 pages, in order, for an admin on a server with AI', async () => {
+it('the account menu holds the final D4 pages, in order, for an admin on a server with AI', async () => {
   mock('admin')
   server.use(http.get(`${API}/api/v1/ai/presets`, () => HttpResponse.json([])))
   renderApp(null, { routes: app() })
-  const nav = await screen.findByRole('navigation', { name: 'Main' })
   await screen.findByText('page body')
-  expect(
-    within(nav)
-      .getAllByRole('link')
-      .map((l) => [l.textContent, l.getAttribute('href')]),
-  ).toEqual([
-    ['Home', '/'],
-    ['Compose', '/compose'],
-    ['Queue', '/queue'],
-    ['History', '/history'],
-    ['Media', '/media'],
-    ['Campaigns', '/campaigns'],
-    ['Contacts', '/contacts'],
-    ['Accounts', '/accounts'],
-    ['Notifications', '/notifications'],
-  ])
   const menu = await openAccountMenu()
   const settings = within(menu).getByRole('group', { name: 'Settings' })
   await within(settings).findByRole('menuitem', { name: 'AI providers' })

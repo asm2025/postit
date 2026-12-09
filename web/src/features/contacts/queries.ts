@@ -106,7 +106,13 @@ export function useDeleteContact() {
   const key = useWsKey()
   return useMutation({
     mutationFn: (id: string) => ensureOk(api.DELETE('/api/v1/contacts/{id}', { params: { path: { id } } })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key('contacts') }),
+    onSuccess: (_data, id) => {
+      // The deleted contact's own queries are marked stale but not read again: its page is leaving, and a read now
+      // would answer 404 on screen first. Nothing waits on the rest, so the page leaves at once.
+      const own = (q: { queryKey: readonly unknown[] }) => q.queryKey.includes(id)
+      void qc.invalidateQueries({ queryKey: key('contacts'), predicate: (q) => !own(q) })
+      void qc.invalidateQueries({ queryKey: key('contacts'), predicate: own, refetchType: 'none' })
+    },
   })
 }
 

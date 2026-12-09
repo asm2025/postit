@@ -63,7 +63,10 @@ describe('AudiencePicker', () => {
     })
 
     const picker = await audience()
-    expect(within(picker).getByRole('group', { name: /Contact lists/ })).toHaveAttribute('aria-required', 'true')
+    // The legend says the lists are required in words a screen reader announces.
+    expect(within(picker).getByRole('group', { name: /Contact lists/ })).toHaveAccessibleName(
+      'Contact lists (required)',
+    )
     await user.click(screen.getByRole('button', { name: 'Check' }))
 
     expect(await within(picker).findByText(/lists is required/)).toBeInTheDocument()

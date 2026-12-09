@@ -81,8 +81,9 @@ export interface KeptDrafts {
   /** The target it belongs to: it goes, with the blocker of the same key, when the account leaves the post. */
   account?: string
   /**
-   * Whether it still fits the post once the server's version has replaced the draft (a reload or a conflict); when
-   * it does not, it goes with the blocker of the same key. Without it, it always fits.
+   * Whether it still fits the draft, asked after every change to it (a reload, a conflict, an AI draft, an override
+   * changed elsewhere); when it does not, it goes with the blocker of the same key. The part that keeps it updates it
+   * before its own changes. Without it, it always fits.
    */
   fits?: (state: ComposerState) => boolean
 }
@@ -166,12 +167,11 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       const gone = (account: string | undefined) => account !== undefined && !targets.includes(account)
       for (const [key, kept] of keptRef.current) if (gone(kept.account)) keptRef.current.delete(key)
       dropBlockers((_key, account) => gone(account))
-      if (action.type === 'load') {
-        // The server's version replaced the draft: kept work that no longer fits it goes, with what it held back.
-        const stale = [...keptRef.current].filter(([, kept]) => kept.fits && !kept.fits(stateRef.current))
-        for (const [key] of stale) keptRef.current.delete(key)
-        if (stale.length > 0) dropBlockers((key) => stale.some(([k]) => k === key))
-      }
+      // Kept work that no longer fits the draft (the server's version, an AI draft applied or undone, an override
+      // changed elsewhere) goes, with what it held back.
+      const stale = [...keptRef.current].filter(([, kept]) => kept.fits && !kept.fits(stateRef.current))
+      for (const [key] of stale) keptRef.current.delete(key)
+      if (stale.length > 0) dropBlockers((key) => stale.some(([k]) => k === key))
       setState(stateRef.current)
     },
     [dropBlockers],

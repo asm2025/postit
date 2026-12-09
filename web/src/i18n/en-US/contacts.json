@@ -54,7 +54,7 @@
     "complained": "Reported as spam",
     "manual": "Unsubscribed by you"
   },
-  "membersOf": "Members of {{name}}",
+  "membersOf": "Members of <name/>",
   "membersCount_one": "{{count}} contact",
   "membersCount_other": "{{count}} contacts",
   "clearList": "Show all contacts",
@@ -79,12 +79,12 @@
     "status": "Status",
     "statusLocked": "This status is set by the mail system and can't be changed by hand.",
     "unsubscribedNote": "postit will not email this address again until you set it back to subscribed",
+    "limitReached": "You have reached your contacts limit of {{limit}}. Delete some contacts or ask an admin to raise it.",
     "ownerOnlySubscribe": "Only the owner can subscribe a contact the owner unsubscribed.",
     "save": "Save"
   },
   "page": {
     "facts": {
-      "email": "Email",
       "name": "Name",
       "status": "Status",
       "statusChanged": "Status changed",
@@ -211,6 +211,7 @@
     "reportRow": "Row",
     "reportReason": "Why",
     "reportTotals": "Rejections by reason",
+    "limitReason": "Adding this contact would pass your contacts limit of {{limit}}.",
     "reportTruncated": "Showing the first {{count}} rejected rows.",
     "reportRowNote": "Row 1 is the header.",
     "error": {

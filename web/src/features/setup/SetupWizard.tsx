@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { ErrorText } from '@/components/kit/ErrorText'
@@ -43,11 +43,13 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
   const saveBrand = useSaveBrandProfile()
   // Resumes at the first step not done; mounted once the data is in, so a save never moves it.
   const [index, setIndex] = useState(() => {
-    // A return path left by an abandoned connect flow must not send a later connection back here.
-    takeReturnPath()
     const first = items.findIndex((i) => !i.done)
     return first === -1 ? items.length - 1 : first
   })
+  useEffect(() => {
+    // A return path left by an abandoned connect flow must not send a later connection back here.
+    takeReturnPath()
+  }, [])
   const [zone, setZone] = useState(() => {
     const detected = browserZone()
     return prefs.timezone === DEFAULT_ZONE && detected ? detected : prefs.timezone
@@ -57,6 +59,8 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
   const [offerings, setOfferings] = useState(brand.offerings)
   const step = items[index]
   const last = index === items.length - 1
+  // Back from connecting an account or adding a provider: says how to go on.
+  const hint = t('continue', { action: last ? t('finish') : t('next') })
   const advance = () => {
     if (last) finish()
     else setIndex(index + 1)
@@ -154,6 +158,7 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
         <StepAction
           done={step.done}
           doneText={t('account.done')}
+          hint={hint}
           action={t('account.action')}
           onClick={() => {
             goTo(step.to)
@@ -164,6 +169,7 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
         <StepAction
           done={step.done}
           doneText={t('ai.done')}
+          hint={hint}
           action={t('ai.action')}
           onClick={() => {
             goTo(step.to)
@@ -191,17 +197,25 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
 function StepAction({
   done,
   doneText,
+  hint,
   action,
   onClick,
 }: {
   done: boolean
   doneText: string
+  /** How to go on once the step is done. */
+  hint: string
   action: string
   onClick: () => void
 }) {
   return (
     <div className="flex flex-col items-start gap-2">
-      {done && <p className="text-sm font-medium">{doneText}</p>}
+      {done && (
+        <>
+          <p className="text-sm font-medium">{doneText}</p>
+          <p className="text-sm text-muted-foreground">{hint}</p>
+        </>
+      )}
       <Button variant="outline" onClick={onClick}>
         {action}
       </Button>

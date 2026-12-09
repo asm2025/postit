@@ -264,6 +264,21 @@ describe('ComposerProvider kept drafts and blockers', () => {
         >
           untarget
         </button>
+        <button
+          onClick={() => {
+            c.keepDrafts('k:a1', { account: 'a1', value: 'mine', fits: (s) => !('a1' in s.overrides) })
+            c.setBlocker('k:a1', 'unfinished', 'a1')
+          }}
+        >
+          keep until overridden
+        </button>
+        <button
+          onClick={() => {
+            c.dispatch({ type: 'setOverride', account: 'a1', override: { patch: { text: 'own' }, options: {} } })
+          }}
+        >
+          override a1
+        </button>
         <button onClick={() => void c.reload()}>reload</button>
         <output aria-label="scratch">
           {JSON.stringify({ kept: c.draftsFor('k:a1') ?? null, blockers: c.blockers, version: c.state.version })}
@@ -295,6 +310,18 @@ describe('ComposerProvider kept drafts and blockers', () => {
     await user.click(await screen.findByRole('button', { name: 'keep' }))
     expect(scratch()).toMatchObject({ kept: 'mine', blockers: [{ key: 'k:a1', reason: 'unfinished' }] })
     await user.click(screen.getByRole('button', { name: 'untarget' }))
+
+    await waitFor(() => {
+      expect(scratch()).toMatchObject({ kept: null, blockers: [] })
+    })
+  })
+
+  it('any change they no longer fit drops them, not only a reload', async () => {
+    const { user } = setupScratch()
+
+    await user.click(await screen.findByRole('button', { name: 'keep until overridden' }))
+    expect(scratch()).toMatchObject({ kept: 'mine', blockers: [{ key: 'k:a1' }] })
+    await user.click(screen.getByRole('button', { name: 'override a1' }))
 
     await waitFor(() => {
       expect(scratch()).toMatchObject({ kept: null, blockers: [] })

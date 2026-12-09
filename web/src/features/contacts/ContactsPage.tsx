@@ -15,7 +15,7 @@ import { ContactDialog } from './ContactDialog'
 import { ContactsNav, IMPORT_PATH } from './ContactsNav'
 import { ExportButton } from './ExportButton'
 import { ListMembers } from './ListMembers'
-import { CONTACT_STATUSES, useContactLists, useContacts, type Contact, type ContactStatus } from './queries'
+import { CONTACT_STATUSES, useAllContactLists, useContacts, type Contact, type ContactStatus } from './queries'
 import { useUrlText } from './useUrlText'
 
 const isStatus = (value: string): value is ContactStatus => (CONTACT_STATUSES as readonly string[]).includes(value)
@@ -41,7 +41,7 @@ export function ContactsPage() {
     page: list.page,
     pageSize: list.pageSize,
   })
-  const lists = useContactLists(1, 100)
+  const lists = useAllContactLists()
   const [adding, setAdding] = useState(false)
   const filtered = Boolean(list.get('q') || listId || list.get('tag') || status)
 
@@ -139,7 +139,7 @@ export function ContactsPage() {
             aria-label={t('contacts:filter.list')}
             value={listId}
             anyLabel={t('contacts:filter.listAny')}
-            options={(lists.data?.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
+            options={(lists.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
             onChange={(v) => {
               list.set({ list: v || undefined })
             }}
