@@ -21,7 +21,7 @@
   "add": "Add contact",
   "export": "Export CSV",
   "exporting": "Exporting…",
-  "import": "Import",
+  "importButton": "Import",
   "empty": "No contacts yet.",
   "emptyFiltered": "No contacts match these filters.",
   "col": {
@@ -39,7 +39,8 @@
   },
   "noName": "No name",
   "crumb": {
-    "contact": "Contact"
+    "contact": "Contact",
+    "import": "Import"
   },
   "status": {
     "subscribed": "Subscribed",
@@ -143,6 +144,83 @@
       "unsubscribed": "They unsubscribed, so they have to opt in again, or you can set the contact back to subscribed.",
       "complained": "They reported your email as spam, so they have to opt in again themselves.",
       "manual": "You unsubscribed this address. Set the contact back to subscribed to email it again."
+    }
+  },
+  "exportHint": "Cells that look like formulas are escaped with a leading ' so a spreadsheet won't run them.",
+  "importRejection": {
+    "row_malformed": "The row doesn't have the same number of columns as the header, or holds a character that can't be stored.",
+    "email_invalid": "The email address isn't valid.",
+    "consent_missing": "The consent source is empty.",
+    "consent_at_invalid": "The consent date isn't a date (YYYY-MM-DD) or a full date and time.",
+    "duplicate_in_file": "The same address appears earlier in the file.",
+    "contact_limit_exceeded": "Adding this contact would pass your contacts limit."
+  },
+  "import": {
+    "title": "Import contacts",
+    "intro": "Upload a CSV file of people who agreed to get email from you. Choose which column holds what, then start. Nothing is sent to anyone.",
+    "file": "CSV file",
+    "fileHint": "UTF-8, separated by commas or semicolons, with a header row. The first rows are shown here; the file is read by the server.",
+    "previewReading": "Reading the file…",
+    "previewFailed": "This file couldn't be read in your browser.",
+    "preview": "Preview",
+    "previewNote": "The first {{count}} rows. Nothing has been uploaded yet.",
+    "previewEmpty": "This file has no data rows.",
+    "problems": {
+      "duplicate_header": "The column \"{{name}}\" appears more than once. Rename one of them in the file before you map it.",
+      "empty_header": "A column has no name, so it can't be mapped."
+    },
+    "map": {
+      "title": "Which column is which",
+      "required": "(required)",
+      "choose": "Choose a column",
+      "skip": "Don't import",
+      "email": "Email",
+      "consent_source": "Where they agreed to hear from you",
+      "consent_at": "Consent date",
+      "consent_atHint": "A date (YYYY-MM-DD, taken as midnight UTC) or a full date and time (RFC 3339).",
+      "first_name": "First name",
+      "last_name": "Last name",
+      "locale": "Language",
+      "tags": "Tags",
+      "tagsHint": "Tags are separated by | in a cell, for example vip|spring.",
+      "customTitle": "Custom fields",
+      "customHint": "Map a column to a merge field name to use its values in your emails.",
+      "customAdd": "Add a custom field",
+      "customColumn": "Column for custom field {{n}}",
+      "customName": "Merge field name for custom field {{n}}",
+      "customRemove": "Remove custom field {{n}}"
+    },
+    "list": "Add to list",
+    "listAny": "No list",
+    "attest": "Everyone in this file agreed to get email from me, and the consent column says where.",
+    "start": "Start import",
+    "starting": "Uploading…",
+    "startAgain": "Start again",
+    "status": "Import status",
+    "processing": "Importing…",
+    "progress": "Rows processed",
+    "progressText": "{{done}} of {{total}} rows processed",
+    "finished": "Import finished",
+    "failed": "The import failed. Nothing more will be added; try again with a smaller file.",
+    "imported_one": "{{count}} contact imported",
+    "imported_other": "{{count}} contacts imported",
+    "rejected_one": "{{count}} row rejected",
+    "rejected_other": "{{count}} rows rejected",
+    "total": "{{count}} rows in the file",
+    "report": "Rejected rows",
+    "reportRow": "Row",
+    "reportReason": "Why",
+    "reportTotals": "Rejections by reason",
+    "reportTruncated": "Showing the first {{count}} rejected rows.",
+    "reportRowNote": "Row 1 is the header.",
+    "error": {
+      "consent_attestation_required": "Tick the box to confirm that everyone in the file agreed to get email from you.",
+      "csv_invalid": "This file can't be imported. A column you mapped is missing, or the file isn't UTF-8.",
+      "csv_too_large": "This file is over the limit for this server: too many rows or too many bytes. Split it into smaller files.",
+      "payload_too_large": "This file is too large. The limit is {{size}}.",
+      "request_timeout": "The upload stalled. Try again.",
+      "idempotency_in_progress": "This file is already being uploaded. Wait a moment, then start again.",
+      "idempotency_key_reused": "These settings changed after the file was first sent. Start again."
     }
   }
 }

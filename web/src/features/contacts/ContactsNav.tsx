@@ -9,7 +9,7 @@ const LINKS = [
   { to: '/contacts/suppressions', label: 'suppressions', end: false },
 ] as const
 
-/** Where contact import starts; its page arrives with the import slice. */
+/** Where contact import starts: the owner's page for mapping and uploading a CSV file. */
 export const IMPORT_PATH = '/contacts/import'
 
 /** Sub-navigation shared by the contacts, lists, and suppressions pages. Importing is the owner's. */

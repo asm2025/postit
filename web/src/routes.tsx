@@ -36,6 +36,7 @@ import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
 import { ContactPage } from '@/features/contacts/ContactPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { ContactTrail } from '@/features/contacts/ContactTrail'
+import { ImportContactsPage } from '@/features/contacts/import/ImportContactsPage'
 import { ListsPage } from '@/features/contacts/ListsPage'
 import { SuppressionsPage } from '@/features/contacts/SuppressionsPage'
 import { MediaPage } from '@/features/media/MediaPage'
@@ -79,6 +80,7 @@ export const TOP_LEVEL_PATHS: readonly string[] = [
 
 const accounts = SECTIONS.accounts
 const aiProviders = SECTIONS.ai
+const contactsSection = SECTIONS.contacts
 
 /** The pages inside the shell. Each one that is not top level carries its breadcrumb trail in `handle`. */
 export const pageRoutes: RouteObject[] = [
@@ -121,6 +123,11 @@ export const pageRoutes: RouteObject[] = [
         path: 'accounts/import',
         element: <ImportPage />,
         handle: { trail: [accounts, { label: 'accounts:crumb.import' }] } satisfies TrailHandle,
+      },
+      {
+        path: 'contacts/import',
+        element: <ImportContactsPage />,
+        handle: { trail: [contactsSection, { label: 'contacts:crumb.import' }] } satisfies TrailHandle,
       },
     ],
   },

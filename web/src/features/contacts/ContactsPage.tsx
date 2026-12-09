@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import { messageFor } from '@/api/errors'
 import { DataTable } from '@/components/kit/DataTable'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { OptionSelect } from '@/components/kit/OptionSelect'
@@ -14,15 +13,9 @@ import { useListParams } from '@/lib/listParams'
 import { useAccess } from '@/workspace/useAccess'
 import { ContactDialog } from './ContactDialog'
 import { ContactsNav, IMPORT_PATH } from './ContactsNav'
+import { ExportButton } from './ExportButton'
 import { ListMembers } from './ListMembers'
-import {
-  CONTACT_STATUSES,
-  useContactLists,
-  useContacts,
-  useExportContacts,
-  type Contact,
-  type ContactStatus,
-} from './queries'
+import { CONTACT_STATUSES, useContactLists, useContacts, type Contact, type ContactStatus } from './queries'
 import { useUrlText } from './useUrlText'
 
 const isStatus = (value: string): value is ContactStatus => (CONTACT_STATUSES as readonly string[]).includes(value)
@@ -49,7 +42,6 @@ export function ContactsPage() {
     pageSize: list.pageSize,
   })
   const lists = useContactLists(1, 100)
-  const exporter = useExportContacts()
   const [adding, setAdding] = useState(false)
   const filtered = Boolean(list.get('q') || listId || list.get('tag') || status)
 
@@ -123,17 +115,9 @@ export function ContactsPage() {
           )}
           {access.own && (
             <div className="ms-auto flex flex-wrap gap-3">
-              <Button
-                variant="outline"
-                disabled={exporter.isPending}
-                onClick={() => {
-                  exporter.mutate(listId || undefined)
-                }}
-              >
-                {exporter.isPending ? t('contacts:exporting') : t('contacts:export')}
-              </Button>
+              <ExportButton listId={listId || undefined} />
               <Button variant="outline" asChild>
-                <Link to={IMPORT_PATH}>{t('contacts:import')}</Link>
+                <Link to={IMPORT_PATH}>{t('contacts:importButton')}</Link>
               </Button>
             </div>
           )}
@@ -191,7 +175,6 @@ export function ContactsPage() {
         />
       )}
       {contacts.isError && <ErrorText error={contacts.error} />}
-      <ErrorText error={exporter.error ? messageFor(exporter.error) : null} />
       <DataTable
         columns={columns}
         data={contacts.data?.data}

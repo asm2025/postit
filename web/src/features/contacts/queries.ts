@@ -9,6 +9,7 @@ export type Contact = components['schemas']['ContactDto']
 export type ContactStatus = components['schemas']['ContactStatusDto']
 export type ContactInput = components['schemas']['CreateContactRequest']
 export type ContactPatch = components['schemas']['UpdateContactRequest']
+export type ContactImport = components['schemas']['ContactImportDto']
 export type ContactList = components['schemas']['ContactListDto']
 export type Suppression = components['schemas']['SuppressionDto']
 export type SuppressionReason = components['schemas']['SuppressionReasonDto']
@@ -182,13 +183,14 @@ export function useRemoveSuppression() {
 }
 
 /**
- * The owner's contacts as CSV, handed to the browser as a download. The route needs the bearer token, so the file is
- * fetched through the API client; its bytes live in memory until the download starts and are never stored.
+ * The owner's contacts as CSV, handed to the browser as a download named for `date` (`YYYY-MM-DD`). The route needs
+ * the bearer token, so the file is fetched through the API client; its bytes live in memory until the download starts,
+ * and its object URL is revoked right after. Never stored.
  */
 export function useExportContacts() {
   const api = useApi()
   return useMutation({
-    mutationFn: async (listId: string | undefined) => {
+    mutationFn: async ({ listId, date }: { listId?: string; date: string }) => {
       const blob = await unwrap(
         api.GET('/api/v1/contacts/export', {
           params: { query: { list_id: blank(listId) } },
@@ -198,7 +200,7 @@ export function useExportContacts() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = 'contacts.csv'
+      link.download = `contacts-${date}.csv`
       document.body.append(link)
       link.click()
       link.remove()

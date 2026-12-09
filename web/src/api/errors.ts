@@ -19,13 +19,15 @@ export class ApiError extends Error {
   readonly field?: string
   /** An `ai_provider_failed` answer's `provider_message`: the provider's own words. */
   readonly providerMessage?: string
+  /** A `payload_too_large` answer's `max_bytes`: the most the route takes. */
+  readonly maxBytes?: number
 
   constructor(
     status: number,
     code: string,
     detail?: string,
     retryAfter?: number,
-    extra: { violations?: ProblemViolation[]; field?: string; providerMessage?: string } = {},
+    extra: { violations?: ProblemViolation[]; field?: string; providerMessage?: string; maxBytes?: number } = {},
   ) {
     super(detail ?? code)
     this.name = 'ApiError'
@@ -36,6 +38,7 @@ export class ApiError extends Error {
     this.violations = extra.violations ?? []
     this.field = extra.field
     this.providerMessage = extra.providerMessage
+    this.maxBytes = extra.maxBytes
   }
 
   static from(status: number, body: unknown, retryAfter?: number): ApiError {
@@ -46,6 +49,7 @@ export class ApiError extends Error {
         violations?: unknown
         field?: unknown
         provider_message?: unknown
+        max_bytes?: unknown
       }
       const code = typeof b.code === 'string' ? b.code : 'unknown'
       const detail = typeof b.detail === 'string' ? b.detail : undefined
@@ -59,6 +63,7 @@ export class ApiError extends Error {
         violations,
         field: typeof b.field === 'string' ? b.field : undefined,
         providerMessage: typeof b.provider_message === 'string' ? b.provider_message : undefined,
+        maxBytes: typeof b.max_bytes === 'number' ? b.max_bytes : undefined,
       })
     }
     return new ApiError(status, 'unknown', undefined, retryAfter)
