@@ -146,7 +146,8 @@ export function preferencesFixture(over: Partial<Preferences> = {}): Preferences
     comment_digest: false,
     store_ai_prompts: false,
     checklist_dismissed: false,
-    setup_completed_at: null,
+    // Setup finished: the shell sends a user who has not finished it to /setup, which most pages' tests do not want.
+    setup_completed_at: '2026-11-01T10:00:00Z',
     switches: [
       email('delivery_failed'),
       email('job_partial'),

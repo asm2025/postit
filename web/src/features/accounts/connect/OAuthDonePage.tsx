@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { PageHeader } from '@/components/kit/PageHeader'
+import { takeReturnPath } from '@/features/setup/returnPath'
 import { Loading } from '@/features/me/StatusScreens'
 import { useMe } from '@/features/me/useMe'
 import { useWorkspace } from '@/workspace/context'
@@ -63,7 +64,7 @@ export function OAuthDonePage() {
           expiresAt={view.expires_at}
           onDone={() => {
             // Back to the list on cancel or expiry; a connection goes there itself.
-            void navigate('/accounts')
+            void navigate(takeReturnPath() ?? '/accounts')
           }}
         />
       )

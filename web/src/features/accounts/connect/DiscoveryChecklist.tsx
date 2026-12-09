@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/kit/EmptyState'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { takeReturnPath } from '@/features/setup/returnPath'
 import { useNow } from '@/lib/clock'
 import type { components } from '@/api/schema'
 import { clearPending } from './pendingStore'
@@ -134,7 +135,7 @@ export function DiscoveryChecklist({
                   .filter(Boolean)
                   .join(' ')
                 finish('connected')
-                void navigate('/accounts', { state: { notice: message } })
+                void navigate(takeReturnPath() ?? '/accounts', { state: { notice: message } })
               },
             })
           }}

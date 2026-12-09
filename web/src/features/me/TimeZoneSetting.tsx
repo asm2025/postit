@@ -4,32 +4,11 @@ import { ErrorText } from '@/components/kit/ErrorText'
 import { FormField } from '@/components/kit/FormField'
 import { OptionSelect } from '@/components/kit/OptionSelect'
 import { Button } from '@/components/ui/button'
+import { browserZone, DEFAULT_ZONE, zoneOptions } from './timeZones'
 import { usePreferences, useUpdatePreferences } from './usePreferences'
 
-const DEFAULT_ZONE = 'UTC'
 /** A per-browser convenience, not a secret: whether the user was already asked about this browser's zone. */
 const TZ_ASKED_KEY = 'postit.tzAsked'
-
-/** Every IANA zone the browser knows, plus the ones in use (an engine's list may leave out UTC). */
-function zoneOptions(...extra: string[]): { value: string; label: string; dir: 'ltr' }[] {
-  let known: string[] = []
-  try {
-    // Older Safari and Firefox lack it: the zones in use are then the whole list.
-    known = Intl.supportedValuesOf('timeZone')
-  } catch {
-    /* keep the fallback */
-  }
-  const all = new Set<string>([DEFAULT_ZONE, ...known, ...extra])
-  return [...all].sort().map((z) => ({ value: z, label: z, dir: 'ltr' }))
-}
-
-function browserZone(): string | null {
-  try {
-    return new Intl.DateTimeFormat().resolvedOptions().timeZone || null
-  } catch {
-    return null
-  }
-}
 
 function alreadyAsked(): boolean {
   try {

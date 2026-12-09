@@ -23,6 +23,7 @@ import { ProviderTrail } from '@/features/ai/ProviderTrail'
 import { RequireAi } from '@/features/ai/RequireAi'
 import { TargetGroupsPage } from '@/features/accounts/TargetGroupsPage'
 import { HomePage } from '@/features/home/HomePage'
+import { SetupWizard } from '@/features/setup/SetupWizard'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import { PostTrail } from '@/features/compose/PostTrail'
@@ -118,6 +119,11 @@ export const pageRoutes: RouteObject[] = [
         path: 'accounts/connect/:platform',
         element: <ConnectPage />,
         handle: { Trail: ConnectPlatformTrail } satisfies TrailHandle,
+      },
+      {
+        path: 'setup',
+        element: <SetupWizard />,
+        handle: { trail: [{ label: 'setup:crumb' }] } satisfies TrailHandle,
       },
       {
         path: 'accounts/import',

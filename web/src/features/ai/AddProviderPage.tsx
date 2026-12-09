@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/kit/PageHeader'
 import { SecretInput } from '@/components/kit/SecretInput'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { takeReturnPath } from '@/features/setup/returnPath'
 import { CustomProviderForm } from './CustomProviderForm'
 import { PresetCard } from './PresetCard'
 import { ProblemList } from './ProblemList'
@@ -43,7 +44,9 @@ export function AddProviderPage() {
           .catch(() => null)
           .then((result) => {
             // Someone who left while the test ran stays where they went.
-            if (mounted.current) void navigate(`/ai/${provider.id}`, { state: { test: result } satisfies JustAdded })
+            if (mounted.current) {
+              void navigate(takeReturnPath() ?? `/ai/${provider.id}`, { state: { test: result } satisfies JustAdded })
+            }
           })
       },
     })

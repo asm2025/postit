@@ -19,6 +19,7 @@ import type media from './en-US/media.json'
 import type notifications from './en-US/notifications.json'
 import type publish from './en-US/publish.json'
 import type queue from './en-US/queue.json'
+import type setup from './en-US/setup.json'
 import type users from './en-US/users.json'
 import type violations from './en-US/violations.json'
 
@@ -48,6 +49,7 @@ declare module 'i18next' {
       ai: typeof ai
       dns: typeof dns
       email: typeof email
+      setup: typeof setup
     }
   }
 }

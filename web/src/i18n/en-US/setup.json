@@ -1,0 +1,46 @@
+{
+  "crumb": "Set up",
+  "title": "Set up postit",
+  "eyebrow": "Welcome",
+  "intro": "A few quick steps to get you ready. Skip any of them; the home page keeps a checklist for the rest.",
+  "progress": "Step {{current}} of {{total}}",
+  "loading": "Getting your setup ready…",
+  "next": "Next",
+  "skip": "Skip",
+  "finish": "Finish",
+  "skipSetup": "Skip setup",
+  "language": {
+    "title": "Time zone",
+    "body": "Times in postit, including when your posts go out, use this time zone.",
+    "label": "Time zone",
+    "languageLabel": "Language"
+  },
+  "brand": {
+    "title": "Describe your brand",
+    "body": "A few words about your business help the drafter write posts that sound like you. Nothing here is posted anywhere.",
+    "description": "What your business does",
+    "audience": "Who you write for",
+    "offerings": "What you offer",
+    "more": "You can add more later on the Brand profile page."
+  },
+  "account": {
+    "title": "Connect an account",
+    "body": "Connect the place you post to: a social network, a chat, or your email sending method.",
+    "action": "Connect an account",
+    "done": "You have an account connected."
+  },
+  "ai": {
+    "title": "Add an AI key",
+    "body": "Add your own key from an AI provider and the drafter can write posts for you. You review every draft before it goes anywhere.",
+    "action": "Add an AI key",
+    "done": "You have an AI provider added."
+  },
+  "checklist": {
+    "title": "Finish setting up",
+    "dismiss": "Dismiss",
+    "language": "Choose your time zone",
+    "brand": "Describe your brand",
+    "account": "Connect an account",
+    "ai": "Add an AI key"
+  }
+}

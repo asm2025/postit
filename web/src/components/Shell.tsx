@@ -35,6 +35,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useNotification } from '@/features/notifications/queries'
+import { useSetupRedirect } from '@/features/setup/useSetupRedirect'
 import { useOpenNotification } from '@/features/notifications/useOpenNotification'
 import { useWorkspace } from '@/workspace/context'
 import { WorkspaceBanner } from '@/workspace/WorkspaceBanner'
@@ -222,6 +223,7 @@ export function Shell() {
     focusAfterDock.current = null
   }, [docked])
   useOpenFromPush()
+  useSetupRedirect()
 
   const pin: PinToggle | undefined = isDesktop
     ? {

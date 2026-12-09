@@ -189,6 +189,17 @@ it('checklist confirms the chosen accounts', async () => {
   expect(sessionStorage.getItem(PENDING_KEY)).toBeNull()
 })
 
+it('a stored return path other than /setup is ignored, so connecting outside setup goes to /accounts', async () => {
+  mock()
+  sessionStorage.setItem('postit.returnPath', '/queue')
+  const user = userEvent.setup()
+  renderApp(null, { routes: app(), route: '/accounts/connect/p1' })
+  await fillAndCheck(user)
+  await user.click(await screen.findByRole('button', { name: 'Confirm' }))
+  expect(await screen.findByTestId('where')).toHaveTextContent('/accounts')
+  expect(sessionStorage.getItem('postit.returnPath')).toBeNull()
+})
+
 it('cancel deletes the pending row', async () => {
   const calls = mock()
   const user = userEvent.setup()

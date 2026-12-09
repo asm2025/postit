@@ -77,6 +77,15 @@ it('cancel on the oauth-done checklist discards the sign-in and goes back to the
   expect(await screen.findByText('the accounts page')).toBeInTheDocument()
 })
 
+it('a stored return path other than /setup is ignored on the oauth-done checklist', async () => {
+  mock()
+  sessionStorage.setItem('postit.returnPath', 'https://evil.example/')
+  const user = userEvent.setup()
+  renderApp(null, { routes: app(), route: '/oauth-done?result=ok&connect_id=cid-9' })
+  await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+  expect(await screen.findByText('the accounts page')).toBeInTheDocument()
+})
+
 it('a connection that expired says so', async () => {
   server.use(
     http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())),

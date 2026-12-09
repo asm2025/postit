@@ -9,6 +9,7 @@ import { PlatformBadge } from '@/components/kit/PlatformBadge'
 import { Button } from '@/components/ui/button'
 import { useMe } from '@/features/me/useMe'
 import { usePlatforms, type Platform } from '@/features/platforms/queries'
+import { takeReturnPath } from '@/features/setup/returnPath'
 import { CredentialsStep } from './CredentialsStep'
 import { DiscoveryChecklist } from './DiscoveryChecklist'
 import { savePending } from './pendingStore'
@@ -138,7 +139,7 @@ function ConnectPlatform({ platform }: { platform: Platform }) {
         discovered={checked.discovered}
         expiresAt={checked.expires_at}
         onDone={(result) => {
-          if (result !== 'connected') void navigate('/accounts')
+          if (result !== 'connected') void navigate(takeReturnPath() ?? '/accounts')
         }}
       />
     )
