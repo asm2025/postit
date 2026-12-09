@@ -109,5 +109,51 @@ export function mockEmailServer(
       return found ? HttpResponse.json(found) : HttpResponse.json({ code: 'not_found' }, { status: 404 })
     }),
   )
-  return { posts, contacts }
+  const preview = mockEmailPreview()
+  return { posts, contacts, preview }
+}
+
+export type EmailPreview = components['schemas']['EmailPreviewDto']
+
+export interface PreviewCall {
+  account: string
+  body: { email: EmailDocument; options?: Record<string, unknown> }
+}
+
+export interface PreviewFault {
+  status: number
+  code: string
+  retryAfter?: number
+  violations?: { code: string; path?: string }[]
+}
+
+/** The preview route: every call is recorded, a queued fault answers the next call, and `answer` builds the rest. */
+export function mockEmailPreview() {
+  const calls: PreviewCall[] = []
+  const faults: (PreviewFault | 'ok')[] = []
+  const state = {
+    answer: (call: PreviewCall): EmailPreview => ({
+      subject: call.body.email.subject,
+      html: `<p>${call.body.email.subject}</p>`,
+      text: `Text of ${call.body.email.subject}`,
+      violations: [],
+    }),
+  }
+  server.use(
+    http.post(`${API}/api/v1/accounts/:id/email-preview`, async ({ request, params }) => {
+      const call: PreviewCall = { account: String(params.id), body: (await request.json()) as PreviewCall['body'] }
+      calls.push(call)
+      const fault = faults.shift()
+      if (fault && fault !== 'ok') {
+        const headers: Record<string, string> = { 'Content-Type': 'application/problem+json' }
+        if (fault.retryAfter !== undefined) headers['Retry-After'] = String(fault.retryAfter)
+        return HttpResponse.json(
+          { code: fault.code, status: fault.status, violations: fault.violations },
+          { status: fault.status, headers },
+        )
+      }
+      return HttpResponse.json(state.answer(call))
+    }),
+  )
+  return { calls, faults, state }
 }

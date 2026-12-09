@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OptionSelect } from '@/components/kit/OptionSelect'
 import { ViolationList, type Violation } from '@/components/kit/ViolationList'
@@ -20,6 +20,8 @@ import { useComposer } from '@/features/compose/ComposerProvider'
 import type { ComposerState, TargetOverride } from '@/features/compose/state'
 import { useAccess } from '@/workspace/useAccess'
 import { BlockEditor } from './BlockEditor'
+import { EmailPreview } from './EmailPreview'
+import { TestSendButton } from './TestSendButton'
 import {
   defaultEmailLanguage,
   draftIndexOfStored,
@@ -132,9 +134,12 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
   }
   const subjectProblems = violations.filter((v) => v.path?.startsWith('email.subject'))
   const dir = EMAIL_LANGUAGE_DIR[doc.language]
+  // What the preview and a test send show: the finished blocks only.
+  const sendable = useMemo<EmailDocument>(() => ({ ...doc, blocks: storedBlocks(drafts) }), [doc, drafts])
+  const options = account.id in state.overrides ? state.overrides[account.id].options : EMPTY.options
 
   return (
-    <section aria-label={t('editor.title')} className="grid gap-6">
+    <section aria-label={t('editor.title')} className="grid gap-6 xl:grid-cols-2">
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-subject`}>
@@ -247,6 +252,12 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
           </div>
         )}
       </div>
+      {!readOnly && (
+        <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:self-start">
+          <EmailPreview account={account.id} doc={sendable} options={options} leftOut={unfinished} />
+          <TestSendButton account={account.id} doc={sendable} />
+        </div>
+      )}
     </section>
   )
 }

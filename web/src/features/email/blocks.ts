@@ -160,3 +160,15 @@ export function sameBlocks(a: readonly DraftBlock[], b: readonly DraftBlock[]): 
     )
   return stable(a) === stable(b)
 }
+
+/**
+ * Whether a raw HTML block loads an image from another site. The block's text is parsed into an inert document that
+ * is never inserted into the app's, so nothing in it runs or loads.
+ */
+export function hasRawHtmlImage(doc: EmailDocument): boolean {
+  const parser = new DOMParser()
+  return doc.blocks.some(
+    (block) =>
+      block.type === 'html' && parser.parseFromString(block.html, 'text/html').querySelector('img[src]') !== null,
+  )
+}
