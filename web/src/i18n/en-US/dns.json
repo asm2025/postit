@@ -1,0 +1,73 @@
+{
+  "title": "Sending domain",
+  "intro": "Mail from your domain lands in the inbox more often when three DNS records are in place. DNS is the address book your domain name lives in; whoever runs your domain or website can add these records.",
+  "selector": {
+    "label": "DKIM selector (optional)",
+    "help": "Your sending service names it, for example s1 or google. Leave it empty to check the other two records only.",
+    "invalid": "A selector is one word made of letters, numbers, and hyphens, at most 63 characters."
+  },
+  "check": "Check my domain",
+  "checking": "Checking...",
+  "wait": "You have checked a lot in a short time. Try again in {{seconds}} seconds.",
+  "record": {
+    "spf": "SPF",
+    "dkim": "DKIM",
+    "dmarc": "DMARC"
+  },
+  "status": {
+    "ok": "Looks good",
+    "weak": "Needs attention",
+    "missing": "Missing",
+    "unknown": "Not checked"
+  },
+  "finding": {
+    "spf_ok": {
+      "title": "Your domain lists who may send for it",
+      "guidance": "Nothing to change. This record tells receiving mail servers which services may send mail as your domain."
+    },
+    "spf_missing": {
+      "title": "Your domain does not say who may send for it",
+      "guidance": "Without this record, receiving mail servers cannot tell your mail from a forgery, and more of it lands in spam. Ask whoever runs your domain to add a TXT record that starts with v=spf1 and includes your sending service."
+    },
+    "spf_weak": {
+      "title": "The list of who may send is too loose",
+      "guidance": "The record exists, but it lets receiving mail servers accept mail from anyone, so it protects little. Ask whoever runs your domain to end the SPF record with -all or ~all instead of +all or ?all."
+    },
+    "spf_unknown": {
+      "title": "We could not read this record",
+      "guidance": "The lookup did not finish, so we cannot say what is there. Try again in a few minutes; if it keeps failing, ask whoever runs your domain to check that the domain's DNS is answering."
+    },
+    "dkim_ok": {
+      "title": "Your mail carries a signature",
+      "guidance": "Nothing to change. This record lets receiving mail servers check that your mail was not altered on its way."
+    },
+    "dkim_missing": {
+      "title": "No signature record was found",
+      "guidance": "Without a signature record, receiving mail servers cannot check that your mail is really from you. Your sending service shows a DKIM record to copy; ask whoever runs your domain to add it exactly as shown, then check again."
+    },
+    "dkim_unknown_no_selector": {
+      "title": "The signature record was not checked",
+      "guidance": "Enter the selector your sending service gave you for DKIM, then check again. It is one word such as s1 or google, and it is shown beside the DKIM record in your sending service's settings."
+    },
+    "dkim_unknown_failed": {
+      "title": "The signature record could not be checked",
+      "guidance": "The selector you entered couldn't be looked up right now. Check that it matches your sending service's settings, then try again in a few minutes."
+    },
+    "dmarc_ok": {
+      "title": "Your domain says what to do with forged mail",
+      "guidance": "Nothing to change. This record tells receiving mail servers what to do with mail that fails the other checks, and where to report it."
+    },
+    "dmarc_missing": {
+      "title": "Your domain gives no instructions for forged mail",
+      "guidance": "Mailbox providers increasingly expect this record. Ask whoever runs your domain to add a TXT record named _dmarc with the value v=DMARC1; p=none, which only starts collecting reports and blocks nothing."
+    },
+    "dmarc_weak": {
+      "title": "The instructions for forged mail are too light",
+      "guidance": "The record exists, but it asks receiving mail servers to do nothing about forged mail. Once SPF and DKIM above look good, ask whoever runs your domain to change p=none to p=quarantine."
+    },
+    "dmarc_unknown": {
+      "title": "We could not read this record",
+      "guidance": "The lookup did not finish, so we cannot say what is there. Try again in a few minutes; if it keeps failing, ask whoever runs your domain to check that the domain's DNS is answering."
+    }
+  }
+}

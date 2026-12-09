@@ -63,6 +63,7 @@ function mock(over: { account?: Account | 'missing' } = {}) {
           kind: 'broadcast',
           connect: { method: 'credentials' },
           guide: { steps: [] },
+          capabilities: [],
         },
       ]),
     ),

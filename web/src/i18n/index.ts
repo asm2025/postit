@@ -12,6 +12,7 @@ import enCommon from './en-US/common.json'
 import enCompose from './en-US/compose.json'
 import enContacts from './en-US/contacts.json'
 import enDelegations from './en-US/delegations.json'
+import enDns from './en-US/dns.json'
 import enHome from './en-US/home.json'
 import enJobs from './en-US/jobs.json'
 import enMe from './en-US/me.json'
@@ -64,6 +65,7 @@ export async function initI18n(): Promise<void> {
             campaigns: enCampaigns,
             contacts: enContacts,
             ai: enAi,
+            dns: enDns,
           },
         },
         defaultNS,
@@ -88,6 +90,7 @@ export async function initI18n(): Promise<void> {
           'campaigns',
           'contacts',
           'ai',
+          'dns',
         ],
         fallbackLng: 'en-US',
         supportedLngs: [...SUPPORTED],

@@ -10,6 +10,7 @@ import type common from './en-US/common.json'
 import type compose from './en-US/compose.json'
 import type contacts from './en-US/contacts.json'
 import type delegations from './en-US/delegations.json'
+import type dns from './en-US/dns.json'
 import type home from './en-US/home.json'
 import type jobs from './en-US/jobs.json'
 import type me from './en-US/me.json'
@@ -44,6 +45,7 @@ declare module 'i18next' {
       campaigns: typeof campaigns
       contacts: typeof contacts
       ai: typeof ai
+      dns: typeof dns
     }
   }
 }

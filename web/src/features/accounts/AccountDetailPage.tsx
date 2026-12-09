@@ -17,6 +17,7 @@ import { usePlatform } from '@/features/platforms/queries'
 import { isolate } from '@/i18n/bidi'
 import { useFormat } from '@/i18n/useFormat'
 import { useAccess } from '@/workspace/useAccess'
+import { DnsCheck } from './DnsCheck'
 import { AccountStatus } from './AccountStatus'
 import { useAccount, useAccountActions, useWritingStyle, type Account } from './queries'
 import { WritingStyleForm } from './WritingStyleForm'
@@ -128,6 +129,8 @@ function Detail({ account }: { account: Account }) {
           />
         </section>
       )}
+
+      {access.own && platform?.capabilities.includes('sender_domain_check') && <DnsCheck accountId={account.id} />}
 
       {style.isError ? (
         <ErrorText error={style.error} />
