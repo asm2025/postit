@@ -11203,7 +11203,7 @@
           "contacts"
         ],
         "summary": "Adds a contact with its consent record, or updates the contact that has the address.\nA new contact counts against the owner's contacts cap; an update never does. Both answer\n201 with `Location`, so a client cannot tell them apart by status. Needs `edit`.",
-        "description": "# Errors\n\n409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with `field` (`email`,\n`consent_source`, or the text value that holds a NUL character: `first_name`, `last_name`,\n`fields`, `tags`, `locale`).",
+        "description": "# Errors\n\n409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with\n`field` (`email`, `consent_source`, or the text value that holds a NUL character:\n`first_name`, `last_name`, `fields`, `tags`, `locale`).",
         "operationId": "create_contact",
         "requestBody": {
           "content": {
@@ -30146,7 +30146,7 @@
       },
       "NotificationDto": {
         "type": "object",
-        "description": "One notification. `payload` is the object `kind` names. Labels in it (account name, platform, the other party's name) are the ones\nrecorded with the notification, so an old row reads the same after a rename or a revoked\ngrant. Clients must tolerate kinds added later.",
+        "description": "One notification. `payload` is the object `kind` names. Labels in it (account name,\nplatform, the other party's name) are the ones recorded with the notification, so an old row\nreads the same after a rename or a revoked grant. Clients must tolerate kinds added later.",
         "required": [
           "id",
           "kind",

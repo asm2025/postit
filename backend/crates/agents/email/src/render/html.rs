@@ -73,7 +73,8 @@ const CLEAN_CONTENT: [&str; 15] = [
 /// What a `style` attribute must not hold, once CSS-unescaped, lowercased, and stripped of
 /// comments and whitespace: anything that loads a resource or runs code. Such a `style` is
 /// dropped whole, so a background image cannot get around the `https` image rule.
-/// [`STYLE_PROPERTY_REFUSED`] names whole properties refused the same way.
+/// [`STYLE_PROPERTY_REFUSED`] and [`moves_over_footer`] name the declarations refused the same
+/// way.
 const STYLE_REFUSED: [&str; 10] = [
     "url(",
     "image(",
@@ -87,9 +88,20 @@ const STYLE_REFUSED: [&str; 10] = [
     "-moz-binding",
 ];
 
-/// The properties a `style` attribute must not set, matched at the start of a declaration:
-/// `position` would let a block lie over the footer and its unsubscribe link.
-const STYLE_PROPERTY_REFUSED: [&str; 1] = ["position:"];
+/// The properties a `style` attribute must not set, matched as a declaration's whole property
+/// name: each could move a block over the footer and its unsubscribe link. A `margin` property
+/// with a negative value is refused for the same reason ([`moves_over_footer`]).
+const STYLE_PROPERTY_REFUSED: [&str; 9] = [
+    "position",
+    "transform",
+    "-webkit-transform",
+    "-moz-transform",
+    "-ms-transform",
+    "-o-transform",
+    "translate",
+    "rotate",
+    "scale",
+];
 
 /// One piece of a sanitized block, in document order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -281,12 +293,19 @@ fn loads_anything(style: &str) -> bool {
             STYLE_REFUSED
                 .iter()
                 .any(|refused| normalized.contains(refused))
-                || normalized.split([';', '{']).any(|declaration| {
-                    STYLE_PROPERTY_REFUSED
-                        .iter()
-                        .any(|property| declaration.starts_with(property))
-                })
+                || normalized.split([';', '{']).any(moves_over_footer)
         })
+}
+
+/// Whether one normalized declaration (lowercase, no whitespace) sets a property in
+/// [`STYLE_PROPERTY_REFUSED`] or gives any `margin` property a negative value. With the
+/// whitespace gone a `-` in a margin value can only be a sign or arithmetic, so any `-` counts.
+fn moves_over_footer(declaration: &str) -> bool {
+    let Some((property, value)) = declaration.split_once(':') else {
+        return false;
+    };
+    STYLE_PROPERTY_REFUSED.contains(&property)
+        || (property.starts_with("margin") && value.contains('-'))
 }
 
 fn strip_css_comments(css: &str) -> String {
@@ -343,6 +362,7 @@ fn css_unescape(css: &str) -> String {
 
 /// Elements whose start tag closes an open one of the same group, as HTML parsing does when a
 /// paste leaves them unclosed: a new `li` closes the `li` (and any `p`) still open, and so on.
+/// Only the current element and those under it that are also in the group are closed.
 const IMPLIED_CLOSE: [(&str, &[&str]); 9] = [
     ("p", &["p"]),
     ("li", &["p", "li"]),
@@ -355,103 +375,146 @@ const IMPLIED_CLOSE: [(&str, &[&str]); 9] = [
     ("option", &["option"]),
 ];
 
+/// Elements whose end the parser implies when an enclosing element ends: `</ul>` closes an `li`
+/// or `p` left open inside it.
+const IMPLIED_END: [&str; 10] = [
+    "p", "li", "dd", "dt", "option", "optgroup", "rb", "rp", "rt", "rtc",
+];
+
+/// Table parts an end tag of the enclosing table part closes with it, beyond [`IMPLIED_END`].
+const TABLE_ENDS: [(&str, &[&str]); 5] = [
+    (
+        "table",
+        &[
+            "caption", "colgroup", "thead", "tbody", "tfoot", "tr", "td", "th",
+        ],
+    ),
+    ("thead", &["tr", "td", "th"]),
+    ("tbody", &["tr", "td", "th"]),
+    ("tfoot", &["tr", "td", "th"]),
+    ("tr", &["td", "th"]),
+];
+
+/// The formatting elements, which the parser closes and reopens around misnested tags.
+const FORMATTING: [&str; 14] = [
+    "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
+];
+
 /// Elements that open nothing, in any HTML a paste may hold.
 const RAW_VOID: [&str; 16] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param",
     "source", "track", "wbr", "frame",
 ];
 
+/// An element [`raw_depth_exceeds`] holds open: its name and whether its tag had attributes.
+struct Open<'a> {
+    name: &'a str,
+    attributes: bool,
+}
+
+fn named(list: &[&str], name: &str) -> bool {
+    list.iter().any(|n| n.eq_ignore_ascii_case(name))
+}
+
+/// Whether the end tag `name` closes `above`, an element open inside the nearest open `name`,
+/// as the parser surely would: an element whose end is implied ([`IMPLIED_END`], and the table
+/// parts in [`TABLE_ENDS`]); and for a formatting element (the adoption agency's simple case),
+/// a `span` or a formatting element without attributes, which the parser reopens at most three
+/// times each.
+fn closes_above(name: &str, above: &Open<'_>) -> bool {
+    if named(&IMPLIED_END, above.name) {
+        return true;
+    }
+    if TABLE_ENDS
+        .iter()
+        .any(|(end, parts)| end.eq_ignore_ascii_case(name) && named(parts, above.name))
+    {
+        return true;
+    }
+    named(&FORMATTING, name)
+        && (above.name.eq_ignore_ascii_case("span")
+            || (!above.attributes && named(&FORMATTING, above.name)))
+}
+
 /// Whether raw, unsanitized `input` nests elements deeper than `limit`, read in one pass before
-/// the sanitizer sees it. Comments and quoted attribute values open nothing; an end tag closes up
-/// to the nearest open element of its name; and a start tag closes the elements it implies
-/// ([`IMPLIED_CLOSE`]), so a long paste with unclosed `p`, `li`, or `td` tags is not mistaken for
-/// deep nesting. It errs toward counting more than the parser nests (a `<` in a script's text
-/// counts), never less: what it lets through still meets [`MAX_DEPTH`] after sanitizing.
+/// the sanitizer sees it. It may count more than the parser nests, never meaningfully less, so
+/// what it lets through still meets [`MAX_DEPTH`] after sanitizing without costing seconds:
+///
+/// - A tag ends at its first `>`, quotes or not, and `<!` or `<?` skips to the first `>`
+///   (comments, doctypes): the parser never ends one sooner, so nothing it reads as a tag is
+///   skipped. What follows a `>` the parser reads as part of a comment or a value is counted.
+/// - A tag name runs to whitespace, `/`, or `>`, as the parser reads it; `/>` closes nothing.
+/// - An end tag closes the current element when the names match; it closes down to an earlier
+///   open element of its name only through elements the parser closes with it
+///   ([`closes_above`]). Any other end tag is ignored, which only ever counts more.
+/// - A start tag closes the open elements it implies ([`IMPLIED_CLOSE`]), so a long paste with
+///   unclosed `p`, `li`, or `td` tags is not mistaken for deep nesting.
+///
+/// Elements the parser adds on its own (a `tbody`, formatting it reopens) can make its nesting
+/// somewhat deeper than the count; [`MAX_RAW_DEPTH`] is far below what costs seconds.
 fn raw_depth_exceeds(input: &str, limit: usize) -> bool {
     let bytes = input.as_bytes();
-    let mut open: Vec<&str> = Vec::new();
+    let mut open: Vec<Open<'_>> = Vec::new();
     let mut at = 0;
     while let Some(found) = input[at..].find('<') {
         let start = at + found;
-        let rest = &input[start + 1..];
-        if let Some(comment) = rest.strip_prefix("!--") {
-            at = comment
-                .find("-->")
-                .map_or(input.len(), |end| input.len() - comment.len() + end + 3);
-            continue;
-        }
-        if rest.starts_with(['!', '?']) {
-            at = rest
-                .find('>')
-                .map_or(input.len(), |end| start + 1 + end + 1);
-            continue;
-        }
-        let closing = rest.starts_with('/');
+        let closing = bytes.get(start + 1) == Some(&b'/');
         let name_at = start + 1 + usize::from(closing);
-        let name_len = input[name_at..]
-            .find(|c: char| !c.is_ascii_alphanumeric())
-            .unwrap_or(input.len() - name_at);
-        if name_len == 0 || !bytes[name_at].is_ascii_alphabetic() {
-            // Not a tag: a `<` in text.
-            at = start + 1;
+        let Some(&first) = bytes.get(name_at) else {
+            break;
+        };
+        if !first.is_ascii_alphabetic() {
+            if closing || matches!(first, b'!' | b'?') {
+                // A comment, a doctype, or a bogus one: to the first `>`.
+                at = input[start..]
+                    .find('>')
+                    .map_or(input.len(), |end| start + end + 1);
+            } else {
+                // A `<` in text.
+                at = start + 1;
+            }
             continue;
         }
+        let name_len = input[name_at..]
+            .find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>')
+            .unwrap_or(input.len() - name_at);
         let name = &input[name_at..name_at + name_len];
-        let end = tag_end(input, name_at + name_len);
+        let end = input[name_at..]
+            .find('>')
+            .map_or(input.len(), |end| name_at + end + 1);
+        let attributes = !input[name_at + name_len..end]
+            .trim_end_matches('>')
+            .trim_end_matches('/')
+            .trim()
+            .is_empty();
         at = end;
         if closing {
-            if let Some(index) = open.iter().rposition(|o| o.eq_ignore_ascii_case(name)) {
+            if let Some(index) = open.iter().rposition(|o| o.name.eq_ignore_ascii_case(name))
+                && open[index + 1..]
+                    .iter()
+                    .all(|above| closes_above(name, above))
+            {
                 open.truncate(index);
             }
             continue;
         }
-        // A `/>` closes nothing in HTML: `<div/>` opens a `div` as `<div>` does.
-        if RAW_VOID.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+        if named(&RAW_VOID, name) {
             continue;
         }
         if let Some((_, closes)) = IMPLIED_CLOSE
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
         {
-            while open
-                .last()
-                .is_some_and(|top| closes.iter().any(|c| c.eq_ignore_ascii_case(top)))
-            {
+            while open.last().is_some_and(|top| named(closes, top.name)) {
                 open.pop();
             }
         }
-        open.push(name);
+        open.push(Open { name, attributes });
         if open.len() > limit {
             return true;
         }
     }
     false
-}
-
-/// Where the tag whose attributes start at `from` ends, just past its `>`. A quote opens a
-/// value only right after an attribute's `=`, as HTML tokenizing reads it, and a `>` inside a
-/// quoted value does not end the tag.
-fn tag_end(input: &str, from: usize) -> usize {
-    let bytes = input.as_bytes();
-    let mut i = from;
-    let mut after_equals = false;
-    while i < bytes.len() {
-        let b = bytes[i];
-        match b {
-            b'>' => return i + 1,
-            b'=' => after_equals = true,
-            b'"' | b'\'' if after_equals => {
-                i = input[i + 1..]
-                    .find(char::from(b))
-                    .map_or(bytes.len(), |end| i + 1 + end);
-                after_equals = false;
-            }
-            _ if b.is_ascii_whitespace() => {}
-            _ => after_equals = false,
-        }
-        i += 1;
-    }
-    bytes.len()
 }
 
 /// The deepest tag nesting in sanitized `markup`. The serializer escapes every `<` and `>`
@@ -734,15 +797,28 @@ mod tests {
         // Self-closing syntax still opens a non-void element; any case is the same tag.
         assert!(deep("<div/>"));
         assert!(deep("<DiV>"));
-        // Void elements, comments, quoted `>`, and text `<` open nothing.
+        // Void elements, comments, doctypes, and text `<` open nothing.
         assert!(!deep("<br><img src=x><hr/>"));
-        assert!(!deep("<!-- <div><div> -->"));
-        assert!(!deep("<p title=\"a > <div>\">x</p>"));
-        assert!(!deep("a < b <3 </ x"));
-        // A quote inside an unquoted value is a character, not the start of a value.
-        assert!(deep("<div a=b\"c>"));
-        // End tags close up to their element, implied ends close siblings.
-        assert!(!deep("<div><b><i></div>"));
+        assert!(!deep("<!-- x --><!DOCTYPE html><?xml x?>"));
+        assert!(!deep("a < b <3 </ x>"));
+        // A comment or a tag ends at its first `>` here: past it, markup counts.
+        assert!(deep("<!-- a > <div> -->"));
+        assert!(deep("<p title=\"a > <div>\">x</p>"));
+        // A name runs to whitespace, `/`, or `>`: `</div>` does not close a `div-x`.
+        assert!(deep("<div-x></div>"));
+        // An end tag closes its element, through the elements whose end it implies.
+        assert!(!deep("<div></div>"));
+        assert!(!deep("<ul><li><p>x</ul>"));
+        assert!(!deep("<table><tr><td>x</table>"));
+        // It does not close through elements the parser keeps open or reopens.
+        assert!(deep("<span><div></span>"));
+        assert!(deep("<div><b></div>"));
+        assert!(deep("<b><div></b>"));
+        assert!(deep("<b><i id=x></b>"));
+        // Misnested formatting without attributes, and spans, close with it.
+        assert!(!deep("<b><i></b></i>"));
+        assert!(!deep("<b><span class=x></b></span>"));
+        // Implied ends close siblings.
         assert!(!deep("<li><p>x"));
         assert!(!deep("<tr><td>x<th>y"));
     }

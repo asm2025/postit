@@ -669,6 +669,72 @@ fn html_block_deep_nesting_is_refused_before_sanitizing() {
     assert!(took < Duration::from_millis(500), "took {took:?}");
 }
 
+/// Asserts `source` is refused as too deep by the scan of the raw input, in well under the time
+/// the sanitizer would take to parse it.
+fn assert_refused_before_sanitizing(source: &str) {
+    assert!(source.len() <= CAP, "{}", source.len());
+    let started = std::time::Instant::now();
+    let result = try_compile(vec![html(source)]);
+    let took = started.elapsed();
+    assert!(
+        matches!(result, Err(RenderError::HtmlTooDeep { .. })),
+        "{:?} for {}",
+        result.map(|_| ()),
+        &source[..60]
+    );
+    assert!(
+        took < Duration::from_millis(500),
+        "took {took:?} for {}",
+        &source[..60]
+    );
+}
+
+#[test]
+fn html_block_empty_and_bang_closed_comments_do_not_hide_nesting() {
+    // `<!-->` and `<!--->` are whole comments, and `--!>` ends one: what follows is markup.
+    for comment in ["<!-->", "<!--->", "<!-- a --!>", "<!---->"] {
+        assert_refused_before_sanitizing(&format!("{comment}{}", "<div>".repeat(CAP / 6)));
+    }
+}
+
+#[test]
+fn html_block_end_tags_the_parser_ignores_do_not_close_anything() {
+    // The parser ignores `</span>` while a `div` is open inside the `span`: both stay open.
+    assert_refused_before_sanitizing(&"<span><div></span>".repeat(CAP / 19));
+    // `div-x` is its own element: `</div>` does not close it.
+    assert_refused_before_sanitizing(&"<div-x></div>".repeat(CAP / 14));
+    // The adoption agency algorithm keeps nesting misnested formatting around a block.
+    assert_refused_before_sanitizing(&"<b><div></b>".repeat(CAP / 13));
+}
+
+#[test]
+fn html_block_quotes_the_parser_does_not_read_do_not_hide_nesting() {
+    // Inside `style` the parser reads text, so the quote opens nothing, and `</style>` ends it.
+    assert_refused_before_sanitizing(&format!(
+        "<style><a x=\"</style>{}",
+        "<div>".repeat(CAP / 6)
+    ));
+    // A quote after a bare `=` is part of an attribute name, not a value.
+    assert_refused_before_sanitizing(&format!("<p =\"x>{}", "<div>".repeat(CAP / 6)));
+}
+
+#[test]
+fn html_block_misnested_inline_tags_are_not_refused_as_deep() {
+    // Editors leave inline tags crossed; the parser closes them, so this is not nesting.
+    let mut source = String::new();
+    while source.len() < CAP - 100 {
+        source.push_str("<b><i>Rye</b> bread</i> ");
+    }
+    let mut spans = String::new();
+    while spans.len() < CAP - 100 {
+        spans.push_str("<b><span style=\"color:red\">Rye</b> bread</span> ");
+    }
+    for source in [source, spans] {
+        let result = try_compile(vec![html(&source)]);
+        assert!(result.is_ok(), "{:?}", result.map(|_| ()));
+    }
+}
+
 #[test]
 fn html_block_large_legitimate_pastes_are_not_refused_as_deep() {
     // Real pastes leave `p`, `li`, `td`, `th`, and `tr` unclosed and use comments and quoted
@@ -692,7 +758,22 @@ fn html_block_large_legitimate_pastes_are_not_refused_as_deep() {
     while paragraphs.len() < CAP - 2_000 {
         paragraphs.push_str("<p>Fresh bread <span>daily</span><br>");
     }
-    for source in [rows, list, closed, paragraphs] {
+    let mut nested = String::new();
+    while nested.len() < CAP - 2_000 {
+        nested.push_str("<ul><li>Bread<ul><li>Rye<li>Wheat</ul><li>Rolls<p>Soft</ul>");
+    }
+    // What Word puts on the clipboard: conditional comments holding markup, `o:p` tags.
+    let mut word = String::from(
+        "<!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:AllowPNG/>\
+         </o:OfficeDocumentSettings></xml><![endif]--><style><!-- p.MsoNormal {margin:0} --></style>",
+    );
+    while word.len() < CAP - 2_000 {
+        word.push_str(
+            "<p class=MsoNormal><span lang=EN-US style='font-size:11.0pt'>Fresh<o:p></o:p></span></p>\
+             <!--[if !supportLists]--><span>-</span><!--[endif]-->",
+        );
+    }
+    for source in [rows, list, closed, paragraphs, nested, word] {
         assert!(source.len() <= CAP);
         assert!(
             try_compile(vec![html(&source)]).is_ok(),
@@ -722,6 +803,46 @@ fn html_block_style_position_is_refused() {
         "{out}"
     );
     for kept in ["Over", "Fixed", "Escaped", "Kept"] {
+        assert!(out.contains(kept), "{kept} in {out}");
+    }
+}
+
+#[test]
+fn html_block_style_moving_a_block_over_the_footer_is_refused() {
+    // A transform or a negative margin can draw a block over the footer and its unsubscribe
+    // link: only that `style` goes, the content stays.
+    let mail = mail_for(
+        vec![html(
+            "<div style=\"transform:translateY(200px)\">T1</div>\
+             <div style=\"color:red; -webkit-transform : scale(9)\">T2</div>\
+             <div style=\"translate:0 300px\">T3</div>\
+             <div style=\"margin-bottom:-400px\">M1</div>\
+             <div style=\"margin: 0 0 -4em 0\">M2</div>\
+             <div style=\"MARGIN-TOP:\\2d 9px\">M3</div>\
+             <div style=\"margin-left:-.5in;color:blue\">M4</div>\
+             <div style=\"margin-right:-1px\">M5</div>\
+             <div style=\"text-transform:uppercase;margin:0 auto 12px 4px\">Kept</div>",
+        )],
+        &[],
+    );
+    let out = &mail.html;
+    for gone in [
+        "translateY",
+        "scale(9)",
+        "300px",
+        "-400px",
+        "-4em",
+        "\\2d",
+        "-.5in",
+        "-1px",
+    ] {
+        assert!(!out.contains(gone), "{gone} in {out}");
+    }
+    assert!(
+        out.contains("style=\"text-transform:uppercase;margin:0 auto 12px 4px\""),
+        "{out}"
+    );
+    for kept in ["T1", "T2", "T3", "M1", "M2", "M3", "M4", "M5", "Kept"] {
         assert!(out.contains(kept), "{kept} in {out}");
     }
 }

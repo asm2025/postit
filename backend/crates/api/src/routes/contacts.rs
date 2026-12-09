@@ -129,9 +129,9 @@ pub async fn list(
 ///
 /// # Errors
 ///
-/// 409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with `field` (`email`,
-/// `consent_source`, or the text value that holds a NUL character: `first_name`, `last_name`,
-/// `fields`, `tags`, `locale`).
+/// 409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with
+/// `field` (`email`, `consent_source`, or the text value that holds a NUL character:
+/// `first_name`, `last_name`, `fields`, `tags`, `locale`).
 #[utoipa::path(post, path = "/api/v1/contacts", operation_id = "create_contact", tag = "contacts", security(("oidc" = [])),
     request_body = CreateContactRequest,
     responses((status = 201, description = "The contact, new or updated: an address the owner already has updates that contact and still answers 201", body = ContactDto, headers(("Location" = String, description = "`/api/v1/contacts/{id}`"))), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to) or `capability_required` (the grant's level does not allow it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 409, description = "`contact_limit_exceeded`; `limit` is the owner's contacts cap", body = ProblemDetails, content_type = "application/problem+json"), (status = 422, description = "`validation_failed`; `field` names `email`, `consent_source`, or a text value holding a NUL character (`first_name`, `last_name`, `fields`, `tags`, `locale`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json")))]

@@ -1209,9 +1209,9 @@ export interface paths {
          *     201 with `Location`, so a client cannot tell them apart by status. Needs `edit`.
          * @description # Errors
          *
-         *     409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with `field` (`email`,
-         *     `consent_source`, or the text value that holds a NUL character: `first_name`, `last_name`,
-         *     `fields`, `tags`, `locale`).
+         *     409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with
+         *     `field` (`email`, `consent_source`, or the text value that holds a NUL character:
+         *     `first_name`, `last_name`, `fields`, `tags`, `locale`).
          */
         post: operations["create_contact"];
         delete?: never;
@@ -4681,9 +4681,9 @@ export interface components {
             min_lead_secs: number;
         };
         /**
-         * @description One notification. `payload` is the object `kind` names. Labels in it (account name, platform, the other party's name) are the ones
-         *     recorded with the notification, so an old row reads the same after a rename or a revoked
-         *     grant. Clients must tolerate kinds added later.
+         * @description One notification. `payload` is the object `kind` names. Labels in it (account name,
+         *     platform, the other party's name) are the ones recorded with the notification, so an old row
+         *     reads the same after a rename or a revoked grant. Clients must tolerate kinds added later.
          */
         NotificationDto: {
             /**
