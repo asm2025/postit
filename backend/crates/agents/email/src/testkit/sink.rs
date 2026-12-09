@@ -74,6 +74,70 @@ impl Received {
                 .then(|| value.trim().to_owned())
         })
     }
+
+    /// The decoded body of the first MIME part whose `Content-Type` starts with `content_type`
+    /// (such as `text/html`), its transfer encoding (`7bit`, `8bit`, `quoted-printable`, or
+    /// `base64`) undone and its line ends back to `\n`.
+    #[must_use]
+    pub fn part(&self, content_type: &str) -> Option<String> {
+        let boundary = self
+            .header("Content-Type")?
+            .split(';')
+            .find_map(|param| param.trim().strip_prefix("boundary="))
+            .map(|b| format!("\r\n--{}", b.trim_matches('"')))?;
+        self.data.split(boundary.as_str()).find_map(|part| {
+            let (head, body) = part.split_once("\r\n\r\n")?;
+            let head = head.replace("\r\n ", " ").replace("\r\n\t", " ");
+            let field = |name: &str| {
+                head.split("\r\n").find_map(|line| {
+                    let (key, value) = line.split_once(':')?;
+                    key.trim()
+                        .eq_ignore_ascii_case(name)
+                        .then(|| value.trim().to_ascii_lowercase())
+                })
+            };
+            if !field("Content-Type")?.starts_with(content_type) {
+                return None;
+            }
+            let bytes = match field("Content-Transfer-Encoding").as_deref() {
+                Some("base64") => base64::engine::general_purpose::STANDARD
+                    .decode(body.replace("\r\n", ""))
+                    .ok()?,
+                Some("quoted-printable") => decode_quoted_printable(body),
+                _ => body.as_bytes().to_vec(),
+            };
+            String::from_utf8(bytes)
+                .ok()
+                .map(|text| text.replace("\r\n", "\n"))
+        })
+    }
+}
+
+/// Undoes quoted-printable: `=` and a line end is a soft break, `=` and two hex digits a byte.
+fn decode_quoted_printable(body: &str) -> Vec<u8> {
+    let bytes = body.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'=' {
+            if bytes[i + 1..].starts_with(b"\r\n") {
+                i += 3;
+                continue;
+            }
+            if let Some(byte) = bytes
+                .get(i + 1..i + 3)
+                .and_then(|hex| std::str::from_utf8(hex).ok())
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+            {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    out
 }
 
 #[derive(Debug, Default)]

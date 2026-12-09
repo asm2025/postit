@@ -6,9 +6,12 @@ use postit_jobs::JobsError;
 /// Why a contact operation failed. No variant carries an address or a name.
 #[derive(Debug, thiserror::Error)]
 pub enum ContactError {
-    /// A new contact would pass the owner's contacts cap.
+    /// A new contact would pass the owner's contacts cap, `cap`.
     #[error("the contacts limit is reached")]
-    Limit,
+    Limit {
+        /// The owner's contacts cap.
+        cap: u32,
+    },
     /// The text is not a usable email address.
     #[error("invalid email address")]
     InvalidEmail,

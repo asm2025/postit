@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO user_preferences (user_id, timezone, locale)\n               VALUES ($1, $2, $3)\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,\n                      notification_switches, comment_digest, last_comment_digest_at,\n                      setup_completed_at, checklist_dismissed",
+  "query": "UPDATE user_preferences SET locale = $2\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed",
   "describe": {
     "columns": [
       {
@@ -128,7 +128,6 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text",
         "Text"
       ]
     },
@@ -146,5 +145,5 @@
       false
     ]
   },
-  "hash": "a515a6217e52e7fc389d2b2df8568868f919f0b48d6f809f9e99a42f79bfd2ff"
+  "hash": "f4736a7029ae0e6a6a67fdace8e91fcc1bed86aea1754ce8f056bd52ab10ad29"
 }

@@ -22,6 +22,7 @@ use crate::advisory_lock::{CONTACTS_OWNER_LOCK_NAMESPACE, xact_lock_pair};
 use crate::constraint::translate;
 use crate::email_hash::{email_hash, normalize_email};
 use crate::error::DataError;
+use crate::limits::UserLimitsRepo;
 use crate::paging;
 use crate::text::{parse, text_enum};
 use crate::{Capability, OwnerScope};
@@ -1306,8 +1307,9 @@ pub struct ContactImport {
     pub rows_ok: i32,
     /// How many rows were rejected.
     pub rows_rejected: i32,
-    /// `{"entries": [{"row", "code"}], "totals": {code: count}}`: row numbers and reason codes,
-    /// never addresses. `entries` stops at 1,000; `totals` counts every reject.
+    /// `{"entries": [{"row", "code"}], "totals": {code: count}, "limit": cap}`: row numbers and
+    /// reason codes, never addresses. `entries` stops at 1,000; `totals` counts every reject;
+    /// `limit`, present once a row was refused for the contacts cap, is that cap.
     pub report: Value,
     /// The list the import adds its contacts to, until that list is deleted.
     pub list_id: Option<ContactListId>,
@@ -1540,8 +1542,9 @@ impl ContactImportRepo {
 
     /// Adds to an import's counts and report: `ok_delta` to `rows_ok`, the rejects to
     /// `rows_rejected`, every reject to the report's `totals`, and the rejects to its `entries`
-    /// until those hold 1,000. It also counts as a sign of life for the stale sweep. A system
-    /// call; staging and the job both make it.
+    /// until those hold 1,000. A `contact_limit_exceeded` reject records the owner's contacts cap
+    /// as the report's `limit`, which later calls keep. It also counts as a sign of life for the
+    /// stale sweep. A system call; staging and the job both make it.
     ///
     /// # Errors
     ///
@@ -1581,7 +1584,23 @@ impl ContactImportRepo {
                 .unwrap_or(0);
             totals.insert(reject.code.as_str().to_owned(), Value::from(count + 1));
         }
-        let report = serde_json::json!({"entries": entries, "totals": totals});
+        let mut limit = report.get_mut("limit").map(Value::take);
+        if rejects
+            .iter()
+            .any(|r| r.code == ContactImportRejectionCode::ContactLimitExceeded)
+        {
+            // The job refuses rows under the owner's contacts lock, so the cap read here is the
+            // one that refused them.
+            match UserLimitsRepo::get(&mut tx, owner).await {
+                Ok(limits) => limit = Some(Value::from(limits.contacts_cap)),
+                Err(DataError::NotFound) => {}
+                Err(err) => return Err(err),
+            }
+        }
+        let mut report = serde_json::json!({"entries": entries, "totals": totals});
+        if let Some(limit) = limit {
+            report["limit"] = limit;
+        }
         sqlx::query!(
             "UPDATE contact_imports
              SET rows_ok = rows_ok + $3, rows_rejected = rows_rejected + $4, report = $5,

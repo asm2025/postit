@@ -689,7 +689,8 @@ impl DirectSender for EchoClient {
             .collect())
     }
 
-    /// A plain HTML page of the document's text blocks.
+    /// A plain HTML page of the document's text blocks and button labels, escaped as the mock
+    /// agent's preview escapes them.
     async fn preview(
         &self,
         _account: &AccountRef,
@@ -703,13 +704,20 @@ impl DirectSender for EchoClient {
             .flat_map(|e| e.blocks.iter())
             .filter_map(|block| match block {
                 EmailBlock::Heading { text, .. } | EmailBlock::Text { text } => Some(text.as_str()),
+                EmailBlock::Button { label, .. } => Some(label.as_str()),
                 _ => None,
             })
             .collect();
         let mut html = String::from("<html><body>");
         for text in &texts {
             html.push_str("<p>");
-            html.push_str(&text.replace('&', "&amp;").replace('<', "&lt;"));
+            html.push_str(
+                &text
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+                    .replace('"', "&quot;"),
+            );
             html.push_str("</p>");
         }
         html.push_str("</body></html>");
@@ -717,6 +725,7 @@ impl DirectSender for EchoClient {
             subject,
             html,
             text: texts.join("\n\n"),
+            preheader: email.and_then(|e| e.preheader.clone()),
         })
     }
 }

@@ -7,8 +7,10 @@ use axum::body::{Body, Bytes};
 use axum::http::{Method, Request, StatusCode, header};
 use futures::StreamExt as _;
 use postit_api::testkit::{ADMIN_SUB, TEST_EMAIL_SIGNING_KEY, TestApp, TestResponse};
-use postit_core::UserId;
-use postit_data::contacts::{SuppressionReason, SuppressionRepo};
+use postit_core::{ContactImportId, ContactImportRejectionCode, UserId};
+use postit_data::contacts::{
+    ContactImportRepo, ImportRejection, SuppressionReason, SuppressionRepo,
+};
 use postit_data::testkit::grant;
 use postit_data::{AccountLimit, Level, OwnerScope};
 use serde_json::{Value, json};
@@ -605,6 +607,8 @@ async fn create_validates_and_respects_the_cap(pool: PgPool) {
         )
         .await;
     assert_code(&over, StatusCode::CONFLICT, "contact_limit_exceeded", "cap");
+    // The cap is in the problem, so the client can name it.
+    assert_eq!(over.body["limit"], 1, "{:?}", over.body);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1174,6 +1178,59 @@ async fn import_progress_visible(pool: PgPool) {
     assert_eq!(got.body["rows_rejected"], 1);
     assert_eq!(got.body["report"]["entries"][0]["code"], "email_invalid");
     assert_eq!(got.body["report"]["entries"][0]["row"], 3);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn a_stored_report_with_every_rejection_code_reads_back(pool: PgPool) {
+    let app = TestApp::start(pool.clone()).await;
+    let (owner, owner_id) = active_user(&app, "owner").await;
+    let res = import(&app, &owner, None, b"email,consent\na@example.com,x\n").await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{:?}", res.body);
+    let id = res.body["id"].as_str().unwrap();
+    // The report as the importer stores it, one reject of every code.
+    let rejects: Vec<ImportRejection> = ContactImportRejectionCode::ALL
+        .iter()
+        .zip(10..)
+        .map(|(code, row_no)| ImportRejection {
+            row_no,
+            code: *code,
+        })
+        .collect();
+    let mut conn = pool.acquire().await.unwrap();
+    ContactImportRepo::progress(
+        &mut conn,
+        owner_id,
+        ContactImportId::from_uuid(Uuid::parse_str(id).unwrap()),
+        0,
+        &rejects,
+    )
+    .await
+    .unwrap();
+
+    let got = app
+        .call(
+            Method::GET,
+            &format!("/api/v1/contacts/imports/{id}"),
+            Some(&owner),
+            None,
+        )
+        .await;
+
+    assert_eq!(got.status, StatusCode::OK, "{:?}", got.body);
+    // Every code reads back as itself, so none is lost to an empty report.
+    let entries = got.body["report"]["entries"].as_array().unwrap();
+    let codes: Vec<&str> = entries
+        .iter()
+        .map(|e| e["code"].as_str().unwrap())
+        .collect();
+    let all: Vec<&str> = ContactImportRejectionCode::ALL
+        .iter()
+        .map(|code| code.as_str())
+        .collect();
+    assert_eq!(codes, all, "{:?}", got.body);
+    for code in all {
+        assert_eq!(got.body["report"]["totals"][code], 1, "{:?}", got.body);
+    }
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

@@ -1705,7 +1705,7 @@
             }
           },
           "422": {
-            "description": "`validation_failed` (the account is disconnected)",
+            "description": "`validation_failed` (the account is disconnected: `reason` is `account_disconnected`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1886,7 +1886,7 @@
           "accounts"
         ],
         "summary": "Renders an email document through the account's own renderer, as one recipient would get it,\nwith sample values for the merge fields (`first_name` \"Alex\", `last_name` \"Rivera\", every\nother tag its fallback), no tracking, and the test unsubscribe link. Sends nothing and\ntouches no server, so it is not stopped by the live-publishing switch. Needs `edit` and an\naccount inside a delegate's limit. Limited per user by `rate_limit.email_previews`.",
-        "description": "`violations` holds every rule the document (with `options`, when sent) breaks, found by\nthe checks a test send runs; they do not stop the preview, so a document still being\nwritten (no subject, no list chosen yet) previews with its violations listed. A missing\n`options.lists` is `option_required` at `options.lists`.\n\n# Errors\n\n422 `validation_failed` with its violations for a document the renderer refuses (a merge\ntag that does not parse, an image that is not there), and for a disconnected account; 409\n`capability_unsupported` for an account that cannot send to people, or `platform_disabled`;\n404 for a missing account, one outside a delegate's account limit, or a missing image.",
+        "description": "`violations` holds every rule the document (with `options`, when sent) breaks, found by\nthe checks a test send runs; they do not stop the preview, so a document still being\nwritten (no subject, no list chosen yet) previews with its violations listed. A missing\n`options.lists` is `option_required` at `options.lists`.\n\n# Errors\n\n422 `validation_failed` with its violations for a document the renderer refuses (a merge\ntag that does not parse, an image that is not there), and for a disconnected account\n(`reason` is `account_disconnected`); 409 `capability_unsupported` for an account that\ncannot send to people, or `platform_disabled`;\n404 for a missing account, one outside a delegate's account limit, or a missing image.",
         "operationId": "preview_email",
         "parameters": [
           {
@@ -1962,7 +1962,7 @@
             }
           },
           "422": {
-            "description": "`validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account)",
+            "description": "`validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account, with `reason` `account_disconnected`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11203,7 +11203,7 @@
           "contacts"
         ],
         "summary": "Adds a contact with its consent record, or updates the contact that has the address.\nA new contact counts against the owner's contacts cap; an update never does. Both answer\n201 with `Location`, so a client cannot tell them apart by status. Needs `edit`.",
-        "description": "# Errors\n\n409 `contact_limit_exceeded` at the cap; 422 `validation_failed` with `field` (`email`,\n`consent_source`, or the text value that holds a NUL character: `first_name`, `last_name`,\n`fields`, `tags`, `locale`).",
+        "description": "# Errors\n\n409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with `field` (`email`,\n`consent_source`, or the text value that holds a NUL character: `first_name`, `last_name`,\n`fields`, `tags`, `locale`).",
         "operationId": "create_contact",
         "requestBody": {
           "content": {
@@ -11255,7 +11255,7 @@
             }
           },
           "409": {
-            "description": "`contact_limit_exceeded`",
+            "description": "`contact_limit_exceeded`; `limit` is the owner's contacts cap",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27640,6 +27640,15 @@
             },
             "description": "The first 1,000 rejected rows."
           },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The owner's contacts cap, once a row was refused for it (`contact_limit_exceeded`).",
+            "minimum": 0
+          },
           "totals": {
             "type": "object",
             "description": "Every reject, counted by code.",
@@ -28724,6 +28733,13 @@
           "html": {
             "type": "string",
             "description": "The HTML part."
+          },
+          "preheader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The preheader with sample merge values, as the inbox shows it after the subject; absent\nwhen the document has none."
           },
           "subject": {
             "type": "string",

@@ -1413,6 +1413,15 @@ async fn preview_fills_sample_merge_fields() {
 }
 
 #[tokio::test]
+async fn preview_fills_the_preheader_as_one_line() {
+    let mut doc = doc();
+    doc.preheader = Some("Fresh for {{first_name}} & {{nickname|you}}".to_owned());
+    let preview = preview_of(doc).await.unwrap();
+    assert_eq!(preview.preheader.as_deref(), Some("Fresh for Alex & you"));
+    assert_eq!(preview_of(self::doc()).await.unwrap().preheader, None);
+}
+
+#[tokio::test]
 async fn preview_has_footer_with_postal_address() {
     let preview = preview_of(doc()).await.unwrap();
     for part in [&preview.html, &preview.text] {
@@ -1453,36 +1462,27 @@ async fn preview_has_no_tracking_or_pixel() {
 
 #[tokio::test]
 async fn preview_matches_a_test_send_but_for_merge_values() {
-    use postit_agent_email::{Sender, Skeleton};
-    use postit_agent_kit::testkit::FakeLinkSigner;
-
     let preview = preview_of(doc()).await.unwrap();
-    // What a test send renders: the same skeleton for the test recipient, with `first_name`
-    // "Alex" and `last_name` "Rivera" as its merge fields.
-    let sender = Sender {
-        from_name: "Corner Bakery".to_owned(),
-        from_address: FROM.to_owned(),
-        reply_to: None,
-        postal_address: "12 Main St\nSpringfield, IL 62701".to_owned(),
+    // A real test send through the sink, to the test recipient with the preview's sample
+    // contact (Alex Rivera) as its merge fields.
+    let sink = Sink::start(Script::default()).await;
+    let test = DirectRecipient {
+        send_id: TEST_SEND_ID,
+        address: "ada@example.com".to_owned(),
+        merge_fields: BTreeMap::from([
+            ("first_name".to_owned(), "Alex".to_owned()),
+            ("last_name".to_owned(), "Rivera".to_owned()),
+        ]),
+        locale: "en-US".to_owned(),
     };
-    let test_send = Skeleton::compile(&doc(), &std::collections::HashMap::new(), &sender)
-        .unwrap()
-        .for_recipient(
-            &DirectRecipient {
-                send_id: TEST_SEND_ID,
-                address: "ada@example.com".to_owned(),
-                merge_fields: BTreeMap::from([
-                    ("first_name".to_owned(), "Alex".to_owned()),
-                    ("last_name".to_owned(), "Rivera".to_owned()),
-                ]),
-                locale: "en-US".to_owned(),
-            },
-            &FakeLinkSigner,
-            false,
-        );
-    assert_eq!(preview.subject, test_send.subject);
-    assert_eq!(preview.html, test_send.html);
-    assert_eq!(preview.text, test_send.text);
+    let results = send(&sink, std::slice::from_ref(&test)).await.unwrap();
+    assert!(is_sent(&outcome_of(&results, &test)));
+    let mail = &sink.received()[0];
+    assert_eq!(mail.header("Subject").unwrap(), preview.subject);
+    // What the sink received, decoded, is what the preview showed, line ends aside.
+    let lines = |s: &str| s.replace("\r\n", "\n");
+    assert_eq!(mail.part("text/html").unwrap(), lines(&preview.html));
+    assert_eq!(mail.part("text/plain").unwrap(), lines(&preview.text));
 }
 
 #[tokio::test]

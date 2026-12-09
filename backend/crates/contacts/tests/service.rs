@@ -275,7 +275,7 @@ async fn cap_blocks_new_contact(pool: PgPool) {
     svc.create(&scope, input("b@example.com")).await.unwrap();
     assert!(matches!(
         svc.create(&scope, input("c@example.com")).await,
-        Err(ContactError::Limit)
+        Err(ContactError::Limit { cap: 2 })
     ));
 }
 
@@ -308,7 +308,7 @@ async fn update_of_existing_ignores_cap(pool: PgPool) {
     assert_eq!(updated.first_name.as_deref(), Some("Ann"));
     assert!(matches!(
         svc.create(&scope, input("b@example.com")).await,
-        Err(ContactError::Limit)
+        Err(ContactError::Limit { cap: 1 })
     ));
 }
 
@@ -335,7 +335,7 @@ async fn concurrent_creates_never_pass_cap(pool: PgPool) {
     for task in tasks {
         match task.await.unwrap() {
             Ok(_) => ok += 1,
-            Err(ContactError::Limit) => limited += 1,
+            Err(ContactError::Limit { .. }) => limited += 1,
             Err(other) => panic!("unexpected error: {other}"),
         }
     }

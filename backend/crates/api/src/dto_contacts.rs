@@ -341,6 +341,9 @@ pub struct ContactImportReportDto {
     /// Every reject, counted by code.
     #[serde(default)]
     pub totals: BTreeMap<String, i64>,
+    /// The owner's contacts cap, once a row was refused for it (`contact_limit_exceeded`).
+    #[serde(default)]
+    pub limit: Option<u32>,
 }
 
 /// A contact import, with its live counts.

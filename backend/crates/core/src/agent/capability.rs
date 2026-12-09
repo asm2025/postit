@@ -152,6 +152,8 @@ pub struct DirectPreview {
     pub html: String,
     /// The plain-text part.
     pub text: String,
+    /// The line an inbox shows after the subject, as plain text, when the message has one.
+    pub preheader: Option<String>,
 }
 
 /// Sends to individual recipients.

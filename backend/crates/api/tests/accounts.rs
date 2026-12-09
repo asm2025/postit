@@ -2152,11 +2152,14 @@ async fn preview_through_the_email_agent_fills_sample_values(pool: PgPool) {
     let account = connect_email(&d, &d.admin).await;
     let mut body = campaign();
     body["email"]["blocks"] = json!([{"type": "text", "text": "Hi {{first_name|there}}"}]);
+    body["email"]["preheader"] = json!("This week, {{first_name}}");
     let connections = d.sink.connections();
 
     let res = preview(&d.app, Some(&d.admin), None, &account, &body).await;
 
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    // The preheader is filled as the inbox shows it, not returned as written.
+    assert_eq!(res.body["preheader"], "This week, Alex", "{}", res.body);
     assert!(
         res.body["html"].as_str().unwrap().contains("Hi Alex"),
         "{}",
@@ -2200,6 +2203,61 @@ async fn preview_on_disconnected_account_is_422(pool: PgPool) {
     let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
 
     assert_problem(&res, StatusCode::UNPROCESSABLE_ENTITY, "validation_failed");
+    assert_eq!(res.body["reason"], "account_disconnected", "{}", res.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_without_a_preheader_answers_null(pool: PgPool) {
+    let m = mail_fixture(pool).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(res.body["preheader"], Value::Null, "{}", res.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_on_a_disabled_platform_is_409(pool: PgPool) {
+    let m = mail_fixture(pool.clone()).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    PlatformRepo::set_enabled(&pool, &PlatformId::new(DIRECT).unwrap(), false)
+        .await
+        .unwrap();
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+
+    assert_problem(&res, StatusCode::CONFLICT, "platform_disabled");
+    assert_eq!(m.script.previews(), 0);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_with_a_missing_image_is_404(pool: PgPool) {
+    let m = mail_fixture(pool.clone()).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    let own = upload_png(&m.app, &m.admin).await;
+    let with_image = |asset: &str| {
+        let mut body = image_document(asset);
+        body["options"] = campaign()["options"].clone();
+        body
+    };
+    // The same account and a ready image of the caller's own: the 404s below are the images'.
+    let control = preview(&m.app, Some(&m.admin), None, &account, &with_image(&own)).await;
+    assert_eq!(control.status, StatusCode::OK, "{}", control.body);
+
+    let (bob, _) = user_with(&m.app, "bob", Some("bob@example.test")).await;
+    let theirs = upload_png(&m.app, &bob).await;
+    let not_ready = upload_png(&m.app, &m.admin).await;
+    sqlx::query("UPDATE media_assets SET status = 'processing' WHERE id = $1")
+        .bind(uuid::Uuid::parse_str(&not_ready).unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    for asset in [uuid::Uuid::now_v7().to_string(), theirs, not_ready] {
+        let res = preview(&m.app, Some(&m.admin), None, &account, &with_image(&asset)).await;
+        assert_problem(&res, StatusCode::NOT_FOUND, "not_found");
+    }
+    assert_eq!(m.script.previews(), 1);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

@@ -441,6 +441,8 @@ async fn cap_rejects_new_and_updates_existing(pool: PgPool) {
         vec![(3, "contact_limit_exceeded".to_string())]
     );
     assert_eq!(done.report["totals"]["contact_limit_exceeded"], 1);
+    // The report names the cap that refused the row.
+    assert_eq!(done.report["limit"], 2);
     assert_eq!(
         contact(&svc, &scope, "a@example.com")
             .await

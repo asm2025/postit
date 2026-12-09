@@ -590,9 +590,10 @@ impl From<postit_oauth::AccountError> for ApiError {
                     None => error,
                 }
             }
-            E::AccountDisconnected => {
-                Self::new(ErrorCode::ValidationFailed).with_detail("the account is disconnected")
-            }
+            // `reason` names the cause for the clients, which never show `detail`.
+            E::AccountDisconnected => Self::new(ErrorCode::ValidationFailed)
+                .with_detail("the account is disconnected")
+                .with_extension("reason", "account_disconnected"),
             E::JobActive => Self::new(ErrorCode::JobActive),
             E::SendingMethodExists => Self::new(ErrorCode::SendingMethodExists),
             E::ImportNotWaiting => Self::new(ErrorCode::ImportNotWaiting),
@@ -646,7 +647,9 @@ impl From<postit_contacts::ContactError> for ApiError {
         use postit_contacts::ContactError as E;
         use postit_data::Capability;
         match err {
-            E::Limit => Self::new(ErrorCode::ContactLimitExceeded),
+            E::Limit { cap } => {
+                Self::new(ErrorCode::ContactLimitExceeded).with_extension("limit", cap)
+            }
             E::InvalidEmail => {
                 Self::new(ErrorCode::ValidationFailed).with_extension("field", "email")
             }
@@ -1004,6 +1007,10 @@ mod tests {
     #[tokio::test]
     async fn oauth_errors_map_to_their_codes() {
         use postit_oauth::AccountError;
+        let (status, _, body) = render(AccountError::AccountDisconnected.into()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["code"], "validation_failed");
+        assert_eq!(body["reason"], "account_disconnected");
         let (status, _, body) = render(AccountError::ReturnToInvalid.into()).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(body["code"], "return_to_invalid");
@@ -1060,7 +1067,7 @@ mod tests {
     async fn contact_errors_map_to_their_codes() {
         use postit_contacts::ContactError as E;
         let cases = [
-            (E::Limit, "contact_limit_exceeded"),
+            (E::Limit { cap: 5 }, "contact_limit_exceeded"),
             (E::Suppressed, "suppressed"),
             (E::NotRemovable, "suppression_not_removable"),
             (E::StatusNotSettable, "status_not_settable"),
@@ -1086,6 +1093,8 @@ mod tests {
             let (_, _, body) = render(err.into()).await;
             assert_eq!(body["code"], code);
         }
+        let (_, _, body) = render(E::Limit { cap: 5 }.into()).await;
+        assert_eq!(body["limit"], 5);
         let (_, _, body) = render(E::InvalidEmail.into()).await;
         assert_eq!(body["field"], "email");
         let (_, _, body) = render(E::InvalidText { field: "tags" }.into()).await;

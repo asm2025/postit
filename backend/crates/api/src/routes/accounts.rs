@@ -334,7 +334,7 @@ pub async fn update(
 /// 422 `validation_failed` for a disconnected account; 503 when the platform cannot answer.
 #[utoipa::path(post, path = "/api/v1/accounts/{id}/check", tag = "accounts", security(("oidc" = [])),
     params(("id" = Uuid, Path, description = "Account ID")),
-    responses((status = 200, body = AccountDto), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to), `owner_only` (an owner-only action through `X-Postit-Act-As`) or `capability_required` (the grant's level does not allow it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 404, description = "`not_found`", body = ProblemDetails, content_type = "application/problem+json"), (status = 409, description = "`platform_disabled`", body = ProblemDetails, content_type = "application/problem+json"), (status = 422, description = "`validation_failed` (the account is disconnected)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json"), (status = 503, description = "`platform_unavailable`", body = ProblemDetails, content_type = "application/problem+json")))]
+    responses((status = 200, body = AccountDto), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to), `owner_only` (an owner-only action through `X-Postit-Act-As`) or `capability_required` (the grant's level does not allow it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 404, description = "`not_found`", body = ProblemDetails, content_type = "application/problem+json"), (status = 409, description = "`platform_disabled`", body = ProblemDetails, content_type = "application/problem+json"), (status = 422, description = "`validation_failed` (the account is disconnected: `reason` is `account_disconnected`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json"), (status = 503, description = "`platform_unavailable`", body = ProblemDetails, content_type = "application/problem+json")))]
 pub async fn check(
     State(state): State<AppState>,
     Scope(scope): Scope,
@@ -446,7 +446,8 @@ pub async fn test_email(
         options: Map::new(),
     };
     let assets = test_email_assets(&state, &scope, &variant).await?;
-    let violations = email_violations(&state, &bound, &variant, &assets, false).await?;
+    // A test send has no audience.
+    let violations = email_violations(&state, &bound, &variant, &assets, None).await?;
     if !violations.is_empty() {
         return Err(AccountError::Validation(violations).into());
     }
@@ -484,41 +485,40 @@ pub async fn test_email(
 }
 
 /// `variant` with the audience options (`lists`, `tags`) taken out, which is what the agent
-/// validates and renders, as in publishing.
-fn without_audience(variant: &Variant) -> Variant {
-    let mut stripped = variant.clone();
-    stripped.options.remove(AUDIENCE_LISTS);
-    stripped.options.remove(AUDIENCE_TAGS);
-    stripped
+/// validates and renders, as in publishing, and the rule the audience breaks, if any: a
+/// missing list is `option_required` at `options.lists`, not an unknown option.
+fn split_audience(variant: &Variant) -> (Variant, Option<Violation>) {
+    let mut checked = variant.clone();
+    let broken = take_audience(&mut checked)
+        .err()
+        .map(|entry| audience_violation(variant, &entry));
+    // `take_audience` stops at the first broken option; neither reaches the agent.
+    checked.options.remove(AUDIENCE_LISTS);
+    checked.options.remove(AUDIENCE_TAGS);
+    (checked, broken)
 }
 
-/// Every rule `variant` breaks for the account: the contract's checks and then the agent's own,
-/// as a test send and a preview both find them. The audience options are taken out before the
-/// agent sees them, so a missing list is `option_required` at `options.lists` and not an
-/// unknown option. A test send has no audience, so it passes `audience: false`; a preview
-/// passes `true`, so a campaign with no list chosen yet says so.
+/// Every rule `checked` (a variant with no audience options) breaks for the account: `audience`,
+/// the rule its audience broke, then the contract's checks and the agent's own, as a test send
+/// and a preview both find them.
 async fn email_violations(
     state: &AppState,
     bound: &BoundClient,
-    variant: &Variant,
+    checked: &Variant,
     assets: &[MediaAsset],
-    audience: bool,
+    audience: Option<Violation>,
 ) -> Result<Vec<Violation>, ApiError> {
     let descriptor = &bound.descriptor;
-    let checked = without_audience(variant);
-    let mut violations = Vec::new();
-    if audience && let Err(entry) = take_audience(&mut variant.clone()) {
-        violations.push(audience_violation(variant, &entry));
-    }
+    let mut violations: Vec<Violation> = audience.into_iter().collect();
     violations.extend(validate_target(&ValidationInput {
         descriptor,
         options_schema: &descriptor.options_schema,
-        variant: &checked,
+        variant: checked,
         media: assets,
         schedule: Schedule::Now,
         now: state.clock.now(),
     }));
-    match bound.client.validate(&checked, assets).await {
+    match bound.client.validate(checked, assets).await {
         Ok(found) | Err(AgentError::Validation(found)) => violations.extend(found),
         Err(error) => return Err(agent_failure(error)),
     }
@@ -539,13 +539,14 @@ async fn email_violations(
 /// # Errors
 ///
 /// 422 `validation_failed` with its violations for a document the renderer refuses (a merge
-/// tag that does not parse, an image that is not there), and for a disconnected account; 409
-/// `capability_unsupported` for an account that cannot send to people, or `platform_disabled`;
+/// tag that does not parse, an image that is not there), and for a disconnected account
+/// (`reason` is `account_disconnected`); 409 `capability_unsupported` for an account that
+/// cannot send to people, or `platform_disabled`;
 /// 404 for a missing account, one outside a delegate's account limit, or a missing image.
 #[utoipa::path(post, path = "/api/v1/accounts/{id}/email-preview", operation_id = "preview_email", tag = "accounts", security(("oidc" = [])),
     params(("id" = Uuid, Path, description = "Account ID")),
     request_body = EmailPreviewRequest,
-    responses((status = 200, body = EmailPreviewDto), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to) or `capability_required` (the grant's level does not allow it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 404, description = "`not_found` (also an account outside a delegate's limit)", body = ProblemDetails, content_type = "application/problem+json"), (status = 409, description = "`capability_unsupported` or `platform_disabled`", body = ProblemDetails, content_type = "application/problem+json"), (status = 422, description = "`validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited` (`rate_limit.email_previews`); see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json"), (status = 503, description = "`platform_unavailable`", body = ProblemDetails, content_type = "application/problem+json")))]
+    responses((status = 200, body = EmailPreviewDto), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to) or `capability_required` (the grant's level does not allow it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 404, description = "`not_found` (also an account outside a delegate's limit)", body = ProblemDetails, content_type = "application/problem+json"), (status = 409, description = "`capability_unsupported` or `platform_disabled`", body = ProblemDetails, content_type = "application/problem+json"), (status = 422, description = "`validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account, with `reason` `account_disconnected`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited` (`rate_limit.email_previews`); see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json"), (status = 503, description = "`platform_unavailable`", body = ProblemDetails, content_type = "application/problem+json")))]
 pub async fn preview_email(
     State(state): State<AppState>,
     Scope(scope): Scope,
@@ -564,7 +565,9 @@ pub async fn preview_email(
         return Err(ApiError::new(ErrorCode::CapabilityUnsupported)
             .with_detail("this account cannot send to people"));
     };
-    let variant = Variant {
+    // The agent's preview sees the options the agent knows, as its validation does; a campaign
+    // with no list chosen yet says so among the violations.
+    let requested = Variant {
         target: bound.account.clone(),
         kind: PostKind::Post,
         text: String::new(),
@@ -576,17 +579,18 @@ pub async fn preview_email(
         email: Some(body.email),
         options: body.options,
     };
+    let (variant, audience) = split_audience(&requested);
     let assets = test_email_assets(&state, &scope, &variant).await?;
-    let violations = email_violations(&state, &bound, &variant, &assets, true).await?;
-    // The agent's preview sees the options the agent knows, as its validation does.
+    let violations = email_violations(&state, &bound, &variant, &assets, audience).await?;
     let preview = sender
-        .preview(&bound.account, &without_audience(&variant), &assets)
+        .preview(&bound.account, &variant, &assets)
         .await
         .map_err(agent_failure)?;
     Ok(Json(EmailPreviewDto {
         subject: preview.subject,
         html: preview.html,
         text: preview.text,
+        preheader: preview.preheader,
         violations,
     }))
 }

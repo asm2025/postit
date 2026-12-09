@@ -1321,6 +1321,59 @@ async fn progress_appends_and_caps_report_at_1000(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn progress_records_the_cap_that_refused_rows(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    sqlx::query(
+        "INSERT INTO user_limits (user_id, email_daily_cap, contacts_cap, storage_quota_bytes)
+         VALUES ($1, 100, 7, 1000)",
+    )
+    .bind(owner.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let who = callers(&pool, owner, &[]).await;
+    let id = new_import(&pool, &who).await;
+    let mut c = pool.acquire().await.unwrap();
+
+    // No row refused for the cap yet: no limit.
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        0,
+        &rejects(1, 1, ContactImportRejectionCode::EmailInvalid),
+    )
+    .await
+    .unwrap();
+    let got = ContactImportRepo::get(&mut c, &who.owner, id)
+        .await
+        .unwrap();
+    assert_eq!(got.report.get("limit"), None);
+
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        0,
+        &rejects(2, 2, ContactImportRejectionCode::ContactLimitExceeded),
+    )
+    .await
+    .unwrap();
+    let got = ContactImportRepo::get(&mut c, &who.owner, id)
+        .await
+        .unwrap();
+    assert_eq!(got.report["limit"], 7);
+    // A later chunk keeps it.
+    ContactImportRepo::progress(&mut c, owner, id, 1, &[])
+        .await
+        .unwrap();
+    let got = ContactImportRepo::get(&mut c, &who.owner, id)
+        .await
+        .unwrap();
+    assert_eq!(got.report["limit"], 7);
+}
+
+#[sqlx::test]
 async fn rejection_codes_round_trip(pool: PgPool) {
     let owner = seed_user(&pool, "active").await;
     let who = callers(&pool, owner, &[]).await;

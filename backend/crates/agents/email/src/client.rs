@@ -557,6 +557,7 @@ impl DirectSender for EmailClient {
             subject: mail.subject,
             html: mail.html,
             text: mail.text,
+            preheader: mail.preheader,
         })
     }
 }

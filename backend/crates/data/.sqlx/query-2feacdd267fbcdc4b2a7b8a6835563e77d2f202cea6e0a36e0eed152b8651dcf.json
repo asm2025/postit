@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE user_preferences\n               SET email_notifications = $2, timezone = $3, store_ai_prompts = $4\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,\n                      notification_switches, comment_digest, last_comment_digest_at,\n                      setup_completed_at, checklist_dismissed",
+  "query": "UPDATE user_preferences\n               SET locale = COALESCE($2, locale),\n                   timezone = COALESCE($3, timezone),\n                   email_notifications = COALESCE($4, email_notifications),\n                   notification_switches = COALESCE($5, notification_switches),\n                   comment_digest = COALESCE($6, comment_digest),\n                   store_ai_prompts = COALESCE($7, store_ai_prompts),\n                   setup_completed_at = CASE WHEN $8::bool IS TRUE\n                                             THEN COALESCE(setup_completed_at, now())\n                                             ELSE setup_completed_at END,\n                   checklist_dismissed = COALESCE($9, checklist_dismissed)\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed",
   "describe": {
     "columns": [
       {
@@ -128,8 +128,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Bool",
         "Text",
+        "Text",
+        "Bool",
+        "Jsonb",
+        "Bool",
+        "Bool",
+        "Bool",
         "Bool"
       ]
     },
@@ -147,5 +152,5 @@
       false
     ]
   },
-  "hash": "834643f6320833f74ad21847df908f82970718e5087ef99f8f9efa5cc9a181ff"
+  "hash": "2feacdd267fbcdc4b2a7b8a6835563e77d2f202cea6e0a36e0eed152b8651dcf"
 }

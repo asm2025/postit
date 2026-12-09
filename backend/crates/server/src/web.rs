@@ -89,9 +89,9 @@ pub fn separate_media_origin(media_base: &url::Url, web_origin: &url::Url) -> Op
 
 /// The web app's policy: scripts, styles and fonts from its own origin; images and media from
 /// it and, when given, the media origin; network calls to its origin, the API and the identity
-/// provider; no framing of other documents in either direction (sign-in renews by refresh token and
-/// restores by top-level redirect, never in an iframe; the email preview frames only `srcdoc` content,
-/// sandboxed).
+/// provider; no framing of other documents in either direction (sign-in renews by refresh token
+/// and restores by top-level redirect, never in an iframe; the email preview frames only
+/// `srcdoc` content, sandboxed).
 #[must_use]
 pub fn default_csp(
     api_base_url: &str,
@@ -112,8 +112,8 @@ pub fn default_csp(
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
          img-src 'self' data:{media}; media-src 'self'{media}; font-src 'self'; \
          connect-src 'self' {api} {idp}; \
-         frame-src 'none'; worker-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; \
-         object-src 'none'"
+         frame-src 'none'; worker-src 'self'; frame-ancestors 'none'; form-action 'self'; \
+         base-uri 'self'; object-src 'none'"
     )
 }
 

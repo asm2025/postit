@@ -170,9 +170,9 @@ impl UserPreferencesRepo {
             Row,
             r#"INSERT INTO user_preferences (user_id, timezone, locale)
                VALUES ($1, $2, $3)
-               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
-                      notification_switches, comment_digest, last_comment_digest_at,
-                      setup_completed_at, checklist_dismissed"#,
+               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
+                         last_approval_email_at, notification_switches, comment_digest,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             timezone,
             locale,
@@ -218,9 +218,9 @@ impl UserPreferencesRepo {
             r#"UPDATE user_preferences
                SET email_notifications = $2, timezone = $3, store_ai_prompts = $4
                WHERE user_id = $1
-               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
-                      notification_switches, comment_digest, last_comment_digest_at,
-                      setup_completed_at, checklist_dismissed"#,
+               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
+                         last_approval_email_at, notification_switches, comment_digest,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             email_notifications,
             timezone,
@@ -246,9 +246,9 @@ impl UserPreferencesRepo {
             Row,
             r#"UPDATE user_preferences SET locale = $2
                WHERE user_id = $1
-               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
-                      notification_switches, comment_digest, last_comment_digest_at,
-                      setup_completed_at, checklist_dismissed"#,
+               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
+                         last_approval_email_at, notification_switches, comment_digest,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             locale,
         )
@@ -337,9 +337,8 @@ impl UserPreferencesRepo {
                    checklist_dismissed = COALESCE($9, checklist_dismissed)
                WHERE user_id = $1
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
-                         last_approval_email_at,
-                         notification_switches, comment_digest, last_comment_digest_at,
-                      setup_completed_at, checklist_dismissed"#,
+                         last_approval_email_at, notification_switches, comment_digest,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             update.locale.as_deref(),
             update.timezone.as_deref(),

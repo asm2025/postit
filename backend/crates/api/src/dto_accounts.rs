@@ -357,6 +357,9 @@ pub struct EmailPreviewDto {
     pub html: String,
     /// The plain-text part.
     pub text: String,
+    /// The preheader with sample merge values, as the inbox shows it after the subject; absent
+    /// when the document has none.
+    pub preheader: Option<String>,
     /// Every rule the document breaks, found by the checks a test send runs. They do not stop
     /// the preview: a document still being written previews with its violations listed.
     pub violations: Vec<postit_core::Violation>,

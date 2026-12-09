@@ -654,3 +654,101 @@ fn html_block_nesting_at_the_limit_renders() {
         Err(RenderError::HtmlTooDeep { .. })
     ));
 }
+
+#[test]
+fn html_block_deep_nesting_is_refused_before_sanitizing() {
+    // Twenty thousand nested `div`s cost the sanitizer seconds; a scan of the raw input refuses
+    // them first.
+    let source = "<div>".repeat(CAP / 5);
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        try_compile(vec![html(&source)]),
+        Err(RenderError::HtmlTooDeep { .. })
+    ));
+    let took = started.elapsed();
+    assert!(took < Duration::from_millis(500), "took {took:?}");
+}
+
+#[test]
+fn html_block_large_legitimate_pastes_are_not_refused_as_deep() {
+    // Real pastes leave `p`, `li`, `td`, `th`, and `tr` unclosed and use comments and quoted
+    // attributes holding `<`: none of that is nesting.
+    let mut rows = String::from("<!-- <div><div><div> --><table title=\"a <div> b\">");
+    while rows.len() < CAP - 2_000 {
+        rows.push_str("<tr><td>Rye<td align=\"right\">4.00<th>x");
+    }
+    rows.push_str("</table>");
+    let mut list = String::from("<ul>");
+    while list.len() < CAP - 2_000 {
+        list.push_str("<li>Bread<p>Fresh<li>Rolls");
+    }
+    list.push_str("</ul>");
+    let mut closed = String::from("<table>");
+    while closed.len() < CAP - 2_000 {
+        closed.push_str("<tr><td><p><b>Rye</b></p></td><td>4.00</td></tr>");
+    }
+    closed.push_str("</table>");
+    let mut paragraphs = String::new();
+    while paragraphs.len() < CAP - 2_000 {
+        paragraphs.push_str("<p>Fresh bread <span>daily</span><br>");
+    }
+    for source in [rows, list, closed, paragraphs] {
+        assert!(source.len() <= CAP);
+        assert!(
+            try_compile(vec![html(&source)]).is_ok(),
+            "{}",
+            &source[..80]
+        );
+    }
+}
+
+#[test]
+fn html_block_style_position_is_refused() {
+    let mail = mail_for(
+        vec![html(
+            "<div style=\"position:absolute;top:0\">Over</div>\
+             <div style=\"color:red; POSITION : fixed\">Fixed</div>\
+             <div style=\"posit\\69 on:fixed\">Escaped</div>\
+             <div style=\"background-position:center;color:blue\">Kept</div>",
+        )],
+        &[],
+    );
+    let out = &mail.html;
+    for gone in ["absolute", "fixed", "posit\\69"] {
+        assert!(!out.contains(gone), "{gone} in {out}");
+    }
+    assert!(
+        out.contains("style=\"background-position:center;color:blue\""),
+        "{out}"
+    );
+    for kept in ["Over", "Fixed", "Escaped", "Kept"] {
+        assert!(out.contains(kept), "{kept} in {out}");
+    }
+}
+
+#[tokio::test]
+async fn html_block_merge_tag_only_the_plain_text_would_fill_is_refused() {
+    // The HTML shows `{{first_name}}` as written; the plain text would join it into a tag.
+    let blocks = || vec![html("<p><b>{</b>{first_name}}</p>")];
+    assert!(matches!(
+        try_compile(blocks()),
+        Err(RenderError::MergeTag { .. })
+    ));
+    let found = violations(blocks()).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailMergeTagInvalid);
+    assert_eq!(found[0].path.as_deref(), Some("email.blocks[0].html"));
+}
+
+#[test]
+fn html_block_angle_brackets_in_an_alt_fallback_are_text() {
+    let mail = mail_for(
+        vec![html(
+            "<img src=\"https://img.example/a.png\" alt=\"{{first_name|a<b}}\" \
+             title=\"{{last_name|c>d}}\">",
+        )],
+        &[],
+    );
+    assert!(mail.html.contains("alt=\"a&lt;b\""), "{}", mail.html);
+    assert!(mail.html.contains("title=\"c&gt;d\""), "{}", mail.html);
+}

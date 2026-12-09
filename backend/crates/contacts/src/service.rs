@@ -236,7 +236,7 @@ impl ContactService {
                 .await?
                 .contacts_cap;
             if cap > 0 && ContactRepo::count(&mut tx, scope.owner).await? >= i64::from(cap) {
-                return Err(ContactError::Limit);
+                return Err(ContactError::Limit { cap });
             }
         }
         let upsert = ContactRepo::upsert(

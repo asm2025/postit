@@ -43,6 +43,9 @@ pub struct RenderedMail {
     pub html: String,
     /// The plain-text part.
     pub text: String,
+    /// The preheader the inbox shows after the subject, as plain text with no CR or LF, when
+    /// the document has one. The HTML part carries it too.
+    pub preheader: Option<String>,
     /// The recipient's unsubscribe link, for `List-Unsubscribe`.
     pub unsubscribe: Url,
 }
@@ -248,6 +251,7 @@ impl Parsed {
 pub struct Skeleton {
     language: EmailLanguage,
     subject: MergeTemplate,
+    preheader: Option<MergeTemplate>,
     html: mjml::Compiled,
     text: Vec<text::Piece>,
 }
@@ -272,6 +276,7 @@ impl Skeleton {
             html: mjml::compile(&parsed)?,
             text: text::pieces(&parsed),
             subject: parsed.subject,
+            preheader: parsed.preheader,
         })
     }
 
@@ -298,6 +303,10 @@ impl Skeleton {
             subject: self.subject.render(&recipient.merge_fields, Escape::Header),
             html: self.html.fill(&fill),
             text: text::fill(&self.text, &fill),
+            preheader: self
+                .preheader
+                .as_ref()
+                .map(|p| p.render(&recipient.merge_fields, Escape::Header)),
             unsubscribe,
         }
     }

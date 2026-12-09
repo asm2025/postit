@@ -357,8 +357,9 @@ export interface paths {
          *     # Errors
          *
          *     422 `validation_failed` with its violations for a document the renderer refuses (a merge
-         *     tag that does not parse, an image that is not there), and for a disconnected account; 409
-         *     `capability_unsupported` for an account that cannot send to people, or `platform_disabled`;
+         *     tag that does not parse, an image that is not there), and for a disconnected account
+         *     (`reason` is `account_disconnected`); 409 `capability_unsupported` for an account that
+         *     cannot send to people, or `platform_disabled`;
          *     404 for a missing account, one outside a delegate's account limit, or a missing image.
          */
         post: operations["preview_email"];
@@ -1208,7 +1209,7 @@ export interface paths {
          *     201 with `Location`, so a client cannot tell them apart by status. Needs `edit`.
          * @description # Errors
          *
-         *     409 `contact_limit_exceeded` at the cap; 422 `validation_failed` with `field` (`email`,
+         *     409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with `field` (`email`,
          *     `consent_source`, or the text value that holds a NUL character: `first_name`, `last_name`,
          *     `fields`, `tags`, `locale`).
          */
@@ -3533,6 +3534,11 @@ export interface components {
         ContactImportReportDto: {
             /** @description The first 1,000 rejected rows. */
             entries?: components["schemas"]["ContactImportRejectionDto"][];
+            /**
+             * Format: int32
+             * @description The owner's contacts cap, once a row was refused for it (`contact_limit_exceeded`).
+             */
+            limit?: number | null;
             /** @description Every reject, counted by code. */
             totals?: {
                 [key: string]: number;
@@ -4039,6 +4045,11 @@ export interface components {
         EmailPreviewDto: {
             /** @description The HTML part. */
             html: string;
+            /**
+             * @description The preheader with sample merge values, as the inbox shows it after the subject; absent
+             *     when the document has none.
+             */
+            preheader?: string | null;
             /** @description The subject line, with sample merge values. */
             subject: string;
             /** @description The plain-text part. */
@@ -7601,7 +7612,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `validation_failed` (the account is disconnected) */
+            /** @description `validation_failed` (the account is disconnected: `reason` is `account_disconnected`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7802,7 +7813,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account) */
+            /** @description `validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account, with `reason` `account_disconnected`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13069,7 +13080,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `contact_limit_exceeded` */
+            /** @description `contact_limit_exceeded`; `limit` is the owner's contacts cap */
             409: {
                 headers: {
                     [name: string]: unknown;

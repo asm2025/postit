@@ -147,6 +147,7 @@ impl DirectSender for MockClient {
             subject,
             html,
             text: texts.join("\n\n"),
+            preheader: variant.email.as_ref().and_then(|e| e.preheader.clone()),
         })
     }
 }
