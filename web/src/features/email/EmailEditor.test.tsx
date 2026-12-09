@@ -436,6 +436,24 @@ describe('EmailEditor', () => {
     })
   })
 
+  it('the preview link is offered only where the preview is', async () => {
+    const html = documentFixture({ blocks: [{ type: 'html', html: '<p>Hi</p>' }] })
+    const OWNER = 'owner-1'
+    const first = open({ post: emailPost(html) })
+    expect(await screen.findByRole('link', { name: 'See how it looks in the preview' })).toHaveAttribute(
+      'href',
+      '#email-preview-a3',
+    )
+    first.unmount()
+
+    open(
+      { post: emailPost(html) },
+      { actAs: OWNER, workspaces: [ownWorkspaceFixture(), delegatedWorkspaceFixture(OWNER, { level: 'view' })] },
+    )
+    expect(await screen.findByLabelText(/^Subject/)).toHaveAttribute('readonly')
+    expect(screen.queryByRole('link', { name: 'See how it looks in the preview' })).toBeNull()
+  })
+
   it('view level is read-only', async () => {
     const OWNER = 'owner-1'
     open(

@@ -83,6 +83,7 @@
     "tabText": "Plain text",
     "loading": "Preparing the preview…",
     "paused": "Preview paused for {{seconds}} s",
+    "unavailable": "The preview could not be built. If this account was disconnected, reconnect it and try again.",
     "stale": "This is the last preview that worked. Fix the problems below to see the new one.",
     "leftOut_one": "{{count}} unfinished block is not in this preview.",
     "leftOut_other": "{{count}} unfinished blocks are not in this preview.",
@@ -99,7 +100,7 @@
     "timeout": "The mail server took too long. Try again in a moment.",
     "credentials": "The mail server refused this account's sign-in. Check the account's settings.",
     "openAccount": "Open the account",
-    "wait": "Too many checks. Try again in {{seconds}} s."
+    "wait": "Too many tries. Try again in {{seconds}} s."
   },
   "audience": {
     "title": "Audience",

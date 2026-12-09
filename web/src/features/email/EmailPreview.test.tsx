@@ -2,7 +2,10 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { createTestClock } from '@/test/clock'
+import { delay, http, HttpResponse } from 'msw'
+import { API } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
+import { server } from '@/test/server'
 import type { EmailBlock, EmailDocument } from './blocks'
 import { documentFixture, mockEmailPreview } from './emailServer'
 import { EmailPreview } from './EmailPreview'
@@ -242,15 +245,108 @@ describe('EmailPreview', () => {
     expect(screen.queryByText(/Images from other sites/)).not.toBeInTheDocument()
   })
 
-  it('ltr and rtl render', async () => {
+  it('desktop is not capped below 600 px, and the frame scrolls instead', async () => {
     setup()
+
     const iframe = await frame()
-    expect(within(iframe.closest('section')!).getByRole('radio', { name: 'Phone' })).toBeInTheDocument()
-    // Logical CSS: the frame is centered with auto inline margins, so it sits right in either direction.
-    for (const dir of ['ltr', 'rtl']) {
-      document.documentElement.dir = dir
-      expect(iframe.className).toMatch(/mx-auto/)
-    }
+    expect(iframe.className).not.toMatch(/max-w-full/)
+    expect(iframe.className).toContain('[inline-size:600px]')
+    expect(iframe.parentElement?.className).toMatch(/overflow-x-auto/)
+  })
+
+  it('a 422 without violations shows an error, not a fix-the-problems line', async () => {
+    const { clock, preview, user } = setup()
+    await waitFor(() => {
+      expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale</p>')
+    })
+
+    preview.faults.push({ status: 422, code: 'validation_failed' })
+    await user.click(screen.getByRole('button', { name: 'edit' }))
+    await settle(clock, PREVIEW_DELAY_MS)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The request was not valid.')
+    expect(screen.queryByText(/Fix the problems below/)).not.toBeInTheDocument()
+    expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale</p>')
+  })
+
+  it.each([
+    ['an http image', '<img src="http://cdn.example.com/a.png">'],
+    ['a data image', '<img src="data:image/png;base64,AAAA">'],
+  ])('%s shows no hint', async (_name, html) => {
+    setup({ doc: documentFixture({ blocks: [{ type: 'html', html }] }) })
+
+    await frame()
+    expect(screen.queryByText(/Images from other sites/)).not.toBeInTheDocument()
+  })
+
+  it('an https image on an uppercase scheme from another site shows the hint', async () => {
+    setup({ doc: documentFixture({ blocks: [{ type: 'html', html: '<img src="HTTPS://cdn.example.com/a.png">' }] }) })
+
+    expect(await screen.findByText(/Images from other sites/)).toBeInTheDocument()
+  })
+})
+
+describe.each(['ltr', 'rtl'] as const)('EmailPreview (%s)', (dir) => {
+  beforeEach(() => {
+    document.documentElement.dir = dir
+  })
+  afterEach(() => {
     document.documentElement.dir = 'ltr'
+  })
+
+  it('renders the frame, the width switch, and the hint', async () => {
+    setup({ doc: documentFixture({ blocks: [{ type: 'html', html: '<img src="https://cdn.example.com/a.png">' }] }) })
+
+    const iframe = await frame()
+    expect(document.documentElement.dir).toBe(dir)
+    expect(iframe).toHaveAttribute('sandbox', '')
+    expect(iframe.className).toMatch(/mx-auto/)
+    expect(iframe.className).not.toMatch(/(^|\s)(left|right|ml|mr|pl|pr)-/)
+    const section = iframe.closest('section')!
+    expect(within(section).getByRole('radio', { name: 'Desktop' })).toBeInTheDocument()
+    expect(within(section).getByRole('radio', { name: 'Phone' })).toBeInTheDocument()
+    expect(within(section).getByText('Links do not open in the preview; send a test to try them.')).toBeInTheDocument()
+    expect(within(section).getByText(/Images from other sites/)).toBeInTheDocument()
+  })
+})
+describe('stale answers', () => {
+  it('an older answer that lands last never replaces the newer one', async () => {
+    const clock = createTestClock(START)
+    let releaseFirst: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    const subjects: string[] = []
+    server.use(
+      http.post(`${API}/api/v1/accounts/:id/email-preview`, async ({ request }) => {
+        const body = (await request.json()) as { email: EmailDocument }
+        subjects.push(body.email.subject)
+        if (subjects.length === 1) await gate
+        await delay(0)
+        return HttpResponse.json({
+          subject: body.email.subject,
+          html: `<p>${body.email.subject}</p>`,
+          text: '',
+          violations: [],
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(<Harness />, { clock })
+    await waitFor(() => {
+      expect(subjects).toHaveLength(1)
+    })
+
+    await user.click(screen.getByRole('button', { name: 'edit' }))
+    await settle(clock, PREVIEW_DELAY_MS)
+    await waitFor(() => {
+      expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale 1</p>')
+    })
+
+    act(() => {
+      releaseFirst()
+    })
+    await delay(30)
+    expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '<p>Spring sale 1</p>')
   })
 })

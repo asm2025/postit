@@ -1,4 +1,5 @@
 import { LoaderCircle } from 'lucide-react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
@@ -10,7 +11,7 @@ import type { EmailDocument } from './blocks'
 import { useTestSend } from './queries'
 
 /** What a failed test send says, and whether it links to the account. */
-function failure(error: unknown, t: (key: string, options?: Record<string, unknown>) => string) {
+function failure(error: unknown, t: TFunction<'email'>) {
   if (!(error instanceof ApiError)) return { message: messageFor(error) }
   switch (error.code) {
     case 'email_address_missing':
@@ -28,7 +29,7 @@ function failure(error: unknown, t: (key: string, options?: Record<string, unkno
     case 'credentials_invalid':
       return { message: t('testSend.credentials'), account: true }
     case 'rate_limited':
-      return { message: t('testSend.wait', { seconds: error.retryAfter ?? 60 }) }
+      return { message: error.retryAfter ? t('testSend.wait', { seconds: error.retryAfter }) : messageFor(error) }
     default:
       return { message: messageFor(error) }
   }
@@ -47,7 +48,7 @@ export function TestSendButton({ account, doc }: { account: string; doc: EmailDo
 
   const error = send.error
   const violations = error instanceof ApiError && error.code === 'validation_failed' ? error.violations : []
-  const shown = error && violations.length === 0 ? failure(error, t as never) : null
+  const shown = error && violations.length === 0 ? failure(error, t) : null
 
   return (
     <div className="flex flex-col gap-2">

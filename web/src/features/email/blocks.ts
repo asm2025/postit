@@ -162,13 +162,23 @@ export function sameBlocks(a: readonly DraftBlock[], b: readonly DraftBlock[]): 
 }
 
 /**
- * Whether a raw HTML block loads an image from another site. The block's text is parsed into an inert document that
- * is never inserted into the app's, so nothing in it runs or loads.
+ * Whether a raw HTML block loads an image from another site: an `https` image, since the sanitizer drops every other
+ * scheme, whose host is none of `own` (origins the app and its media are served from, which the preview's policy
+ * allows). The block's text is parsed into an inert document that is never inserted into the app's, so nothing in it
+ * runs or loads.
  */
-export function hasRawHtmlImage(doc: EmailDocument): boolean {
+export function hasRawHtmlImage(doc: EmailDocument, own: readonly string[] = []): boolean {
   const parser = new DOMParser()
+  const ownOrigins = new Set(own.map((o) => new URL(o).origin))
   return doc.blocks.some(
     (block) =>
-      block.type === 'html' && parser.parseFromString(block.html, 'text/html').querySelector('img[src]') !== null,
+      block.type === 'html' &&
+      [...parser.parseFromString(block.html, 'text/html').querySelectorAll('img[src^="https:" i]')].some((img) => {
+        try {
+          return !ownOrigins.has(new URL(img.getAttribute('src') ?? '').origin)
+        } catch {
+          return false
+        }
+      }),
   )
 }

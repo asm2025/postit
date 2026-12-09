@@ -118,7 +118,17 @@ describe('TestSendButton', () => {
 
     await user.click(await send())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Too many checks. Try again in 42 s.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Try again in 42 s.')
+  })
+
+  it('a 429 without Retry-After shows the general message, not an invented wait', async () => {
+    const { user } = setup({ status: 429, code: 'rate_limited' })
+
+    await user.click(await send())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Too many requests. Wait a moment and try again.')
+    expect(alert).not.toHaveTextContent('60 s')
   })
 
   it('test send cannot be pressed twice while it runs', async () => {

@@ -7,6 +7,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { ApiError } from '@/api/errors'
+import { useConfig } from '@/config/ConfigContext'
 import { cn } from '@/lib/utils'
 import { emailPreviewId, hasRawHtmlImage, type EmailDocument } from './blocks'
 import { usePreview } from './queries'
@@ -36,9 +37,15 @@ export function EmailPreview({ account, doc, options, leftOut }: Props) {
   const id = useId()
   const [width, setWidth] = useState<Width>('desktop')
   const { preview, loading, error, pausedSeconds } = usePreview(account, doc, options)
-  const foreignImage = useMemo(() => hasRawHtmlImage(doc), [doc])
+  const { runtime } = useConfig()
+  const foreignImage = useMemo(
+    () => hasRawHtmlImage(doc, [window.location.origin, runtime.API_BASE_URL]),
+    [doc, runtime.API_BASE_URL],
+  )
 
-  const refused = error instanceof ApiError && error.status === 422 ? error : null
+  // A refusal that lists rules; any other failure (a disconnected account, say) is an error of its own.
+  const refused =
+    error instanceof ApiError && error.code === 'validation_failed' && error.violations.length > 0 ? error : null
   const violations: Violation[] = refused ? (refused.violations as Violation[]) : (preview?.violations ?? [])
   const otherError = error && !refused ? error : null
 
@@ -103,10 +110,7 @@ export function EmailPreview({ account, doc, options, leftOut }: Props) {
                 srcDoc={preview.html}
                 referrerPolicy="no-referrer"
                 data-width={WIDTH[width]}
-                className={cn(
-                  'mx-auto block h-[520px] max-w-full rounded-lg border border-line bg-white',
-                  WIDTH_CLASS[width],
-                )}
+                className={cn('mx-auto block h-[520px] rounded-lg border border-line bg-white', WIDTH_CLASS[width])}
               />
             </div>
           )}
@@ -129,6 +133,9 @@ export function EmailPreview({ account, doc, options, leftOut }: Props) {
 
       {violations.length > 0 && <ViolationList violations={violations} accounts={[]} />}
       <ErrorText error={otherError} />
+      {otherError instanceof ApiError && otherError.status === 422 && (
+        <p className="text-sm text-muted-foreground">{t('preview.unavailable')}</p>
+      )}
 
       <p className="text-xs text-muted-foreground">{t('preview.linksHint')}</p>
       {foreignImage && <p className="text-xs text-muted-foreground">{t('preview.imagesHint')}</p>}

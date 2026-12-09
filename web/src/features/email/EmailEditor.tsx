@@ -203,7 +203,7 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
                 last={i === items.length - 1}
                 readOnly={readOnly}
                 violations={byDraft.get(i)}
-                previewId={emailPreviewId(account.id)}
+                previewId={readOnly ? undefined : emailPreviewId(account.id)}
                 onChange={(next) => {
                   write(items.map((item, j) => (j === i ? { key, block: next } : item)))
                 }}

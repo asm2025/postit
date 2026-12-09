@@ -2,6 +2,7 @@ import {
   defaultEmailLanguage,
   draftIndexOfStored,
   emptyDocument,
+  hasRawHtmlImage,
   insertMergeTag,
   isComplete,
   moveBlock,
@@ -127,5 +128,33 @@ describe('insertMergeTag', () => {
 
   it('drops braces a fallback cannot hold and clamps the cursor', () => {
     expect(insertMergeTag('x', 99, 'email', 'a{b}c').text).toBe('x{{email|abc}}')
+  })
+})
+
+describe('hasRawHtmlImage', () => {
+  const doc = (html: string) => ({ ...emptyDocument('en-US'), blocks: [{ type: 'html' as const, html }] })
+
+  it('is true for an https image on another host, whatever the scheme case', () => {
+    expect(hasRawHtmlImage(doc('<img src="https://cdn.example.com/a.png">'))).toBe(true)
+    expect(hasRawHtmlImage(doc('<img src="HTTPS://cdn.example.com/a.png">'))).toBe(true)
+  })
+
+  it('is false for http, data, relative, or missing sources', () => {
+    expect(hasRawHtmlImage(doc('<img src="http://cdn.example.com/a.png">'))).toBe(false)
+    expect(hasRawHtmlImage(doc('<img src="data:image/png;base64,AAAA">'))).toBe(false)
+    expect(hasRawHtmlImage(doc('<img src="/a.png"><img>'))).toBe(false)
+  })
+
+  it('is false for the app and media origins, true for any other', () => {
+    const own = ['https://app.example.com', 'https://media.example.com/']
+    expect(hasRawHtmlImage(doc('<img src="https://app.example.com/a.png">'), own)).toBe(false)
+    expect(hasRawHtmlImage(doc('<img src="https://media.example.com/m/a.png">'), own)).toBe(false)
+    expect(hasRawHtmlImage(doc('<img src="https://media.example.com.evil.test/a.png">'), own)).toBe(true)
+  })
+
+  it('ignores blocks that are not raw HTML', () => {
+    expect(
+      hasRawHtmlImage({ ...emptyDocument('en-US'), blocks: [{ type: 'text', text: '<img src="https://x.test/a">' }] }),
+    ).toBe(false)
   })
 })
