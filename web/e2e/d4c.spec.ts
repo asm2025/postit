@@ -1,6 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
-import { STACK } from '../playwright.config.ts'
-import { login } from './support.ts'
+import { expect, test, type Browser } from '@playwright/test'
+import { connectMock, offerPlatforms, OWNER, ownerPassword, signedIn as signedInAs } from './support.ts'
 
 test.skip(
   !process.env.POSTIT_E2E || !process.env.POSTIT_E2E_AI_PRESET || !process.env.POSTIT_E2E_AI_KEY,
@@ -14,40 +13,19 @@ test.skip(
 // only; it is never written anywhere else.
 test.describe.configure({ mode: 'serial' })
 
-const OWNER = 'admin@postit.com'
 const FIRST = 'e2e-ai-one'
 const SECOND = 'e2e-ai-two'
 const EDITED = 'Edited by hand, e2e run.'
 
-const ownerPassword = () => process.env.POSTIT_ADMIN_PASSWORD ?? ''
 const presetName = () => process.env.POSTIT_E2E_AI_PRESET ?? ''
 const providerKey = () => process.env.POSTIT_E2E_AI_KEY ?? ''
 
-async function signedIn(browser: Browser) {
-  const page = await (await browser.newContext(STACK)).newPage()
-  await login(page, OWNER, ownerPassword())
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
-  return page
-}
-
-async function connectMock(page: Page, name: string) {
-  await page.goto('/accounts/connect/mock')
-  await page.getByLabel(/account name/i).fill(name)
-  await page.getByLabel(/token/i).fill(`token-${name}`)
-  await page.getByRole('button', { name: 'Check credentials' }).click()
-  await expect(page.getByRole('heading', { name: 'Choose the accounts to connect' })).toBeVisible()
-  await page.getByRole('button', { name: 'Confirm' }).click()
-  await expect(page).toHaveURL(/\/accounts$/)
-}
+const signedIn = (browser: Browser) => signedInAs(browser, OWNER, ownerPassword())
 
 test('the owner adds a provider from a preset and sees its test result', async ({ browser }) => {
   const owner = await signedIn(browser)
-  await owner.goto('/admin/platforms')
   // Only the credential mock: this spec never connects through OAuth, and dev builds register no Mock OAuth.
-  for (const name of ['Mock']) {
-    const toggle = owner.getByRole('switch', { name: `Offer ${name} to people` })
-    if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()
-  }
+  await offerPlatforms(owner, ['Mock'])
   await connectMock(owner, FIRST)
   await connectMock(owner, SECOND)
 

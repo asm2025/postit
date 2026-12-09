@@ -1,6 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { STACK } from '../playwright.config.ts'
-import { login } from './support.ts'
+import { expect, test } from '@playwright/test'
+import { connectMock, DELEGATE, delegatePassword, OWNER, ownerPassword, signedIn } from './support.ts'
 
 test.skip(!process.env.POSTIT_E2E, 'opt-in: needs the dev stack (cargo dev, for the mock platforms) and Zitadel')
 
@@ -17,30 +16,6 @@ const SHOP = `e2e-shop-${run}`
 const IMPORTED = ['a', 'b', 'c'].map((n) => `e2e-${n}-${run}`)
 const GROUP = `e2e group ${run}`
 
-const OWNER = 'admin@postit.com'
-const DELEGATE = 'member@postit.com'
-
-async function signedIn(browser: import('@playwright/test').Browser, email: string, password: string) {
-  const page = await (await browser.newContext(STACK)).newPage()
-  await login(page, email, password)
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
-  return page
-}
-
-const ownerPassword = () => process.env.POSTIT_ADMIN_PASSWORD ?? ''
-const delegatePassword = () => process.env.POSTIT_MEMBER_PASSWORD ?? ''
-
-async function connectMockByCredentials(page: Page, name: string) {
-  await page.goto('/accounts/connect/mock')
-  await page.getByLabel(/account name/i).fill(name)
-  await page.getByLabel(/token/i).fill(`token-${name}`)
-  await page.getByRole('button', { name: 'Check credentials' }).click()
-  await expect(page.getByRole('heading', { name: 'Choose the accounts to connect' })).toBeVisible()
-  await page.getByRole('button', { name: 'Confirm' }).click()
-  await expect(page).toHaveURL(/\/accounts$/)
-  await expect(page.getByRole('status').filter({ hasText: /connected/i })).toBeVisible()
-}
-
 test('the admin switches the mock platforms on', async ({ browser }) => {
   const admin = await signedIn(browser, OWNER, ownerPassword())
   await admin.goto('/admin/platforms')
@@ -55,7 +30,8 @@ test('the owner connects accounts, imports a file, and makes a group', async ({ 
   const owner = await signedIn(browser, OWNER, ownerPassword())
 
   // By credentials, through the checklist.
-  await connectMockByCredentials(owner, SHOP)
+  await connectMock(owner, SHOP)
+  await expect(owner.getByRole('status').filter({ hasText: /connected/i })).toBeVisible()
 
   // Through the mock platform's OAuth sign-in, which comes back to /oauth-done.
   await owner.goto('/accounts/connect')
