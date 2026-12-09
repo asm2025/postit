@@ -27,7 +27,8 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "remove": "Remove",
-    "unfinished": "Unfinished: this block is left out of the email until it is done."
+    "unfinished": "Unfinished: this block is left out of the email until it is done.",
+    "storedUnfinished": "Not finished: this block is saved as it is. Finish it before you send."
   },
   "heading": {
     "text": "Heading text",

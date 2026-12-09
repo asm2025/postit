@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import { DraftsPage } from '@/features/compose/DraftsPage'
+import email from '@/i18n/en-US/email.json'
 import { delegatedWorkspaceFixture, ownWorkspaceFixture } from '@/test/fixtures'
 import { renderRouted } from '@/test/render'
 import type { EmailDocument } from './blocks'
@@ -263,22 +264,79 @@ describe('EmailEditor', () => {
     expect(within(await block(3)).getByLabelText('Button text')).toHaveValue('Shop now')
   })
 
-  it('a stored image without alt text opens marked, not removed', async () => {
-    open({
-      post: emailPost(
+  describe('a stored block the editor calls unfinished (another client saved it)', () => {
+    const storedImage = () =>
+      emailPost(
         documentFixture({
           blocks: [
             { type: 'heading', level: 'h1', text: 'Hello' },
             { type: 'image', asset: 'm1', alt: '' },
           ],
         }),
-      ),
+      )
+
+    it('opens marked, not removed, and holds nothing back', async () => {
+      open({ post: storedImage() })
+
+      const image = await block(2)
+      expect(image).toHaveAttribute('aria-label', 'Block 2: Image')
+      expect(within(image).getByText(email.block.storedUnfinished)).toBeInTheDocument()
+      expect(within(image).queryByText(email.block.unfinished)).toBeNull()
+      expect(screen.queryByText(/email blocks? (is|are) not finished/)).toBeNull()
     })
 
-    const image = await block(2)
-    expect(image).toHaveAttribute('aria-label', 'Block 2: Image')
-    expect(within(image).getByText(/Unfinished/)).toBeInTheDocument()
-    expect(await screen.findByText(/Newsletter: 1 email block is not finished/)).toBeInTheDocument()
+    it('stays in the post when the subject or the shared text changes', async () => {
+      const { s, user } = open({ post: storedImage() })
+      await block(2)
+
+      await user.type(screen.getByLabelText(/^Subject/), '!')
+      await user.type(screen.getByLabelText('What do you want to say?'), ' more')
+      await user.click(save())
+
+      await waitFor(() => {
+        expect(s.posts.calls.puts.length).toBeGreaterThan(0)
+      })
+      expect(savedDocument(s).blocks).toEqual([
+        { type: 'heading', level: 'h1', text: 'Hello' },
+        { type: 'image', asset: 'm1', alt: '' },
+      ])
+    })
+
+    it('leaving it untouched does not ask', async () => {
+      const { router } = open({ post: storedImage() })
+      await block(2)
+
+      await act(() => router.navigate('/compose'))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/compose')
+      })
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+
+    it('a block being written beside it stays held back when other fields change', async () => {
+      const { user } = open({ post: storedImage() })
+      await block(2)
+
+      await addBlock(user, 'Button')
+      await user.type(within(await block(3)).getByLabelText('Button text'), 'Shop now')
+      expect(screen.getByText(/Newsletter: 1 email block is not finished/)).toBeInTheDocument()
+      await user.type(screen.getByLabelText('What do you want to say?'), ' more')
+
+      expect(screen.getByText(/Newsletter: 1 email block is not finished/)).toBeInTheDocument()
+      expect(save()).toBeDisabled()
+      expect(within(await block(3)).getByLabelText('Button text')).toHaveValue('Shop now')
+      expect(within(await block(2)).getByText(email.block.storedUnfinished)).toBeInTheDocument()
+    })
+
+    it('once changed and still unfinished, it is held back like any draft', async () => {
+      const { user } = open({ post: storedImage() })
+
+      await user.type(within(await block(2)).getByLabelText(/^Alt text/), ' ')
+
+      expect(await screen.findByText(/Newsletter: 1 email block is not finished/)).toBeInTheDocument()
+      expect(within(await block(2)).getByText(email.block.unfinished)).toBeInTheDocument()
+    })
   })
 
   describe('an unfinished block is kept while its editor is not shown', () => {

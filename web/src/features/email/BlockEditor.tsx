@@ -36,6 +36,8 @@ interface Props {
    * (move, remove, hints) are the app's and follow its direction.
    */
   content: Content
+  /** The block as the post stores it, not changed here: unfinished, it is marked but stays in the post. */
+  stored?: boolean
 }
 
 interface Content {
@@ -165,6 +167,7 @@ export function BlockEditor({
   violations = [],
   previewId,
   content,
+  stored = false,
 }: Props) {
   const { t } = useTranslation('email')
   const id = useId()
@@ -388,7 +391,11 @@ export function BlockEditor({
           </div>
         )}
       </div>
-      {unfinished && <p className="text-sm font-medium text-amber-700 dark:text-amber-400">{t('block.unfinished')}</p>}
+      {unfinished && (
+        <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
+          {stored ? t('block.storedUnfinished') : t('block.unfinished')}
+        </p>
+      )}
       {fields}
       {invalid && <ViolationList violations={violations} accounts={[]} />}
     </li>

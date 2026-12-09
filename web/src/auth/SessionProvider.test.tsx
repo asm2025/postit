@@ -114,7 +114,10 @@ it('remembers the login name of a signed-in user for the next restore', async ()
     </SessionProvider>,
   )
   expect(await screen.findByText('signedIn|')).toBeInTheDocument()
-  expect(localStorage.getItem('postit.loginHint')).toBe('member@postit.com')
+  // The name is written by an effect after the render that shows the status; under load it can run a task later.
+  await vi.waitFor(() => {
+    expect(localStorage.getItem('postit.loginHint')).toBe('member@postit.com')
+  })
 })
 
 it('signing out forgets the login name', async () => {

@@ -97,16 +97,6 @@ export function storedBlocks(drafts: readonly DraftBlock[]): EmailBlock[] {
   return drafts.filter(isComplete).map(wireForm)
 }
 
-/** The draft a stored block's index points at (a violation's `email.blocks[i]`), or null past the last one. */
-export function draftIndexOfStored(drafts: readonly DraftBlock[], stored: number): number | null {
-  let seen = -1
-  for (const [i, block] of drafts.entries()) {
-    if (isComplete(block)) seen += 1
-    if (seen === stored) return i
-  }
-  return null
-}
-
 /** `blocks` with the one at `from` moved to `to`; out of range leaves them as they are. */
 export function moveBlock<T>(blocks: readonly T[], from: number, to: number): T[] {
   const out = [...blocks]

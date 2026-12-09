@@ -24,7 +24,6 @@ import { EmailPreview } from './EmailPreview'
 import { TestSendButton } from './TestSendButton'
 import {
   defaultEmailLanguage,
-  draftIndexOfStored,
   EMAIL_LANGUAGE_DIR,
   EMAIL_LANGUAGES,
   emailPreviewId,
@@ -46,11 +45,34 @@ const EMPTY: TargetOverride = { patch: {}, options: {} }
 interface Item {
   key: number
   block: DraftBlock
+  /**
+   * The block as the post stores it, while it is not changed here: it stays in the post as it is, even one this
+   * editor calls unfinished (another client may save an image without alt text, which the server accepts).
+   */
+  stored: EmailBlock | null
 }
 
 let nextKey = 0
-const itemOf = (block: DraftBlock): Item => ({ key: ++nextKey, block })
-const itemsOf = (blocks: readonly DraftBlock[]) => blocks.map(itemOf)
+const itemOf = (block: DraftBlock): Item => ({ key: ++nextKey, block, stored: null })
+const itemsOf = (blocks: readonly EmailBlock[]) => blocks.map((block) => ({ ...itemOf(block), stored: block }))
+
+/** Whether the post holds the item: a finished block, or a stored one nobody has changed here. */
+const inPost = (item: Item) => item.stored !== null || isComplete(item.block)
+
+/** The blocks the post stores for `items`: untouched stored ones as they are, finished ones in their wire form. */
+function postBlocks(items: readonly Item[]): EmailBlock[] {
+  return items.flatMap((item) => (item.stored ? [item.stored] : storedBlocks([item.block])))
+}
+
+/** The item a stored block's index points at (a violation's `email.blocks[i]`), or null past the last one. */
+function itemIndexOfStored(items: readonly Item[], stored: number): number | null {
+  let seen = -1
+  for (const [i, item] of items.entries()) {
+    if (inPost(item)) seen += 1
+    if (seen === stored) return i
+  }
+  return null
+}
 
 /** The block types "Add block" offers first; raw HTML sits apart, under "Advanced". */
 const BASIC: EmailBlock['type'][] = ['heading', 'text', 'image', 'button', 'divider']
@@ -61,10 +83,13 @@ function storedBlocksOf(state: ComposerState, account: string): EmailBlock[] {
   return email?.blocks ?? emptyDocument('en-US').blocks
 }
 
-/** What the composer keeps of `items` while the editor is not shown: its unfinished blocks, or nothing. */
+/**
+ * What the composer keeps of `items` while the editor is not shown: blocks being written that are not finished, or
+ * nothing. They fit the post while it stores what the editor would.
+ */
 function keptOf(items: Item[], account: string): KeptDrafts | null {
-  const projection = storedBlocks(items.map((i) => i.block))
-  return items.some((i) => !isComplete(i.block))
+  const projection = postBlocks(items)
+  return items.some((i) => !inPost(i))
     ? { value: items, account, fits: (s) => sameBlocks(projection, storedBlocksOf(s, account)) }
     : null
 }
@@ -77,8 +102,9 @@ function storedIndexOf(path: string | null | undefined): number | null {
 
 /**
  * An email target's document: subject, preview text, language, and the body's blocks. The blocks live here as drafts,
- * so an image not picked yet or a button whose link is half typed can sit in place; only finished blocks are written
- * to the target's override, and while any is unfinished the composer cannot save or publish.
+ * so an image not picked yet or a button whose link is half typed can sit in place; only finished blocks, and stored
+ * blocks nobody has changed here, are written to the target's override, and while a block being written is
+ * unfinished the composer cannot save or publish.
  */
 export function EmailEditor({ account, violations = [] }: { account: Account; violations?: readonly Violation[] }) {
   const { t } = useTranslation('email')
@@ -95,21 +121,20 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
   // sit around the blocks the post stores.
   const [items, setItems] = useState<Item[]>(() => {
     const kept = draftsFor(blockerKey) as Item[] | undefined
-    return kept && sameBlocks(storedBlocks(kept.map((i) => i.block)), doc.blocks) ? kept : itemsOf(doc.blocks)
+    return kept && sameBlocks(postBlocks(kept), doc.blocks) ? kept : itemsOf(doc.blocks)
   })
   // The stored blocks last seen: when they change from outside (a reload, an undo), the drafts follow them.
   const [seen, setSeen] = useState<EmailBlock[]>(() => doc.blocks)
-  const drafts = items.map((item) => item.block)
   if (!sameBlocks(seen, doc.blocks)) {
     setSeen(doc.blocks)
-    if (!sameBlocks(storedBlocks(drafts), doc.blocks)) setItems(itemsOf(doc.blocks))
+    if (!sameBlocks(postBlocks(items), doc.blocks)) setItems(itemsOf(doc.blocks))
   }
 
   /** Writes the whole document: a new email is not a change until this first runs. */
   const write = (next: Item[], fields: Partial<Omit<EmailDocument, 'blocks'>> = {}) => {
     const now = current().overrides[account.id] ?? EMPTY
     const base = now.patch.email ?? fallback
-    const blocks = storedBlocks(next.map((item) => item.block))
+    const blocks = postBlocks(next)
     setItems(next)
     setSeen(blocks)
     // The composer asks whether kept work fits after every change: it must already know this one's blocks.
@@ -121,7 +146,8 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
     })
   }
 
-  const unfinished = drafts.filter((b) => !isComplete(b)).length
+  // Blocks being written and not finished: held back from the post, and holding back save and publish.
+  const unfinished = items.filter((item) => !inPost(item)).length
   const reason = unfinished > 0 ? t('editor.blocked', { count: unfinished, name: account.display_name }) : null
   // Unfinished work stays above the tabs, and keeps holding back save and publish while this editor is not shown; the
   // composer drops both when the account leaves the post or a reload stores other blocks.
@@ -133,14 +159,14 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
   const byDraft = new Map<number, Violation[]>()
   for (const v of violations) {
     const index = storedIndexOf(v.path)
-    const draft = index === null ? null : draftIndexOfStored(drafts, index)
+    const draft = index === null ? null : itemIndexOfStored(items, index)
     if (draft !== null) byDraft.set(draft, [...(byDraft.get(draft) ?? []), v])
   }
   const subjectProblems = violations.filter((v) => v.path?.startsWith('email.subject'))
   const dir = EMAIL_LANGUAGE_DIR[doc.language]
   const content = useMemo(() => ({ lang: doc.language, dir }), [doc.language, dir])
-  // What the preview and a test send show: the finished blocks only.
-  const sendable = useMemo<EmailDocument>(() => ({ ...doc, blocks: storedBlocks(drafts) }), [doc, drafts])
+  // What the preview and a test send show: what the post holds, without the blocks still being written.
+  const sendable = useMemo<EmailDocument>(() => ({ ...doc, blocks: postBlocks(items) }), [doc, items])
   const options = account.id in state.overrides ? state.overrides[account.id].options : EMPTY.options
 
   return (
@@ -199,10 +225,11 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
         {/* The blocks' words are the email's, not the app's: each field runs in the document's own language and
             direction, while the controls around them follow the app. */}
         <ol aria-label={t('editor.blocks')} className="flex flex-col gap-3">
-          {items.map(({ key, block }, i) => (
+          {items.map(({ key, block, stored }, i) => (
             <BlockEditor
               key={key}
               block={block}
+              stored={stored !== null}
               n={i + 1}
               first={i === 0}
               last={i === items.length - 1}
@@ -211,7 +238,7 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
               previewId={readOnly ? undefined : emailPreviewId(account.id)}
               content={content}
               onChange={(next) => {
-                write(items.map((item, j) => (j === i ? { key, block: next } : item)))
+                write(items.map((item, j) => (j === i ? { key, block: next, stored: null } : item)))
               }}
               onMove={(by) => {
                 write(moveBlock(items, i, i + by))

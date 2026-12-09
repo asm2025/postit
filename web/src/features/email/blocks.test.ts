@@ -1,6 +1,5 @@
 import {
   defaultEmailLanguage,
-  draftIndexOfStored,
   emptyDocument,
   hasRawHtmlImage,
   insertMergeTag,
@@ -65,16 +64,6 @@ describe('storedBlocks', () => {
       { type: 'image', asset: 'm1', alt: 'A cat' },
       { type: 'button', label: 'Buy', url: 'https://example.com/shop' },
     ])
-  })
-})
-
-describe('draftIndexOfStored', () => {
-  it('finds the draft a stored index points at, skipping unfinished ones', () => {
-    const drafts: DraftBlock[] = [newBlock('heading'), newBlock('button'), newBlock('text'), newBlock('divider')]
-    expect(draftIndexOfStored(drafts, 0)).toBe(0)
-    expect(draftIndexOfStored(drafts, 1)).toBe(2)
-    expect(draftIndexOfStored(drafts, 2)).toBe(3)
-    expect(draftIndexOfStored(drafts, 3)).toBe(null)
   })
 })
 
