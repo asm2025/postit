@@ -335,6 +335,33 @@ pub struct TestEmailRequest {
     pub email: postit_core::EmailDocument,
 }
 
+/// An email document to preview through an account's renderer.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EmailPreviewRequest {
+    /// The document, saved or not.
+    pub email: postit_core::EmailDocument,
+    /// The target's options, as an override would hold them: the audience (`lists`, `tags`)
+    /// and the agent's own. Checked so their violations come back beside the preview.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub options: serde_json::Map<String, serde_json::Value>,
+}
+
+/// An email as one recipient would get it, with the rules the document still breaks.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EmailPreviewDto {
+    /// The subject line, with sample merge values.
+    pub subject: String,
+    /// The HTML part.
+    pub html: String,
+    /// The plain-text part.
+    pub text: String,
+    /// Every rule the document breaks, found by the checks a test send runs. They do not stop
+    /// the preview: a document still being written previews with its violations listed.
+    pub violations: Vec<postit_core::Violation>,
+}
+
 /// What the sending domain's DNS records look like. Each finding is a fixed code the clients
 /// translate; no domain, selector, or record text is returned.
 #[derive(Debug, Serialize, ToSchema)]

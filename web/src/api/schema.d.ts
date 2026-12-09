@@ -334,6 +334,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{id}/email-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renders an email document through the account's own renderer, as one recipient would get it,
+         *     with sample values for the merge fields (`first_name` "Alex", `last_name` "Rivera", every
+         *     other tag its fallback), no tracking, and the test unsubscribe link. Sends nothing and
+         *     touches no server, so it is not stopped by the live-publishing switch. Needs `edit` and an
+         *     account inside a delegate's limit. Limited per user by `rate_limit.email_previews`.
+         * @description `violations` holds every rule the document (with `options`, when sent) breaks, found by
+         *     the checks a test send runs; they do not stop the preview, so a document still being
+         *     written (no subject, no list chosen yet) previews with its violations listed. A missing
+         *     `options.lists` is `option_required` at `options.lists`.
+         *
+         *     # Errors
+         *
+         *     422 `validation_failed` with its violations for a document the renderer refuses (a merge
+         *     tag that does not parse, an image that is not there), and for a disconnected account; 409
+         *     `capability_unsupported` for an account that cannot send to people, or `platform_disabled`;
+         *     404 for a missing account, one outside a delegate's account limit, or a missing image.
+         */
+        post: operations["preview_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{id}/publish-options": {
         parameters: {
             query?: never;
@@ -3958,6 +3992,30 @@ export interface components {
          * @enum {string}
          */
         EmailLanguage: "en-US";
+        /** @description An email as one recipient would get it, with the rules the document still breaks. */
+        EmailPreviewDto: {
+            /** @description The HTML part. */
+            html: string;
+            /** @description The subject line, with sample merge values. */
+            subject: string;
+            /** @description The plain-text part. */
+            text: string;
+            /**
+             * @description Every rule the document breaks, found by the checks a test send runs. They do not stop
+             *     the preview: a document still being written previews with its violations listed.
+             */
+            violations: components["schemas"]["Violation"][];
+        };
+        /** @description An email document to preview through an account's renderer. */
+        EmailPreviewRequest: {
+            /** @description The document, saved or not. */
+            email: components["schemas"]["EmailDocument"];
+            /**
+             * @description The target's options, as an override would hold them: the audience (`lists`, `tags`)
+             *     and the agent's own. Checked so their violations come back beside the preview.
+             */
+            options?: Record<string, never>;
+        };
         /** @description A paragraph of text. */
         EmailTextBlock: {
             /** @description Paragraph text. */
@@ -7598,6 +7656,105 @@ export interface operations {
                 };
             };
             /** @description `rate_limited`; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `platform_unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailPreviewDto"];
+                };
+            };
+            /** @description No valid bearer token (`unauthenticated`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to) or `capability_required` (the grant's level does not allow it) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `not_found` (also an account outside a delegate's limit) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `capability_unsupported` or `platform_disabled` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `rate_limited` (`rate_limit.email_previews`); see `Retry-After` */
             429: {
                 headers: {
                     [name: string]: unknown;

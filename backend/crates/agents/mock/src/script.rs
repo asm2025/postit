@@ -121,6 +121,7 @@ pub(crate) struct Shared {
     revokes: AtomicUsize,
     exchanges: AtomicUsize,
     chunks: AtomicUsize,
+    previews: AtomicUsize,
     container_refs: Mutex<Vec<Option<String>>>,
     batch_assets: Mutex<Vec<Vec<MediaAssetId>>>,
     publish_assets: Mutex<Vec<Vec<MediaAsset>>>,
@@ -310,6 +311,12 @@ impl MockScript {
         let gate = PublishGate::new();
         self.overrides().chunk_gate = Some((after, gate.clone()));
         gate
+    }
+
+    /// How many email previews the direct agent was asked for.
+    #[must_use]
+    pub fn previews(&self) -> usize {
+        self.0.previews.load(Ordering::SeqCst)
     }
 
     /// How many upload chunks live publishes sent.
@@ -503,6 +510,10 @@ impl MockScript {
         if let Some(gate) = gate {
             gate.pass().await;
         }
+    }
+
+    pub(crate) fn record_preview(&self) {
+        self.0.previews.fetch_add(1, Ordering::SeqCst);
     }
 
     pub(crate) fn record_chunk(&self) {

@@ -175,6 +175,10 @@ pub fn v1_router() -> Router<AppState> {
         )
         .route("/accounts/{id}/check", post(accounts::check))
         .route(
+            "/accounts/{id}/email-preview",
+            post(accounts::preview_email),
+        )
+        .route(
             "/accounts/{id}/publish-options",
             get(accounts::publish_options),
         )

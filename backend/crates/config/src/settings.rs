@@ -363,6 +363,10 @@ pub struct RateLimitSettings {
     /// Limit per user for publishing actions: publish, both validate routes, reschedule,
     /// cancel, retry, and resolve.
     pub publish_actions: RateBucket,
+    /// Limit per user for email previews (`POST /accounts/{id}/email-preview`, one charge per
+    /// request). Apart from `publish_actions` so a few minutes of typing in the editor do not
+    /// spend what the Publish, Retry, and Cancel clicks need.
+    pub email_previews: RateBucket,
 }
 
 /// How outbound email is delivered.
@@ -1217,6 +1221,7 @@ impl Settings {
         check_bucket("rate_limit.ai_requests", &s.rate_limit.ai_requests)?;
         check_bucket("rate_limit.uploads", &s.rate_limit.uploads)?;
         check_bucket("rate_limit.publish_actions", &s.rate_limit.publish_actions)?;
+        check_bucket("rate_limit.email_previews", &s.rate_limit.email_previews)?;
         if s.server.body_limit == 0 {
             return Err(ConfigError::Validation(
                 "server.body_limit must be at least 1".into(),

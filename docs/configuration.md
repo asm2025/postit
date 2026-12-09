@@ -228,6 +228,8 @@ Token-bucket limits applied by the API. Every rate and burst must be at least 1.
 | `POSTIT__RATE_LIMIT__UPLOADS__BURST` | `10` | no | Bucket capacity for those requests. |
 | `POSTIT__RATE_LIMIT__PUBLISH_ACTIONS__RATE_PER_MINUTE` | `60` | no | Sustained refill rate, in requests per minute, per user, for publishing actions: publish, both validate routes, reschedule, cancel, retry, and resolve (one charge per request). |
 | `POSTIT__RATE_LIMIT__PUBLISH_ACTIONS__BURST` | `20` | no | Bucket capacity for those requests. |
+| `POSTIT__RATE_LIMIT__EMAIL_PREVIEWS__RATE_PER_MINUTE` | `60` | no | Sustained refill rate, in requests per minute, per user, for email previews: `POST /accounts/{id}/email-preview` (one charge per request). Apart from the publishing actions so editing an email does not spend the bucket Publish, Retry, and Cancel need. |
+| `POSTIT__RATE_LIMIT__EMAIL_PREVIEWS__BURST` | `20` | no | Bucket capacity for those requests. |
 | `POSTIT__RATE_LIMIT__AI_REQUESTS__RATE_PER_MINUTE` | `20` | no | Sustained refill rate, in requests per minute, per user, for AI calls: `POST /ai/generate`, `POST /ai/providers/{id}/test`, and `GET /ai/providers/{id}/models` (one charge per request). They cost the user money and take seconds each. |
 | `POSTIT__RATE_LIMIT__AI_REQUESTS__BURST` | `5` | no | Bucket capacity for those requests. |
 

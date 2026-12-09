@@ -44,6 +44,8 @@ pub struct Limits {
     pub uploads: KeyedLimiter<UserId>,
     /// Per user, for publishing actions: publish, validate, reschedule, cancel, retry, resolve.
     pub publish: KeyedLimiter<UserId>,
+    /// Per user, for email previews.
+    pub email_previews: KeyedLimiter<UserId>,
 }
 
 impl Limits {
@@ -61,6 +63,7 @@ impl Limits {
             ai: KeyedLimiter::new(&settings.ai_requests),
             uploads: KeyedLimiter::new(&settings.uploads),
             publish: KeyedLimiter::new(&settings.publish_actions),
+            email_previews: KeyedLimiter::new(&settings.email_previews),
         }
     }
 
@@ -76,6 +79,7 @@ impl Limits {
         self.ai.retain_recent();
         self.uploads.retain_recent();
         self.publish.retain_recent();
+        self.email_previews.retain_recent();
     }
 }
 

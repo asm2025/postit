@@ -108,6 +108,12 @@ burst = 10
 rate_per_minute = 60
 burst = 20
 
+# The email editor's live preview re-renders after each pause in typing; it opens no
+# connection and sends nothing, but it runs the renderer.
+[rate_limit.email_previews]
+rate_per_minute = 60
+burst = 20
+
 [mail]
 transport = "smtp"
 send_email_max_attempts = 8

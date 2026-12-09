@@ -18,12 +18,13 @@ use futures::TryStreamExt as _;
 use postit_core::{
     AccountId, AccountImportId, AgentError, DirectRecipient, DirectSendOutcome, DirectSendResult,
     MediaAsset, MediaAssetState, PlatformId, PostKind, Schedule, TEST_SEND_ID, ValidationInput,
-    Variant, is_dkim_selector, validate_target,
+    Variant, Violation, is_dkim_selector, validate_target,
 };
 use postit_data::app_settings::AppSettingsRepo;
 use postit_data::users::UsersRepo;
 use postit_data::{Capability, DataError, OwnerScope};
-use postit_oauth::AccountError;
+use postit_oauth::{AccountError, BoundClient};
+use postit_publishing::direct::{AUDIENCE_LISTS, AUDIENCE_TAGS, audience_violation, take_audience};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use tokio::io::{AsyncRead, ReadBuf};
@@ -33,8 +34,9 @@ use uuid::Uuid;
 
 use crate::dto_accounts::{
     AccountDto, AccountImportDto, ConfirmRequest, ConfirmResponse, CredentialCheckResponse,
-    DisconnectResponse, DnsCheckResponse, OAuthStartResponse, PendingConnectionDto,
-    PendingSummaryDto, StartOAuthRequest, TestEmailRequest, UpdateAccountRequest,
+    DisconnectResponse, DnsCheckResponse, EmailPreviewDto, EmailPreviewRequest, OAuthStartResponse,
+    PendingConnectionDto, PendingSummaryDto, StartOAuthRequest, TestEmailRequest,
+    UpdateAccountRequest,
 };
 use crate::error::{ApiError, ErrorCode, ProblemDetails};
 use crate::extract::{RequestAudit, Scope};
@@ -444,19 +446,7 @@ pub async fn test_email(
         options: Map::new(),
     };
     let assets = test_email_assets(&state, &scope, &variant).await?;
-    let descriptor = &bound.descriptor;
-    let mut violations = validate_target(&ValidationInput {
-        descriptor,
-        options_schema: &descriptor.options_schema,
-        variant: &variant,
-        media: &assets,
-        schedule: Schedule::Now,
-        now: state.clock.now(),
-    });
-    match bound.client.validate(&variant, &assets).await {
-        Ok(found) | Err(AgentError::Validation(found)) => violations.extend(found),
-        Err(error) => return Err(agent_failure(error)),
-    }
+    let violations = email_violations(&state, &bound, &variant, &assets, false).await?;
     if !violations.is_empty() {
         return Err(AccountError::Validation(violations).into());
     }
@@ -491,6 +481,114 @@ pub async fn test_email(
             &"the agent returned no result for the test send",
         )),
     }
+}
+
+/// `variant` with the audience options (`lists`, `tags`) taken out, which is what the agent
+/// validates and renders, as in publishing.
+fn without_audience(variant: &Variant) -> Variant {
+    let mut stripped = variant.clone();
+    stripped.options.remove(AUDIENCE_LISTS);
+    stripped.options.remove(AUDIENCE_TAGS);
+    stripped
+}
+
+/// Every rule `variant` breaks for the account: the contract's checks and then the agent's own,
+/// as a test send and a preview both find them. The audience options are taken out before the
+/// agent sees them, so a missing list is `option_required` at `options.lists` and not an
+/// unknown option. A test send has no audience, so it passes `audience: false`; a preview
+/// passes `true`, so a campaign with no list chosen yet says so.
+async fn email_violations(
+    state: &AppState,
+    bound: &BoundClient,
+    variant: &Variant,
+    assets: &[MediaAsset],
+    audience: bool,
+) -> Result<Vec<Violation>, ApiError> {
+    let descriptor = &bound.descriptor;
+    let checked = without_audience(variant);
+    let mut violations = Vec::new();
+    if audience && let Err(entry) = take_audience(&mut variant.clone()) {
+        violations.push(audience_violation(variant, &entry));
+    }
+    violations.extend(validate_target(&ValidationInput {
+        descriptor,
+        options_schema: &descriptor.options_schema,
+        variant: &checked,
+        media: assets,
+        schedule: Schedule::Now,
+        now: state.clock.now(),
+    }));
+    match bound.client.validate(&checked, assets).await {
+        Ok(found) | Err(AgentError::Validation(found)) => violations.extend(found),
+        Err(error) => return Err(agent_failure(error)),
+    }
+    Ok(violations)
+}
+
+/// Renders an email document through the account's own renderer, as one recipient would get it,
+/// with sample values for the merge fields (`first_name` "Alex", `last_name` "Rivera", every
+/// other tag its fallback), no tracking, and the test unsubscribe link. Sends nothing and
+/// touches no server, so it is not stopped by the live-publishing switch. Needs `edit` and an
+/// account inside a delegate's limit. Limited per user by `rate_limit.email_previews`.
+///
+/// `violations` holds every rule the document (with `options`, when sent) breaks, found by
+/// the checks a test send runs; they do not stop the preview, so a document still being
+/// written (no subject, no list chosen yet) previews with its violations listed. A missing
+/// `options.lists` is `option_required` at `options.lists`.
+///
+/// # Errors
+///
+/// 422 `validation_failed` with its violations for a document the renderer refuses (a merge
+/// tag that does not parse, an image that is not there), and for a disconnected account; 409
+/// `capability_unsupported` for an account that cannot send to people, or `platform_disabled`;
+/// 404 for a missing account, one outside a delegate's account limit, or a missing image.
+#[utoipa::path(post, path = "/api/v1/accounts/{id}/email-preview", operation_id = "preview_email", tag = "accounts", security(("oidc" = [])),
+    params(("id" = Uuid, Path, description = "Account ID")),
+    request_body = EmailPreviewRequest,
+    responses((status = 200, body = EmailPreviewDto), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to) or `capability_required` (the grant's level does not allow it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 404, description = "`not_found` (also an account outside a delegate's limit)", body = ProblemDetails, content_type = "application/problem+json"), (status = 409, description = "`capability_unsupported` or `platform_disabled`", body = ProblemDetails, content_type = "application/problem+json"), (status = 422, description = "`validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited` (`rate_limit.email_previews`); see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json"), (status = 503, description = "`platform_unavailable`", body = ProblemDetails, content_type = "application/problem+json")))]
+pub async fn preview_email(
+    State(state): State<AppState>,
+    Scope(scope): Scope,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<EmailPreviewRequest>,
+) -> Result<Json<EmailPreviewDto>, ApiError> {
+    scope.require(Capability::Edit)?;
+    // Apart from `publish_actions`: the editor previews after every pause in typing.
+    state.limits.email_previews.charge(&scope.actor)?;
+    let id = AccountId::from(id);
+    // `bound_client` checks no delegation limit, so the scoped lookup comes first: an account
+    // outside the limit is not found, as on every other account route.
+    state.accounts.get(&scope, id).await?;
+    let bound = state.accounts.bound_client(scope.owner, id).await?;
+    let Some(sender) = bound.client.direct() else {
+        return Err(ApiError::new(ErrorCode::CapabilityUnsupported)
+            .with_detail("this account cannot send to people"));
+    };
+    let variant = Variant {
+        target: bound.account.clone(),
+        kind: PostKind::Post,
+        text: String::new(),
+        media: Vec::new(),
+        link: None,
+        tags: Vec::new(),
+        disclose_ai_generated: false,
+        reply_to: None,
+        email: Some(body.email),
+        options: body.options,
+    };
+    let assets = test_email_assets(&state, &scope, &variant).await?;
+    let violations = email_violations(&state, &bound, &variant, &assets, true).await?;
+    // The agent's preview sees the options the agent knows, as its validation does.
+    let preview = sender
+        .preview(&bound.account, &without_audience(&variant), &assets)
+        .await
+        .map_err(agent_failure)?;
+    Ok(Json(EmailPreviewDto {
+        subject: preview.subject,
+        html: preview.html,
+        text: preview.text,
+        violations,
+    }))
 }
 
 /// The stored media the test email's image blocks embed, all ready, or 404.

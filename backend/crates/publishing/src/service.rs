@@ -744,7 +744,7 @@ impl PublishingService {
             if operation == Operation::Direct
                 && let Err(entry) = direct::take_audience(&mut checked)
             {
-                violations.push(audience_violation(&variant, &entry));
+                violations.push(direct::audience_violation(&variant, &entry));
             }
             let schedule = match at {
                 Some(at) => Schedule::At {
@@ -812,7 +812,7 @@ impl PublishingService {
         if delivery.operation == Operation::Direct
             && let Err(entry) = direct::take_audience(&mut assembled.variant)
         {
-            violations.push(audience_violation(&before, &entry));
+            violations.push(direct::audience_violation(&before, &entry));
         }
         let descriptor = &bound.descriptor;
         violations.extend(validate_target(&ValidationInput {
@@ -1221,28 +1221,6 @@ fn override_of(row: PostOverrideRow) -> Result<PostOverride, PublishingError> {
         over.options = options;
     }
     Ok(over)
-}
-
-/// The violation for an `audience_invalid` entry of [`direct::take_audience`], given the
-/// variant (with its audience options still in place, or already taken out of it): a missing or
-/// empty `lists` asks for it, anything else names the option and that an array is expected.
-fn audience_violation(variant: &Variant, entry: &Value) -> Violation {
-    let path = entry
-        .get("path")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let name = path.strip_prefix("options.").unwrap_or(path);
-    let named = match variant.options.get(name) {
-        None | Some(Value::Null) => false,
-        Some(Value::Array(items)) => !items.is_empty(),
-        Some(_) => true,
-    };
-    let violation = if named {
-        Violation::new(ViolationCode::OptionType).param("expected", "array")
-    } else {
-        Violation::new(ViolationCode::OptionRequired)
-    };
-    violation.at(path).param("name", name)
 }
 
 /// `violations` with the account they are about, as an `account_id` parameter.

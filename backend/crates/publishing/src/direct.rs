@@ -18,7 +18,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use postit_core::{
     AccountRef, AgentError, Clock, ContactListId, DeliveryAttemptId, DeliveryEvent, DeliveryId,
     DeliveryState, DirectBatchId, DirectRecipient, DirectSendId, DirectSendOutcome,
-    DirectSendResult, GrantId, MediaAssetId, NotificationKind, ParkReason, Variant,
+    DirectSendResult, GrantId, MediaAssetId, NotificationKind, ParkReason, Variant, Violation,
+    ViolationCode,
 };
 use postit_data::accounts::{AccountRepo, AccountStatus};
 use postit_data::limits::{UserLimitDefaults, UserLimitsRepo};
@@ -89,6 +90,28 @@ pub fn take_audience(variant: &mut Variant) -> Result<Audience, Value> {
         Some(_) => return Err(invalid(AUDIENCE_TAGS)),
     };
     Ok(Audience { lists, tags })
+}
+
+/// The violation for an `audience_invalid` entry of [`take_audience`], given the
+/// variant (with its audience options still in place, or already taken out of it): a missing or
+/// empty `lists` asks for it, anything else names the option and that an array is expected.
+pub fn audience_violation(variant: &Variant, entry: &Value) -> Violation {
+    let path = entry
+        .get("path")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let name = path.strip_prefix("options.").unwrap_or(path);
+    let named = match variant.options.get(name) {
+        None | Some(Value::Null) => false,
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(_) => true,
+    };
+    let violation = if named {
+        Violation::new(ViolationCode::OptionType).param("expected", "array")
+    } else {
+        Violation::new(ViolationCode::OptionRequired)
+    };
+    violation.at(path).param("name", name)
 }
 
 /// Starts a claimed direct delivery that passed its checks. A dry run counts the audience,

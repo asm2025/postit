@@ -1382,3 +1382,118 @@ fn port_has_no_schema_default() {
     ));
     assert!(port.help.is_some());
 }
+
+// ---- Previews ----
+
+/// The preview of `doc` through a client with no sink: a preview opens no connection.
+async fn preview_of(doc: EmailDocument) -> Result<postit_core::DirectPreview, AgentError> {
+    let client = client_for(&agent(), fields_with("127.0.0.1", 1, |_| {}));
+    let direct = client.direct().unwrap();
+    direct.preview(&account(), &variant(doc), &[]).await
+}
+
+#[tokio::test]
+async fn preview_fills_sample_merge_fields() {
+    let mut doc = doc();
+    doc.blocks = vec![EmailBlock::Text {
+        text: "Hi {{first_name|there}} {{last_name}}, a {{nickname|pal}}.".to_owned(),
+    }];
+    let preview = preview_of(doc).await.unwrap();
+    assert_eq!(preview.subject, "Fresh bread, Alex");
+    assert!(
+        preview.html.contains("Hi Alex Rivera, a pal."),
+        "{}",
+        preview.html
+    );
+    assert!(
+        preview.text.contains("Hi Alex Rivera, a pal."),
+        "{}",
+        preview.text
+    );
+}
+
+#[tokio::test]
+async fn preview_has_footer_with_postal_address() {
+    let preview = preview_of(doc()).await.unwrap();
+    for part in [&preview.html, &preview.text] {
+        assert!(part.contains("12 Main St"), "{part}");
+        assert!(part.contains("Springfield, IL 62701"), "{part}");
+    }
+    assert!(
+        preview.html.contains("links.test/unsubscribe/"),
+        "{}",
+        preview.html
+    );
+}
+
+#[tokio::test]
+async fn preview_has_no_tracking_or_pixel() {
+    let client = client_for(&agent(), fields_with("127.0.0.1", 1, |_| {}));
+    let mut tracked = variant(doc());
+    tracked
+        .options
+        .insert("open_tracking".to_owned(), json!(true));
+    let preview = client
+        .direct()
+        .unwrap()
+        .preview(&account(), &tracked, &[])
+        .await
+        .unwrap();
+    for part in [&preview.html, &preview.text] {
+        assert!(part.contains("https://bakery.example/order"), "{part}");
+        assert!(!part.contains("links.test/click"), "{part}");
+        assert!(!part.contains("links.test/open"), "{part}");
+    }
+    assert!(
+        !preview.html.contains("width=\"1\" height=\"1\""),
+        "{}",
+        preview.html
+    );
+}
+
+#[tokio::test]
+async fn preview_matches_a_test_send_but_for_merge_values() {
+    use postit_agent_email::{Sender, Skeleton};
+    use postit_agent_kit::testkit::FakeLinkSigner;
+
+    let preview = preview_of(doc()).await.unwrap();
+    // What a test send renders: the same skeleton for the test recipient, with `first_name`
+    // "Alex" and `last_name` "Rivera" as its merge fields.
+    let sender = Sender {
+        from_name: "Corner Bakery".to_owned(),
+        from_address: FROM.to_owned(),
+        reply_to: None,
+        postal_address: "12 Main St\nSpringfield, IL 62701".to_owned(),
+    };
+    let test_send = Skeleton::compile(&doc(), &std::collections::HashMap::new(), &sender)
+        .unwrap()
+        .for_recipient(
+            &DirectRecipient {
+                send_id: TEST_SEND_ID,
+                address: "ada@example.com".to_owned(),
+                merge_fields: BTreeMap::from([
+                    ("first_name".to_owned(), "Alex".to_owned()),
+                    ("last_name".to_owned(), "Rivera".to_owned()),
+                ]),
+                locale: "en-US".to_owned(),
+            },
+            &FakeLinkSigner,
+            false,
+        );
+    assert_eq!(preview.subject, test_send.subject);
+    assert_eq!(preview.html, test_send.html);
+    assert_eq!(preview.text, test_send.text);
+}
+
+#[tokio::test]
+async fn preview_refuses_a_merge_tag_that_does_not_parse() {
+    let mut doc = doc();
+    doc.blocks = vec![EmailBlock::Text {
+        text: "Hi {{first name".to_owned(),
+    }];
+    let result = preview_of(doc).await;
+    let Err(AgentError::Validation(violations)) = result else {
+        unreachable!("expected a validation error, got {result:?}");
+    };
+    assert_eq!(violations[0].code, ViolationCode::EmailMergeTagInvalid);
+}

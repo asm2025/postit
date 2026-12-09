@@ -51,12 +51,12 @@ mod validation;
 pub use account::AccountRef;
 pub use agent::{
     AccountToken, Agent, AgentClient, AgentContext, AgentRegistry, Commenter,
-    CredentialCheckContext, CredentialStore, Credentials, DirectRecipient, DirectSendOutcome,
-    DirectSendResult, DirectSender, DomainFinding, DomainRecord, DomainStatus, EventContext,
-    EventOutcome, EventResponse, ExchangeContext, GrantExchange, HttpHandle, HttpHandles,
-    InboundEvent, InboxReader, LinkSigner, LinkSignerSource, MetricsReader, NativeScheduler,
-    OAuthTokens, PublishMode, PublishProgress, PublishRequest, RawTokenResponse, ReconcileRequest,
-    RegistryError, RemoteTarget, SenderDomainCheck, TEST_SEND_ID, TokenExchange,
+    CredentialCheckContext, CredentialStore, Credentials, DirectPreview, DirectRecipient,
+    DirectSendOutcome, DirectSendResult, DirectSender, DomainFinding, DomainRecord, DomainStatus,
+    EventContext, EventOutcome, EventResponse, ExchangeContext, GrantExchange, HttpHandle,
+    HttpHandles, InboundEvent, InboxReader, LinkSigner, LinkSignerSource, MetricsReader,
+    NativeScheduler, OAuthTokens, PublishMode, PublishProgress, PublishRequest, RawTokenResponse,
+    ReconcileRequest, RegistryError, RemoteTarget, SenderDomainCheck, TEST_SEND_ID, TokenExchange,
     exposed_capabilities, is_dkim_selector,
 };
 pub use clock::{Clock, SystemClock, TestClock};

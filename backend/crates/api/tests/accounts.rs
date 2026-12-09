@@ -9,7 +9,9 @@ use postit_agent_email::{EmailAgent, EmailAgentConfig, LookupError, TxtLookup};
 use postit_agent_mock::{MockAgent, MockScript, VerifyScript};
 use postit_api::testkit::{ADMIN_SUB, TestApp, TestResponse};
 use postit_config::RateBucket;
-use postit_core::{Agent, DiscoveredAccount, MediaAssetId, PlatformId, TEST_SEND_ID, UserId};
+use postit_core::{
+    AccountId, Agent, DiscoveredAccount, MediaAssetId, PlatformId, TEST_SEND_ID, UserId,
+};
 use postit_data::app_settings::AppSettingsRepo;
 use postit_data::platforms::PlatformRepo;
 use postit_data::testkit::grant;
@@ -1953,4 +1955,315 @@ async fn dns_check_rate_limited(pool: PgPool) {
     assert_problem(&second, StatusCode::TOO_MANY_REQUESTS, "rate_limited");
     assert!(second.headers.get(header::RETRY_AFTER).is_some());
     assert_problem(&test, StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+}
+
+// --- POST /accounts/{id}/email-preview ---
+
+async fn preview(
+    app: &TestApp,
+    token: Option<&str>,
+    act_as: Option<UserId>,
+    account: &str,
+    body: &Value,
+) -> TestResponse {
+    let mut b = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/accounts/{account}/email-preview"))
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(token) = token {
+        b = b.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    if let Some(owner) = act_as {
+        b = b.header(ACT_AS, owner.to_string());
+    }
+    app.send(b.body(Body::from(body.to_string())).unwrap())
+        .await
+}
+
+/// A document and the audience a campaign needs, so nothing but the rule under test breaks.
+fn campaign() -> Value {
+    let mut body = document();
+    body["options"] = json!({"lists": [uuid::Uuid::now_v7().to_string()]});
+    body
+}
+
+fn violation_at<'a>(res: &'a TestResponse, path: &str) -> Option<&'a Value> {
+    res.body["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["path"] == path)
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_answers_html_and_text(pool: PgPool) {
+    let m = mail_fixture(pool).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(res.body["subject"], "Hello");
+    assert!(
+        res.body["html"]
+            .as_str()
+            .unwrap()
+            .contains("Hi {{first_name}}")
+    );
+    assert!(
+        res.body["text"]
+            .as_str()
+            .unwrap()
+            .contains("Hi {{first_name}}")
+    );
+    assert_eq!(res.body["violations"], json!([]));
+    // A preview sends nothing.
+    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.previews(), 1);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_needs_edit_and_account_in_limit(pool: PgPool) {
+    let m = mail_fixture(pool.clone()).await;
+    let direct = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    let other = connect(&m.app, &m.admin, "fake", SECRET).await;
+
+    let (viewer, view_id) = user_with(&m.app, "viewer", Some("viewer@postit.test")).await;
+    grant(&pool, m.admin_id, view_id, Level::View, AccountLimit::All).await;
+    let res = preview(
+        &m.app,
+        Some(&viewer),
+        Some(m.admin_id),
+        &direct,
+        &campaign(),
+    )
+    .await;
+    assert_problem(&res, StatusCode::FORBIDDEN, "capability_required");
+
+    let (editor, edit_id) = user_with(&m.app, "editor", Some("editor@postit.test")).await;
+    grant(&pool, m.admin_id, edit_id, Level::Edit, AccountLimit::All).await;
+    let res = preview(
+        &m.app,
+        Some(&editor),
+        Some(m.admin_id),
+        &direct,
+        &campaign(),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(m.script.previews(), 1);
+
+    // A delegate limited to the other account does not find this one, and the agent is never
+    // called for it.
+    let (limited, limited_id) = user_with(&m.app, "limited", Some("limited@postit.test")).await;
+    let other_id = AccountId::from_uuid(uuid::Uuid::parse_str(&other).unwrap());
+    grant(
+        &pool,
+        m.admin_id,
+        limited_id,
+        Level::Edit,
+        AccountLimit::only([other_id]),
+    )
+    .await;
+    let res = preview(
+        &m.app,
+        Some(&limited),
+        Some(m.admin_id),
+        &direct,
+        &campaign(),
+    )
+    .await;
+    assert_problem(&res, StatusCode::NOT_FOUND, "not_found");
+    assert_eq!(m.script.previews(), 1);
+
+    let anonymous = preview(&m.app, None, None, &direct, &campaign()).await;
+    assert_problem(&anonymous, StatusCode::UNAUTHORIZED, "unauthenticated");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_without_subject_renders_and_lists_the_violation(pool: PgPool) {
+    let m = mail_fixture(pool).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    let mut body = campaign();
+    body["email"]["subject"] = json!("");
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &body).await;
+
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert!(
+        res.body["html"]
+            .as_str()
+            .unwrap()
+            .contains("Hi {{first_name}}")
+    );
+    assert!(
+        violation_at(&res, "email.subject").is_some(),
+        "{}",
+        res.body
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_without_lists_reports_option_required_at_options_lists(pool: PgPool) {
+    let m = mail_fixture(pool).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    // With tags but no lists, and with no options at all.
+    let mut tags_only = document();
+    tags_only["options"] = json!({"tags": ["vip"]});
+
+    for body in [tags_only, document()] {
+        let res = preview(&m.app, Some(&m.admin), None, &account, &body).await;
+
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let found =
+            violation_at(&res, "options.lists").unwrap_or_else(|| unreachable!("{}", res.body));
+        assert_eq!(found["code"], "option_required", "{}", res.body);
+        // The audience is not an unknown option of the agent.
+        assert!(
+            !res.body["violations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["code"] == "option_unknown"),
+            "{}",
+            res.body
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_the_renderer_refuses_is_422_with_violations(pool: PgPool) {
+    let d = dns_fixture(pool).await;
+    let account = connect_email(&d, &d.admin).await;
+    let mut body = campaign();
+    body["email"]["blocks"] = json!([{"type": "text", "text": "Hi {{first name"}]);
+
+    let res = preview(&d.app, Some(&d.admin), None, &account, &body).await;
+
+    assert_problem(&res, StatusCode::UNPROCESSABLE_ENTITY, "validation_failed");
+    let found =
+        violation_at(&res, "email.blocks[0].text").unwrap_or_else(|| unreachable!("{}", res.body));
+    assert_eq!(found["code"], "email_merge_tag_invalid", "{}", res.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_through_the_email_agent_fills_sample_values(pool: PgPool) {
+    let d = dns_fixture(pool).await;
+    let account = connect_email(&d, &d.admin).await;
+    let mut body = campaign();
+    body["email"]["blocks"] = json!([{"type": "text", "text": "Hi {{first_name|there}}"}]);
+    let connections = d.sink.connections();
+
+    let res = preview(&d.app, Some(&d.admin), None, &account, &body).await;
+
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert!(
+        res.body["html"].as_str().unwrap().contains("Hi Alex"),
+        "{}",
+        res.body
+    );
+    assert!(
+        res.body["text"].as_str().unwrap().contains("Hi Alex"),
+        "{}",
+        res.body
+    );
+    assert_eq!(res.body["violations"], json!([]), "{}", res.body);
+    // A preview opens no SMTP session.
+    assert_eq!(d.sink.connections(), connections);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_on_broadcast_account_is_409(pool: PgPool) {
+    let m = mail_fixture(pool).await;
+    let account = connect(&m.app, &m.admin, "fake", SECRET).await;
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+
+    assert_problem(&res, StatusCode::CONFLICT, "capability_unsupported");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_on_disconnected_account_is_422(pool: PgPool) {
+    let m = mail_fixture(pool).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    let gone = m
+        .app
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/accounts/{account}"),
+            Some(&m.admin),
+            None,
+        )
+        .await;
+    assert_eq!(gone.status, StatusCode::OK, "{}", gone.body);
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+
+    assert_problem(&res, StatusCode::UNPROCESSABLE_ENTITY, "validation_failed");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_works_with_live_publishing_off(pool: PgPool) {
+    let m = mail_fixture(pool.clone()).await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    set_live(&pool, false, m.admin_id).await;
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+}
+
+/// A mail fixture whose preview and publishing buckets each hold one request, and its direct
+/// account.
+async fn one_request_buckets(pool: PgPool) -> (Mail, String) {
+    let one = RateBucket {
+        rate_per_minute: 1,
+        burst: 1,
+    };
+    let m = mail_fixture_with(pool, |s| {
+        s.rate_limit.email_previews = one.clone();
+        s.rate_limit.publish_actions = one.clone();
+    })
+    .await;
+    let account = connect(&m.app, &m.admin, DIRECT, SECRET).await;
+    (m, account)
+}
+
+async fn validate_draft(m: &Mail, account: &str) -> TestResponse {
+    m.app
+        .call(
+            Method::POST,
+            "/api/v1/posts/validate",
+            Some(&m.admin),
+            Some(json!({"text": "hi", "targets": [account]})),
+        )
+        .await
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preview_charges_its_own_bucket(pool: PgPool) {
+    let (m, account) = one_request_buckets(pool).await;
+
+    let first = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+    let second = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    assert_problem(&second, StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+    assert!(second.headers.get(header::RETRY_AFTER).is_some());
+
+    // The spent preview bucket leaves the publishing actions alone.
+    let publishing = validate_draft(&m, &account).await;
+    assert_eq!(publishing.status, StatusCode::OK, "{}", publishing.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn a_spent_publish_bucket_leaves_previews_alone(pool: PgPool) {
+    let (m, account) = one_request_buckets(pool).await;
+
+    let first = validate_draft(&m, &account).await;
+    let second = validate_draft(&m, &account).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    assert_problem(&second, StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+
+    let res = preview(&m.app, Some(&m.admin), None, &account, &campaign()).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
 }

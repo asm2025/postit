@@ -13,9 +13,9 @@ mod exchange;
 mod registry;
 
 pub use capability::{
-    Commenter, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender, DomainFinding,
-    DomainRecord, DomainStatus, InboxReader, MetricsReader, NativeScheduler, RemoteTarget,
-    SenderDomainCheck, TEST_SEND_ID, is_dkim_selector,
+    Commenter, DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender,
+    DomainFinding, DomainRecord, DomainStatus, InboxReader, MetricsReader, NativeScheduler,
+    RemoteTarget, SenderDomainCheck, TEST_SEND_ID, is_dkim_selector,
 };
 pub use client::{
     Agent, AgentClient, PublishMode, PublishProgress, PublishRequest, ReconcileRequest,

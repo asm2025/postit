@@ -13,11 +13,11 @@ use postit_agent_kit::{
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, Agent, AgentClient, AgentContext, AgentDescriptor,
     AgentError, AgentKind, Capability, ConnectMethod, CredentialCheckContext, CredentialFields,
-    Credentials, DeliveryId, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender,
-    Discovered, DiscoveredAccount, FormatId, MediaAsset, MediaAssetState, MediaItem, MediaKind,
-    MediaRules, OptionsSchema, PlatformId, PublishMode, PublishOutcome, PublishProgress,
-    PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, TextMeasure, UserId,
-    Variant, Violation,
+    Credentials, DeliveryId, DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult,
+    DirectSender, Discovered, DiscoveredAccount, EmailBlock, FormatId, MediaAsset, MediaAssetState,
+    MediaItem, MediaKind, MediaRules, OptionsSchema, PlatformId, PublishMode, PublishOutcome,
+    PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest,
+    TextMeasure, UserId, Variant, Violation,
 };
 use postit_http::{execute_traced, status_error};
 use secrecy::{ExposeSecret, SecretString};
@@ -687,5 +687,36 @@ impl DirectSender for EchoClient {
                 outcome: DirectSendOutcome::Sent { remote_id: None },
             })
             .collect())
+    }
+
+    /// A plain HTML page of the document's text blocks.
+    async fn preview(
+        &self,
+        _account: &AccountRef,
+        variant: &Variant,
+        _assets: &[MediaAsset],
+    ) -> Result<DirectPreview, AgentError> {
+        let email = variant.email.as_ref();
+        let subject = email.map(|e| e.subject.clone()).unwrap_or_default();
+        let texts: Vec<&str> = email
+            .into_iter()
+            .flat_map(|e| e.blocks.iter())
+            .filter_map(|block| match block {
+                EmailBlock::Heading { text, .. } | EmailBlock::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        let mut html = String::from("<html><body>");
+        for text in &texts {
+            html.push_str("<p>");
+            html.push_str(&text.replace('&', "&amp;").replace('<', "&lt;"));
+            html.push_str("</p>");
+        }
+        html.push_str("</body></html>");
+        Ok(DirectPreview {
+            subject,
+            html,
+            text: texts.join("\n\n"),
+        })
     }
 }

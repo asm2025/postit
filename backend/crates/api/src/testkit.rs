@@ -150,6 +150,7 @@ fn default_settings(issuer: &TestIssuer) -> ApiSettings {
             ai_requests: generous(),
             uploads: generous(),
             publish_actions: generous(),
+            email_previews: generous(),
         },
         request_timeout: Duration::from_secs(10),
         body_limit: 64 * 1024,

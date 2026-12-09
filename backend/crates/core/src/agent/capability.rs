@@ -143,6 +143,17 @@ pub struct DirectSendResult {
     pub outcome: DirectSendOutcome,
 }
 
+/// What a direct message looks like to a recipient, for the author to check before sending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectPreview {
+    /// The subject line.
+    pub subject: String,
+    /// The HTML part, or the whole message when the agent has no separate parts.
+    pub html: String,
+    /// The plain-text part.
+    pub text: String,
+}
+
 /// Sends to individual recipients.
 #[async_trait]
 pub trait DirectSender: Send + Sync {
@@ -159,6 +170,22 @@ pub trait DirectSender: Send + Sync {
         variant: &Variant,
         assets: &[MediaAsset],
     ) -> Result<Vec<DirectSendResult>, AgentError>;
+
+    /// Renders `variant` as one recipient would get it, with sample values in place of merge
+    /// fields, nothing tracked, and nothing sent. It goes through the same rendering as
+    /// `send_batch`, so the preview is what recipients get. `assets` are as for `send_batch`.
+    /// A document that breaks a rule but can still be rendered (no subject yet) previews; the
+    /// caller collects those violations with `validate`.
+    ///
+    /// # Errors
+    /// [`AgentError::Validation`] for a document the renderer refuses (a merge tag that does
+    /// not parse), or another [`AgentError`] when the preview could not be made.
+    async fn preview(
+        &self,
+        account: &AccountRef,
+        variant: &Variant,
+        assets: &[MediaAsset],
+    ) -> Result<DirectPreview, AgentError>;
 }
 
 /// Which sender-domain DNS record a finding is about.

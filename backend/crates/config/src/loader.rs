@@ -329,6 +329,10 @@ burst = 10
 rate_per_minute = 60
 burst = 20
 
+[rate_limit.email_previews]
+rate_per_minute = 60
+burst = 20
+
 [mail]
 transport = "smtp"
 from_address = "noreply@postit.com"
@@ -891,8 +895,18 @@ bind = \"0.0.0.0:44315\"
     }
 
     #[test]
+    fn email_previews_bucket_defaults() {
+        let dir = open_tempdir();
+        write(dir.path(), "default.toml", BASELINE);
+        write(dir.path(), "development.toml", "");
+        let settings = ok_settings(load_with(Environment::Development, dir.path(), []));
+        assert_eq!(settings.rate_limit.email_previews.rate_per_minute, 60);
+        assert_eq!(settings.rate_limit.email_previews.burst, 20);
+    }
+
+    #[test]
     fn zero_rate_is_refused_for_new_buckets() {
-        for bucket in ["uploads", "publish_actions"] {
+        for bucket in ["uploads", "publish_actions", "email_previews"] {
             let dir = open_tempdir();
             write(dir.path(), "default.toml", BASELINE);
             write(

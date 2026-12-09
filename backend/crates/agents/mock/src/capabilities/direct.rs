@@ -15,8 +15,8 @@
 
 use async_trait::async_trait;
 use postit_core::{
-    AccountRef, AgentError, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender,
-    MediaAsset, TEST_SEND_ID, Variant,
+    AccountRef, AgentError, DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult,
+    DirectSender, EmailBlock, MediaAsset, TEST_SEND_ID, Variant,
 };
 
 use crate::client::MockClient;
@@ -55,6 +55,37 @@ fn outcome(state: &mut State, recipient: &DirectRecipient) -> DirectSendOutcome 
     }
 }
 
+/// `text` as HTML text: the characters that would start markup are escaped.
+fn escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The text each block of the document carries, in order.
+fn block_texts(variant: &Variant) -> Vec<&str> {
+    let Some(email) = &variant.email else {
+        return Vec::new();
+    };
+    email
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            EmailBlock::Heading { text, .. } | EmailBlock::Text { text } => Some(text.as_str()),
+            EmailBlock::Button { label, .. } => Some(label.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 #[async_trait]
 impl DirectSender for MockClient {
     async fn send_batch(
@@ -89,5 +120,33 @@ impl DirectSender for MockClient {
                 outcome: outcome(&mut state, recipient),
             })
             .collect())
+    }
+
+    /// A plain HTML page of the document's text; nothing is called and nothing recorded.
+    async fn preview(
+        &self,
+        _account: &AccountRef,
+        variant: &Variant,
+        _assets: &[MediaAsset],
+    ) -> Result<DirectPreview, AgentError> {
+        self.script.record_preview();
+        let subject = variant
+            .email
+            .as_ref()
+            .map(|email| email.subject.clone())
+            .unwrap_or_default();
+        let texts = block_texts(variant);
+        let mut html = String::from("<html><body>");
+        for text in &texts {
+            html.push_str("<p>");
+            html.push_str(&escaped(text));
+            html.push_str("</p>");
+        }
+        html.push_str("</body></html>");
+        Ok(DirectPreview {
+            subject,
+            html,
+            text: texts.join("\n\n"),
+        })
     }
 }

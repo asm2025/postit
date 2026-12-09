@@ -28,7 +28,7 @@ use lettre::message::{Mailbox, MultiPart};
 use lettre::{Address, Message};
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
-    DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender, Discovered,
+    DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender, Discovered,
     DiscoveredAccount, DomainFinding, EmailBlock, EmailDocument, MediaAsset, MediaAssetId,
     MediaError, OptionsSchema, PublishMode, PublishOutcome, PublishProgress, PublishReceipt,
     PublishRequest, ReconcileOutcome, ReconcileRequest, SenderDomainCheck, TEST_SEND_ID, Variant,
@@ -58,6 +58,13 @@ pub struct EmailClient {
     pub(crate) shared: Arc<Shared>,
     pub(crate) ctx: AgentContext,
 }
+
+/// The merge values a preview fills in; every other tag shows its fallback.
+pub const PREVIEW_MERGE_FIELDS: [(&str, &str); 2] =
+    [("first_name", "Alex"), ("last_name", "Rivera")];
+
+/// The address of the sample recipient of a preview. Never contacted.
+const PREVIEW_ADDRESS: &str = "preview@example.invalid";
 
 /// The batch error for a session that could not be opened.
 pub(crate) fn open_error(err: TransportError) -> AgentError {
@@ -188,6 +195,23 @@ impl EmailClient {
         assets: &[MediaAsset],
         sender: &Sender,
     ) -> Result<Skeleton, Vec<Violation>> {
+        let (skeleton, violations) = self.compile_lenient(doc, assets, sender)?;
+        if violations.is_empty() {
+            Ok(skeleton)
+        } else {
+            Err(violations)
+        }
+    }
+
+    /// Compiles the document for a preview: a missing postal address is returned beside the
+    /// skeleton (compiled with a placeholder line) instead of refusing it, so a sender still
+    /// being set up previews. What the renderer refuses is every violation found.
+    fn compile_lenient(
+        &self,
+        doc: &EmailDocument,
+        assets: &[MediaAsset],
+        sender: &Sender,
+    ) -> Result<(Skeleton, Vec<Violation>), Vec<Violation>> {
         let (images, mut violations) = self.images(doc, assets);
         if !violations.is_empty() {
             return Err(violations);
@@ -198,8 +222,7 @@ impl EmailClient {
             "-".clone_into(&mut checked.postal_address);
         }
         match Skeleton::compile(doc, &images, &checked) {
-            Ok(skeleton) if violations.is_empty() => Ok(skeleton),
-            Ok(_) => Err(violations),
+            Ok(skeleton) => Ok((skeleton, violations)),
             Err(err) => {
                 violations.push(render_violation(&err));
                 Err(violations)
@@ -488,6 +511,41 @@ impl DirectSender for EmailClient {
             .unwrap_or(false);
         self.send_all(&account, &skeleton, recipients, open_tracking)
             .await
+    }
+
+    /// The document as a test send renders it (no tracking, the test unsubscribe token),
+    /// with sample values for `first_name` and `last_name` and every other tag's fallback.
+    /// Rules the document breaks but the renderer accepts are not checked here.
+    async fn preview(
+        &self,
+        _account: &AccountRef,
+        variant: &Variant,
+        assets: &[MediaAsset],
+    ) -> Result<DirectPreview, AgentError> {
+        let Some(doc) = &variant.email else {
+            return Err(AgentError::Validation(vec![
+                Violation::new(ViolationCode::EmailDocumentRequired).at("email"),
+            ]));
+        };
+        let account = self.account().await?;
+        let (skeleton, _) = self
+            .compile_lenient(doc, assets, &account.sender)
+            .map_err(AgentError::Validation)?;
+        let sample = DirectRecipient {
+            send_id: TEST_SEND_ID,
+            address: PREVIEW_ADDRESS.to_owned(),
+            merge_fields: PREVIEW_MERGE_FIELDS
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+            locale: doc.language.as_str().to_owned(),
+        };
+        let mail = skeleton.for_recipient(&sample, self.ctx.link_signer.as_ref(), false);
+        Ok(DirectPreview {
+            subject: mail.subject,
+            html: mail.html,
+            text: mail.text,
+        })
     }
 }
 

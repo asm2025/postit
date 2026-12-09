@@ -1880,6 +1880,135 @@
         ]
       }
     },
+    "/api/v1/accounts/{id}/email-preview": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Renders an email document through the account's own renderer, as one recipient would get it,\nwith sample values for the merge fields (`first_name` \"Alex\", `last_name` \"Rivera\", every\nother tag its fallback), no tracking, and the test unsubscribe link. Sends nothing and\ntouches no server, so it is not stopped by the live-publishing switch. Needs `edit` and an\naccount inside a delegate's limit. Limited per user by `rate_limit.email_previews`.",
+        "description": "`violations` holds every rule the document (with `options`, when sent) breaks, found by\nthe checks a test send runs; they do not stop the preview, so a document still being\nwritten (no subject, no list chosen yet) previews with its violations listed. A missing\n`options.lists` is `option_required` at `options.lists`.\n\n# Errors\n\n422 `validation_failed` with its violations for a document the renderer refuses (a merge\ntag that does not parse, an image that is not there), and for a disconnected account; 409\n`capability_unsupported` for an account that cannot send to people, or `platform_disabled`;\n404 for a missing account, one outside a delegate's account limit, or a missing image.",
+        "operationId": "preview_email",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Account ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailPreviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token (`unauthenticated`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`account_disabled`, `account_pending`, `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to) or `capability_required` (the grant's level does not allow it)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also an account outside a delegate's limit)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`capability_unsupported` or `platform_disabled`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_failed` (a document the renderer refuses, with its `violations`, or a disconnected account)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited` (`rate_limit.email_previews`); see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`platform_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oidc": []
+          }
+        ]
+      }
+    },
     "/api/v1/accounts/{id}/publish-options": {
       "get": {
         "tags": [
@@ -28427,6 +28556,55 @@
         "enum": [
           "en-US"
         ]
+      },
+      "EmailPreviewDto": {
+        "type": "object",
+        "description": "An email as one recipient would get it, with the rules the document still breaks.",
+        "required": [
+          "subject",
+          "html",
+          "text",
+          "violations"
+        ],
+        "properties": {
+          "html": {
+            "type": "string",
+            "description": "The HTML part."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The subject line, with sample merge values."
+          },
+          "text": {
+            "type": "string",
+            "description": "The plain-text part."
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Violation"
+            },
+            "description": "Every rule the document breaks, found by the checks a test send runs. They do not stop\nthe preview: a document still being written previews with its violations listed."
+          }
+        }
+      },
+      "EmailPreviewRequest": {
+        "type": "object",
+        "description": "An email document to preview through an account's renderer.",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailDocument",
+            "description": "The document, saved or not."
+          },
+          "options": {
+            "type": "object",
+            "description": "The target's options, as an override would hold them: the audience (`lists`, `tags`)\nand the agent's own. Checked so their violations come back beside the preview."
+          }
+        },
+        "additionalProperties": false
       },
       "EmailTextBlock": {
         "type": "object",
