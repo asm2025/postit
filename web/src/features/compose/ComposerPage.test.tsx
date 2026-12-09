@@ -14,6 +14,7 @@ import { WorkspaceSwitcher } from '@/workspace/WorkspaceSwitcher'
 import { ComposerRoute } from './ComposerPage'
 import { UNSAVED_DRAFT_KEY } from './ComposerProvider'
 import { DraftsPage } from './DraftsPage'
+import { emailPost, mockEmailServer } from '@/features/email/emailServer'
 
 const routes = [
   {
@@ -237,6 +238,32 @@ describe('ComposerPage', () => {
 
     expect(here(router)).toBe('/compose')
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  describe('an email target', () => {
+    it('opening a post with an email target leaves the composer clean', async () => {
+      // No document yet: the editor shows an empty email without writing one.
+      mockEmailServer({ post: emailPost(null) })
+      const { router } = renderRouted(routes, { route: '/compose/p1' })
+
+      expect(await screen.findByRole('list', { name: 'Email blocks' })).toBeInTheDocument()
+      expect(await screen.findByText('All changes saved.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled()
+
+      await act(() => router.navigate('/compose'))
+      expect(here(router)).toBe('/compose')
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+
+    it('direct agents without html_email keep the placeholder under the audience picker', async () => {
+      mockEmailServer({ post: postFixture({ id: 'p1', targets: ['a4'] }) })
+      renderRouted(routes, { route: '/compose/p1' })
+
+      const picker = await screen.findByRole('region', { name: 'Audience' })
+      const placeholder = await screen.findByText('Email content can be written once the email editor arrives.')
+      expect(picker.compareDocumentPosition(placeholder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(screen.queryByRole('list', { name: 'Email blocks' })).toBeNull()
+    })
   })
 
   it('switching workspace with unsaved changes asks', async () => {

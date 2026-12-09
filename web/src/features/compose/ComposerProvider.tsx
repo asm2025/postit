@@ -58,6 +58,13 @@ export interface ComposerValue {
   conflict: UnsavedSnapshot | null
   reapplyConflict: () => void
   clearConflict: () => void
+  /**
+   * Holds back saving and publishing for a reason shown above those buttons, or lets them go again with `null`. The
+   * email editor sets one while it holds a block that cannot be stored yet.
+   */
+  setBlocker: (key: string, reason: string | null) => void
+  /** Every reason set now, in the order they were set; empty when nothing holds the draft back. */
+  blockers: string[]
 }
 
 const ComposerContext = createContext<ComposerValue | null>(null)
@@ -146,6 +153,16 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       : null
   })
   const dirty = useMemo(() => isDirty(state), [state])
+  const [blockerMap, setBlockerMap] = useState<Record<string, string>>({})
+  const setBlocker = useCallback((key: string, reason: string | null) => {
+    setBlockerMap((now) => {
+      if (reason === null) {
+        return key in now ? Object.fromEntries(Object.entries(now).filter(([k]) => k !== key)) : now
+      }
+      return now[key] === reason ? now : { ...now, [key]: reason }
+    })
+  }, [])
+  const blockers = useMemo(() => Object.values(blockerMap), [blockerMap])
   const owner = useRef(getActAs())
 
   useEffect(() => {
@@ -316,8 +333,24 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       clearConflict: () => {
         setConflict(null)
       },
+      setBlocker,
+      blockers,
     }),
-    [state, dispatch, current, loadCount, dirty, save, reload, creating, saving, saveError, conflict],
+    [
+      state,
+      dispatch,
+      current,
+      loadCount,
+      dirty,
+      save,
+      reload,
+      creating,
+      saving,
+      saveError,
+      conflict,
+      setBlocker,
+      blockers,
+    ],
   )
   return <ComposerContext.Provider value={value}>{children}</ComposerContext.Provider>
 }

@@ -34,6 +34,10 @@ import type { Violation } from '@/components/kit/ViolationList'
 import { UnsavedPanel } from './UnsavedPanel'
 import { PostElsewhere } from './PostElsewhere'
 import { useDeletePost, usePost, usePostElsewhere } from './queries'
+import type { Account } from '@/features/accounts/queries'
+import { AudiencePicker } from '@/features/email/AudiencePicker'
+import { EmailEditor } from '@/features/email/EmailEditor'
+import { usePlatforms } from '@/features/platforms/queries'
 
 /** The save error that needs words and a way out of its own: the post is still being published. */
 function SaveProblem({ error, postId }: { error: unknown; postId: string | null }) {
@@ -59,7 +63,8 @@ function Composer() {
   const navigate = useNavigate()
   const access = useAccess()
   const composer = useComposer()
-  const { state, dirty, saving } = composer
+  const { state, dirty, saving, blockers } = composer
+  const blocked = blockers.length > 0
   const canEdit = access.atLeast('edit')
   const aiAvailable = useAiAvailable()
   const aiOn = canEdit && aiAvailable === true
@@ -91,6 +96,24 @@ function Composer() {
   const zone = usePreferences().data?.timezone
   const targetInfo = useTargetInfo()
   const canPublishHere = canEdit && state.targets.length > 0
+  const platforms = usePlatforms()
+
+  // A direct target sends to an audience; an email agent (its `html_email` format) also gets the document editor.
+  const directContent = (account: Account) => {
+    const descriptor = platforms.data?.find((p) => p.platform === account.platform)
+    const writesEmail = descriptor?.formats.some((f) => f.id === 'html_email') ?? false
+    const found = validation.result?.targets.find((r) => r.account_id === account.id)?.violations ?? []
+    return (
+      <div className="flex flex-col gap-5">
+        <AudiencePicker account={account} violations={found} />
+        {writesEmail ? (
+          <EmailEditor account={account} violations={found} />
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('compose:email.notYet')}</p>
+        )}
+      </div>
+    )
+  }
 
   // A fix is either an action on the draft or a place for the cursor: the text it is about, with the overflow selected.
   const onFix = (target: string | null, violation: Violation) => {
@@ -138,17 +161,24 @@ function Composer() {
   return (
     <div className="flex flex-1 flex-col gap-6">
       <PageHeader title={state.postId ? t('compose:page.titleEdit') : t('compose:page.titleNew')}>
+        {canEdit && blocked && (
+          <ul role="status" className="flex flex-col gap-1 text-sm text-amber-700 dark:text-amber-400">
+            {blockers.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           {state.status && <Badge variant="outline">{t(`compose:status.${state.status}`)}</Badge>}
           {canEdit ? (
             <>
-              <Button disabled={saving || !dirty} onClick={() => void composer.save()}>
+              <Button disabled={saving || !dirty || blocked} onClick={() => void composer.save()}>
                 {saving ? t('compose:page.saving') : t('compose:page.save')}
               </Button>
               {canPublishHere && (
                 <Button
                   variant="outline"
-                  disabled={saving}
+                  disabled={saving || blocked}
                   onClick={() => {
                     void (async () => {
                       // The dialog publishes the saved post: anything unsaved is saved first, on the new ETag.
@@ -259,7 +289,7 @@ function Composer() {
             />
           )}
           <PostEditor readOnly={!canEdit} counters={<SharedCounters />} />
-          <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} />
+          <TargetTabs active={active} onActive={setActive} readOnly={!canEdit} directContent={directContent} />
           {canEdit && <ValidationSection validation={validation} onFix={onFix} />}
         </>
       )}

@@ -121,6 +121,24 @@ export function useContactLists(page: number, pageSize: number) {
   })
 }
 
+/** Every contact list of the workspace, whatever the page size: pages are read until the total is met. */
+export function useAllContactLists() {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('contacts', 'lists', 'all'),
+    queryFn: async () => {
+      const pageSize = 100 // the server's largest
+      const out: ContactList[] = []
+      for (let page = 1; ; page += 1) {
+        const res = await unwrap(api.GET('/api/v1/contact-lists', { params: { query: { page, page_size: pageSize } } }))
+        out.push(...res.data)
+        if (page * pageSize >= res.total || res.data.length === 0) return out
+      }
+    },
+  })
+}
+
 /** Creates a list, or renames one. */
 export function useSaveList() {
   const api = useApi()

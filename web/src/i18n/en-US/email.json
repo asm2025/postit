@@ -1,0 +1,87 @@
+{
+  "editor": {
+    "title": "Email",
+    "subject": "Subject",
+    "preheader": "Preview text (optional)",
+    "preheaderHelp": "Most inboxes show it next to the subject.",
+    "language": "Language",
+    "blocks": "Email blocks",
+    "add": "Add block",
+    "advanced": "Advanced",
+    "blocked_one": "{{name}}: {{count}} email block is not finished. Finish or remove it to save or publish.",
+    "blocked_other": "{{name}}: {{count}} email blocks are not finished. Finish or remove them to save or publish."
+  },
+  "languages": {
+    "en-US": "English (US)"
+  },
+  "types": {
+    "heading": "Heading",
+    "text": "Text",
+    "image": "Image",
+    "button": "Button",
+    "divider": "Divider",
+    "html": "Raw HTML"
+  },
+  "block": {
+    "label": "Block {{n}}: {{type}}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "remove": "Remove",
+    "unfinished": "Unfinished: this block is left out of the email until it is done."
+  },
+  "heading": {
+    "text": "Heading text",
+    "level": "Heading size",
+    "h1": "Large",
+    "h2": "Small"
+  },
+  "text": {
+    "text": "Paragraph"
+  },
+  "image": {
+    "pick": "Pick an image",
+    "change": "Change image",
+    "alt": "Alt text",
+    "altMissing": "Describe the image for readers who cannot see it.",
+    "link": "Image link (optional)",
+    "linkInvalid": "Enter the full link, starting with https://",
+    "gone": "This image is no longer in the media library. Pick another one."
+  },
+  "button": {
+    "label": "Button text",
+    "labelMissing": "Write the button's text.",
+    "url": "Link",
+    "urlInvalid": "Enter the full link, starting with https://"
+  },
+  "divider": {
+    "hint": "A line between the blocks above and below it."
+  },
+  "html": {
+    "label": "HTML",
+    "size": "Size in bytes:",
+    "warning": "Scripts, forms, frames, and unsafe links are removed when the email is sent. Merge fields work in text, not in links or styles.",
+    "preview": "See how it looks in the preview"
+  },
+  "merge": {
+    "button": "Insert merge field",
+    "fallback": "Fallback (optional)",
+    "fallbackPlaceholder": "there",
+    "fallbackHelp": "Shown when a contact has no value for the field.",
+    "standard": "Contact fields",
+    "custom": "Custom fields",
+    "first_name": "First name",
+    "last_name": "Last name",
+    "email": "Email address"
+  },
+  "audience": {
+    "title": "Audience",
+    "lists": "Contact lists",
+    "listsHelp": "The email goes to the subscribed contacts in the lists you pick.",
+    "members_one": "{{formatted}} contact",
+    "members_other": "{{formatted}} contacts",
+    "tags": "Only contacts with these tags (optional)",
+    "tagsHelp": "Leave it empty to send to everyone in the lists.",
+    "noLists": "Create a contact list first",
+    "noListsReadOnly": "There are no contact lists yet."
+  }
+}
