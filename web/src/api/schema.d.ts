@@ -1353,7 +1353,7 @@ export interface paths {
          *
          *     404 when the owner has no such contact.
          */
-        get: operations["list_contact_lists"];
+        get: operations["list_lists_of_contact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13622,7 +13622,7 @@ export interface operations {
             };
         };
     };
-    list_contact_lists: {
+    list_lists_of_contact: {
         parameters: {
             query?: never;
             header?: never;

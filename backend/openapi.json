@@ -11972,7 +11972,7 @@
         ],
         "summary": "The lists one contact is in, by name. Needs `view`.",
         "description": "# Errors\n\n404 when the owner has no such contact.",
-        "operationId": "list_contact_lists",
+        "operationId": "list_lists_of_contact",
         "parameters": [
           {
             "name": "id",

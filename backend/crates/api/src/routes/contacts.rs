@@ -168,7 +168,7 @@ pub async fn get(
 /// # Errors
 ///
 /// 404 when the owner has no such contact.
-#[utoipa::path(get, path = "/api/v1/contacts/{id}/lists", operation_id = "list_contact_lists", tag = "contacts", security(("oidc" = [])),
+#[utoipa::path(get, path = "/api/v1/contacts/{id}/lists", operation_id = "list_lists_of_contact", tag = "contacts", security(("oidc" = [])),
     params(("id" = Uuid, Path, description = "Contact ID")),
     responses((status = 200, body = Vec<ContactListDto>), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, or `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to)", body = ProblemDetails, content_type = "application/problem+json"), (status = 404, description = "`not_found`", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json")))]
 pub async fn contact_lists(
