@@ -125,6 +125,12 @@ fn render_violation(err: &RenderError) -> Violation {
                 .param("max_bytes", HTML_BLOCK_MAX_BYTES)
                 .param("actual_bytes", *actual_bytes)
         }
+        RenderError::HtmlTooDeep { path, max_depth } => Violation::agent_rule(message(
+            "html_too_deep",
+            "The HTML nests its tags too deeply",
+        ))
+        .at(path.clone())
+        .param("max_depth", *max_depth),
         RenderError::PostalAddressMissing => {
             Violation::new(ViolationCode::EmailPostalAddressRequired)
         }

@@ -24,6 +24,13 @@ pub const HTML_BLOCK_MAX_BYTES: usize = 102_400;
 
 /// The scheme of a link marker, which never leaves the sanitizer.
 const MARKER_SCHEME: &str = "x-postit-link";
+/// The deepest tag nesting a block may have. `mrml` recurses once per element when it parses
+/// and renders `mj-raw`, so a paste of thousands of nested tags would overflow its stack.
+const MAX_DEPTH: usize = 64;
+
+/// The kept tags that are void: they open no element.
+const VOID: [&str; 4] = ["br", "col", "hr", "img"];
+
 /// Marker attempts before giving up; a collision on the first is already about 2^-64.
 const ATTEMPTS: usize = 4;
 
@@ -109,8 +116,18 @@ struct Found {
 /// [`RenderError::HtmlTooLarge`] for input over [`HTML_BLOCK_MAX_BYTES`], before anything
 /// else; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but `alt` and
 /// `title` (raw, percent-encoded, or CSS-escaped); [`RenderError::MergeTag`] for a merge tag
-/// that does not parse or that spans markup.
+/// that does not parse or that spans markup; [`RenderError::HtmlTooDeep`] for tags nested
+/// deeper than [`MAX_DEPTH`].
 pub(crate) fn sanitize(input: &str, path: &str) -> Result<SanitizedHtml, RenderError> {
+    sanitize_with(input, path, super::mjml::random_prefix)
+}
+
+/// [`sanitize`], with the marker's random part from `random`.
+fn sanitize_with(
+    input: &str,
+    path: &str,
+    mut random: impl FnMut() -> String,
+) -> Result<SanitizedHtml, RenderError> {
     if input.len() > HTML_BLOCK_MAX_BYTES {
         return Err(RenderError::HtmlTooLarge {
             path: path.to_owned(),
@@ -119,7 +136,7 @@ pub(crate) fn sanitize(input: &str, path: &str) -> Result<SanitizedHtml, RenderE
     }
     for _ in 0..ATTEMPTS {
         // A marker is an absolute URL, or `ammonia` would drop it as a relative link.
-        let prefix = format!("{MARKER_SCHEME}:{}", super::mjml::random_prefix());
+        let prefix = format!("{MARKER_SCHEME}:{}", random());
         let found = Arc::new(Mutex::new(Found::default()));
         let markup = builder(&prefix, Arc::clone(&found))
             .clean(input)
@@ -130,10 +147,19 @@ pub(crate) fn sanitize(input: &str, path: &str) -> Result<SanitizedHtml, RenderE
                 path: path.to_owned(),
             });
         }
+        // `mrml` parses and renders `mj-raw` content recursively, so deep nesting would
+        // overflow its stack; nothing that deep reaches it.
+        if depth(&markup) > MAX_DEPTH {
+            return Err(RenderError::HtmlTooDeep {
+                path: path.to_owned(),
+                max_depth: MAX_DEPTH,
+            });
+        }
         if markup.matches(&prefix).count() != found.links.len() {
             // The input itself holds the marker prefix: try another.
             continue;
         }
+        let markup = drop_bare_images(&markup);
         let text = plain_text(&markup)?;
         let split = Split {
             prefix: &prefix,
@@ -199,7 +225,7 @@ fn filter<'v>(
         "src" => Url::parse(value)
             .ok()
             .filter(|url| url.scheme() == "https")
-            .map(|_| Cow::Borrowed(value)),
+            .map(|url| Cow::Owned(url.as_str().to_owned())),
         "style" if loads_anything(value) => None,
         _ => Some(Cow::Borrowed(value)),
     }
@@ -212,16 +238,23 @@ fn holds_merge_tag(value: &str) -> bool {
     decoded.windows(2).any(|pair| pair == b"{{") || css_unescape(value).contains("{{")
 }
 
-/// Whether a `style` value holds one of [`STYLE_REFUSED`].
+/// Whether a `style` value holds one of [`STYLE_REFUSED`], read with its comments stripped
+/// and as written. Comment stripping ignores CSS strings, so a `/*` inside a string could hide
+/// what follows it; reading the value both ways leaves nothing to hide behind.
 fn loads_anything(style: &str) -> bool {
-    let normalized: String = css_unescape(&strip_css_comments(style))
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect();
-    STYLE_REFUSED
+    let unescaped = css_unescape(style);
+    [css_unescape(&strip_css_comments(style)), unescaped]
         .iter()
-        .any(|refused| normalized.contains(refused))
+        .any(|form| {
+            let normalized: String = form
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .flat_map(char::to_lowercase)
+                .collect();
+            STYLE_REFUSED
+                .iter()
+                .any(|refused| normalized.contains(refused))
+        })
 }
 
 fn strip_css_comments(css: &str) -> String {
@@ -274,6 +307,69 @@ fn css_unescape(css: &str) -> String {
         }
     }
     out
+}
+
+/// The deepest tag nesting in sanitized `markup`. The serializer escapes every `<` and `>`
+/// in text and attribute values, so each `<` opens a tag; void elements open nothing.
+fn depth(markup: &str) -> usize {
+    let mut depth = 0_usize;
+    let mut deepest = 0;
+    for tag in markup.split('<').skip(1) {
+        if tag.starts_with('/') {
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+        let name_len = tag
+            .find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(tag.len());
+        if !VOID.contains(&&tag[..name_len]) {
+            depth += 1;
+            deepest = deepest.max(depth);
+        }
+    }
+    deepest
+}
+
+/// `markup` without the `img` elements the sanitizer left with no `src` (an `http` or `data`
+/// image), which would show as a broken image. Attribute values never hold `"`, `<`, or `>`
+/// once serialized, so a tag's attributes are read by their quotes.
+fn drop_bare_images(markup: &str) -> String {
+    let mut out = String::with_capacity(markup.len());
+    let mut rest = markup;
+    while let Some(start) = rest.find("<img") {
+        let Some(len) = rest[start..].find('>') else {
+            break;
+        };
+        let tag = &rest[start..=start + len];
+        out.push_str(&rest[..start]);
+        if has_attribute(&tag[4..tag.len() - 1], "src") {
+            out.push_str(tag);
+        }
+        rest = &rest[start + len + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether serialized attributes (` a="x" b="y"`) name `wanted`.
+fn has_attribute(mut attributes: &str, wanted: &str) -> bool {
+    loop {
+        attributes = attributes.trim_start_matches([' ', '/']);
+        let name_len = attributes.find(['=', ' ', '/']).unwrap_or(attributes.len());
+        if name_len == 0 {
+            return false;
+        }
+        if &attributes[..name_len] == wanted {
+            return true;
+        }
+        attributes = &attributes[name_len..];
+        if let Some(value) = attributes.strip_prefix("=\"") {
+            match value.find('"') {
+                Some(end) => attributes = &value[end + 1..],
+                None => return false,
+            }
+        }
+    }
 }
 
 /// The plain text of sanitized `markup`, link markers still in place: links as footnotes,
@@ -437,18 +533,61 @@ mod tests {
 
     #[test]
     fn a_link_marker_in_the_input_is_retried() {
-        // Whatever the prefix, the input cannot spell it and the links still split.
-        let html = sanitize(
-            "<p>zk00_0_ <a href=\"https://a.example/\">a</a></p>",
-            "email.blocks[0].html",
-        )
-        .unwrap();
+        // The input spells the first marker tried, link and all.
+        let input = "<p>x-postit-link:zkaaaa_0_ <a href=\"https://a.example/\">a</a></p>";
+        let mut tries = vec!["zkbbbb_".to_owned(), "zkaaaa_".to_owned()];
+        let html = sanitize_with(input, "email.blocks[0].html", || tries.pop().unwrap()).unwrap();
+        assert!(tries.is_empty(), "the second prefix was used");
         let links: Vec<_> = html
             .html
             .iter()
             .filter(|p| matches!(p, HtmlPart::Link(_)))
             .collect();
-        assert_eq!(links.len(), 1);
-        assert!(matches!(&html.html[0], HtmlPart::Markup(m) if m.contains("zk00_0_")));
+        assert_eq!(
+            links,
+            [&HtmlPart::Link(Url::parse("https://a.example/").unwrap())]
+        );
+        assert!(
+            matches!(&html.html[0], HtmlPart::Markup(m) if m.contains("x-postit-link:zkaaaa_0_ ")),
+            "{:?}",
+            html.html
+        );
+        assert!(!format!("{:?}", html.text).contains("zkbbbb_"));
+    }
+
+    #[test]
+    fn a_marker_that_keeps_colliding_fails_closed() {
+        let input = "<p>x-postit-link:zkaaaa_0_ <a href=\"https://a.example/\">a</a></p>";
+        assert_eq!(
+            sanitize_with(input, "email.blocks[0].html", || "zkaaaa_".to_owned()),
+            Err(RenderError::Compile)
+        );
+    }
+
+    #[test]
+    fn a_comment_opened_in_a_string_hides_nothing() {
+        assert!(loads_anything(
+            "font-family:'/*';background:url(http://x.example/p.png)"
+        ));
+        assert!(loads_anything(
+            "content:'/*';background:url(http://x.example/p.png);content:'*/'"
+        ));
+    }
+
+    #[test]
+    fn depth_counts_open_tags_only() {
+        assert_eq!(
+            depth("<p><b>x</b><br><img src=\"a\"></p><div><hr></div>"),
+            2
+        );
+        assert_eq!(depth("text"), 0);
+    }
+
+    #[test]
+    fn images_without_src_are_dropped() {
+        assert_eq!(
+            drop_bare_images("<p><img alt=\"a src=\"><img src=\"https://x/\" alt=\"\">b</p>"),
+            "<p><img src=\"https://x/\" alt=\"\">b</p>"
+        );
     }
 }

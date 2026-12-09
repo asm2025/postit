@@ -85,6 +85,14 @@ pub enum RenderError {
         /// The size of the HTML as written.
         actual_bytes: usize,
     },
+    /// A raw HTML block that nests tags deeper than `max_depth`.
+    #[error("the HTML at {path} nests tags too deeply")]
+    HtmlTooDeep {
+        /// Where the block's HTML is.
+        path: String,
+        /// The deepest nesting allowed.
+        max_depth: usize,
+    },
     /// The sender has no postal address for the footer.
     #[error("the sender has no postal address")]
     PostalAddressMissing,

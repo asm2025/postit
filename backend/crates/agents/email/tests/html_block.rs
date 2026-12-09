@@ -199,12 +199,24 @@ fn html_block_drops_http_images_and_style_urls() {
              <div style=\"background-image:u\\72 l(https://esc.example/b.png)\">Escaped</div>\
              <div style=\"width:expression(alert(1))\">Expr</div>\
              <div style=\"behavior:url(x.htc)\">Behave</div>\
+             <div style=\"font-family:'/*';background:url(http://quote.example/p.png)\">Quoted</div>\
+             <div style=\"content:'/*';background:url(http://pair.example/p.png);content:'*/'\">\
+             Paired</div>\
+             <img src=\"https://img.example/a b.png\" alt=\"Spaced\">\
              <p style=\"color:blue\">Kept</p>",
         )],
         &[],
     );
     let out = &mail.html;
     assert!(!out.contains("http://img.example"), "{out}");
+    // An image whose `src` went is dropped whole, not left without one.
+    assert!(!out.contains("Plain"), "{out}");
+    assert!(!out.contains("<img alt"), "{out}");
+    // A kept `src` is written as parsed.
+    assert!(
+        out.contains("src=\"https://img.example/a%20b.png\""),
+        "{out}"
+    );
     assert!(
         out.contains("src=\"https://img.example/safe.png\""),
         "{out}"
@@ -215,11 +227,15 @@ fn html_block_drops_http_images_and_style_urls() {
         "expression(",
         "behavior:",
         "x.htc",
+        "quote.example",
+        "pair.example",
     ] {
         assert!(!out.contains(gone), "{gone} in {out}");
     }
     assert!(out.contains("style=\"color:blue\""), "{out}");
-    for kept in ["Styled", "Escaped", "Expr", "Behave", "Kept"] {
+    for kept in [
+        "Styled", "Escaped", "Expr", "Behave", "Quoted", "Paired", "Kept",
+    ] {
         assert!(out.contains(kept), "{kept} in {out}");
     }
 }
@@ -577,4 +593,64 @@ fn document_text_cannot_forge_a_sentinel_through_html() {
         "{}",
         mail.text
     );
+}
+
+/// The tag depth a raw HTML block may reach, as the renderer fixes it.
+const MAX_DEPTH: usize = 64;
+
+#[tokio::test]
+async fn html_block_deep_nesting_is_refused_not_a_crash() {
+    // 15 KB, far under the cap, but deep enough to overflow a recursive parser's stack. The
+    // deepest pastes the cap allows are refused the same way.
+    for source in [
+        "<b>".repeat(5000),
+        "<b>".repeat(CAP / 3),
+        "<div>".repeat(CAP / 5),
+        format!("{}x", "<table><tr><td>".repeat(CAP / 16)),
+    ] {
+        let blocks = || vec![text("Hi"), html(&source)];
+        assert_eq!(
+            try_compile(blocks()).unwrap_err(),
+            RenderError::HtmlTooDeep {
+                path: "email.blocks[1].html".to_owned(),
+                max_depth: MAX_DEPTH,
+            }
+        );
+        let found = violations(blocks()).await;
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, ViolationCode::AgentRule);
+        assert_eq!(found[0].path.as_deref(), Some("email.blocks[1].html"));
+        assert_eq!(found[0].params["max_depth"], json!(MAX_DEPTH));
+        assert!(
+            found[0].params["message"]["key"]
+                .as_str()
+                .unwrap()
+                .ends_with("html_too_deep"),
+            "{found:?}"
+        );
+    }
+}
+
+#[test]
+fn html_block_nesting_at_the_limit_renders() {
+    let at_limit = format!(
+        "{}Deep{}",
+        "<div>".repeat(MAX_DEPTH),
+        "</div>".repeat(MAX_DEPTH)
+    );
+    let mail = mail_for(vec![html(&at_limit)], &[]);
+    assert!(mail.html.contains("Deep"), "{}", mail.html);
+    assert!(mail.text.contains("Deep"), "{}", mail.text);
+    // Void elements open nothing, so they never count.
+    let with_voids = format!(
+        "{}<br><hr><img src=\"https://img.example/a.png\" alt=\"\">",
+        "<div>".repeat(MAX_DEPTH)
+    );
+    assert!(try_compile(vec![html(&with_voids)]).is_ok());
+
+    let over = format!("{}Deep", "<div>".repeat(MAX_DEPTH + 1));
+    assert!(matches!(
+        try_compile(vec![html(&over)]),
+        Err(RenderError::HtmlTooDeep { .. })
+    ));
 }
