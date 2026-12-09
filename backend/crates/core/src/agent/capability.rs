@@ -224,8 +224,37 @@ pub struct DomainFinding {
     pub record: DomainRecord,
     /// How it looks.
     pub status: DomainStatus,
-    /// A short fixed code naming the finding, such as `spf_missing`.
-    pub code: String,
+    /// A fixed code naming the finding, such as `spf_missing`.
+    pub code: DomainFindingCode,
+}
+
+/// The fixed code of a [`DomainFinding`]. Clients keep one message per code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum DomainFindingCode {
+    /// The SPF record is present and strict.
+    SpfOk,
+    /// No SPF record is published.
+    SpfMissing,
+    /// The SPF record is too permissive, or there is more than one.
+    SpfWeak,
+    /// The SPF lookup failed.
+    SpfUnknown,
+    /// The DKIM key is published.
+    DkimOk,
+    /// No DKIM key is published under the selector.
+    DkimMissing,
+    /// The DKIM lookup failed, or no selector was given.
+    DkimUnknown,
+    /// The DMARC policy quarantines or rejects.
+    DmarcOk,
+    /// No DMARC record is published.
+    DmarcMissing,
+    /// The DMARC policy is `none`, absent, or ambiguous.
+    DmarcWeak,
+    /// The DMARC lookup failed.
+    DmarcUnknown,
 }
 
 /// Whether `selector` can be a sender-domain check's `dkim_selector`: one DNS label of 1 to

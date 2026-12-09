@@ -28,6 +28,7 @@ mod agent;
 mod async_trait_check;
 mod clock;
 mod compose;
+mod contact_import;
 mod delivery;
 mod descriptor;
 mod email;
@@ -52,15 +53,16 @@ pub use account::AccountRef;
 pub use agent::{
     AccountToken, Agent, AgentClient, AgentContext, AgentRegistry, Commenter,
     CredentialCheckContext, CredentialStore, Credentials, DirectPreview, DirectRecipient,
-    DirectSendOutcome, DirectSendResult, DirectSender, DomainFinding, DomainRecord, DomainStatus,
-    EventContext, EventOutcome, EventResponse, ExchangeContext, GrantExchange, HttpHandle,
-    HttpHandles, InboundEvent, InboxReader, LinkSigner, LinkSignerSource, MetricsReader,
-    NativeScheduler, OAuthTokens, PublishMode, PublishProgress, PublishRequest, RawTokenResponse,
-    ReconcileRequest, RegistryError, RemoteTarget, SenderDomainCheck, TEST_SEND_ID, TokenExchange,
-    exposed_capabilities, is_dkim_selector,
+    DirectSendOutcome, DirectSendResult, DirectSender, DomainFinding, DomainFindingCode,
+    DomainRecord, DomainStatus, EventContext, EventOutcome, EventResponse, ExchangeContext,
+    GrantExchange, HttpHandle, HttpHandles, InboundEvent, InboxReader, LinkSigner,
+    LinkSignerSource, MetricsReader, NativeScheduler, OAuthTokens, PublishMode, PublishProgress,
+    PublishRequest, RawTokenResponse, ReconcileRequest, RegistryError, RemoteTarget,
+    SenderDomainCheck, TEST_SEND_ID, TokenExchange, exposed_capabilities, is_dkim_selector,
 };
 pub use clock::{Clock, SystemClock, TestClock};
 pub use compose::post_text;
+pub use contact_import::ContactImportRejectionCode;
 pub use delivery::{
     DeliveryEvent, DeliveryState, DeliveryView, JobStatus, ParkReason, ResolvedOutcome,
     TransitionError, derive_job_status, transition,

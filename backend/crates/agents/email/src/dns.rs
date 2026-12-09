@@ -21,7 +21,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use hickory_resolver::TokioResolver;
 use hickory_resolver::proto::rr::RData;
-use postit_core::{DomainFinding, DomainRecord, DomainStatus};
+use postit_core::{DomainFinding, DomainFindingCode, DomainRecord, DomainStatus};
 use tokio::time::Instant;
 
 /// The longest a whole check may take; a lookup still running then is `unknown`.
@@ -118,19 +118,19 @@ impl TxtLookup for HickoryLookup {
     }
 }
 
-fn finding(record: DomainRecord, status: DomainStatus, code: &str) -> DomainFinding {
+fn finding(record: DomainRecord, status: DomainStatus, code: DomainFindingCode) -> DomainFinding {
     DomainFinding {
         record,
         status,
-        code: code.to_owned(),
+        code,
     }
 }
 
 fn unknown(record: DomainRecord) -> DomainFinding {
     let code = match record {
-        DomainRecord::Spf => "spf_unknown",
-        DomainRecord::Dkim => "dkim_unknown",
-        DomainRecord::Dmarc => "dmarc_unknown",
+        DomainRecord::Spf => DomainFindingCode::SpfUnknown,
+        DomainRecord::Dkim => DomainFindingCode::DkimUnknown,
+        DomainRecord::Dmarc => DomainFindingCode::DmarcUnknown,
     };
     finding(record, DomainStatus::Unknown, code)
 }
@@ -180,9 +180,9 @@ async fn spf(lookup: &dyn TxtLookup, domain: &str, deadline: Instant) -> DomainF
         .filter(|r| is_spf(r))
         .collect();
     let (status, code) = match found.as_slice() {
-        [] => (DomainStatus::Missing, "spf_missing"),
-        [record] if spf_is_strict(record) => (DomainStatus::Ok, "spf_ok"),
-        _ => (DomainStatus::Weak, "spf_weak"),
+        [] => (DomainStatus::Missing, DomainFindingCode::SpfMissing),
+        [record] if spf_is_strict(record) => (DomainStatus::Ok, DomainFindingCode::SpfOk),
+        _ => (DomainStatus::Weak, DomainFindingCode::SpfWeak),
     };
     finding(DomainRecord::Spf, status, code)
 }
@@ -244,9 +244,17 @@ async fn dkim(
         return unknown(DomainRecord::Dkim);
     };
     if records.iter().any(|r| dkim_has_key(r)) {
-        finding(DomainRecord::Dkim, DomainStatus::Ok, "dkim_ok")
+        finding(
+            DomainRecord::Dkim,
+            DomainStatus::Ok,
+            DomainFindingCode::DkimOk,
+        )
     } else {
-        finding(DomainRecord::Dkim, DomainStatus::Missing, "dkim_missing")
+        finding(
+            DomainRecord::Dkim,
+            DomainStatus::Missing,
+            DomainFindingCode::DkimMissing,
+        )
     }
 }
 
@@ -297,13 +305,23 @@ async fn dmarc(lookup: &dyn TxtLookup, domain: &str, deadline: Instant) -> Domai
             _ => None,
         };
         return match policy.map(str::to_ascii_lowercase).as_deref() {
-            Some("quarantine" | "reject") => {
-                finding(DomainRecord::Dmarc, DomainStatus::Ok, "dmarc_ok")
-            }
-            _ => finding(DomainRecord::Dmarc, DomainStatus::Weak, "dmarc_weak"),
+            Some("quarantine" | "reject") => finding(
+                DomainRecord::Dmarc,
+                DomainStatus::Ok,
+                DomainFindingCode::DmarcOk,
+            ),
+            _ => finding(
+                DomainRecord::Dmarc,
+                DomainStatus::Weak,
+                DomainFindingCode::DmarcWeak,
+            ),
         };
     }
-    finding(DomainRecord::Dmarc, DomainStatus::Missing, "dmarc_missing")
+    finding(
+        DomainRecord::Dmarc,
+        DomainStatus::Missing,
+        DomainFindingCode::DmarcMissing,
+    )
 }
 
 #[cfg(test)]

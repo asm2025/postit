@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use postit_core::UserId;
-use postit_data::preferences::UserPreferencesRepo;
+use postit_data::preferences::{PreferencesUpdate, UserPreferencesRepo};
 use postit_data::users::UsersRepo;
 use sqlx::PgPool;
 
@@ -365,4 +365,89 @@ mod switches {
             .unwrap();
         assert_eq!(prefs.last_comment_digest_at, Some(at));
     }
+}
+
+#[sqlx::test]
+async fn setup_completed_is_set_once(pool: PgPool) {
+    let mut conn = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let user_id = provisioned_user(&mut conn).await;
+    let fresh = UserPreferencesRepo::create_default(&mut conn, user_id, "UTC", "en-US")
+        .await
+        .unwrap();
+    assert!(fresh.setup_completed_at.is_none());
+    assert!(!fresh.checklist_dismissed);
+
+    let done = PreferencesUpdate {
+        setup_completed: Some(true),
+        ..PreferencesUpdate::default()
+    };
+    let first = UserPreferencesRepo::upsert(&mut conn, user_id, &done)
+        .await
+        .unwrap();
+    let at = first.setup_completed_at.unwrap();
+    let second = UserPreferencesRepo::upsert(&mut conn, user_id, &done)
+        .await
+        .unwrap();
+    assert_eq!(second.setup_completed_at, Some(at));
+    // Other updates leave it alone, and `get` reads it.
+    let other = PreferencesUpdate {
+        comment_digest: Some(true),
+        ..PreferencesUpdate::default()
+    };
+    UserPreferencesRepo::upsert(&mut conn, user_id, &other)
+        .await
+        .unwrap();
+    let got = UserPreferencesRepo::get(&mut conn, user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(got.setup_completed_at, Some(at));
+}
+
+#[sqlx::test]
+async fn checklist_dismissed_round_trips(pool: PgPool) {
+    let mut conn = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let user_id = provisioned_user(&mut conn).await;
+    UserPreferencesRepo::create_default(&mut conn, user_id, "UTC", "en-US")
+        .await
+        .unwrap();
+    let on = PreferencesUpdate {
+        checklist_dismissed: Some(true),
+        ..PreferencesUpdate::default()
+    };
+    assert!(
+        UserPreferencesRepo::upsert(&mut conn, user_id, &on)
+            .await
+            .unwrap()
+            .checklist_dismissed
+    );
+    assert!(
+        UserPreferencesRepo::get(&mut conn, user_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .checklist_dismissed
+    );
+    let off = PreferencesUpdate {
+        checklist_dismissed: Some(false),
+        ..PreferencesUpdate::default()
+    };
+    assert!(
+        !UserPreferencesRepo::upsert(&mut conn, user_id, &off)
+            .await
+            .unwrap()
+            .checklist_dismissed
+    );
+    // `update` keeps both fields in what it returns.
+    let updated = UserPreferencesRepo::update(&mut conn, user_id, true, "UTC", false)
+        .await
+        .unwrap();
+    assert!(!updated.checklist_dismissed);
+    assert!(updated.setup_completed_at.is_none());
 }

@@ -10,7 +10,9 @@
 
 use chrono::{DateTime, Utc};
 use emixdb::dto::{Pagination, ResultSet};
-use postit_core::{ContactId, ContactImportId, ContactListId, SuppressionId, UserId};
+use postit_core::{
+    ContactId, ContactImportId, ContactImportRejectionCode, ContactListId, SuppressionId, UserId,
+};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection};
@@ -208,6 +210,24 @@ pub struct ContactFilter {
     pub tag: Option<String>,
     /// Only contacts with this status.
     pub status: Option<ContactStatus>,
+    /// Only contacts whose email, first name, or last name contains this text, ignoring case;
+    /// `%`, `_`, and `\` match themselves. Blank is no filter. Not trimmed here.
+    pub q: Option<String>,
+}
+
+/// `text` as a `LIKE` pattern that matches it anywhere, with the pattern characters escaped
+/// by `\`.
+fn contains_pattern(text: &str) -> String {
+    let mut pattern = String::with_capacity(text.len() + 2);
+    pattern.push('%');
+    for c in text.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    pattern
 }
 
 /// Contacts.
@@ -325,6 +345,11 @@ impl ContactRepo {
         let (limit, offset) = paging::bounds(pagination);
         let list = filter.list_id.map(|id| id.as_uuid());
         let status = filter.status.map(ContactStatus::as_str);
+        let q = filter
+            .q
+            .as_deref()
+            .filter(|q| !q.is_empty())
+            .map(contains_pattern);
         let rows = sqlx::query_as!(
             ContactRow,
             r#"SELECT id, email::text AS "email!", first_name, last_name, fields, tags, locale,
@@ -337,12 +362,15 @@ impl ContactRepo {
                          WHERE m.owner_id = c.owner_id AND m.list_id = $2 AND m.contact_id = c.id))
                  AND ($3::text IS NULL OR $3 = ANY(c.tags))
                  AND ($4::text IS NULL OR c.status = $4)
+                 AND ($5::text IS NULL OR c.email::text ILIKE $5 ESCAPE '\'
+                      OR c.first_name ILIKE $5 ESCAPE '\' OR c.last_name ILIKE $5 ESCAPE '\')
                ORDER BY created_at, id
-               LIMIT $5 OFFSET $6"#,
+               LIMIT $6 OFFSET $7"#,
             scope.owner.as_uuid(),
             list,
             filter.tag,
             status,
+            q,
             limit,
             offset,
         )
@@ -355,11 +383,14 @@ impl ContactRepo {
                          SELECT 1 FROM contact_list_members m
                          WHERE m.owner_id = c.owner_id AND m.list_id = $2 AND m.contact_id = c.id))
                  AND ($3::text IS NULL OR $3 = ANY(c.tags))
-                 AND ($4::text IS NULL OR c.status = $4)"#,
+                 AND ($4::text IS NULL OR c.status = $4)
+                 AND ($5::text IS NULL OR c.email::text ILIKE $5 ESCAPE '\'
+                      OR c.first_name ILIKE $5 ESCAPE '\' OR c.last_name ILIKE $5 ESCAPE '\')"#,
             scope.owner.as_uuid(),
             list,
             filter.tag,
             status,
+            q,
         )
         .fetch_one(&mut *conn)
         .await?;
@@ -802,6 +833,46 @@ impl ContactListRepo {
             total: paging::total(total),
             pagination: Some(pagination),
         })
+    }
+
+    /// The lists one contact is in, by name.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::NotFound`] when the owner has no such contact.
+    pub async fn for_contact(
+        conn: &mut PgConnection,
+        scope: &OwnerScope,
+        contact_id: ContactId,
+    ) -> Result<Vec<ContactList>, DataError> {
+        scope.require(Capability::View)?;
+        if !sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM contacts WHERE owner_id = $1 AND id = $2) AS "found!""#,
+            scope.owner.as_uuid(),
+            contact_id.as_uuid(),
+        )
+        .fetch_one(&mut *conn)
+        .await?
+        {
+            return Err(DataError::NotFound);
+        }
+        let rows = sqlx::query_as!(
+            ListRow,
+            r#"SELECT l.id, l.name, l.created_at, l.updated_at,
+                      (SELECT COUNT(*) FROM contact_list_members m
+                       WHERE m.owner_id = l.owner_id AND m.list_id = l.id) AS "members!"
+               FROM contact_lists l
+               WHERE l.owner_id = $1
+                 AND EXISTS (SELECT 1 FROM contact_list_members m
+                             WHERE m.owner_id = l.owner_id AND m.list_id = l.id
+                               AND m.contact_id = $2)
+               ORDER BY l.name, l.id"#,
+            scope.owner.as_uuid(),
+            contact_id.as_uuid(),
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(rows.into_iter().map(ContactList::from).collect())
     }
 
     /// Renames a list.
@@ -1300,7 +1371,7 @@ pub struct ImportRejection {
     /// The row's position in the file.
     pub row_no: i32,
     /// Why, as a stable code. Never an address.
-    pub code: &'static str,
+    pub code: ContactImportRejectionCode,
 }
 
 /// How many rejected rows a report lists. Every reject still counts in `totals`.
@@ -1501,10 +1572,14 @@ impl ContactImportRepo {
         };
         for reject in rejects {
             if entries.len() < REPORT_ENTRIES_MAX {
-                entries.push(serde_json::json!({"row": reject.row_no, "code": reject.code}));
+                entries
+                    .push(serde_json::json!({"row": reject.row_no, "code": reject.code.as_str()}));
             }
-            let count = totals.get(reject.code).and_then(Value::as_i64).unwrap_or(0);
-            totals.insert(reject.code.to_string(), Value::from(count + 1));
+            let count = totals
+                .get(reject.code.as_str())
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            totals.insert(reject.code.as_str().to_owned(), Value::from(count + 1));
         }
         let report = serde_json::json!({"entries": entries, "totals": totals});
         sqlx::query!(

@@ -37,6 +37,9 @@ pub fn parse_address(raw: &str) -> Option<String> {
     Some(normalized)
 }
 
+/// The longest search text a contact search accepts, in characters.
+pub const SEARCH_MAX_CHARS: usize = 100;
+
 /// Whether `text` holds a NUL character. Postgres stores none in `text` or `jsonb`, and the
 /// error it raises can quote the value, so such text is refused before it reaches a query.
 pub(crate) fn has_nul(text: &str) -> bool {
@@ -334,16 +337,27 @@ impl ContactService {
     ///
     /// # Errors
     ///
-    /// [`ContactError::InvalidText`] (`tag`) for a tag holding a NUL character, and
-    /// [`ContactError::Data`] on a database failure.
+    /// [`ContactError::InvalidText`] (`tag` or `q`) for a value holding a NUL character,
+    /// [`ContactError::SearchTooLong`] for a `q` over [`SEARCH_MAX_CHARS`] characters, and
+    /// [`ContactError::Data`] on a database failure. `q` is trimmed; blank is no search.
     pub async fn list(
         &self,
         scope: &OwnerScope,
         pagination: Pagination,
-        filter: ContactFilter,
+        mut filter: ContactFilter,
     ) -> Result<ResultSet<Contact>, ContactError> {
         require(scope, Capability::View)?;
         refuse_nul("tag", filter.tag.as_deref())?;
+        filter.q = filter
+            .q
+            .map(|q| q.trim().to_owned())
+            .filter(|q| !q.is_empty());
+        if let Some(q) = filter.q.as_deref() {
+            refuse_nul("q", [q])?;
+            if q.chars().count() > SEARCH_MAX_CHARS {
+                return Err(ContactError::SearchTooLong);
+            }
+        }
         let mut conn = self.pool.acquire().await?;
         Ok(ContactRepo::list(&mut conn, scope, pagination, filter).await?)
     }
@@ -435,6 +449,21 @@ impl ContactService {
         require(scope, Capability::View)?;
         let mut conn = self.pool.acquire().await?;
         Ok(ContactListRepo::list(&mut conn, scope, pagination).await?)
+    }
+
+    /// The lists one contact is in, by name.
+    ///
+    /// # Errors
+    ///
+    /// [`ContactError::NotFound`] when the owner has no such contact.
+    pub async fn lists_of(
+        &self,
+        scope: &OwnerScope,
+        contact: ContactId,
+    ) -> Result<Vec<ContactList>, ContactError> {
+        require(scope, Capability::View)?;
+        let mut conn = self.pool.acquire().await?;
+        Ok(ContactListRepo::for_contact(&mut conn, scope, contact).await?)
     }
 
     /// Adds contacts to a list; those already in it are skipped.

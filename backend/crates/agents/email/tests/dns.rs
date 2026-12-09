@@ -129,7 +129,8 @@ async fn check(lookup: FakeLookup, selector: Option<&str>) -> Vec<DomainFinding>
 fn finding(findings: &[DomainFinding], record: DomainRecord) -> (DomainStatus, String) {
     let found: Vec<_> = findings.iter().filter(|f| f.record == record).collect();
     assert_eq!(found.len(), 1, "one finding per record: {findings:?}");
-    (found[0].status, found[0].code.clone())
+    let code = serde_json::to_value(found[0].code).unwrap();
+    (found[0].status, code.as_str().unwrap().to_owned())
 }
 
 fn spf(findings: &[DomainFinding]) -> (DomainStatus, String) {

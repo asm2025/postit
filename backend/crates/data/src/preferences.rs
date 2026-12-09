@@ -66,9 +66,15 @@ pub struct PreferencesUpdate {
     pub comment_digest: Option<bool>,
     /// Whether the user's AI prompts are kept with their generations.
     pub store_ai_prompts: Option<bool>,
+    /// `true` records that setup is done, keeping the first time; `false` changes nothing
+    /// (setup is never reopened).
+    pub setup_completed: Option<bool>,
+    /// Whether the setup checklist is hidden.
+    pub checklist_dismissed: Option<bool>,
 }
 
 /// A user's settings, one row per user.
+#[allow(clippy::struct_excessive_bools)] // one independent switch per column
 #[derive(Debug, Clone)]
 pub struct UserPreferences {
     /// The user these preferences belong to.
@@ -89,8 +95,13 @@ pub struct UserPreferences {
     pub comment_digest: bool,
     /// When this user last received the comment digest.
     pub last_comment_digest_at: Option<DateTime<Utc>>,
+    /// When the user finished or skipped first-run setup.
+    pub setup_completed_at: Option<DateTime<Utc>>,
+    /// Whether the user hid the dashboard's setup checklist.
+    pub checklist_dismissed: bool,
 }
 
+#[allow(clippy::struct_excessive_bools)] // mirrors the columns
 struct Row {
     user_id: uuid::Uuid,
     email_notifications: bool,
@@ -101,6 +112,8 @@ struct Row {
     notification_switches: Value,
     comment_digest: bool,
     last_comment_digest_at: Option<DateTime<Utc>>,
+    setup_completed_at: Option<DateTime<Utc>>,
+    checklist_dismissed: bool,
 }
 
 impl TryFrom<Row> for UserPreferences {
@@ -118,6 +131,8 @@ impl TryFrom<Row> for UserPreferences {
                 .map_err(corrupt)?,
             comment_digest: row.comment_digest,
             last_comment_digest_at: row.last_comment_digest_at,
+            setup_completed_at: row.setup_completed_at,
+            checklist_dismissed: row.checklist_dismissed,
         })
     }
 }
@@ -156,7 +171,8 @@ impl UserPreferencesRepo {
             r#"INSERT INTO user_preferences (user_id, timezone, locale)
                VALUES ($1, $2, $3)
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
-                      notification_switches, comment_digest, last_comment_digest_at"#,
+                      notification_switches, comment_digest, last_comment_digest_at,
+                      setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             timezone,
             locale,
@@ -176,7 +192,8 @@ impl UserPreferencesRepo {
         let row = sqlx::query_as!(
             Row,
             r#"SELECT user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
-                      notification_switches, comment_digest, last_comment_digest_at
+                      notification_switches, comment_digest, last_comment_digest_at,
+                      setup_completed_at, checklist_dismissed
                FROM user_preferences WHERE user_id = $1"#,
             user_id.as_uuid(),
         )
@@ -202,7 +219,8 @@ impl UserPreferencesRepo {
                SET email_notifications = $2, timezone = $3, store_ai_prompts = $4
                WHERE user_id = $1
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
-                      notification_switches, comment_digest, last_comment_digest_at"#,
+                      notification_switches, comment_digest, last_comment_digest_at,
+                      setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             email_notifications,
             timezone,
@@ -229,7 +247,8 @@ impl UserPreferencesRepo {
             r#"UPDATE user_preferences SET locale = $2
                WHERE user_id = $1
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
-                      notification_switches, comment_digest, last_comment_digest_at"#,
+                      notification_switches, comment_digest, last_comment_digest_at,
+                      setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             locale,
         )
@@ -311,11 +330,16 @@ impl UserPreferencesRepo {
                    email_notifications = COALESCE($4, email_notifications),
                    notification_switches = COALESCE($5, notification_switches),
                    comment_digest = COALESCE($6, comment_digest),
-                   store_ai_prompts = COALESCE($7, store_ai_prompts)
+                   store_ai_prompts = COALESCE($7, store_ai_prompts),
+                   setup_completed_at = CASE WHEN $8::bool IS TRUE
+                                             THEN COALESCE(setup_completed_at, now())
+                                             ELSE setup_completed_at END,
+                   checklist_dismissed = COALESCE($9, checklist_dismissed)
                WHERE user_id = $1
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
                          last_approval_email_at,
-                         notification_switches, comment_digest, last_comment_digest_at"#,
+                         notification_switches, comment_digest, last_comment_digest_at,
+                      setup_completed_at, checklist_dismissed"#,
             user_id.as_uuid(),
             update.locale.as_deref(),
             update.timezone.as_deref(),
@@ -323,6 +347,8 @@ impl UserPreferencesRepo {
             switches,
             update.comment_digest,
             update.store_ai_prompts,
+            update.setup_completed,
+            update.checklist_dismissed,
         )
         .fetch_one(&mut *tx)
         .await?;

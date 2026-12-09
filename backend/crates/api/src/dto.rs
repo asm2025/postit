@@ -155,6 +155,7 @@ impl From<Locale> for LocaleDto {
 
 /// The caller's preferences.
 #[derive(Debug, Serialize, ToSchema)]
+#[allow(clippy::struct_excessive_bools)] // the wire shape: one switch per setting
 pub struct PreferencesDto {
     /// The language of the interface and of emails sent to the caller.
     pub locale: LocaleDto,
@@ -171,6 +172,10 @@ pub struct PreferencesDto {
     pub store_ai_prompts: bool,
     /// One entry per notification kind, critical kinds first.
     pub switches: Vec<KindSwitchDto>,
+    /// When the caller finished or skipped first-run setup; null until then. Never cleared.
+    pub setup_completed_at: Option<DateTime<Utc>>,
+    /// Whether the caller hid the dashboard's setup checklist.
+    pub checklist_dismissed: bool,
 }
 
 /// How one kind of notification reaches the caller.
@@ -214,6 +219,11 @@ pub struct UpdatePreferences {
     pub store_ai_prompts: Option<bool>,
     /// Per-kind changes, merged per kind: kinds not listed keep their choice.
     pub switches: Option<Vec<KindSwitchUpdate>>,
+    /// `true` records that first-run setup is done (idempotent: the first time stays);
+    /// `false` is rejected with `validation_failed`, since setup is never reopened.
+    pub setup_completed: Option<bool>,
+    /// Whether the setup checklist is hidden.
+    pub checklist_dismissed: Option<bool>,
 }
 
 /// What a client needs to start the OIDC sign-in.

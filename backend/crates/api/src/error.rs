@@ -656,6 +656,9 @@ impl From<postit_contacts::ContactError> for ApiError {
             E::InvalidName => {
                 Self::new(ErrorCode::ValidationFailed).with_extension("field", "name")
             }
+            E::SearchTooLong => Self::new(ErrorCode::ValidationFailed)
+                .with_extension("field", "q")
+                .with_detail("q must be at most 100 characters"),
             E::InvalidText { field } => Self::new(ErrorCode::ValidationFailed)
                 .with_extension("field", field)
                 .with_detail("the value holds a NUL character"),

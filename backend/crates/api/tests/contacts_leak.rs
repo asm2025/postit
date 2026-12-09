@@ -115,7 +115,13 @@ async fn contacts_leak(pool: PgPool) {
 
     for (method, path, body) in [
         (Method::GET, "/api/v1/contacts".to_owned(), None),
+        (
+            Method::GET,
+            "/api/v1/contacts?q=secret.ada".to_owned(),
+            None,
+        ),
         (Method::GET, format!("/api/v1/contacts/{id}"), None),
+        (Method::GET, format!("/api/v1/contacts/{id}/lists"), None),
         (
             Method::PATCH,
             format!("/api/v1/contacts/{id}"),

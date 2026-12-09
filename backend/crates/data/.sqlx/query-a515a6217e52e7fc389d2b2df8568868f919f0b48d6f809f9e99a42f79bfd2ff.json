@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE user_preferences SET locale = $2\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,\n                      notification_switches, comment_digest, last_comment_digest_at",
+  "query": "INSERT INTO user_preferences (user_id, timezone, locale)\n               VALUES ($1, $2, $3)\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,\n                      notification_switches, comment_digest, last_comment_digest_at,\n                      setup_completed_at, checklist_dismissed",
   "describe": {
     "columns": [
       {
@@ -101,11 +101,34 @@
             "name": "last_comment_digest_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "setup_completed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "setup_completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "checklist_dismissed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "checklist_dismissed"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
+        "Text",
         "Text"
       ]
     },
@@ -118,8 +141,10 @@
       true,
       false,
       false,
-      true
+      true,
+      true,
+      false
     ]
   },
-  "hash": "f20c427e99c0b2568d6224e527c8538f640fcddc1f73db95fd0f491ba3a1697b"
+  "hash": "a515a6217e52e7fc389d2b2df8568868f919f0b48d6f809f9e99a42f79bfd2ff"
 }

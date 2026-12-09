@@ -1197,8 +1197,8 @@ export interface paths {
          * The owner's contacts, oldest first, narrowed by list, tag, or status.
          * @description # Errors
          *
-         *     422 for invalid paging or filters (`validation_failed` with `field` `tag` for a tag holding a
-         *     NUL character).
+         *     422 for invalid paging or filters (`validation_failed` with `field` `tag` or `q` for a value
+         *     holding a NUL character, and `q` for search text over 100 characters).
          */
         get: operations["list_contacts"];
         put?: never;
@@ -1338,6 +1338,28 @@ export interface paths {
          *     text value that holds a NUL character).
          */
         patch: operations["update_contact"];
+        trace?: never;
+    };
+    "/api/v1/contacts/{id}/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lists one contact is in, by name. Needs `view`.
+         * @description # Errors
+         *
+         *     404 when the owner has no such contact.
+         */
+        get: operations["list_contact_lists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/delegations": {
@@ -1591,8 +1613,8 @@ export interface paths {
          * Changes the caller's preferences. Reachable while the account is still pending approval.
          * @description # Errors
          *
-         *     Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone or
-         *     an email switch on a kind that is never emailed.
+         *     Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone,
+         *     `setup_completed: false`, or an email switch on a kind that is never emailed.
          */
         put: operations["put_preferences"];
         post?: never;
@@ -3491,13 +3513,16 @@ export interface components {
             /** @description The import options, as JSON. Must come first. */
             options: components["schemas"]["ImportOptions"];
         };
+        /**
+         * @description Why an import did not turn a file row into a contact. A stable code, never an address;
+         *     clients keep one message per code.
+         * @enum {string}
+         */
+        ContactImportRejectionCode: "row_malformed" | "email_invalid" | "consent_missing" | "consent_at_invalid" | "duplicate_in_file" | "contact_limit_exceeded";
         /** @description A row an import did not turn into a contact. */
         ContactImportRejectionDto: {
-            /**
-             * @description Why: `email_invalid`, `consent_missing`, `consent_at_invalid`, `row_malformed`,
-             *     `duplicate_in_file`, or `contact_limit_exceeded`.
-             */
-            code: string;
+            /** @description Why the row was rejected. */
+            code: components["schemas"]["ContactImportRejectionCode"];
             /**
              * Format: int64
              * @description The row's position in the file; the header is row 1.
@@ -3901,13 +3926,18 @@ export interface components {
         };
         /** @description One result of a sender-domain check. Clients translate it by `code`. */
         DomainFinding: {
-            /** @description A short fixed code naming the finding, such as `spf_missing`. */
-            code: string;
+            /** @description A fixed code naming the finding, such as `spf_missing`. */
+            code: components["schemas"]["DomainFindingCode"];
             /** @description Which record. */
             record: components["schemas"]["DomainRecord"];
             /** @description How it looks. */
             status: components["schemas"]["DomainStatus"];
         };
+        /**
+         * @description The fixed code of a [`DomainFinding`]. Clients keep one message per code.
+         * @enum {string}
+         */
+        DomainFindingCode: "spf_ok" | "spf_missing" | "spf_weak" | "spf_unknown" | "dkim_ok" | "dkim_missing" | "dkim_unknown" | "dmarc_ok" | "dmarc_missing" | "dmarc_weak" | "dmarc_unknown";
         /**
          * @description Which sender-domain DNS record a finding is about.
          * @enum {string}
@@ -5255,12 +5285,19 @@ export interface components {
         };
         /** @description The caller's preferences. */
         PreferencesDto: {
+            /** @description Whether the caller hid the dashboard's setup checklist. */
+            checklist_dismissed: boolean;
             /** @description Whether comment notifications are emailed as a daily digest. */
             comment_digest: boolean;
             /** @description The master switch for emails about activity. */
             email_notifications: boolean;
             /** @description The language of the interface and of emails sent to the caller. */
             locale: components["schemas"]["LocaleDto"];
+            /**
+             * Format: date-time
+             * @description When the caller finished or skipped first-run setup; null until then. Never cleared.
+             */
+            setup_completed_at?: string | null;
             /**
              * @description Whether the caller's AI prompts are kept with their generations, so the generation
              *     history shows them (for 30 days by default). Off unless the caller turns it on; a
@@ -5935,11 +5972,18 @@ export interface components {
          *     stored value.
          */
         UpdatePreferences: {
+            /** @description Whether the setup checklist is hidden. */
+            checklist_dismissed?: boolean | null;
             /** @description Whether comment notifications are emailed as a daily digest. */
             comment_digest?: boolean | null;
             /** @description The master switch for emails about activity. */
             email_notifications?: boolean | null;
             locale?: components["schemas"]["LocaleDto"] | null;
+            /**
+             * @description `true` records that first-run setup is done (idempotent: the first time stays);
+             *     `false` is rejected with `validation_failed`, since setup is never reopened.
+             */
+            setup_completed?: boolean | null;
             /** @description Whether the caller's AI prompts are kept with their generations. */
             store_ai_prompts?: boolean | null;
             /** @description Per-kind changes, merged per kind: kinds not listed keep their choice. */
@@ -12910,6 +12954,12 @@ export interface operations {
                 tag?: string;
                 /** @description Only contacts with this status. */
                 status?: components["schemas"]["ContactStatusDto"];
+                /**
+                 * @description Only contacts whose email, first name, or last name contains this text, ignoring
+                 *     case (`%` and `_` match themselves). Trimmed; blank is no filter; at most 100
+                 *     characters.
+                 */
+                q?: string;
                 /** @description 1-based page number (default 1). */
                 page?: number;
                 /** @description Items per page, 1-100 (default 20). */
@@ -13545,6 +13595,74 @@ export interface operations {
             };
             /** @description `validation_failed`; `field` is `consent_source` for a blank one, or the text value holding a NUL character */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `rate_limited`; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_contact_lists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Contact ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactListDto"][];
+                };
+            };
+            /** @description No valid bearer token (`unauthenticated`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `account_disabled`, `account_pending`, or `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15075,7 +15193,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `validation_failed` (invalid time zone, or an email switch on a kind that is never emailed) */
+            /** @description `validation_failed` (invalid time zone, `setup_completed: false`, or an email switch on a kind that is never emailed) */
             422: {
                 headers: {
                     [name: string]: unknown;

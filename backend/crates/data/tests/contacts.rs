@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use emixdb::dto::Pagination;
-use postit_core::{ContactId, ContactImportId, ContactListId};
+use postit_core::{ContactId, ContactImportId, ContactImportRejectionCode, ContactListId};
 use postit_data::contacts::{
     ContactChanges, ContactFilter, ContactImportRepo, ContactListRepo, ContactRepo, ContactStatus,
     ContactUpsert, ImportRejection, ImportStatus, NewContact, StagedRow, Suppression,
@@ -574,7 +574,7 @@ async fn contact_import_records_counts_without_addresses(pool: PgPool) {
     }
     let reject = ImportRejection {
         row_no: 3,
-        code: "invalid_email",
+        code: ContactImportRejectionCode::EmailInvalid,
     };
     ContactImportRepo::progress(&mut c, who.owner.owner, id, 9, &[reject])
         .await
@@ -586,7 +586,7 @@ async fn contact_import_records_counts_without_addresses(pool: PgPool) {
     assert_eq!((done.rows_ok, done.rows_rejected), (9, 1));
     assert_eq!(
         done.report,
-        json!({"entries": [{"row": 3, "code": "invalid_email"}], "totals": {"invalid_email": 1}})
+        json!({"entries": [{"row": 3, "code": "email_invalid"}], "totals": {"email_invalid": 1}})
     );
     assert!(matches!(
         ContactImportRepo::complete(&mut c, who.owner.owner, id).await,
@@ -1193,7 +1193,7 @@ fn staged(row_no: i32) -> StagedRow {
     }
 }
 
-fn rejects(from: i32, to: i32, code: &'static str) -> Vec<ImportRejection> {
+fn rejects(from: i32, to: i32, code: ContactImportRejectionCode) -> Vec<ImportRejection> {
     (from..=to)
         .map(|row_no| ImportRejection { row_no, code })
         .collect()
@@ -1272,12 +1272,24 @@ async fn progress_appends_and_caps_report_at_1000(pool: PgPool) {
     let id = new_import(&pool, &who).await;
     let mut c = pool.acquire().await.unwrap();
 
-    ContactImportRepo::progress(&mut c, owner, id, 4, &rejects(1, 3, "invalid_email"))
-        .await
-        .unwrap();
-    ContactImportRepo::progress(&mut c, owner, id, 2, &rejects(4, 4, "duplicate_in_file"))
-        .await
-        .unwrap();
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        4,
+        &rejects(1, 3, ContactImportRejectionCode::EmailInvalid),
+    )
+    .await
+    .unwrap();
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        2,
+        &rejects(4, 4, ContactImportRejectionCode::DuplicateInFile),
+    )
+    .await
+    .unwrap();
     let got = ContactImportRepo::get(&mut c, &who.owner, id)
         .await
         .unwrap();
@@ -1289,17 +1301,57 @@ async fn progress_appends_and_caps_report_at_1000(pool: PgPool) {
     );
     assert_eq!(
         got.report["totals"],
-        json!({"invalid_email": 3, "duplicate_in_file": 1})
+        json!({"email_invalid": 3, "duplicate_in_file": 1})
     );
 
-    ContactImportRepo::progress(&mut c, owner, id, 0, &rejects(5, 1004, "invalid_email"))
-        .await
-        .unwrap();
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        0,
+        &rejects(5, 1004, ContactImportRejectionCode::EmailInvalid),
+    )
+    .await
+    .unwrap();
     let got = ContactImportRepo::get(&mut c, &who.owner, id)
         .await
         .unwrap();
     assert_eq!(got.report["entries"].as_array().unwrap().len(), 1000);
     assert_eq!(got.rows_rejected, 1004);
+}
+
+#[sqlx::test]
+async fn rejection_codes_round_trip(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let who = callers(&pool, owner, &[]).await;
+    let id = new_import(&pool, &who).await;
+    let mut c = pool.acquire().await.unwrap();
+    let all: Vec<ImportRejection> = ContactImportRejectionCode::ALL
+        .iter()
+        .zip(1..)
+        .map(|(code, row_no)| ImportRejection {
+            row_no,
+            code: *code,
+        })
+        .collect();
+    ContactImportRepo::progress(&mut c, owner, id, 0, &all)
+        .await
+        .unwrap();
+    let got = ContactImportRepo::get(&mut c, &who.owner, id)
+        .await
+        .unwrap();
+    let read: Vec<ContactImportRejectionCode> = got.report["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| serde_json::from_value(entry["code"].clone()).unwrap())
+        .collect();
+    assert_eq!(read, ContactImportRejectionCode::ALL);
+    for code in ContactImportRejectionCode::ALL {
+        assert_eq!(got.report["totals"][code.as_str()], 1, "{code:?}");
+        assert_eq!(serde_json::to_value(code).unwrap(), json!(code.as_str()));
+    }
+    assert!(serde_json::from_value::<ContactImportRejectionCode>(json!("suppressed")).is_err());
 }
 
 #[sqlx::test]
@@ -1309,22 +1361,40 @@ async fn progress_totals_keep_counting_past_1000(pool: PgPool) {
     let id = new_import(&pool, &who).await;
     let mut c = pool.acquire().await.unwrap();
 
-    ContactImportRepo::progress(&mut c, owner, id, 0, &rejects(1, 1000, "invalid_email"))
-        .await
-        .unwrap();
-    ContactImportRepo::progress(&mut c, owner, id, 0, &rejects(1001, 1500, "invalid_email"))
-        .await
-        .unwrap();
-    ContactImportRepo::progress(&mut c, owner, id, 0, &rejects(1501, 1502, "suppressed"))
-        .await
-        .unwrap();
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        0,
+        &rejects(1, 1000, ContactImportRejectionCode::EmailInvalid),
+    )
+    .await
+    .unwrap();
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        0,
+        &rejects(1001, 1500, ContactImportRejectionCode::EmailInvalid),
+    )
+    .await
+    .unwrap();
+    ContactImportRepo::progress(
+        &mut c,
+        owner,
+        id,
+        0,
+        &rejects(1501, 1502, ContactImportRejectionCode::ConsentMissing),
+    )
+    .await
+    .unwrap();
     let got = ContactImportRepo::get(&mut c, &who.owner, id)
         .await
         .unwrap();
     assert_eq!(got.report["entries"].as_array().unwrap().len(), 1000);
     assert_eq!(got.report["entries"][999]["row"], 1000);
-    assert_eq!(got.report["totals"]["invalid_email"], 1500);
-    assert_eq!(got.report["totals"]["suppressed"], 2);
+    assert_eq!(got.report["totals"]["email_invalid"], 1500);
+    assert_eq!(got.report["totals"]["consent_missing"], 2);
     assert_eq!(got.rows_rejected, 1502);
 }
 
@@ -1517,4 +1587,214 @@ async fn deleting_owner_cascades_staged_rows(pool: PgPool) {
         .unwrap();
     assert_eq!(staged_count(&pool, id).await, 0);
     assert_eq!(staged_count(&pool, kept).await, 1);
+}
+
+async fn named(
+    c: &mut sqlx::PgConnection,
+    scope: &OwnerScope,
+    email: &str,
+    first: Option<&str>,
+    last: Option<&str>,
+) -> ContactId {
+    let mut contact = new_contact(email);
+    contact.first_name = first.map(str::to_owned);
+    contact.last_name = last.map(str::to_owned);
+    ContactRepo::upsert(c, scope, KEY, contact)
+        .await
+        .unwrap()
+        .contact()
+        .id
+}
+
+async fn search(pool: &PgPool, scope: &OwnerScope, q: &str) -> Vec<ContactId> {
+    ids(
+        pool,
+        scope,
+        ContactFilter {
+            q: Some(q.to_owned()),
+            ..ContactFilter::default()
+        },
+    )
+    .await
+    .1
+}
+
+#[sqlx::test]
+async fn search_matches_email_and_names_case_insensitively(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let who = callers(&pool, owner, &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    let ada = named(
+        &mut c,
+        &who.owner,
+        "ada@bakery.example",
+        Some("Ada"),
+        Some("Lovelace"),
+    )
+    .await;
+    let grace = named(
+        &mut c,
+        &who.owner,
+        "g@navy.example",
+        Some("Grace"),
+        Some("Hopper"),
+    )
+    .await;
+
+    assert_eq!(search(&pool, &who.owner, "BAKERY").await, vec![ada]);
+    assert_eq!(search(&pool, &who.owner, "lovel").await, vec![ada]);
+    assert_eq!(search(&pool, &who.owner, "GRACE").await, vec![grace]);
+    assert_eq!(search(&pool, &who.owner, "hopp").await, vec![grace]);
+    assert_eq!(search(&pool, &who.owner, "example").await, vec![ada, grace]);
+    assert!(search(&pool, &who.owner, "nobody").await.is_empty());
+    // The count follows the filter.
+    let (total, _) = ids(
+        &pool,
+        &who.owner,
+        ContactFilter {
+            q: Some("grace".to_owned()),
+            ..ContactFilter::default()
+        },
+    )
+    .await;
+    assert_eq!(total, 1);
+    // Another owner's contacts never match.
+    assert!(search(&pool, &who.stranger, "bakery").await.is_empty());
+}
+
+#[sqlx::test]
+async fn search_treats_percent_and_underscore_literally(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let who = callers(&pool, owner, &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    let percent = named(&mut c, &who.owner, "p@example.com", Some("100%"), None).await;
+    let under = named(&mut c, &who.owner, "u@example.com", Some("a_b"), None).await;
+    let slash = named(&mut c, &who.owner, "s@example.com", Some("c\\d"), None).await;
+    named(
+        &mut c,
+        &who.owner,
+        "x@example.com",
+        Some("axb"),
+        Some("1000"),
+    )
+    .await;
+
+    assert_eq!(search(&pool, &who.owner, "%").await, vec![percent]);
+    assert_eq!(search(&pool, &who.owner, "100%").await, vec![percent]);
+    assert_eq!(search(&pool, &who.owner, "_").await, vec![under]);
+    assert_eq!(search(&pool, &who.owner, "a_b").await, vec![under]);
+    assert_eq!(search(&pool, &who.owner, "\\").await, vec![slash]);
+}
+
+#[sqlx::test]
+async fn search_combines_with_list_and_status(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let who = callers(&pool, owner, &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    let in_list = named(&mut c, &who.owner, "a1@example.com", Some("Ann"), None).await;
+    let bounced = named(&mut c, &who.owner, "a2@example.com", Some("Ann"), None).await;
+    let outside = named(&mut c, &who.owner, "a3@example.com", Some("Ann"), None).await;
+    named(&mut c, &who.owner, "b1@example.com", Some("Bea"), None).await;
+    let list = ContactListRepo::create(&mut c, &who.owner, list_id(), "News")
+        .await
+        .unwrap();
+    ContactListRepo::add_members(&mut c, &who.owner, list.id, &[in_list, bounced])
+        .await
+        .unwrap();
+    SuppressionRepo::add(
+        &mut c,
+        &who.owner,
+        KEY,
+        "a2@example.com",
+        SuppressionReason::Bounced,
+    )
+    .await
+    .unwrap();
+
+    let with = |filter: ContactFilter| ids(&pool, &who.owner, filter);
+    let (_, in_news) = with(ContactFilter {
+        q: Some("ann".to_owned()),
+        list_id: Some(list.id),
+        ..ContactFilter::default()
+    })
+    .await;
+    assert_eq!(in_news, vec![in_list, bounced]);
+    let (_, bounced_ann) = with(ContactFilter {
+        q: Some("ann".to_owned()),
+        list_id: Some(list.id),
+        status: Some(ContactStatus::Bounced),
+        ..ContactFilter::default()
+    })
+    .await;
+    assert_eq!(bounced_ann, vec![bounced]);
+    let (_, all_ann) = with(ContactFilter {
+        q: Some("ann".to_owned()),
+        ..ContactFilter::default()
+    })
+    .await;
+    assert_eq!(all_ann, vec![in_list, bounced, outside]);
+}
+
+#[sqlx::test]
+async fn for_contact_lists_its_lists_by_name(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let who = callers(&pool, owner, &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    let bob = named(&mut c, &who.owner, "bob@example.com", Some("Bob"), None).await;
+    let zed = ContactListRepo::create(&mut c, &who.owner, list_id(), "Zed")
+        .await
+        .unwrap();
+    let alpha = ContactListRepo::create(&mut c, &who.owner, list_id(), "Alpha")
+        .await
+        .unwrap();
+    let other = ContactListRepo::create(&mut c, &who.owner, list_id(), "Other")
+        .await
+        .unwrap();
+    ContactListRepo::add_members(&mut c, &who.owner, zed.id, &[bob])
+        .await
+        .unwrap();
+    ContactListRepo::add_members(&mut c, &who.owner, alpha.id, &[bob])
+        .await
+        .unwrap();
+
+    let lists = ContactListRepo::for_contact(&mut c, &who.view, bob)
+        .await
+        .unwrap();
+    assert_eq!(
+        lists.iter().map(|l| l.id).collect::<Vec<_>>(),
+        vec![alpha.id, zed.id]
+    );
+    assert_eq!(lists[0].members, 1);
+    assert!(lists.iter().all(|l| l.id != other.id));
+
+    let loner = named(&mut c, &who.owner, "loner@example.com", None, None).await;
+    assert!(
+        ContactListRepo::for_contact(&mut c, &who.owner, loner)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test]
+async fn for_contact_is_owner_scoped(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    let who = callers(&pool, owner, &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    let bob = named(&mut c, &who.owner, "bob@example.com", Some("Bob"), None).await;
+    let list = ContactListRepo::create(&mut c, &who.owner, list_id(), "News")
+        .await
+        .unwrap();
+    ContactListRepo::add_members(&mut c, &who.owner, list.id, &[bob])
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        ContactListRepo::for_contact(&mut c, &who.stranger, bob).await,
+        Err(DataError::NotFound)
+    ));
+    assert!(matches!(
+        ContactListRepo::for_contact(&mut c, &who.owner, contact_id()).await,
+        Err(DataError::NotFound)
+    ));
 }

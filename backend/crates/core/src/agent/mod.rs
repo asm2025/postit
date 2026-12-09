@@ -14,8 +14,8 @@ mod registry;
 
 pub use capability::{
     Commenter, DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender,
-    DomainFinding, DomainRecord, DomainStatus, InboxReader, MetricsReader, NativeScheduler,
-    RemoteTarget, SenderDomainCheck, TEST_SEND_ID, is_dkim_selector,
+    DomainFinding, DomainFindingCode, DomainRecord, DomainStatus, InboxReader, MetricsReader,
+    NativeScheduler, RemoteTarget, SenderDomainCheck, TEST_SEND_ID, is_dkim_selector,
 };
 pub use client::{
     Agent, AgentClient, PublishMode, PublishProgress, PublishRequest, ReconcileRequest,
@@ -464,11 +464,11 @@ mod tests {
         let finding = DomainFinding {
             record: DomainRecord::Dmarc,
             status: DomainStatus::Weak,
-            code: "dmarc_policy_none".to_owned(),
+            code: DomainFindingCode::DmarcWeak,
         };
         assert_eq!(
             serde_json::to_value(&finding).unwrap(),
-            serde_json::json!({"record": "dmarc", "status": "weak", "code": "dmarc_policy_none"})
+            serde_json::json!({"record": "dmarc", "status": "weak", "code": "dmarc_weak"})
         );
         assert_eq!(
             serde_json::to_value(Capability::SenderDomainCheck).unwrap(),

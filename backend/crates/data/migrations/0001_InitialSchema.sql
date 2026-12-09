@@ -53,7 +53,11 @@ CREATE TABLE user_preferences (
     -- Per-kind overrides: { "<kind>": { "push": bool, "email": bool } }.
     notification_switches JSONB NOT NULL DEFAULT '{}'::jsonb,
     comment_digest BOOLEAN NOT NULL DEFAULT FALSE,
-    last_comment_digest_at TIMESTAMPTZ
+    last_comment_digest_at TIMESTAMPTZ,
+    -- When the user finished or skipped first-run setup; never cleared.
+    setup_completed_at TIMESTAMPTZ,
+    -- Whether the user hid the dashboard's setup checklist.
+    checklist_dismissed BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 -- from 0005_idempotency_keys.sql

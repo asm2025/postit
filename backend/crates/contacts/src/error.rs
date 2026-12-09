@@ -36,6 +36,9 @@ pub enum ContactError {
         /// The input the value came in.
         field: &'static str,
     },
+    /// The search text is longer than [`SEARCH_MAX_CHARS`](crate::SEARCH_MAX_CHARS).
+    #[error("the search text is too long")]
+    SearchTooLong,
     /// The contact, list, or suppression does not exist for this owner.
     #[error("not found")]
     NotFound,

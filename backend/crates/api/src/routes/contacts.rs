@@ -71,6 +71,10 @@ pub struct ContactListQuery {
     pub tag: Option<String>,
     /// Only contacts with this status.
     pub status: Option<ContactStatusDto>,
+    /// Only contacts whose email, first name, or last name contains this text, ignoring
+    /// case (`%` and `_` match themselves). Trimmed; blank is no filter; at most 100
+    /// characters.
+    pub q: Option<String>,
     /// 1-based page number (default 1).
     pub page: Option<u64>,
     /// Items per page, 1-100 (default 20).
@@ -90,8 +94,8 @@ pub struct ExportQuery {
 ///
 /// # Errors
 ///
-/// 422 for invalid paging or filters (`validation_failed` with `field` `tag` for a tag holding a
-/// NUL character).
+/// 422 for invalid paging or filters (`validation_failed` with `field` `tag` or `q` for a value
+/// holding a NUL character, and `q` for search text over 100 characters).
 #[utoipa::path(get, path = "/api/v1/contacts", operation_id = "list_contacts", tag = "contacts", security(("oidc" = [])),
     params(ContactListQuery),
     responses((status = 200, body = Page<ContactDto>), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, or `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to)", body = ProblemDetails, content_type = "application/problem+json"), (status = 422, description = "`validation_failed`", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json")))]
@@ -109,6 +113,7 @@ pub async fn list(
         list_id: q.list_id.map(ContactListId::from_uuid),
         tag: q.tag,
         status: q.status.map(Into::into),
+        q: q.q,
     };
     let set = state.contacts.list(&scope, pagination, filter).await?;
     Ok(Json(Page::new(
@@ -156,6 +161,26 @@ pub async fn get(
 ) -> Result<Json<ContactDto>, ApiError> {
     let contact = state.contacts.get(&scope, ContactId::from_uuid(id)).await?;
     Ok(Json(contact.into()))
+}
+
+/// The lists one contact is in, by name. Needs `view`.
+///
+/// # Errors
+///
+/// 404 when the owner has no such contact.
+#[utoipa::path(get, path = "/api/v1/contacts/{id}/lists", operation_id = "list_contact_lists", tag = "contacts", security(("oidc" = [])),
+    params(("id" = Uuid, Path, description = "Contact ID")),
+    responses((status = 200, body = Vec<ContactListDto>), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled`, `account_pending`, or `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to)", body = ProblemDetails, content_type = "application/problem+json"), (status = 404, description = "`not_found`", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json")))]
+pub async fn contact_lists(
+    State(state): State<AppState>,
+    Scope(scope): Scope,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<Vec<ContactListDto>>, ApiError> {
+    let lists = state
+        .contacts
+        .lists_of(&scope, ContactId::from_uuid(id))
+        .await?;
+    Ok(Json(lists.into_iter().map(ContactListDto::from).collect()))
 }
 
 /// Changes a contact. The address never changes (an `email` member is refused). `status`

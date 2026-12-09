@@ -273,3 +273,26 @@ fn schemas_match_wire_format() {
     let descriptor = find("AgentDescriptor");
     assert!(descriptor["properties"].get("icon_png").is_none());
 }
+
+#[test]
+fn finding_codes_are_snake_case() {
+    use postit_core::DomainFindingCode as Code;
+    let all = [
+        (Code::SpfOk, "spf_ok"),
+        (Code::SpfMissing, "spf_missing"),
+        (Code::SpfWeak, "spf_weak"),
+        (Code::SpfUnknown, "spf_unknown"),
+        (Code::DkimOk, "dkim_ok"),
+        (Code::DkimMissing, "dkim_missing"),
+        (Code::DkimUnknown, "dkim_unknown"),
+        (Code::DmarcOk, "dmarc_ok"),
+        (Code::DmarcMissing, "dmarc_missing"),
+        (Code::DmarcWeak, "dmarc_weak"),
+        (Code::DmarcUnknown, "dmarc_unknown"),
+    ];
+    for (code, wire) in all {
+        assert_eq!(serde_json::to_value(code).unwrap(), json!(wire));
+        assert_eq!(serde_json::from_value::<Code>(json!(wire)).unwrap(), code);
+    }
+    assert!(serde_json::from_value::<Code>(json!("dmarc_policy_none")).is_err());
+}

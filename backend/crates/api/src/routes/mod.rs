@@ -191,6 +191,7 @@ pub fn v1_router() -> Router<AppState> {
                 .patch(contacts::update)
                 .delete(contacts::delete),
         )
+        .route("/contacts/{id}/lists", get(contacts::contact_lists))
         .route("/contacts/imports/{id}", get(contacts::get_import))
         .route(
             "/contact-lists",

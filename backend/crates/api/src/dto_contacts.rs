@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use postit_contacts::{ContactPatch, ImportOptions, NewContactInput, SettableStatus};
+use postit_core::ContactImportRejectionCode;
 use postit_data::contacts::{
     Contact, ContactImport, ContactList, ContactStatus, ImportStatus, Suppression,
     SuppressionReason,
@@ -327,9 +328,8 @@ impl From<ImportStatus> for ContactImportStatusDto {
 pub struct ContactImportRejectionDto {
     /// The row's position in the file; the header is row 1.
     pub row: i64,
-    /// Why: `email_invalid`, `consent_missing`, `consent_at_invalid`, `row_malformed`,
-    /// `duplicate_in_file`, or `contact_limit_exceeded`.
-    pub code: String,
+    /// Why the row was rejected.
+    pub code: ContactImportRejectionCode,
 }
 
 /// Which rows were rejected and why. Row numbers and codes only, never an address.

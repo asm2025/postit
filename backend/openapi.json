@@ -11067,7 +11067,7 @@
           "contacts"
         ],
         "summary": "The owner's contacts, oldest first, narrowed by list, tag, or status.",
-        "description": "# Errors\n\n422 for invalid paging or filters (`validation_failed` with `field` `tag` for a tag holding a\nNUL character).",
+        "description": "# Errors\n\n422 for invalid paging or filters (`validation_failed` with `field` `tag` or `q` for a value\nholding a NUL character, and `q` for search text over 100 characters).",
         "operationId": "list_contacts",
         "parameters": [
           {
@@ -11096,6 +11096,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ContactStatusDto"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only contacts whose email, first name, or last name contains this text, ignoring\ncase (`%` and `_` match themselves). Trimmed; blank is no filter; at most 100\ncharacters.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -11920,6 +11929,98 @@
           },
           "422": {
             "description": "`validation_failed`; `field` is `consent_source` for a blank one, or the text value holding a NUL character",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oidc": []
+          }
+        ]
+      }
+    },
+    "/api/v1/contacts/{id}/lists": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "The lists one contact is in, by name. Needs `view`.",
+        "description": "# Errors\n\n404 when the owner has no such contact.",
+        "operationId": "list_contact_lists",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Contact ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactListDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token (`unauthenticated`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`account_disabled`, `account_pending`, or `delegation_invalid` (`X-Postit-Act-As` names no workspace the caller holds a live grant to)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14403,7 +14504,7 @@
           "me"
         ],
         "summary": "Changes the caller's preferences. Reachable while the account is still pending approval.",
-        "description": "# Errors\n\nReturns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone or\nan email switch on a kind that is never emailed.",
+        "description": "# Errors\n\nReturns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone,\n`setup_completed: false`, or an email switch on a kind that is never emailed.",
         "operationId": "put_preferences",
         "requestBody": {
           "content": {
@@ -14447,7 +14548,7 @@
             }
           },
           "422": {
-            "description": "`validation_failed` (invalid time zone, or an email switch on a kind that is never emailed)",
+            "description": "`validation_failed` (invalid time zone, `setup_completed: false`, or an email switch on a kind that is never emailed)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27497,6 +27598,18 @@
           }
         }
       },
+      "ContactImportRejectionCode": {
+        "type": "string",
+        "description": "Why an import did not turn a file row into a contact. A stable code, never an address;\nclients keep one message per code.",
+        "enum": [
+          "row_malformed",
+          "email_invalid",
+          "consent_missing",
+          "consent_at_invalid",
+          "duplicate_in_file",
+          "contact_limit_exceeded"
+        ]
+      },
       "ContactImportRejectionDto": {
         "type": "object",
         "description": "A row an import did not turn into a contact.",
@@ -27506,8 +27619,8 @@
         ],
         "properties": {
           "code": {
-            "type": "string",
-            "description": "Why: `email_invalid`, `consent_missing`, `consent_at_invalid`, `row_malformed`,\n`duplicate_in_file`, or `contact_limit_exceeded`."
+            "$ref": "#/components/schemas/ContactImportRejectionCode",
+            "description": "Why the row was rejected."
           },
           "row": {
             "type": "integer",
@@ -28356,8 +28469,8 @@
         ],
         "properties": {
           "code": {
-            "type": "string",
-            "description": "A short fixed code naming the finding, such as `spf_missing`."
+            "$ref": "#/components/schemas/DomainFindingCode",
+            "description": "A fixed code naming the finding, such as `spf_missing`."
           },
           "record": {
             "$ref": "#/components/schemas/DomainRecord",
@@ -28368,6 +28481,23 @@
             "description": "How it looks."
           }
         }
+      },
+      "DomainFindingCode": {
+        "type": "string",
+        "description": "The fixed code of a [`DomainFinding`]. Clients keep one message per code.",
+        "enum": [
+          "spf_ok",
+          "spf_missing",
+          "spf_weak",
+          "spf_unknown",
+          "dkim_ok",
+          "dkim_missing",
+          "dkim_unknown",
+          "dmarc_ok",
+          "dmarc_missing",
+          "dmarc_weak",
+          "dmarc_unknown"
+        ]
       },
       "DomainRecord": {
         "type": "string",
@@ -31279,9 +31409,14 @@
           "email_notifications",
           "comment_digest",
           "store_ai_prompts",
-          "switches"
+          "switches",
+          "checklist_dismissed"
         ],
         "properties": {
+          "checklist_dismissed": {
+            "type": "boolean",
+            "description": "Whether the caller hid the dashboard's setup checklist."
+          },
           "comment_digest": {
             "type": "boolean",
             "description": "Whether comment notifications are emailed as a daily digest."
@@ -31293,6 +31428,14 @@
           "locale": {
             "$ref": "#/components/schemas/LocaleDto",
             "description": "The language of the interface and of emails sent to the caller."
+          },
+          "setup_completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the caller finished or skipped first-run setup; null until then. Never cleared."
           },
           "store_ai_prompts": {
             "type": "boolean",
@@ -32689,6 +32832,13 @@
         "type": "object",
         "description": "Changes the caller's preferences. Every field is optional; null or absent leaves the\nstored value.",
         "properties": {
+          "checklist_dismissed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the setup checklist is hidden."
+          },
           "comment_digest": {
             "type": [
               "boolean",
@@ -32713,6 +32863,13 @@
                 "type": "null"
               }
             ]
+          },
+          "setup_completed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` records that first-run setup is done (idempotent: the first time stays);\n`false` is rejected with `validation_failed`, since setup is never reopened."
           },
           "store_ai_prompts": {
             "type": [

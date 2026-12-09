@@ -19,6 +19,8 @@ mod service;
 pub use error::ContactError;
 pub use import::{ColumnMap, ImportOptions};
 pub use jobs::{ContactImportJob, EmailEventApply};
+pub use postit_core::ContactImportRejectionCode;
 pub use service::{
-    ContactPatch, ContactService, ContactsDeps, NewContactInput, SettableStatus, parse_address,
+    ContactPatch, ContactService, ContactsDeps, NewContactInput, SEARCH_MAX_CHARS, SettableStatus,
+    parse_address,
 };

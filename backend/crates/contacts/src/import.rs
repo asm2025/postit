@@ -13,7 +13,7 @@ use std::task::{Context, Poll};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use csv_async::{AsyncReader, AsyncReaderBuilder, ErrorKind, StringRecord, Trim};
-use postit_core::{ContactId, ContactImportId, ContactListId, UserId};
+use postit_core::{ContactId, ContactImportId, ContactImportRejectionCode, ContactListId, UserId};
 use postit_data::audit::{AuditEvent, AuditEventKind};
 use postit_data::contacts::{
     ContactImport, ContactImportRepo, ContactListRepo, ContactRepo, ContactUpsert, ImportRejection,
@@ -265,10 +265,10 @@ fn parse_row(
     record: &StringRecord,
     key: &[u8],
     seen: &mut HashSet<[u8; 32]>,
-) -> Result<Value, &'static str> {
+) -> Result<Value, ContactImportRejectionCode> {
     // A NUL cannot be stored, so a row holding one, in any cell, is refused before it is staged.
     if record.len() != columns.width || record.iter().any(has_nul) {
-        return Err("row_malformed");
+        return Err(ContactImportRejectionCode::RowMalformed);
     }
     // A blank cell is `None`, so an existing contact keeps its value.
     let cell = |index: usize| {
@@ -280,14 +280,15 @@ fn parse_row(
     let email = cell(columns.email)
         .as_deref()
         .and_then(parse_address)
-        .ok_or("email_invalid")?;
-    let consent_source = cell(columns.consent_source).ok_or("consent_missing")?;
+        .ok_or(ContactImportRejectionCode::EmailInvalid)?;
+    let consent_source =
+        cell(columns.consent_source).ok_or(ContactImportRejectionCode::ConsentMissing)?;
     let consent_at = match optional(columns.consent_at) {
-        Some(text) => Some(parse_time(&text).ok_or("consent_at_invalid")?),
+        Some(text) => Some(parse_time(&text).ok_or(ContactImportRejectionCode::ConsentAtInvalid)?),
         None => None,
     };
     if !seen.insert(email_hash(key, &email)) {
-        return Err("duplicate_in_file");
+        return Err(ContactImportRejectionCode::DuplicateInFile);
     }
     let tags = optional(columns.tags)
         .map(|cell| {
@@ -313,7 +314,7 @@ fn parse_row(
         locale: optional(columns.locale),
         fields: (!fields.is_empty()).then_some(fields),
     };
-    serde_json::to_value(staged).map_err(|_| "row_malformed")
+    serde_json::to_value(staged).map_err(|_| ContactImportRejectionCode::RowMalformed)
 }
 
 /// What a staging run has read but not yet written.
@@ -570,7 +571,7 @@ impl ContactService {
             {
                 rejects.push(ImportRejection {
                     row_no: row.row_no,
-                    code: "contact_limit_exceeded",
+                    code: ContactImportRejectionCode::ContactLimitExceeded,
                 });
                 continue;
             }

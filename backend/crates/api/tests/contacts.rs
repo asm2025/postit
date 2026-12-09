@@ -275,6 +275,18 @@ fn routes(f: &Fixture, tag: &str) -> Vec<(Method, String, Option<Value>, Access)
             Access::View,
         ),
         (
+            Method::GET,
+            format!("/api/v1/contacts/{}/lists", f.contact),
+            None,
+            Access::View,
+        ),
+        (
+            Method::GET,
+            "/api/v1/contacts?q=-c@".into(),
+            None,
+            Access::View,
+        ),
+        (
             Method::PATCH,
             format!("/api/v1/contacts/{}", f.contact),
             Some(json!({ "first_name": "Renamed" })),
@@ -1300,4 +1312,169 @@ async fn list_members_and_delete(pool: PgPool) {
         )
         .await;
     assert_eq!(got.status, StatusCode::OK, "the contact stays");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn contacts_q_filters(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let (owner, _) = active_user(&app, "owner").await;
+    let (other, _) = active_user(&app, "other").await;
+    create_contact(&app, &owner, "ada@bakery.example").await;
+    create_contact(&app, &owner, "bob@navy.example").await;
+    create_contact(&app, &other, "ada@elsewhere.example").await;
+
+    let total = |res: &TestResponse| res.body["total"].as_u64().unwrap();
+    let by = |q: &str| format!("/api/v1/contacts?q={q}");
+    let hit = app
+        .call(Method::GET, &by("BAKERY"), Some(&owner), None)
+        .await;
+    assert_eq!(hit.status, StatusCode::OK, "{:?}", hit.body);
+    assert_eq!(total(&hit), 1);
+    assert_eq!(hit.body["data"][0]["email"], "ada@bakery.example");
+    let both = app
+        .call(Method::GET, &by("example"), Some(&owner), None)
+        .await;
+    assert_eq!(total(&both), 2);
+    // Trimmed, and empty is no filter.
+    let trimmed = app
+        .call(Method::GET, &by("%20bakery%20"), Some(&owner), None)
+        .await;
+    assert_eq!(total(&trimmed), 1);
+    let empty = app.call(Method::GET, &by("%20"), Some(&owner), None).await;
+    assert_eq!(total(&empty), 2);
+    // A wildcard is literal.
+    let wild = app.call(Method::GET, &by("%25"), Some(&owner), None).await;
+    assert_eq!(total(&wild), 0);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn contacts_q_over_100_chars_is_422(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let (owner, _) = active_user(&app, "owner").await;
+    let long = "a".repeat(101);
+    let res = app
+        .call(
+            Method::GET,
+            &format!("/api/v1/contacts?q={long}"),
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_code(
+        &res,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+        "101",
+    );
+    assert_eq!(res.body["field"], "q");
+    let edge = "a".repeat(100);
+    let ok = app
+        .call(
+            Method::GET,
+            &format!("/api/v1/contacts?q={edge}"),
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn contact_lists_answers_the_contacts_lists(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let (owner, _) = active_user(&app, "owner").await;
+    let contact = create_contact(&app, &owner, "ada@example.com").await;
+    let zed = create_list(&app, &owner, "Zed").await;
+    let alpha = create_list(&app, &owner, "Alpha").await;
+    create_list(&app, &owner, "Unrelated").await;
+    for list in [&zed, &alpha] {
+        let added = app
+            .call(
+                Method::PUT,
+                &format!("/api/v1/contact-lists/{list}/members/{contact}"),
+                Some(&owner),
+                None,
+            )
+            .await;
+        assert_eq!(added.status, StatusCode::NO_CONTENT, "{:?}", added.body);
+    }
+    let res = app
+        .call(
+            Method::GET,
+            &format!("/api/v1/contacts/{contact}/lists"),
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let names: Vec<&str> = res
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Alpha", "Zed"]);
+    assert_eq!(res.body[0]["id"], alpha.as_str());
+    assert_eq!(res.body[0]["members"], 1);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn contact_lists_of_another_owners_contact_is_404(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let (owner, _) = active_user(&app, "owner").await;
+    let (other, _) = active_user(&app, "other").await;
+    let contact = create_contact(&app, &owner, "ada@example.com").await;
+    let path = format!("/api/v1/contacts/{contact}/lists");
+    let res = app.call(Method::GET, &path, Some(&other), None).await;
+    assert_code(&res, StatusCode::NOT_FOUND, "not_found", "another owner");
+    let unknown = format!("/api/v1/contacts/{}/lists", Uuid::now_v7());
+    let res = app.call(Method::GET, &unknown, Some(&owner), None).await;
+    assert_code(&res, StatusCode::NOT_FOUND, "not_found", "unknown");
+    let res = app.call(Method::GET, &path, None, None).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn view_delegate_reads_contact_lists(pool: PgPool) {
+    let app = TestApp::start(pool.clone()).await;
+    let (owner, owner_id) = active_user(&app, "owner").await;
+    let (viewer, viewer_id) = active_user(&app, "viewer").await;
+    let contact = create_contact(&app, &owner, "ada@example.com").await;
+    let list = create_list(&app, &owner, "News").await;
+    app.call(
+        Method::PUT,
+        &format!("/api/v1/contact-lists/{list}/members/{contact}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    let path = format!("/api/v1/contacts/{contact}/lists");
+    let before = call_as(
+        &app,
+        Method::GET,
+        &path,
+        Some(&viewer),
+        Some(owner_id),
+        None,
+    )
+    .await;
+    assert_code(
+        &before,
+        StatusCode::FORBIDDEN,
+        "delegation_invalid",
+        "no grant",
+    );
+    grant(&pool, owner_id, viewer_id, Level::View, AccountLimit::All).await;
+    let res = call_as(
+        &app,
+        Method::GET,
+        &path,
+        Some(&viewer),
+        Some(owner_id),
+        None,
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body[0]["name"], "News");
 }

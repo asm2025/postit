@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use postit_api::testkit::{ADMIN_SUB, TestApp};
@@ -382,4 +384,118 @@ async fn act_as_is_owner_only(pool: PgPool) {
         assert_eq!(res.status, StatusCode::FORBIDDEN);
         assert_eq!(res.body["code"], "owner_only");
     }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn preferences_show_setup_fields(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let fresh = app.call(Method::GET, PATH, Some(&token), None).await;
+    assert!(
+        fresh.body["setup_completed_at"].is_null(),
+        "{:?}",
+        fresh.body
+    );
+    assert_eq!(fresh.body["checklist_dismissed"], false);
+
+    let put = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"setup_completed": true, "checklist_dismissed": true})),
+        )
+        .await;
+    assert_eq!(put.status, StatusCode::OK, "{:?}", put.body);
+    let at = put.body["setup_completed_at"].as_str().unwrap().to_owned();
+    assert_eq!(put.body["checklist_dismissed"], true);
+
+    // Idempotent: the first time stays.
+    let again = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"setup_completed": true})),
+        )
+        .await;
+    assert_eq!(again.body["setup_completed_at"], at.as_str());
+    let get = app.call(Method::GET, PATH, Some(&token), None).await;
+    assert_eq!(get.body["setup_completed_at"], at.as_str());
+    assert_eq!(get.body["checklist_dismissed"], true);
+    let undo = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"checklist_dismissed": false})),
+        )
+        .await;
+    assert_eq!(undo.body["checklist_dismissed"], false);
+    assert_eq!(undo.body["setup_completed_at"], at.as_str());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn setup_completed_false_is_422(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let res = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"setup_completed": false})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.body["code"], "validation_failed");
+    // Not even after it was completed.
+    app.call(
+        Method::PUT,
+        PATH,
+        Some(&token),
+        Some(json!({"setup_completed": true})),
+    )
+    .await;
+    let res = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"setup_completed": false})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let get = app.call(Method::GET, PATH, Some(&token), None).await;
+    assert!(get.body["setup_completed_at"].is_string());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn setup_fields_refuse_act_as(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let admin = app.token(ADMIN_SUB);
+    let bob = app.token("bob");
+    let bob_id = app
+        .call(Method::GET, "/api/v1/me", Some(&bob), None)
+        .await
+        .body["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let req = Request::builder()
+        .method(Method::PUT)
+        .uri(PATH)
+        .header(header::AUTHORIZATION, format!("Bearer {admin}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-postit-act-as", &bob_id)
+        .body(Body::from(
+            json!({"setup_completed": true, "checklist_dismissed": true}).to_string(),
+        ))
+        .unwrap_or_else(|e| unreachable!("{e}"));
+    let res = app.send(req).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    assert_eq!(res.body["code"], "owner_only");
+    let bobs = app.call(Method::GET, PATH, Some(&bob), None).await;
+    assert!(bobs.body["setup_completed_at"].is_null());
+    assert_eq!(bobs.body["checklist_dismissed"], false);
 }
