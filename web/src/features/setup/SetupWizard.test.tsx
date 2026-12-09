@@ -2,7 +2,6 @@ import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Outlet, useLocation } from 'react-router'
-import { vi } from 'vitest'
 import { ConnectPage } from '@/features/accounts/connect/ConnectPage'
 import { OAuthDonePage } from '@/features/accounts/connect/OAuthDonePage'
 import { HomePage } from '@/features/home/HomePage'
@@ -278,14 +277,12 @@ describe('the wizard', () => {
 
   it('no AI on the server drops the AI item and step', async () => {
     mock({ prefs: { timezone: 'Europe/Paris' }, brand: true })
-    const user = userEvent.setup()
     renderRouted(routes, { route: '/setup' })
     await stepTitle('Connect an account')
     // The account step is the last one, so it offers Finish.
     expect(screen.getByRole('button', { name: 'Finish' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Add an AI key' })).toBeNull()
     expect(screen.getByText('Step 3 of 3')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Finish' }))
   })
 
   it('with AI on the server there is a fourth step', async () => {
@@ -325,6 +322,31 @@ describe('the wizard', () => {
     await wizardTitle()
     expect(router.state.location.pathname).toBe('/setup')
     expect(sessionStorage.getItem('postit.returnPath')).toBeNull()
+  })
+
+  it('a return path left behind is dropped on a page outside the flows', async () => {
+    mock({ prefs: { setup_completed_at: '2026-12-01T10:00:00Z' } })
+    setReturnPath('/setup')
+    const user = userEvent.setup()
+    const { router } = renderRouted(routes, { route: '/queue' })
+    await screen.findByTestId('where')
+    await router.navigate('/accounts/connect/p1')
+    await user.type(await screen.findByLabelText(/Server/), 'pix.example')
+    await user.click(screen.getByRole('button', { name: 'Check credentials' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByTestId('where')).toHaveTextContent('accounts /accounts')
+  })
+
+  it('the OAuth round trip keeps the return path', async () => {
+    mock({ prefs: { timezone: 'Europe/Paris' }, brand: true })
+    setReturnPath('/setup')
+    const user = userEvent.setup()
+    const { router } = renderRouted(routes, { route: '/accounts/connect' })
+    await screen.findByRole('link', { name: 'Connect' })
+    await router.navigate('/oauth-done?result=ok&connect_id=cid-9')
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await wizardTitle()
+    expect(router.state.location.pathname).toBe('/setup')
   })
 
   it('connect step returns to setup through /oauth-done', async () => {
@@ -389,7 +411,6 @@ describe('the checklist', () => {
     home()
     expect(await screen.findByRole('heading', { name: 'Finish setting up' })).toBeInTheDocument()
     expect(screen.getAllByRole('link').length).toBeGreaterThan(2)
-    vi.restoreAllMocks()
   })
 })
 
