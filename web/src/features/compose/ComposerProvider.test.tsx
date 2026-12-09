@@ -243,3 +243,78 @@ describe('ComposerProvider save', () => {
     })
   })
 })
+
+describe('ComposerProvider kept drafts and blockers', () => {
+  function ScratchProbe() {
+    const c = useComposer()
+    return (
+      <div>
+        <button
+          onClick={() => {
+            c.keepDrafts('k:a1', { account: 'a1', value: 'mine', fits: (s) => s.base.text === 'v1' })
+            c.setBlocker('k:a1', 'unfinished', 'a1')
+          }}
+        >
+          keep
+        </button>
+        <button
+          onClick={() => {
+            c.dispatch({ type: 'setTargets', targets: [] })
+          }}
+        >
+          untarget
+        </button>
+        <button onClick={() => void c.reload()}>reload</button>
+        <output aria-label="scratch">
+          {JSON.stringify({ kept: c.draftsFor('k:a1') ?? null, blockers: c.blockers, version: c.state.version })}
+        </output>
+      </div>
+    )
+  }
+  const scratch = () =>
+    JSON.parse(screen.getByLabelText('scratch').textContent) as {
+      kept: unknown
+      blockers: { key: string; reason: string }[]
+      version: number
+    }
+
+  function setupScratch() {
+    const post = postFixture({ id: 'p1', text: 'v1', targets: ['a1'] })
+    const s = mockPostsServer({ post })
+    renderApp(
+      <ComposerProvider initial={{ post, etag: s.etag() }}>
+        <ScratchProbe />
+      </ComposerProvider>,
+    )
+    return { s, user: userEvent.setup() }
+  }
+
+  it('kept drafts and their blocker go when the target leaves the post', async () => {
+    const { user } = setupScratch()
+
+    await user.click(await screen.findByRole('button', { name: 'keep' }))
+    expect(scratch()).toMatchObject({ kept: 'mine', blockers: [{ key: 'k:a1', reason: 'unfinished' }] })
+    await user.click(screen.getByRole('button', { name: 'untarget' }))
+
+    await waitFor(() => {
+      expect(scratch()).toMatchObject({ kept: null, blockers: [] })
+    })
+  })
+
+  it('a reload whose content they no longer fit drops them; one they still fit keeps them', async () => {
+    const { s, user } = setupScratch()
+
+    await user.click(await screen.findByRole('button', { name: 'keep' }))
+    await user.click(screen.getByRole('button', { name: 'reload' }))
+    await waitFor(() => {
+      expect(s.calls.gets).toBe(1)
+    })
+    expect(scratch()).toMatchObject({ kept: 'mine', blockers: [{ key: 'k:a1' }] })
+
+    s.externalEdit({ text: 'theirs' })
+    await user.click(screen.getByRole('button', { name: 'reload' }))
+    await waitFor(() => {
+      expect(scratch()).toMatchObject({ kept: null, blockers: [], version: 2 })
+    })
+  })
+})

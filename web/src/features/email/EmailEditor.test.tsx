@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import { DraftsPage } from '@/features/compose/DraftsPage'
@@ -220,8 +220,104 @@ describe('EmailEditor', () => {
     await addBlock(user, 'Image')
     expect(screen.getByText(/Newsletter: 2 email blocks are not finished/)).toBeInTheDocument()
 
-    // What is stored holds only the finished blocks.
+    // What the target's override holds is the finished blocks only: the check sends it as it is.
     expect(s.posts.calls.puts).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(s.posts.calls.validates).toHaveLength(1)
+    })
+    const sent = s.posts.calls.validates[0]?.body as {
+      overrides: Record<string, { patch: { email: EmailDocument } }>
+    }
+    expect(sent.overrides.a3.patch.email).toEqual({ ...documentFixture(), subject: 'Spring sale!' })
+  })
+
+  it('a stored image without alt text opens marked, not removed', async () => {
+    open({
+      post: emailPost(
+        documentFixture({
+          blocks: [
+            { type: 'heading', level: 'h1', text: 'Hello' },
+            { type: 'image', asset: 'm1', alt: '' },
+          ],
+        }),
+      ),
+    })
+
+    const image = await block(2)
+    expect(image).toHaveAttribute('aria-label', 'Block 2: Image')
+    expect(within(image).getByText(/Unfinished/)).toBeInTheDocument()
+    expect(await screen.findByText(/Newsletter: 1 email block is not finished/)).toBeInTheDocument()
+  })
+
+  describe('an unfinished block is kept while its editor is not shown', () => {
+    const twoTargets = () => emailPost(documentFixture(), {}, { targets: ['a3', 'a1'] })
+
+    it('switching tabs and back keeps the block, and save stays blocked', async () => {
+      const { user } = open({ post: twoTargets() })
+
+      await addBlock(user, 'Button')
+      await user.type(within(await block(3)).getByLabelText('Button text'), 'Shop now')
+      await user.click(screen.getByRole('tab', { name: /Shop/ }))
+      expect(screen.queryByRole('list', { name: 'Email blocks' })).toBeNull()
+      expect(save()).toBeDisabled()
+      expect(screen.getByText(/Newsletter: 1 email block is not finished/)).toBeInTheDocument()
+
+      await user.click(screen.getByRole('tab', { name: /Newsletter/ }))
+      const button = await block(3)
+      expect(button).toHaveAttribute('aria-label', 'Block 3: Button')
+      expect(within(button).getByLabelText('Button text')).toHaveValue('Shop now')
+      expect(within(button).getByText(/Unfinished/)).toBeInTheDocument()
+      expect(save()).toBeDisabled()
+    })
+
+    it('removing the target clears its blocker', async () => {
+      const { user } = open({ post: twoTargets() })
+
+      await addBlock(user, 'Button')
+      expect(screen.getByText(/Newsletter: 1 email block is not finished/)).toBeInTheDocument()
+      await user.click(screen.getByRole('checkbox', { name: 'Newsletter' }))
+
+      await waitFor(() => {
+        expect(screen.queryByText(/not finished/)).toBeNull()
+      })
+      expect(save()).toBeEnabled()
+      // Back on the post, the account starts again from what is stored, with no unfinished block.
+      await user.click(screen.getByRole('checkbox', { name: 'Newsletter' }))
+      await user.click(await screen.findByRole('tab', { name: /Newsletter/ }))
+      expect((await blocks()).map((b) => b.getAttribute('aria-label'))).toEqual(['Block 1: Heading', 'Block 2: Text'])
+    })
+
+    it('crossing to the narrow layout keeps the block', async () => {
+      let wide = true
+      const listeners = new Set<() => void>()
+      const original = typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : undefined
+      window.matchMedia = ((query: string) => ({
+        get matches() {
+          return wide
+        },
+        media: query,
+        addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+        removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+      })) as unknown as typeof window.matchMedia
+      try {
+        const { user } = open({ post: twoTargets() })
+
+        await addBlock(user, 'Button')
+        await user.type(within(await block(3)).getByLabelText('Button text'), 'Shop now')
+        wide = false
+        act(() => {
+          for (const fn of listeners) fn()
+        })
+
+        expect(screen.queryByRole('tab', { name: /Shop/ })).toBeNull()
+        expect(within(await block(3)).getByLabelText('Button text')).toHaveValue('Shop now')
+        expect(save()).toBeDisabled()
+      } finally {
+        if (original) window.matchMedia = original
+        else Reflect.deleteProperty(window, 'matchMedia')
+      }
+    })
   })
 
   it('finishing or removing the block unblocks save', async () => {

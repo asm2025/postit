@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import type { Account } from '@/features/accounts/queries'
 import { useBrandProfile } from '@/features/brand/queries'
 import { useComposer } from '@/features/compose/ComposerProvider'
-import type { TargetOverride } from '@/features/compose/state'
+import type { ComposerState, TargetOverride } from '@/features/compose/state'
 import { useAccess } from '@/workspace/useAccess'
 import { BlockEditor } from './BlockEditor'
 import {
@@ -53,6 +53,12 @@ const itemsOf = (blocks: readonly DraftBlock[]) => blocks.map(itemOf)
 /** The block types "Add block" offers first; raw HTML sits apart, under "Advanced". */
 const BASIC: EmailBlock['type'][] = ['heading', 'text', 'image', 'button', 'divider']
 
+/** The blocks an account's email stores, or those a new email starts with. */
+function storedBlocksOf(state: ComposerState, account: string): EmailBlock[] {
+  const email = account in state.overrides ? state.overrides[account].patch.email : null
+  return email?.blocks ?? emptyDocument('en-US').blocks
+}
+
 /** The stored block a violation's path names (`email.blocks[2].alt` is 2), or null for any other path. */
 function storedIndexOf(path: string | null | undefined): number | null {
   const m = /^email\.blocks\[(\d+)\]/.exec(path ?? '')
@@ -67,14 +73,20 @@ function storedIndexOf(path: string | null | undefined): number | null {
 export function EmailEditor({ account, violations = [] }: { account: Account; violations?: readonly Violation[] }) {
   const { t } = useTranslation('email')
   const id = useId()
-  const { state, current, dispatch, setBlocker } = useComposer()
+  const { state, current, dispatch, setBlocker, draftsFor, keepDrafts } = useComposer()
   const readOnly = !useAccess().atLeast('edit')
   const brand = useBrandProfile()
   const fallback = emptyDocument(defaultEmailLanguage(brand.data))
   const stored = account.id in state.overrides ? (state.overrides[account.id].patch.email ?? null) : null
   const doc = stored ?? fallback
 
-  const [items, setItems] = useState<Item[]>(() => itemsOf(doc.blocks))
+  const blockerKey = `email:${account.id}`
+  // Unfinished blocks kept from the last time this editor was shown (another tab, the other layout), if they still
+  // sit around the blocks the post stores.
+  const [items, setItems] = useState<Item[]>(() => {
+    const kept = draftsFor(blockerKey) as Item[] | undefined
+    return kept && sameBlocks(storedBlocks(kept.map((i) => i.block)), doc.blocks) ? kept : itemsOf(doc.blocks)
+  })
   // The stored blocks last seen: when they change from outside (a reload, an undo), the drafts follow them.
   const [seen, setSeen] = useState<EmailBlock[]>(() => doc.blocks)
   const drafts = items.map((item) => item.block)
@@ -98,17 +110,19 @@ export function EmailEditor({ account, violations = [] }: { account: Account; vi
   }
 
   const unfinished = drafts.filter((b) => !isComplete(b)).length
-  const blockerKey = `email:${account.id}`
   const reason = unfinished > 0 ? t('editor.blocked', { count: unfinished, name: account.display_name }) : null
+  // Unfinished work stays above the tabs, and keeps holding back save and publish while this editor is not shown; the
+  // composer drops both when the account leaves the post or a reload stores other blocks.
   useEffect(() => {
-    setBlocker(blockerKey, reason)
-  }, [setBlocker, blockerKey, reason])
-  useEffect(
-    () => () => {
-      setBlocker(blockerKey, null)
-    },
-    [setBlocker, blockerKey],
-  )
+    const projection = storedBlocks(items.map((i) => i.block))
+    keepDrafts(
+      blockerKey,
+      unfinished > 0
+        ? { value: items, account: account.id, fits: (s) => sameBlocks(projection, storedBlocksOf(s, account.id)) }
+        : null,
+    )
+    setBlocker(blockerKey, reason, account.id)
+  }, [keepDrafts, setBlocker, blockerKey, items, unfinished, reason, account.id])
 
   const byDraft = new Map<number, Violation[]>()
   for (const v of violations) {

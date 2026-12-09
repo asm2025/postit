@@ -60,11 +60,31 @@ export interface ComposerValue {
   clearConflict: () => void
   /**
    * Holds back saving and publishing for a reason shown above those buttons, or lets them go again with `null`. The
-   * email editor sets one while it holds a block that cannot be stored yet.
+   * email editor sets one while it holds a block that cannot be stored yet. One set for an `account` goes when that
+   * account leaves the post's targets.
    */
-  setBlocker: (key: string, reason: string | null) => void
+  setBlocker: (key: string, reason: string | null, account?: string) => void
   /** Every reason set now, in the order they were set; empty when nothing holds the draft back. */
-  blockers: string[]
+  blockers: { key: string; reason: string }[]
+  /** What a part of the composer kept under `key` with `keepDrafts`, if it is still there. */
+  draftsFor: (key: string) => unknown
+  /**
+   * Keeps work that cannot be stored in the post yet above the part that holds it, so it outlives that part's
+   * unmounting (a tab or accordion that closes); `null` forgets it. Never written to any storage.
+   */
+  keepDrafts: (key: string, kept: KeptDrafts | null) => void
+}
+
+/** Work a part of the composer keeps with `keepDrafts`. */
+export interface KeptDrafts {
+  value: unknown
+  /** The target it belongs to: it goes, with the blocker of the same key, when the account leaves the post. */
+  account?: string
+  /**
+   * Whether it still fits the post once the server's version has replaced the draft (a reload or a conflict); when
+   * it does not, it goes with the blocker of the same key. Without it, it always fits.
+   */
+  fits?: (state: ComposerState) => boolean
 }
 
 const ComposerContext = createContext<ComposerValue | null>(null)
@@ -129,11 +149,33 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
   const stateRef = useRef<ComposerState>(first)
   const [state, setState] = useState(first)
   const loadsRef = useRef(0)
-  const dispatch = useCallback((action: ComposerAction) => {
-    if (action.type === 'load') loadsRef.current += 1
-    stateRef.current = reduce(stateRef.current, action)
-    setState(stateRef.current)
+  const keptRef = useRef(new Map<string, KeptDrafts>())
+  const [blockerMap, setBlockerMap] = useState<Record<string, { reason: string; account?: string }>>({})
+  const dropBlockers = useCallback((gone: (key: string, account: string | undefined) => boolean) => {
+    setBlockerMap((now) => {
+      const kept = Object.entries(now).filter(([key, b]) => !gone(key, b.account))
+      return kept.length === Object.keys(now).length ? now : Object.fromEntries(kept)
+    })
   }, [])
+  const dispatch = useCallback(
+    (action: ComposerAction) => {
+      if (action.type === 'load') loadsRef.current += 1
+      stateRef.current = reduce(stateRef.current, action)
+      // An account taken off the post takes its kept work and what that held back with it.
+      const targets = stateRef.current.targets
+      const gone = (account: string | undefined) => account !== undefined && !targets.includes(account)
+      for (const [key, kept] of keptRef.current) if (gone(kept.account)) keptRef.current.delete(key)
+      dropBlockers((_key, account) => gone(account))
+      if (action.type === 'load') {
+        // The server's version replaced the draft: kept work that no longer fits it goes, with what it held back.
+        const stale = [...keptRef.current].filter(([, kept]) => kept.fits && !kept.fits(stateRef.current))
+        for (const [key] of stale) keptRef.current.delete(key)
+        if (stale.length > 0) dropBlockers((key) => stale.some(([k]) => k === key))
+      }
+      setState(stateRef.current)
+    },
+    [dropBlockers],
+  )
   const current = useCallback(() => stateRef.current, [])
   const loadCount = useCallback(() => loadsRef.current, [])
   const [saving, setSaving] = useState(false)
@@ -153,16 +195,26 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       : null
   })
   const dirty = useMemo(() => isDirty(state), [state])
-  const [blockerMap, setBlockerMap] = useState<Record<string, string>>({})
-  const setBlocker = useCallback((key: string, reason: string | null) => {
+  const setBlocker = useCallback((key: string, reason: string | null, account?: string) => {
     setBlockerMap((now) => {
       if (reason === null) {
         return key in now ? Object.fromEntries(Object.entries(now).filter(([k]) => k !== key)) : now
       }
-      return now[key] === reason ? now : { ...now, [key]: reason }
+      return key in now && now[key].reason === reason && now[key].account === account
+        ? now
+        : { ...now, [key]: { reason, account } }
     })
   }, [])
-  const blockers = useMemo(() => Object.values(blockerMap), [blockerMap])
+  const blockers = useMemo(
+    () => Object.entries(blockerMap).map(([key, b]) => ({ key, reason: b.reason })),
+    [blockerMap],
+  )
+  const draftsFor = useCallback((key: string) => keptRef.current.get(key)?.value, [])
+  const keepDrafts = useCallback((key: string, kept: KeptDrafts | null) => {
+    if (kept === null) keptRef.current.delete(key)
+    else keptRef.current.set(key, kept)
+  }, [])
+
   const owner = useRef(getActAs())
 
   useEffect(() => {
@@ -335,6 +387,8 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       },
       setBlocker,
       blockers,
+      draftsFor,
+      keepDrafts,
     }),
     [
       state,
@@ -350,6 +404,8 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
       conflict,
       setBlocker,
       blockers,
+      draftsFor,
+      keepDrafts,
     ],
   )
   return <ComposerContext.Provider value={value}>{children}</ComposerContext.Provider>

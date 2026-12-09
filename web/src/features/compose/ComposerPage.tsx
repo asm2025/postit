@@ -163,8 +163,8 @@ function Composer() {
       <PageHeader title={state.postId ? t('compose:page.titleEdit') : t('compose:page.titleNew')}>
         {canEdit && blocked && (
           <ul role="status" className="flex flex-col gap-1 text-sm text-amber-700 dark:text-amber-400">
-            {blockers.map((reason) => (
-              <li key={reason}>{reason}</li>
+            {blockers.map((b) => (
+              <li key={b.key}>{b.reason}</li>
             ))}
           </ul>
         )}
