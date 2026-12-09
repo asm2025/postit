@@ -52,6 +52,7 @@ it('the sidebar, the account menu, and the jobs tabs lead only to top-level page
     ...linksIn(read('components', 'Shell.tsx')),
     ...linksIn(read('components', 'shell', 'UserMenu.tsx')),
     ...linksIn(read('features', 'jobs', 'JobsNav.tsx')),
+    ...linksIn(read('features', 'contacts', 'ContactsNav.tsx')),
   ]
   expect(linked.length).toBeGreaterThan(15)
   expect(linked.filter((p) => !TOP_LEVEL_PATHS.includes(p))).toEqual([])

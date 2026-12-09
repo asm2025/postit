@@ -33,6 +33,11 @@ import { HistoryPage } from '@/features/queue/HistoryPage'
 import { QueuePage } from '@/features/queue/QueuePage'
 import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
+import { ContactPage } from '@/features/contacts/ContactPage'
+import { ContactsPage } from '@/features/contacts/ContactsPage'
+import { ContactTrail } from '@/features/contacts/ContactTrail'
+import { ListsPage } from '@/features/contacts/ListsPage'
+import { SuppressionsPage } from '@/features/contacts/SuppressionsPage'
 import { MediaPage } from '@/features/media/MediaPage'
 import { JobDetailPage } from '@/features/jobs/JobDetailPage'
 import { JobTrail } from '@/features/jobs/JobTrail'
@@ -54,6 +59,9 @@ export const TOP_LEVEL_PATHS: readonly string[] = [
   '/history',
   '/media',
   '/campaigns',
+  '/contacts',
+  '/contacts/lists',
+  '/contacts/suppressions',
   '/accounts',
   '/notifications',
   '/profile',
@@ -86,6 +94,10 @@ export const pageRoutes: RouteObject[] = [
   { path: 'compose/:postId', element: <ComposerRoute />, handle: { Trail: PostTrail } satisfies TrailHandle },
   { path: 'media', element: <MediaPage /> },
   { path: 'campaigns', element: <CampaignsPage /> },
+  { path: 'contacts', element: <ContactsPage /> },
+  { path: 'contacts/lists', element: <ListsPage /> },
+  { path: 'contacts/suppressions', element: <SuppressionsPage /> },
+  { path: 'contacts/:id', element: <ContactPage />, handle: { Trail: ContactTrail } satisfies TrailHandle },
   { path: 'brand', element: <BrandProfilePage /> },
   {
     path: 'oauth-done',

@@ -8,6 +8,7 @@ import type brand from './en-US/brand.json'
 import type campaigns from './en-US/campaigns.json'
 import type common from './en-US/common.json'
 import type compose from './en-US/compose.json'
+import type contacts from './en-US/contacts.json'
 import type delegations from './en-US/delegations.json'
 import type home from './en-US/home.json'
 import type jobs from './en-US/jobs.json'
@@ -41,6 +42,7 @@ declare module 'i18next' {
       queue: typeof queue
       brand: typeof brand
       campaigns: typeof campaigns
+      contacts: typeof contacts
       ai: typeof ai
     }
   }

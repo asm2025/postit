@@ -34,5 +34,6 @@ it('leads every section to a path of its own', () => {
     '/history',
     '/ai',
     '/jobs',
+    '/contacts',
   ])
 })

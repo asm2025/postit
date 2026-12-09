@@ -145,6 +145,8 @@ export function preferencesFixture(over: Partial<Preferences> = {}): Preferences
     email_notifications: true,
     comment_digest: false,
     store_ai_prompts: false,
+    checklist_dismissed: false,
+    setup_completed_at: null,
     switches: [
       email('delivery_failed'),
       email('job_partial'),

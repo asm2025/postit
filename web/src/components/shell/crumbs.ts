@@ -4,11 +4,11 @@ import type { Params, UIMatch } from 'react-router'
 import type { Crumb } from '@/components/kit/Breadcrumbs'
 
 /** The namespaces a crumb label can name; a trail loads all of them. */
-export const CRUMB_NAMESPACES = ['common', 'accounts', 'ai', 'compose', 'jobs', 'queue'] as const
+export const CRUMB_NAMESPACES = ['common', 'accounts', 'ai', 'compose', 'contacts', 'jobs', 'queue'] as const
 export type CrumbNamespace = (typeof CRUMB_NAMESPACES)[number]
 /** An i18n key a static crumb names, `shell.accounts` or `accounts:crumb.import`. */
-export type CrumbKey = ParseKeys<readonly ['common', 'accounts', 'ai', 'compose', 'jobs', 'queue']>
-export type CrumbT = TFunction<readonly ['common', 'accounts', 'ai', 'compose', 'jobs', 'queue']>
+export type CrumbKey = ParseKeys<readonly ['common', 'accounts', 'ai', 'compose', 'contacts', 'jobs', 'queue']>
+export type CrumbT = TFunction<readonly ['common', 'accounts', 'ai', 'compose', 'contacts', 'jobs', 'queue']>
 
 /** One crumb of a static trail: `label` is an i18n key, `to` is absent on the current page. */
 export interface TrailItem {
@@ -27,6 +27,7 @@ export const SECTIONS = {
   history: { label: 'shell.history', to: '/history' },
   ai: { label: 'shell.ai', to: '/ai' },
   jobs: { label: 'shell.jobs', to: '/jobs' },
+  contacts: { label: 'shell.contacts', to: '/contacts' },
 } as const satisfies Record<string, TrailItem & { to: string }>
 export type Section = keyof typeof SECTIONS
 

@@ -1,0 +1,148 @@
+{
+  "title": "Contacts",
+  "intro": "The people you email. Only add people who agreed to hear from you.",
+  "nav": {
+    "label": "Contacts sections",
+    "contacts": "Contacts",
+    "lists": "Lists",
+    "suppressions": "Suppressions",
+    "import": "Import"
+  },
+  "search": {
+    "label": "Search by email or name"
+  },
+  "filter": {
+    "list": "List",
+    "listAny": "Any list",
+    "tag": "Tag",
+    "status": "Status",
+    "statusAny": "Any status"
+  },
+  "add": "Add contact",
+  "export": "Export CSV",
+  "exporting": "Exporting…",
+  "import": "Import",
+  "empty": "No contacts yet.",
+  "emptyFiltered": "No contacts match these filters.",
+  "col": {
+    "email": "Email",
+    "name": "Name",
+    "status": "Status",
+    "tags": "Tags",
+    "updated": "Updated",
+    "actions": "Actions",
+    "listName": "Name",
+    "members": "Members",
+    "address": "Address",
+    "reason": "Reason",
+    "date": "Date"
+  },
+  "noName": "No name",
+  "crumb": {
+    "contact": "Contact"
+  },
+  "status": {
+    "subscribed": "Subscribed",
+    "unsubscribed": "Unsubscribed",
+    "bounced": "Bounced",
+    "complained": "Reported as spam"
+  },
+  "suppressionReason": {
+    "unsubscribed": "Unsubscribed",
+    "bounced": "Bounced",
+    "complained": "Reported as spam",
+    "manual": "Unsubscribed by you"
+  },
+  "membersOf": "Members of {{name}}",
+  "membersCount_one": "{{count}} contact",
+  "membersCount_other": "{{count}} contacts",
+  "clearList": "Show all contacts",
+  "dialog": {
+    "createTitle": "Add contact",
+    "editTitle": "Edit contact",
+    "email": "Email",
+    "emailExists": "If this address is already a contact, its details are updated",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "locale": "Language",
+    "localeHint": "A language code such as en-US",
+    "tags": "Tags",
+    "fields": "Custom fields",
+    "fieldKey": "Field name",
+    "fieldValue": "Field value",
+    "addField": "Add a field",
+    "removeField": "Remove field {{key}}",
+    "consentSource": "Where they agreed to hear from you",
+    "consentSourceHint": "For example: signup form on the website",
+    "consentAt": "When they agreed",
+    "status": "Status",
+    "statusLocked": "This status is set by the mail system and can't be changed by hand.",
+    "unsubscribedNote": "postit will not email this address again until you set it back to subscribed",
+    "ownerOnlySubscribe": "Only the owner can subscribe a contact the owner unsubscribed.",
+    "save": "Save"
+  },
+  "page": {
+    "facts": {
+      "email": "Email",
+      "name": "Name",
+      "status": "Status",
+      "statusChanged": "Status changed",
+      "locale": "Language",
+      "tags": "Tags",
+      "consentSource": "Consent source",
+      "consentAt": "Consent date",
+      "fields": "Custom fields",
+      "created": "Added",
+      "updated": "Updated"
+    },
+    "none": "None",
+    "edit": "Edit",
+    "lists": "Lists",
+    "notInAnyList": "This contact is not in any list.",
+    "addToList": "Add to a list",
+    "addToListPlaceholder": "Choose a list",
+    "addToListButton": "Add",
+    "noMoreLists": "This contact is in every list.",
+    "removeFromList": "Remove from {{name}}",
+    "remove": "Remove",
+    "deleteBody": "Deleting a contact removes their details and their place in every list. An address that unsubscribed or bounced stays on the do-not-email list.",
+    "deleteButton": "Delete contact",
+    "deleteTitle": "Delete this contact?",
+    "notFound": "This contact doesn't exist."
+  },
+  "lists": {
+    "title": "Contact lists",
+    "intro": "Lists group contacts for a campaign. A contact can be in many lists.",
+    "create": "New list",
+    "empty": "No lists yet.",
+    "open": "Show the members of {{name}}",
+    "rename": "Rename {{name}}",
+    "delete": "Delete {{name}}",
+    "dialog": {
+      "createTitle": "New list",
+      "renameTitle": "Rename list",
+      "name": "Name",
+      "save": "Save"
+    },
+    "deleteTitle": "Delete this list?",
+    "deleteBody": "Contacts stay; they just leave the list.",
+    "deleteButton": "Delete"
+  },
+  "suppressions": {
+    "title": "Do-not-email list",
+    "intro": "Addresses postit will never email. A bounce can be removed here; everyone else has to opt in again.",
+    "empty": "No suppressed addresses.",
+    "notKept": "Address not kept",
+    "remove": "Remove",
+    "removeLabel": "Remove {{address}} from the list",
+    "removeTitle": "Email this address again?",
+    "removeBody": "The address bounced before. postit will try it again on the next send.",
+    "removeButton": "Remove",
+    "ownerOnly": "Only the owner can remove a bounce.",
+    "why": {
+      "unsubscribed": "They unsubscribed, so they have to opt in again, or you can set the contact back to subscribed.",
+      "complained": "They reported your email as spam, so they have to opt in again themselves.",
+      "manual": "You unsubscribed this address. Set the contact back to subscribed to email it again."
+    }
+  }
+}

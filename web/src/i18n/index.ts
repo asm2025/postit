@@ -10,6 +10,7 @@ import enBrand from './en-US/brand.json'
 import enCampaigns from './en-US/campaigns.json'
 import enCommon from './en-US/common.json'
 import enCompose from './en-US/compose.json'
+import enContacts from './en-US/contacts.json'
 import enDelegations from './en-US/delegations.json'
 import enHome from './en-US/home.json'
 import enJobs from './en-US/jobs.json'
@@ -61,6 +62,7 @@ export async function initI18n(): Promise<void> {
             queue: enQueue,
             brand: enBrand,
             campaigns: enCampaigns,
+            contacts: enContacts,
             ai: enAi,
           },
         },
@@ -84,6 +86,7 @@ export async function initI18n(): Promise<void> {
           'queue',
           'brand',
           'campaigns',
+          'contacts',
           'ai',
         ],
         fallbackLng: 'en-US',
