@@ -13,7 +13,7 @@ entry 2 below).
 
 - **Item:** `mobile/lib/api` was not regenerated for this slice's API changes (the email-preview route,
   `GET /contacts/{id}/lists`, `q` on `GET /contacts`, the typed finding and rejection codes, the setup
-  preferences). The agent's machine has Flutter 3.50.1 and `mobile/pubspec.yaml` pins 3.50.0, so the Dart
+  preferences, and from the final review the preview's `preheader` and the import report's `limit`). The agent's machine has Flutter 3.50.1 and `mobile/pubspec.yaml` pins 3.50.0, so the Dart
   step of `cargo xtask openapi` fails there and `cargo xtask openapi --check` cannot pass. With Flutter
   3.50.0, run `cargo xtask openapi`, check `git diff mobile/lib/api`, and commit it. `backend/openapi.json`
   and `web/src/api/schema.d.ts` are already current (`cargo xtask openapi --skip-dart` leaves no diff).
@@ -41,6 +41,10 @@ entry 2 below).
   it (pending), approves it as the admin, runs setup (skipping the AI key), connects a mock account,
   composes and schedules a post and waits for it in history, sends a campaign to a list with one contact,
   then grants `member@postit.com` `publish` and does the same as the delegate in that workspace.
+  Then run `e2e/d4a.spec.ts`, `e2e/d4b.spec.ts`, and `e2e/d4c.spec.ts` again, each with the variables its
+  own verification file names: this slice moved their shared steps onto `e2e/support.ts`, and since that
+  refactor they were only parsed (`playwright test --list`), never run, so an earlier passing run of them
+  does not cover the code they have now.
 - **Why an agent cannot do it:** it signs in through Zitadel, whose passwords sit in the maintainer's
   vault, needs a Zitadel user that has never signed in, and needs Papercut. The specs were written and
   parsed (`playwright test --list`) but never run, and their selectors were checked against the
