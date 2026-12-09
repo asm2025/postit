@@ -138,10 +138,13 @@ test('the owner writes the campaign, previews it under the real policy, sends a 
   await owner.getByRole('menuitem', { name: 'Raw HTML', exact: true }).click()
   await editor.getByRole('listitem', { name: 'Block 5: Raw HTML' }).getByLabel('HTML', { exact: true }).fill(RAW_HTML)
 
-  // The preview, at both widths. Its heading showing in the frame means the policy lets the frame load its document.
+  // The preview, at both widths. It re-renders after each pause in typing, so first wait for what only the final
+  // render holds (the raw block's link text); the heading showing in the frame also means the policy lets the frame
+  // load its document.
   const preview = owner.locator('iframe[title="Email preview"]')
   const frame = owner.frameLocator('iframe[title="Email preview"]')
-  await expect(frame.getByRole('heading', { name: HEADING })).toBeVisible({ timeout: 30_000 })
+  await expect(frame.getByText('raw link')).toBeVisible({ timeout: 30_000 })
+  await expect(frame.getByRole('heading', { name: HEADING })).toBeVisible()
   await expect(frame.getByText(/Hello Alex/)).toBeVisible()
   await expect(preview).toHaveAttribute('data-width', '600')
   await owner.getByRole('radio', { name: 'Phone' }).click()
@@ -150,11 +153,11 @@ test('the owner writes the campaign, previews it under the real policy, sends a 
   await expect(preview).toHaveAttribute('data-width', '600')
 
   // The script is gone from the document the frame holds, the external picture is announced as not shown there, and
-  // the only thing the policy blocked is that picture.
+  // the only thing the policy blocked is that picture (the browser reports it once the frame asks for it).
+  await expect.poll(() => violations.some((v) => v.includes(EXTERNAL_IMAGE) && v.includes('img-src'))).toBe(true)
+  await expect.poll(() => violations.filter((v) => !v.includes('img-src'))).toEqual([])
   await expect(frame.locator('script')).toHaveCount(0)
   await expect(owner.getByText('Images from other sites show in the sent email but not in this preview.')).toBeVisible()
-  expect(violations.filter((v) => !v.includes('img-src'))).toEqual([])
-  expect(violations.some((v) => v.includes(EXTERNAL_IMAGE))).toBe(true)
 
   // The plain-text part.
   await owner.getByRole('tab', { name: 'Plain text' }).click()

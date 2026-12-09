@@ -54,13 +54,14 @@ test('a new user waits, the admin approves, and setup starts', async ({ browser 
   // Signing in is not enough: a first sign-in is pending until an admin approves.
   const page = await (await browser.newContext(STACK)).newPage()
   await login(page, FRESH, freshPassword())
-  await expect(page.getByText('Your account is waiting for approval.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible()
 
   await admin.goto('/admin/users')
   await admin.getByRole('searchbox').fill(FRESH)
   const row = admin.getByRole('row').filter({ hasText: FRESH })
   await expect(row).toBeVisible()
-  freshName = (await row.getByRole('cell').first().innerText()).trim()
+  // The name cell's own element (a span, or a link for the signed-in user), not the whole cell.
+  freshName = ((await row.locator('td [dir=auto]').first().textContent()) ?? '').trim()
   await row.getByRole('button', { name: /^Actions for / }).click()
   await admin.getByRole('menuitem', { name: 'Approve' }).click()
 
@@ -87,9 +88,14 @@ test('the new user goes through setup, skips the AI key, and connects a mock acc
   await expect(user).toHaveURL(/\/accounts\/connect$/)
   await connectMock(user, MOCK, /\/setup$/)
 
-  // The AI step, if this server has a drafter, is the last one: finishing it without a key skips it.
-  await expect(user.getByRole('heading', { name: 'Set up postit' })).toBeVisible()
-  await user.getByRole('button', { name: 'Finish', exact: true }).click()
+  // Back on the wizard, which resumes at the first step not done (the time zone when the browser is in UTC, the AI
+  // step when this server has a drafter). Skip on until the last step shows Finish; the AI key stays unset.
+  const finish = user.getByRole('button', { name: 'Finish', exact: true })
+  await expect(user.getByText(/^Step \d+ of \d+$/)).toBeVisible()
+  for (let i = 0; i < 6 && !(await finish.isVisible()); i++) {
+    await user.getByRole('button', { name: 'Skip', exact: true }).click()
+  }
+  await finish.click()
   await expect(user).toHaveURL(/\/$/)
   await expect(user.getByRole('navigation', { name: 'Main' })).toBeVisible()
 })

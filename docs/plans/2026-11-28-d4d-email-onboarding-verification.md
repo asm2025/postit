@@ -52,8 +52,8 @@ entry 2 below).
 ## 2. A campaign through Papercut, checked in its UI (from the web composer)
 
 - **Item:** the consolidated file's entry, now from the web composer. After the `d4d.spec.ts` run (or by
-  hand with the same content), open the received mails in Papercut. Confirm: one message per subscribed
-  contact (the unsubscribed one got nothing), each with an HTML and a plain-text part; the first-name
+  hand with the same content), open the received mails in Papercut. Confirm: five messages, one per subscribed
+  contact (ada, nameless, and the three imported; `gone` is unsubscribed and got nothing; the list shows six members because it counts every member), each with an HTML and a plain-text part; the first-name
   contact reads "Hello Ada" and the other "Hello there"; the footer shows the postal address and the
   unsubscribe link; `List-Unsubscribe` and `List-Unsubscribe-Post` headers are present; the image loads and
   the button goes through `/public/t/c/...` to its destination; the raw HTML block's link also goes
