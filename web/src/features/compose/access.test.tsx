@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { RouteObject } from 'react-router'
+import { AccountDetailPage } from '@/features/accounts/AccountDetailPage'
 import { AddProviderPage } from '@/features/ai/AddProviderPage'
 import { HistoryPage as AiHistoryPage } from '@/features/ai/HistoryPage'
 import { ProviderPage } from '@/features/ai/ProviderPage'
@@ -8,7 +9,6 @@ import { ProvidersPage } from '@/features/ai/ProvidersPage'
 import { RequireAi } from '@/features/ai/RequireAi'
 import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
-import { AccountDetailPage } from '@/features/accounts/AccountDetailPage'
 import { ContactPage } from '@/features/contacts/ContactPage'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { contactFixture, listFixture, mockContacts, suppressionFixture } from '@/features/contacts/contactsServer'
@@ -18,9 +18,9 @@ import { SuppressionsPage } from '@/features/contacts/SuppressionsPage'
 import { documentFixture, emailPost, mockEmailServer, shop } from '@/features/email/emailServer'
 import { HomePage } from '@/features/home/HomePage'
 import { MediaPage } from '@/features/media/MediaPage'
-import { SetupWizard } from '@/features/setup/SetupWizard'
 import { PublishJobPage } from '@/features/queue/PublishJobPage'
 import { QueuePage } from '@/features/queue/QueuePage'
+import { SetupWizard } from '@/features/setup/SetupWizard'
 import {
   accountFixture,
   API,
@@ -134,8 +134,7 @@ const publishUp = { owner: true, view: false, edit: false, publish: true, limite
 
 const empty = { data: [], page: 1, page_size: 20, total: 0 }
 
-const viewUp = { owner: true, view: true, edit: true, publish: true, limited: true }
-const all = viewUp
+const all = { owner: true, view: true, edit: true, publish: true, limited: true }
 
 const listsSeed = [listFixture(), listFixture({ id: 'l2', name: 'Customers', members: 12 })]
 
@@ -280,7 +279,8 @@ function contactRows(): Row[] {
       },
       ready: async () => {
         await screen.findByRole('heading', { name: 'Shop' })
-        await new Promise((resolve) => setTimeout(resolve, 50))
+        // The platform's name replaces its raw ID once the platform has loaded, which is what decides the section.
+        await screen.findByText('Mailer')
       },
       actions: {
         'check the domain': { name: 'Check my domain', who: OWNER_ONLY },
@@ -299,10 +299,12 @@ const emailComposer = {
   mock: () => {
     mockEmailServer({ post: emailPost(documentFixture()) })
   },
-  ready: async () => {
+  ready: async (who: Who) => {
     await screen.findByLabelText(/^Subject/)
     await screen.findByRole('list', { name: 'Email blocks' })
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // The audience and the account's capabilities have loaded once the list checkboxes are there.
+    await screen.findByRole('checkbox', { name: /^Customers/ })
+    if (who !== 'view') await screen.findByRole('heading', { name: 'Preview' })
   },
 }
 
@@ -387,9 +389,9 @@ function setupRows(): Row[] {
       element: <HomePage />,
       mock: mockSetup,
       ready: async (who) => {
-        await screen.findByRole('heading', { level: 1 })
+        // The greeting names the user once `me` has loaded.
+        await screen.findByRole('heading', { level: 1, name: /Test/ })
         if (who === 'owner') await screen.findByRole('button', { name: 'Dismiss' })
-        else await new Promise((resolve) => setTimeout(resolve, 80))
       },
       actions: {
         'see the checklist': { name: 'Finish setting up', role: 'heading', who: OWNER_ONLY },
@@ -713,7 +715,6 @@ describe("the email account outside a limited delegate's reach", () => {
     })
     await screen.findByLabelText('What do you want to say?')
     await screen.findByRole('checkbox', { name: /Shop/ })
-    await new Promise((resolve) => setTimeout(resolve, 80))
 
     expect(screen.queryByText('Newsletter')).toBeNull()
     expect(screen.queryByRole('checkbox', { name: /Newsletter/ })).toBeNull()
@@ -743,7 +744,7 @@ describe("the email account outside a limited delegate's reach", () => {
       ...workspaceFor('view'),
     })
     await screen.findByLabelText(/^Subject/)
-    await new Promise((resolve) => setTimeout(resolve, 80))
+    await screen.findByRole('checkbox', { name: /^Customers/ })
     expect(s.preview.calls).toHaveLength(0)
   })
 })
