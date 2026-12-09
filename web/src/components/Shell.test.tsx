@@ -71,6 +71,40 @@ it('lists only the publishing pages in the sidebar', async () => {
   ).toEqual(['Home', 'Compose', 'Queue', 'History', 'Media', 'Campaigns', 'Contacts', 'Accounts', 'Notifications'])
 })
 
+it('the sidebar and the account menu hold the final D4 pages, in order, for an admin on a server with AI', async () => {
+  mock('admin')
+  server.use(http.get(`${API}/api/v1/ai/presets`, () => HttpResponse.json([])))
+  renderApp(null, { routes: app() })
+  const nav = await screen.findByRole('navigation', { name: 'Main' })
+  await screen.findByText('page body')
+  expect(
+    within(nav)
+      .getAllByRole('link')
+      .map((l) => [l.textContent, l.getAttribute('href')]),
+  ).toEqual([
+    ['Home', '/'],
+    ['Compose', '/compose'],
+    ['Queue', '/queue'],
+    ['History', '/history'],
+    ['Media', '/media'],
+    ['Campaigns', '/campaigns'],
+    ['Contacts', '/contacts'],
+    ['Accounts', '/accounts'],
+    ['Notifications', '/notifications'],
+  ])
+  const menu = await openAccountMenu()
+  const settings = within(menu).getByRole('group', { name: 'Settings' })
+  await within(settings).findByRole('menuitem', { name: 'AI providers' })
+  expect(itemNames(settings)).toEqual(['Profile and preferences', 'Brand profile', 'AI providers', 'Delegations'])
+  expect(itemNames(within(menu).getByRole('group', { name: 'Admin' }))).toEqual([
+    'Users',
+    'Platforms',
+    'Publishing',
+    'Audit',
+    'Jobs',
+  ])
+})
+
 describe('account menu', () => {
   it('lists the settings pages, then signing out last after a separator', async () => {
     mock('member')

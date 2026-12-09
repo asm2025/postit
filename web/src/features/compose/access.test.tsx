@@ -8,7 +8,17 @@ import { ProvidersPage } from '@/features/ai/ProvidersPage'
 import { RequireAi } from '@/features/ai/RequireAi'
 import { BrandProfilePage } from '@/features/brand/BrandProfilePage'
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage'
+import { AccountDetailPage } from '@/features/accounts/AccountDetailPage'
+import { ContactPage } from '@/features/contacts/ContactPage'
+import { ContactsPage } from '@/features/contacts/ContactsPage'
+import { contactFixture, listFixture, mockContacts, suppressionFixture } from '@/features/contacts/contactsServer'
+import { ImportContactsPage } from '@/features/contacts/import/ImportContactsPage'
+import { ListsPage } from '@/features/contacts/ListsPage'
+import { SuppressionsPage } from '@/features/contacts/SuppressionsPage'
+import { documentFixture, emailPost, mockEmailServer, shop } from '@/features/email/emailServer'
+import { HomePage } from '@/features/home/HomePage'
 import { MediaPage } from '@/features/media/MediaPage'
+import { SetupWizard } from '@/features/setup/SetupWizard'
 import { PublishJobPage } from '@/features/queue/PublishJobPage'
 import { QueuePage } from '@/features/queue/QueuePage'
 import {
@@ -19,6 +29,7 @@ import {
   ownWorkspaceFixture,
   platformFixture,
   postFixture,
+  preferencesFixture,
 } from '@/test/fixtures'
 import {
   aiDelegateProviderFixture,
@@ -38,7 +49,7 @@ import { DraftsPage } from './DraftsPage'
 type Who = 'owner' | 'view' | 'edit' | 'publish' | 'limited'
 
 const OWNER = 'owner-1'
-const workspaceFor = (who: Who) =>
+const workspaceFor = (who: Who, limit: string[] = ['a1']) =>
   who === 'owner'
     ? { workspaces: [ownWorkspaceFixture()] }
     : {
@@ -48,7 +59,7 @@ const workspaceFor = (who: Who) =>
           delegatedWorkspaceFixture(
             OWNER,
             who === 'limited'
-              ? { level: 'publish', all_accounts: false, account_ids: ['a1'] }
+              ? { level: 'publish', all_accounts: false, account_ids: limit }
               : { level: who === 'view' ? 'view' : who === 'edit' ? 'edit' : 'publish' },
           ),
         ],
@@ -71,7 +82,21 @@ interface Row {
   ready: (who: Who) => Promise<unknown>
   /** The route tree, for a page that sits under the AI and owner-only gates. */
   routes?: RouteObject[]
-  actions: Record<string, { name: string | RegExp; role?: 'button' | 'link' | 'table'; who: Record<Who, boolean> }>
+  /** The accounts a limited delegate reaches; `a1` when left out. */
+  limit?: string[]
+  actions: Record<string, Action>
+}
+
+type RoleName = Parameters<typeof screen.queryAllByRole>[0]
+
+interface Action {
+  name: string | RegExp
+  /** A role to look up by name (a button when left out), or `label` for a control found by its label. */
+  role?: RoleName | 'label'
+  /** Where the control must be there. */
+  who: Record<Who, boolean>
+  /** Where a control that is there can be changed; read-only or disabled otherwise. Left out: not checked. */
+  editable?: Record<Who, boolean>
 }
 
 /** What the AI routes were asked, so a page can wait for the answers that decide what it shows. */
@@ -108,6 +133,271 @@ const editUp = { owner: true, view: false, edit: true, publish: true, limited: t
 const publishUp = { owner: true, view: false, edit: false, publish: true, limited: true }
 
 const empty = { data: [], page: 1, page_size: 20, total: 0 }
+
+const viewUp = { owner: true, view: true, edit: true, publish: true, limited: true }
+const all = viewUp
+
+const listsSeed = [listFixture(), listFixture({ id: 'l2', name: 'Customers', members: 12 })]
+
+function contactRows(): Row[] {
+  return [
+    {
+      page: 'contacts',
+      route: '/contacts',
+      path: '/contacts',
+      element: <ContactsPage />,
+      mock: () => {
+        mockContacts({ contacts: [contactFixture()], lists: listsSeed })
+      },
+      ready: () => screen.findByText('ada@example.com'),
+      actions: {
+        'read the contacts': { name: 'Contacts', role: 'table', who: all },
+        search: { name: 'Search by email or name', role: 'searchbox', who: all },
+        'filter by list': { name: 'List', role: 'combobox', who: all },
+        'add a contact': { name: 'Add contact', who: editUp },
+        export: { name: 'Export CSV', who: OWNER_ONLY },
+        // The sub-navigation and the page each have an import link; either one is enough to count.
+        import: { name: 'Import', role: 'link', who: OWNER_ONLY },
+      },
+    },
+    {
+      page: 'contacts of one list',
+      route: '/contacts?list=l1',
+      path: '/contacts',
+      element: <ContactsPage />,
+      mock: () => {
+        mockContacts({ contacts: [contactFixture()], lists: listsSeed, members: { l1: ['c1'] } })
+      },
+      ready: () => screen.findByRole('heading', { name: /Members of/ }),
+      actions: {
+        'see the list heading': { name: /Members of/, role: 'heading', who: all },
+        'clear the list': { name: 'Show all contacts', who: all },
+        export: { name: 'Export CSV', who: OWNER_ONLY },
+      },
+    },
+    {
+      page: 'contact',
+      route: '/contacts/c1',
+      path: '/contacts/:id',
+      element: <ContactPage />,
+      mock: () => {
+        mockContacts({ contacts: [contactFixture()], lists: listsSeed, members: { l1: ['c1'] } })
+      },
+      ready: () => screen.findByText('Newsletter'),
+      actions: {
+        'read the lists': { name: 'Lists', role: 'heading', who: all },
+        edit: { name: 'Edit', who: editUp },
+        'take out of a list': { name: 'Remove from Newsletter', who: editUp },
+        'add to a list': { name: 'Add to a list', role: 'combobox', who: editUp },
+        delete: { name: 'Delete contact', who: editUp },
+      },
+    },
+    {
+      page: 'contact lists',
+      route: '/contacts/lists',
+      path: '/contacts/lists',
+      element: <ListsPage />,
+      mock: () => {
+        mockContacts({ lists: listsSeed })
+      },
+      ready: () => screen.findByRole('link', { name: 'Show the members of Newsletter' }),
+      actions: {
+        'open a list': { name: 'Show the members of Newsletter', role: 'link', who: all },
+        'new list': { name: 'New list', who: editUp },
+        rename: { name: 'Rename Newsletter', who: editUp },
+        delete: { name: 'Delete Newsletter', who: editUp },
+        import: { name: 'Import', role: 'link', who: OWNER_ONLY },
+      },
+    },
+    {
+      page: 'suppressions',
+      route: '/contacts/suppressions',
+      path: '/contacts/suppressions',
+      element: <SuppressionsPage />,
+      mock: () => {
+        mockContacts({
+          suppressions: [
+            suppressionFixture(),
+            suppressionFixture({ id: 's2', reason: 'unsubscribed', email: 'gone@example.com' }),
+          ],
+        })
+      },
+      ready: () => screen.findByText('bounce@example.com'),
+      actions: {
+        'read the list': { name: 'Do-not-email list', role: 'table', who: all },
+        'remove a bounce': { name: 'Remove bounce@example.com from the list', who: OWNER_ONLY },
+        // An address that stays on the list never offers Remove, to anyone.
+        'remove an unsubscribe': {
+          name: 'Remove gone@example.com from the list',
+          who: { owner: false, view: false, edit: false, publish: false, limited: false },
+        },
+      },
+    },
+    {
+      page: 'contact import',
+      route: '/contacts/import',
+      path: '/contacts/import',
+      element: <ImportContactsPage />,
+      routes: [{ element: <RequireOwn />, children: [{ path: '/contacts/import', element: <ImportContactsPage /> }] }],
+      mock: () => {
+        mockContacts({ lists: listsSeed })
+      },
+      ready: () => screen.findByText(new RegExp(`^(Import contacts|${OWNER_ONLY_TEXT})$`)),
+      actions: {
+        'choose the file': { name: 'CSV file', role: 'label', who: OWNER_ONLY },
+      },
+    },
+    {
+      page: 'sending domain check',
+      route: '/accounts/a1',
+      path: '/accounts/:id',
+      element: <AccountDetailPage />,
+      mock: () => {
+        server.use(
+          http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())),
+          http.get(`${API}/api/v1/platforms`, () =>
+            HttpResponse.json([
+              platformFixture('p1', 'Mailer', { capabilities: ['sender_domain_check'], kind: 'direct' } as never),
+            ]),
+          ),
+          http.get(`${API}/api/v1/platforms/:id/icon`, () => new Promise(() => undefined)),
+          http.get(`${API}/api/v1/accounts/:id`, () =>
+            HttpResponse.json(accountFixture({ id: 'a1', display_name: 'Shop', platform: 'p1' })),
+          ),
+          http.get(`${API}/api/v1/accounts/:id/writing-style`, () =>
+            HttpResponse.json({
+              account_id: 'a1',
+              id: null,
+              tone: '',
+              emoji: 'light',
+              hashtags: 'few',
+              language: null,
+              notes: '',
+              updated_at: null,
+            }),
+          ),
+        )
+      },
+      ready: async () => {
+        await screen.findByRole('heading', { name: 'Shop' })
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      },
+      actions: {
+        'check the domain': { name: 'Check my domain', who: OWNER_ONLY },
+        'read the heading': { name: 'Sending domain', role: 'heading', who: OWNER_ONLY },
+      },
+    },
+  ]
+}
+
+/** The composer on a post that targets the newsletter account (`a3`); `a3` is inside the limited delegate's reach. */
+const emailComposer = {
+  route: '/compose/p1',
+  path: '/compose/:postId',
+  element: <ComposerRoute />,
+  limit: ['a3'],
+  mock: () => {
+    mockEmailServer({ post: emailPost(documentFixture()) })
+  },
+  ready: async () => {
+    await screen.findByLabelText(/^Subject/)
+    await screen.findByRole('list', { name: 'Email blocks' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  },
+}
+
+function emailRows(): Row[] {
+  return [
+    {
+      ...emailComposer,
+      page: 'email editor',
+      actions: {
+        'write the subject': { name: /^Subject/, role: 'textbox', who: all, editable: editUp },
+        'write the preview text': { name: /^Preview text/, role: 'textbox', who: all, editable: editUp },
+        'add a block': { name: 'Add block', who: editUp },
+        'save the draft': { name: 'Save draft', who: editUp },
+      },
+    },
+    {
+      ...emailComposer,
+      page: 'email audience picker',
+      actions: {
+        'see the audience': { name: 'Audience', role: 'region', who: all },
+        'pick a list': { name: /^Newsletter/, role: 'checkbox', who: all, editable: editUp },
+        'pick another list': { name: /^Customers/, role: 'checkbox', who: all, editable: editUp },
+      },
+    },
+    {
+      ...emailComposer,
+      page: 'email preview and test send',
+      actions: {
+        // The preview route needs `edit`, so a view delegate never sees the section or asks for it.
+        preview: { name: 'Preview', role: 'heading', who: editUp },
+        'choose the width': { name: 'Preview width', role: 'radiogroup', who: editUp },
+        // The test goes to the owner's own address, so it is the owner's alone.
+        'send a test': { name: 'Send a test to me', who: OWNER_ONLY },
+      },
+    },
+  ]
+}
+
+/** The setup wizard and the home checklist: first-run help for the owner of a workspace. */
+function mockSetup() {
+  server.use(
+    http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture())),
+    http.get(`${API}/api/v1/me/preferences`, () => HttpResponse.json(preferencesFixture({ setup_completed_at: null }))),
+    http.get(`${API}/api/v1/brand-profile`, () =>
+      HttpResponse.json({
+        id: null,
+        description: '',
+        audience: '',
+        offerings: '',
+        avoid_words: [],
+        examples: [],
+        default_language: null,
+      }),
+    ),
+    http.get(`${API}/api/v1/accounts`, () => HttpResponse.json({ data: [], page: 1, page_size: 1, total: 0 })),
+    http.get(`${API}/api/v1/platforms`, () => HttpResponse.json([])),
+  )
+}
+
+function setupRows(): Row[] {
+  return [
+    {
+      page: 'setup wizard',
+      route: '/setup',
+      path: '/setup',
+      element: <SetupWizard />,
+      routes: [{ element: <RequireOwn />, children: [{ path: '/setup', element: <SetupWizard /> }] }],
+      mock: mockSetup,
+      ready: async (who) => {
+        await screen.findByText(new RegExp(`^(Set up postit|${OWNER_ONLY_TEXT})$`))
+        if (who === 'owner') await screen.findByRole('button', { name: 'Next' })
+      },
+      actions: {
+        next: { name: 'Next', who: OWNER_ONLY },
+        skip: { name: 'Skip setup', who: OWNER_ONLY },
+      },
+    },
+    {
+      page: 'setup checklist on home',
+      route: '/',
+      path: '/',
+      element: <HomePage />,
+      mock: mockSetup,
+      ready: async (who) => {
+        await screen.findByRole('heading', { level: 1 })
+        if (who === 'owner') await screen.findByRole('button', { name: 'Dismiss' })
+        else await new Promise((resolve) => setTimeout(resolve, 80))
+      },
+      actions: {
+        'see the checklist': { name: 'Finish setting up', role: 'heading', who: OWNER_ONLY },
+        dismiss: { name: 'Dismiss', who: OWNER_ONLY },
+      },
+    },
+  ]
+}
 
 const rows: Row[] = [
   {
@@ -318,6 +608,9 @@ const rows: Row[] = [
     },
     actions: { 'read the history': { name: 'Generation history', role: 'table', who: OWNER_ONLY } },
   },
+  ...contactRows(),
+  ...emailRows(),
+  ...setupRows(),
 ]
 
 const WHO: Who[] = ['owner', 'view', 'edit', 'publish', 'limited']
@@ -325,12 +618,23 @@ const WHO: Who[] = ['owner', 'view', 'edit', 'publish', 'limited']
 describe.each(rows)('$page page', (row) => {
   it.each(WHO)('shows each gated action exactly to those who may use it: %s', async (who) => {
     row.mock(who)
-    renderRouted(row.routes ?? [{ path: row.path, element: row.element }], { route: row.route, ...workspaceFor(who) })
+    renderRouted(row.routes ?? [{ path: row.path, element: row.element }], {
+      route: row.route,
+      ...workspaceFor(who, row.limit),
+    })
     await row.ready(who)
 
     for (const [label, action] of Object.entries(row.actions)) {
-      const found = screen.queryByRole(action.role ?? 'button', { name: action.name })
-      expect(found !== null, `${label} for ${who}`).toBe(action.who[who])
+      const found =
+        action.role === 'label'
+          ? screen.queryAllByLabelText(action.name)
+          : screen.queryAllByRole(action.role ?? 'button', { name: action.name })
+      expect(found.length > 0, `${label} for ${who}`).toBe(action.who[who])
+      if (action.editable && found.length > 0) {
+        const control = found[0] as HTMLInputElement
+        const locked = control.disabled || control.readOnly || control.getAttribute('aria-disabled') === 'true'
+        expect(!locked, `${label} is editable for ${who}`).toBe(action.editable[who])
+      }
     }
   })
 })
@@ -394,5 +698,52 @@ describe.each(WHO)('on a server without AI (%s)', (who) => {
     expect(screen.queryByRole('button', { name: 'Write with AI' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Let AI write it' })).toBeNull()
     expect(screen.queryByLabelText('What should the posts be about?')).toBeNull()
+  })
+})
+
+// The server lists only the accounts in a delegate's limit, so an account outside it is not offered anywhere in the
+// composer, and nothing asks for its preview.
+describe("the email account outside a limited delegate's reach", () => {
+  it('has no editor, no preview, no test send, and is never offered as a target', async () => {
+    const s = mockEmailServer({ post: emailPost(documentFixture()) })
+    server.use(http.get(`${API}/api/v1/accounts`, () => HttpResponse.json({ ...empty, data: [shop], total: 1 })))
+    renderRouted([{ path: '/compose/:postId', element: <ComposerRoute /> }], {
+      route: '/compose/p1',
+      ...workspaceFor('limited', ['a1']),
+    })
+    await screen.findByLabelText('What do you want to say?')
+    await screen.findByRole('checkbox', { name: /Shop/ })
+    await new Promise((resolve) => setTimeout(resolve, 80))
+
+    expect(screen.queryByText('Newsletter')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /Newsletter/ })).toBeNull()
+    expect(screen.queryByLabelText(/^Subject/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Preview' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Send a test to me' })).toBeNull()
+    expect(s.preview.calls).toHaveLength(0)
+  })
+
+  it('a limited delegate with the account in reach gets the preview but never the test send', async () => {
+    const s = mockEmailServer({ post: emailPost(documentFixture()) })
+    renderRouted([{ path: '/compose/:postId', element: <ComposerRoute /> }], {
+      route: '/compose/p1',
+      ...workspaceFor('limited', ['a3']),
+    })
+    expect(await screen.findByRole('heading', { name: 'Preview' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(s.preview.calls).toHaveLength(1)
+    })
+    expect(screen.queryByRole('button', { name: 'Send a test to me' })).toBeNull()
+  })
+
+  it('a view delegate never asks for a preview', async () => {
+    const s = mockEmailServer({ post: emailPost(documentFixture()) })
+    renderRouted([{ path: '/compose/:postId', element: <ComposerRoute /> }], {
+      route: '/compose/p1',
+      ...workspaceFor('view'),
+    })
+    await screen.findByLabelText(/^Subject/)
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(s.preview.calls).toHaveLength(0)
   })
 })
