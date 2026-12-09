@@ -28404,6 +28404,9 @@
           },
           {
             "$ref": "#/components/schemas/EmailDividerBlock"
+          },
+          {
+            "$ref": "#/components/schemas/EmailHtmlBlock"
           }
         ],
         "description": "One block of an email body.",
@@ -28413,6 +28416,7 @@
             "button": "#/components/schemas/EmailButtonBlock",
             "divider": "#/components/schemas/EmailDividerBlock",
             "heading": "#/components/schemas/EmailHeadingBlock",
+            "html": "#/components/schemas/EmailHtmlBlock",
             "image": "#/components/schemas/EmailImageBlock",
             "text": "#/components/schemas/EmailTextBlock"
           }
@@ -28513,6 +28517,26 @@
             "type": "string",
             "enum": [
               "heading"
+            ]
+          }
+        }
+      },
+      "EmailHtmlBlock": {
+        "type": "object",
+        "description": "Raw HTML pasted from another tool. The email agent sanitizes it (scripts, handlers,\nforms, frames, and unsafe links are removed) and refuses it over 100 KiB.",
+        "required": [
+          "type",
+          "html"
+        ],
+        "properties": {
+          "html": {
+            "type": "string",
+            "description": "The HTML as written."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "html"
             ]
           }
         }

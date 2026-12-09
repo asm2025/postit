@@ -10,6 +10,11 @@
 //! value is never read again once written. The footer, with the sender's postal address and
 //! the unsubscribe link, is added by the renderer and no block can remove it.
 //!
+//! A raw HTML block is sanitized with `ammonia` when the document is compiled (scripts,
+//! handlers, forms, frames, unsafe links, and `style` values that load anything are removed;
+//! a merge tag in a URL or a `style` is refused), rendered in its own section, and its plain
+//! text derived with `html2text`; its links are tracked like every other block's.
+//!
 //! # Sending
 //!
 //! [`EmailClient`] is a direct agent: `send_batch` opens one [`EmailSession`] per batch
@@ -55,7 +60,10 @@ pub use classify::{Classified, classify, parse_enhanced};
 pub use client::EmailClient;
 pub use descriptor::EMAIL;
 pub use dns::{HickoryLookup, LookupError, TxtLookup};
-pub use render::{Escape, MergeError, MergeTemplate, RenderError, RenderedMail, Sender, Skeleton};
+pub use render::{
+    Escape, HTML_BLOCK_MAX_BYTES, MergeError, MergeTemplate, RenderError, RenderedMail, Sender,
+    Skeleton,
+};
 pub use smtp::{Resolve, SmtpServer, SmtpTransport, SystemResolve, TlsMode};
 pub use transport::{
     EmailSession, EmailTransport, OutgoingMail, SendFailure, SendRefusal, SentMail, SmtpStage,

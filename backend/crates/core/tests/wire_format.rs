@@ -7,9 +7,9 @@ use std::collections::BTreeSet;
 
 use postit_core::{
     AccountId, AccountRef, AgentDescriptor, AgentKind, Capability, ConnectGuide, ConnectMethod,
-    DeliveryState, FormatId, FormatSpec, MediaRules, Message, OptionsSchema, ParkReason,
-    PlatformId, PostId, PostKind, PostVersion, PublishSnapshot, RecurrenceRule, TextMeasure,
-    TextRules, Variant,
+    DeliveryState, EmailBlock, FormatId, FormatSpec, MediaRules, Message, OptionsSchema,
+    ParkReason, PlatformId, PostId, PostKind, PostVersion, PublishSnapshot, RecurrenceRule,
+    TextMeasure, TextRules, Variant,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -121,6 +121,16 @@ fn variant_wire_format() {
         serde_json::from_value::<Variant>(variant_json()).unwrap(),
         variant()
     );
+}
+
+#[test]
+fn html_block_round_trips() {
+    let wire = json!({"type": "html", "html": "<p>x</p>"});
+    let block = EmailBlock::Html {
+        html: "<p>x</p>".to_owned(),
+    };
+    assert_eq!(serde_json::to_value(&block).unwrap(), wire);
+    assert_eq!(serde_json::from_value::<EmailBlock>(wire).unwrap(), block);
 }
 
 #[test]

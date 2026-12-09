@@ -1,0 +1,580 @@
+//! The raw HTML block: sanitized, rendered in its own section, its links tracked, and its
+//! merge tags filled where text goes and refused where a URL or CSS goes.
+
+#![allow(clippy::unwrap_used)]
+
+use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
+
+use postit_agent_email::{EmailAgent, EmailAgentConfig, RenderError, Sender, Skeleton};
+use postit_agent_kit::testkit::{FakeLinkSigner, TestContext};
+use postit_core::{
+    AccountId, AccountRef, Agent, AgentClient, CredentialFields, Credentials, DirectRecipient,
+    DirectSendId, EmailBlock, EmailDocument, EmailLanguage, LinkSigner, PlatformId, PostKind,
+    TEST_SEND_ID, Variant, Violation, ViolationCode,
+};
+use serde_json::{Map, json};
+use url::Url;
+use uuid::Uuid;
+
+/// The raw-input cap, as the plan fixes it.
+const CAP: usize = 102_400;
+
+fn sender() -> Sender {
+    Sender {
+        from_name: "Corner Bakery".to_owned(),
+        from_address: "news@bakery.example".to_owned(),
+        reply_to: None,
+        postal_address: "12 Main St\nSpringfield, IL 62701".to_owned(),
+    }
+}
+
+fn html(source: &str) -> EmailBlock {
+    EmailBlock::Html {
+        html: source.to_owned(),
+    }
+}
+
+fn text(s: &str) -> EmailBlock {
+    EmailBlock::Text { text: s.to_owned() }
+}
+
+fn doc(blocks: Vec<EmailBlock>) -> EmailDocument {
+    EmailDocument {
+        subject: "News".to_owned(),
+        preheader: None,
+        language: EmailLanguage::EnUs,
+        blocks,
+    }
+}
+
+fn send_id() -> DirectSendId {
+    DirectSendId::from_uuid(Uuid::from_u128(9))
+}
+
+fn recipient(fields: &[(&str, &str)]) -> DirectRecipient {
+    DirectRecipient {
+        send_id: send_id(),
+        address: "sam@example.org".to_owned(),
+        merge_fields: fields
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect::<BTreeMap<_, _>>(),
+        locale: "en-US".to_owned(),
+    }
+}
+
+fn try_compile(blocks: Vec<EmailBlock>) -> Result<Skeleton, RenderError> {
+    Skeleton::compile(&doc(blocks), &HashMap::new(), &sender())
+}
+
+fn compile(blocks: Vec<EmailBlock>) -> Skeleton {
+    try_compile(blocks).unwrap()
+}
+
+/// The mail a campaign recipient with `fields` gets, links tracked.
+fn mail_for(blocks: Vec<EmailBlock>, fields: &[(&str, &str)]) -> postit_agent_email::RenderedMail {
+    compile(blocks).for_recipient(&recipient(fields), &FakeLinkSigner, false)
+}
+
+fn url(s: &str) -> Url {
+    Url::parse(s).unwrap()
+}
+
+/// What `validate` says about `blocks`, through a client that never connects.
+async fn violations(blocks: Vec<EmailBlock>) -> Vec<Violation> {
+    let agent = EmailAgent::new(EmailAgentConfig {
+        allow_private: true,
+        image_url_ttl: Duration::from_secs(3600),
+        command_timeout: Duration::from_secs(5),
+        hello_name: None,
+    });
+    let mut plain = Map::new();
+    plain.insert("transport".into(), json!("smtp"));
+    plain.insert("from_name".into(), json!("Corner Bakery"));
+    plain.insert("from_address".into(), json!("news@bakery.example"));
+    plain.insert(
+        "postal_address".into(),
+        json!("12 Main St\nSpringfield, IL 62701"),
+    );
+    plain.insert("host".into(), json!("127.0.0.1"));
+    plain.insert("port".into(), json!(25));
+    plain.insert("tls".into(), json!("none"));
+    let fields = CredentialFields::from_parts(plain, BTreeMap::new());
+    let ctx = TestContext::new().with_credentials(Credentials::Fields(fields));
+    let client: Box<dyn AgentClient> = agent.create_client(ctx.agent_context(json!({}))).unwrap();
+    let target = AccountRef {
+        platform: PlatformId::new("email").unwrap(),
+        account: AccountId::from_uuid(Uuid::from_u128(1)),
+        remote_id: "news@bakery.example".to_owned(),
+    };
+    let variant = Variant {
+        target,
+        kind: PostKind::Post,
+        text: String::new(),
+        media: Vec::new(),
+        link: None,
+        tags: Vec::new(),
+        disclose_ai_generated: false,
+        reply_to: None,
+        email: Some(doc(blocks)),
+        options: Map::new(),
+    };
+    client.validate(&variant, &[]).await.unwrap()
+}
+
+/// The part of `haystack` between the first `from` and the next `to` after it.
+fn between<'a>(haystack: &'a str, from: &str, to: &str) -> &'a str {
+    let start = haystack.find(from).unwrap() + from.len();
+    let end = start + haystack[start..].find(to).unwrap();
+    &haystack[start..end]
+}
+
+#[test]
+fn html_block_strips_scripts_handlers_forms_and_frames() {
+    let mail = mail_for(
+        vec![html(
+            "<p onclick=\"steal()\" onmouseover=\"steal()\">Hello there</p>\
+             <script>alert('x1')</script>\
+             <form action=\"https://evil.example/f\"><input name=\"card\">Card</form>\
+             <iframe src=\"https://evil.example/frame\">framed</iframe>\
+             <object data=\"https://evil.example/o\"></object>\
+             <embed src=\"https://evil.example/e\">\
+             <style>@import url(https://evil.example/s.css);</style>\
+             <p>End</p>",
+        )],
+        &[],
+    );
+    for part in [&mail.html, &mail.text] {
+        assert!(part.contains("Hello there"), "{part}");
+        assert!(part.contains("End"), "{part}");
+        for gone in [
+            "onclick",
+            "onmouseover",
+            "steal()",
+            "alert('x1')",
+            "<form",
+            "<input",
+            "<iframe",
+            "framed",
+            "<object",
+            "<embed",
+            "evil.example",
+            "@import",
+        ] {
+            assert!(!part.contains(gone), "{gone} in {part}");
+        }
+    }
+}
+
+#[test]
+fn html_block_drops_javascript_and_data_urls() {
+    let mail = mail_for(
+        vec![html(
+            "<p><a href=\"javascript:alert(1)\">Click me</a> \
+             <a href=\"data:text/html,hi\">Data link</a> \
+             <a href=\"/relative/path\">Relative</a></p>\
+             <img src=\"data:image/png;base64,AAAA\" alt=\"Inline\">",
+        )],
+        &[],
+    );
+    for part in [&mail.html, &mail.text] {
+        // The link text stays; the `href` goes.
+        assert!(part.contains("Click me"), "{part}");
+        assert!(part.contains("Data link"), "{part}");
+        assert!(part.contains("Relative"), "{part}");
+        for gone in ["javascript:", "data:text", "data:image", "/relative/path"] {
+            assert!(!part.contains(gone), "{gone} in {part}");
+        }
+    }
+}
+
+#[test]
+fn html_block_drops_http_images_and_style_urls() {
+    let mail = mail_for(
+        vec![html(
+            "<img src=\"http://img.example/plain.png\" alt=\"Plain\">\
+             <img src=\"https://img.example/safe.png\" alt=\"Safe\">\
+             <div style=\"background:url(http://bg.example/a.png);color:red\">Styled</div>\
+             <div style=\"background-image:u\\72 l(https://esc.example/b.png)\">Escaped</div>\
+             <div style=\"width:expression(alert(1))\">Expr</div>\
+             <div style=\"behavior:url(x.htc)\">Behave</div>\
+             <p style=\"color:blue\">Kept</p>",
+        )],
+        &[],
+    );
+    let out = &mail.html;
+    assert!(!out.contains("http://img.example"), "{out}");
+    assert!(
+        out.contains("src=\"https://img.example/safe.png\""),
+        "{out}"
+    );
+    for gone in [
+        "bg.example",
+        "esc.example",
+        "expression(",
+        "behavior:",
+        "x.htc",
+    ] {
+        assert!(!out.contains(gone), "{gone} in {out}");
+    }
+    assert!(out.contains("style=\"color:blue\""), "{out}");
+    for kept in ["Styled", "Escaped", "Expr", "Behave", "Kept"] {
+        assert!(out.contains(kept), "{kept} in {out}");
+    }
+}
+
+#[test]
+fn html_block_keeps_tables_and_inline_styles() {
+    let mail = mail_for(
+        vec![html(
+            "<table width=\"100%\" cellpadding=\"4\" cellspacing=\"0\" border=\"0\" \
+             style=\"border:1px solid #cccccc\"><tr>\
+             <td bgcolor=\"#eeeeee\" align=\"center\" valign=\"top\" colspan=\"2\">\
+             <strong>Sale</strong> <em>today</em></td></tr></table>\
+             <h2 style=\"font-size:20px\">Menu</h2><ul><li>Rye</li><li>Sourdough</li></ul>\
+             <center><font style=\"color:#333333\">Centered</font></center>",
+        )],
+        &[],
+    );
+    let out = &mail.html;
+    for kept in [
+        "<table",
+        "width=\"100%\"",
+        "cellpadding=\"4\"",
+        "cellspacing=\"0\"",
+        "style=\"border:1px solid #cccccc\"",
+        "bgcolor=\"#eeeeee\"",
+        "align=\"center\"",
+        "valign=\"top\"",
+        "colspan=\"2\"",
+        "<strong>Sale</strong>",
+        "<em>today</em>",
+        "<h2 style=\"font-size:20px\">Menu</h2>",
+        "<li>Sourdough</li>",
+        "<center>",
+        "<font style=\"color:#333333\">Centered</font>",
+    ] {
+        assert!(out.contains(kept), "{kept} in {out}");
+    }
+}
+
+#[test]
+fn html_block_links_are_click_tracked() {
+    let blocks = || {
+        vec![html(
+            "<p>Visit <a href=\"https://shop.example/sale?a=1&amp;b=2\">our sale</a> or \
+             <a href=\"mailto:hi@shop.example\">write</a>.</p>",
+        )]
+    };
+    let destination = url("https://shop.example/sale?a=1&b=2");
+    let click = FakeLinkSigner.click_url(send_id(), &destination);
+    let escaped = click.as_str().replace('&', "&amp;");
+
+    let campaign = mail_for(blocks(), &[]);
+    assert!(
+        campaign.html.contains(&format!("href=\"{escaped}\"")),
+        "{}",
+        campaign.html
+    );
+    assert!(!campaign.html.contains("href=\"https://shop.example"));
+    assert!(campaign.text.contains(click.as_str()), "{}", campaign.text);
+    assert!(!campaign.text.contains("https://shop.example/sale"));
+    // Other schemes are never rewritten.
+    assert!(campaign.html.contains("href=\"mailto:hi@shop.example\""));
+    assert!(campaign.text.contains("mailto:hi@shop.example"));
+
+    let mut tester = recipient(&[]);
+    tester.send_id = TEST_SEND_ID;
+    let test = compile(blocks()).for_recipient(&tester, &FakeLinkSigner, true);
+    assert!(
+        test.html
+            .contains("href=\"https://shop.example/sale?a=1&amp;b=2\""),
+        "{}",
+        test.html
+    );
+    assert!(test.text.contains("https://shop.example/sale?a=1&b=2"));
+    for part in [&test.html, &test.text] {
+        assert!(!part.contains("links.test/click"), "{part}");
+    }
+}
+
+#[tokio::test]
+async fn html_block_merge_tag_in_url_or_style_is_refused() {
+    for source in [
+        "<a href=\"https://x.example/{{first_name}}\">a</a>",
+        "<a href=\"https://x.example/?q={{first_name}}\">a</a>",
+        "<a href=\"https://x.example/%7B%7Bfirst_name%7D%7D\">a</a>",
+        "<a href=\"https://x.example/?q=%7b{first_name}}\">a</a>",
+        "<img src=\"https://x.example/{{first_name}}.png\" alt=\"\">",
+        "<img src=\"https://x.example/%7B%7Bid%7D%7D.png\" alt=\"\">",
+        "<p style=\"color:{{color}}\">x</p>",
+        "<p style=\"color:%7B%7Bcolor%7D%7D\">x</p>",
+    ] {
+        let blocks = || vec![text("Hi"), html(source)];
+        assert_eq!(
+            try_compile(blocks()).unwrap_err(),
+            RenderError::MergeTagInUrl {
+                path: "email.blocks[1].html".to_owned()
+            },
+            "{source}"
+        );
+        let found = violations(blocks()).await;
+        assert_eq!(found.len(), 1, "{source}: {found:?}");
+        assert_eq!(
+            found[0].code,
+            ViolationCode::EmailMergeTagInvalid,
+            "{source}"
+        );
+        assert_eq!(found[0].path.as_deref(), Some("email.blocks[1].html"));
+    }
+    // A merge tag that does not parse is refused at the block too.
+    let found = violations(vec![html("<p>Hi {{first_name</p>")]).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailMergeTagInvalid);
+    assert_eq!(found[0].path.as_deref(), Some("email.blocks[0].html"));
+}
+
+#[test]
+fn html_block_merge_tag_in_text_and_alt_is_filled() {
+    let blocks = || {
+        vec![html(
+            "<p>Hi {{first_name|there}}, {{last_name}}</p>\
+             <img src=\"https://img.example/a.png\" alt=\"For {{first_name}}\" \
+             title=\"{{last_name|you}}\">",
+        )]
+    };
+    let mail = mail_for(blocks(), &[("first_name", "Sam"), ("last_name", "Lee")]);
+    assert!(mail.html.contains("Hi Sam, Lee"), "{}", mail.html);
+    assert!(mail.html.contains("alt=\"For Sam\""), "{}", mail.html);
+    assert!(mail.html.contains("title=\"Lee\""), "{}", mail.html);
+    assert!(mail.text.contains("Hi Sam, Lee"), "{}", mail.text);
+    assert!(!mail.html.contains("{{"), "{}", mail.html);
+    assert!(!mail.text.contains("{{"), "{}", mail.text);
+
+    // A contact's value is text: escaped in the HTML part, never markup.
+    let hostile = mail_for(blocks(), &[("first_name", "<b>\"x\"</b>")]);
+    assert!(
+        hostile.html.contains("Hi &lt;b&gt;&quot;x&quot;&lt;/b&gt;"),
+        "{}",
+        hostile.html
+    );
+    assert!(
+        hostile
+            .html
+            .contains("alt=\"For &lt;b&gt;&quot;x&quot;&lt;/b&gt;\"")
+    );
+    assert!(hostile.text.contains("Hi <b>\"x\"</b>"));
+}
+
+#[test]
+fn html_block_fallback_is_not_escaped_twice() {
+    for source in [
+        "<p>Hi {{first_name|Tom & Jerry}}</p>",
+        "<p>Hi {{first_name|Tom &amp; Jerry}}</p>",
+    ] {
+        let mail = mail_for(vec![html(source)], &[]);
+        assert!(mail.html.contains("Hi Tom &amp; Jerry"), "{}", mail.html);
+        assert!(!mail.html.contains("&amp;amp;"), "{}", mail.html);
+        assert!(mail.text.contains("Hi Tom & Jerry"), "{}", mail.text);
+    }
+}
+
+#[test]
+fn html_block_plain_text_is_derived() {
+    let words = "fresh bread and warm rolls every single morning ".repeat(12);
+    let source = format!(
+        "<h1>Weekly news</h1>\
+         <p>{words}for you, {{{{first_name|my dear and loyal friend}}}}, \
+         see <a href=\"https://bakery.example/a/very/long/path/that/goes/on/and/on?x=1\">\
+         the full menu with every loaf we bake</a> today.</p>\
+         <table><tr><td>Rye</td><td>Sourdough</td></tr></table>\
+         <script>hidden()</script>"
+    );
+    let mail = mail_for(vec![text("Before"), html(&source), text("After")], &[]);
+    let t = &mail.text;
+    assert!(t.starts_with("Before\n\n"), "{t}");
+    assert!(t.contains("Weekly news"), "{t}");
+    // No line wrap splits the paragraph, the merge tag's value, or a link.
+    let sentence = format!("{words}for you, my dear and loyal friend, see");
+    assert!(t.contains(&sentence), "{t}");
+    let click = FakeLinkSigner.click_url(
+        send_id(),
+        &url("https://bakery.example/a/very/long/path/that/goes/on/and/on?x=1"),
+    );
+    assert!(t.contains(click.as_str()), "{t}");
+    assert!(t.contains("the full menu with every loaf we bake"), "{t}");
+    assert!(t.contains("Rye") && t.contains("Sourdough"), "{t}");
+    assert!(!t.contains("hidden()"), "{t}");
+    assert!(!t.contains('<'), "{t}");
+    assert!(t.contains("\n\nAfter\n\n"), "{t}");
+}
+
+#[tokio::test]
+async fn html_block_raw_input_over_cap_is_refused_before_sanitizing() {
+    // A 2 MB paste, holding a merge tag in a URL the sanitizer would also refuse: the size is
+    // what is reported, so the sanitizer never ran.
+    let source = format!(
+        "<a href=\"https://x.example/{{{{id}}}}\">a</a><p>{}</p>",
+        "a".repeat(2 * 1024 * 1024)
+    );
+    let raw = source.len();
+    assert_eq!(
+        try_compile(vec![html(&source)]).unwrap_err(),
+        RenderError::HtmlTooLarge {
+            path: "email.blocks[0].html".to_owned(),
+            actual_bytes: raw,
+        }
+    );
+    let found = violations(vec![html(&source)]).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
+    assert_eq!(found[0].path.as_deref(), Some("email.blocks[0].html"));
+    assert_eq!(found[0].params["max_bytes"], json!(CAP));
+    assert_eq!(found[0].params["actual_bytes"], json!(raw));
+
+    // At the cap exactly, the block is read.
+    let at_cap = format!("<p>{}</p>", "a".repeat(CAP - 7));
+    assert_eq!(at_cap.len(), CAP);
+    assert!(try_compile(vec![html(&at_cap)]).is_ok());
+}
+
+#[tokio::test]
+async fn html_block_counts_toward_the_size_limit() {
+    // 90 KB of text whose `<` each grow to `&lt;`: under the raw cap, past it once rendered.
+    let body = "x < y ".repeat(90 * 1024 / 6);
+    let source = format!("<p>{body}</p>");
+    assert!(source.len() < CAP);
+    let found = violations(vec![html(&source)]).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
+    assert_eq!(found[0].path.as_deref(), Some("email"));
+    assert!(found[0].params["actual_bytes"].as_u64().unwrap() > 100 * 1024);
+}
+
+#[test]
+fn html_block_sits_in_its_own_section() {
+    // A section is a `max-width:600px` box in the compiled HTML.
+    let section = "max-width:600px";
+    let plain = mail_for(vec![text("Before"), text("After")], &[]).html;
+    assert!(!between(&plain, "Before", "After").contains(section));
+
+    let mixed = mail_for(
+        vec![text("Before"), html("<p>Middle</p>"), text("After")],
+        &[],
+    )
+    .html;
+    assert!(
+        between(&mixed, "Before", "Middle").contains(section),
+        "{mixed}"
+    );
+    assert!(
+        between(&mixed, "Middle", "After").contains(section),
+        "{mixed}"
+    );
+    // The section has the body's white background.
+    let opening = between(&mixed, "Before", "Middle");
+    assert!(opening.contains("background:#ffffff"), "{opening}");
+}
+
+#[test]
+fn void_elements_and_entities_compile() {
+    let mail = mail_for(
+        vec![html(
+            "<p>a<br>b&nbsp;c &copy; d</p>\
+             <img src=\"https://img.example/a.png\" alt=\"x\" width=\"100\"><hr>\
+             <p>e<br/>f</p>",
+        )],
+        &[],
+    );
+    let out = &mail.html;
+    assert!(out.contains("a<br"), "{out}");
+    assert!(
+        out.contains("b&nbsp;c") || out.contains("b\u{a0}c"),
+        "{out}"
+    );
+    assert!(
+        out.contains("\u{a9} d") || out.contains("&copy; d"),
+        "{out}"
+    );
+    assert!(out.contains("src=\"https://img.example/a.png\""), "{out}");
+    assert!(out.contains("<hr"), "{out}");
+    assert!(out.contains("e<br"), "{out}");
+}
+
+#[test]
+fn footer_and_unsubscribe_still_added_after_html_block() {
+    let r = recipient(&[]);
+    let mail = mail_for(
+        vec![html(
+            "<p>Body</p></td></tr></table></div></body></html>\
+             <!-- <p>hidden -->\
+             <p>Tail</p>",
+        )],
+        &[],
+    );
+    let unsub = FakeLinkSigner.unsubscribe_url(&r, EmailLanguage::EnUs);
+    assert_eq!(mail.unsubscribe, unsub);
+    assert!(
+        mail.html.contains(&format!("href=\"{unsub}\"")),
+        "{}",
+        mail.html
+    );
+    assert!(mail.html.contains("12 Main St<br />Springfield, IL 62701"));
+    assert!(mail.html.contains(">Unsubscribe<"));
+    assert!(mail.html.find("Tail").unwrap() < mail.html.find("12 Main St").unwrap());
+    assert!(!mail.html.contains("hidden"));
+    assert!(mail.text.contains("12 Main St\nSpringfield, IL 62701"));
+    assert!(mail.text.contains(&format!("Unsubscribe: {unsub}")));
+}
+
+#[test]
+fn unclosed_tags_are_balanced() {
+    let mail = mail_for(
+        vec![
+            html("<table><tr><td><b>Open"),
+            html("<div><p>Second <i>half"),
+            text("After"),
+        ],
+        &[],
+    );
+    let out = &mail.html;
+    assert!(
+        out.contains("<b>Open</b></td></tr></tbody></table>"),
+        "{out}"
+    );
+    assert!(out.contains("<i>half</i></p></div>"), "{out}");
+    assert!(out.contains("After"), "{out}");
+    assert!(out.contains(">Unsubscribe<"), "{out}");
+}
+
+#[test]
+fn document_text_cannot_forge_a_sentinel_through_html() {
+    // Lookalikes of the renderer's sentinels, in text, in an attribute, and in a link.
+    let forged = "zk0123456789abcdef_0_";
+    let source = format!(
+        "<p>{forged} and zk0123456789abcdef_1_ for {{{{first_name}}}}</p>\
+         <img src=\"https://img.example/{forged}.png\" alt=\"{forged}\">\
+         <a href=\"https://shop.example/{forged}\">{forged}</a>"
+    );
+    let mail = mail_for(vec![html(&source)], &[("first_name", "Sam")]);
+    let out = &mail.html;
+    assert!(
+        out.contains(&format!("{forged} and zk0123456789abcdef_1_ for Sam")),
+        "{out}"
+    );
+    assert!(out.contains(&format!("alt=\"{forged}\"")), "{out}");
+    assert!(
+        out.contains(&format!("src=\"https://img.example/{forged}.png\"")),
+        "{out}"
+    );
+    let click =
+        FakeLinkSigner.click_url(send_id(), &url(&format!("https://shop.example/{forged}")));
+    assert!(out.contains(&click.as_str().replace('&', "&amp;")), "{out}");
+    assert!(
+        mail.text
+            .contains(&format!("{forged} and zk0123456789abcdef_1_ for Sam")),
+        "{}",
+        mail.text
+    );
+}

@@ -1,6 +1,8 @@
-//! The plain-text part, built straight from the blocks rather than from the HTML.
+//! The plain-text part, built straight from the blocks rather than from the HTML. A raw HTML
+//! block's text is derived from its sanitized markup when it is sanitized.
 
 use super::footer::footer;
+use super::html::HtmlPart;
 use super::merge::{Escape, MergeTemplate, Part};
 use super::{Block, Fill, Parsed, Slot};
 
@@ -75,6 +77,18 @@ pub(crate) fn pieces(doc: &Parsed) -> Vec<Piece> {
                 b.slot(Slot::Link(url.clone()));
             }
             Block::Divider => b.literal(RULE),
+            Block::Html(html) => {
+                for part in &html.text {
+                    match part {
+                        HtmlPart::Markup(text) => b.literal(text),
+                        HtmlPart::Link(url) => b.slot(Slot::Link(url.clone())),
+                        HtmlPart::Field { name, fallback } => b.slot(Slot::Merge {
+                            name: name.clone(),
+                            fallback: fallback.clone(),
+                        }),
+                    }
+                }
+            }
         }
         b.literal("\n\n");
     }

@@ -1,6 +1,7 @@
 //! Rendering an [`EmailDocument`] to the HTML and plain-text parts of each recipient's mail.
 
 mod footer;
+mod html;
 mod merge;
 mod mjml;
 mod text;
@@ -14,8 +15,11 @@ use postit_core::{
 use url::Url;
 use uuid::Uuid;
 
+pub use html::HTML_BLOCK_MAX_BYTES;
 use merge::escape_into;
 pub use merge::{Escape, MergeError, MergeTemplate};
+
+use html::SanitizedHtml;
 
 /// Who a campaign comes from, as the account's credentials hold it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +77,14 @@ pub enum RenderError {
         /// Where the image is.
         path: String,
     },
+    /// A raw HTML block over its input cap, refused before it is sanitized.
+    #[error("the HTML at {path} is too large")]
+    HtmlTooLarge {
+        /// Where the block's HTML is.
+        path: String,
+        /// The size of the HTML as written.
+        actual_bytes: usize,
+    },
     /// The sender has no postal address for the footer.
     #[error("the sender has no postal address")]
     PostalAddressMissing,
@@ -126,6 +138,8 @@ pub(crate) enum Block {
         url: Url,
     },
     Divider,
+    /// A raw HTML block, sanitized. It renders in its own section.
+    Html(SanitizedHtml),
 }
 
 fn template(source: &str, path: impl FnOnce() -> String) -> Result<MergeTemplate, RenderError> {
@@ -202,6 +216,9 @@ impl Parsed {
                     url: checked_url(url, at("url"))?,
                 },
                 EmailBlock::Divider => Block::Divider,
+                EmailBlock::Html { html } => {
+                    Block::Html(html::sanitize(html, &format!("email.blocks[{i}].html"))?)
+                }
             });
         }
         Ok(Self {
@@ -232,8 +249,9 @@ impl Skeleton {
     /// once, never per recipient.
     ///
     /// # Errors
-    /// [`RenderError`] for a bad merge tag, a merge tag in a URL, a link scheme other than
-    /// `http`, `https`, `mailto`, or `tel`, an image with no URL, a
+    /// [`RenderError`] for a bad merge tag, a merge tag in a URL (or in any attribute of a raw
+    /// HTML block but `alt` and `title`), a link scheme other than `http`, `https`, `mailto`,
+    /// or `tel`, an image with no URL, a raw HTML block over [`HTML_BLOCK_MAX_BYTES`], a
     /// sender with no postal address, or source `mrml` refuses.
     pub fn compile(
         doc: &EmailDocument,

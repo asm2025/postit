@@ -2,9 +2,10 @@
 //! placeholders where each recipient's values go.
 //!
 //! Document text is XML-escaped before it enters the source, so no block can add a tag or an
-//! `mj-include`. Sentinels start with a random prefix chosen per compile, and a compile whose
-//! escaped text happens to hold the prefix is retried with another, so document text never
-//! passes for a sentinel.
+//! `mj-include`; a raw HTML block adds only the HTML tags its sanitizer keeps, inside `mj-raw`.
+//! Sentinels start with a random prefix chosen per compile, and a compile whose escaped text
+//! (or sanitized markup) happens to hold the prefix is retried with another, so document text
+//! never passes for a sentinel.
 
 use std::fmt::Write as _;
 use std::ops::Range;
@@ -15,12 +16,18 @@ use mrml::prelude::render::RenderOptions;
 use postit_core::HeadingLevel;
 
 use super::footer::footer;
+use super::html::HtmlPart;
 use super::merge::{Escape, MergeTemplate, Part, escaped};
 use super::{Block, Fill, Parsed, RenderError, Slot};
 
 /// The body's width on a desktop screen. Below `mrml`'s 480px breakpoint, columns take the
 /// full width.
 const BODY_WIDTH: &str = "600px";
+/// The white section the blocks sit in.
+const SECTION: &str = "<mj-section background-color=\"#ffffff\" padding=\"16px 0\"><mj-column>";
+/// The white section of a raw HTML block, padded like the text beside it.
+const HTML_SECTION: &str =
+    "<mj-section background-color=\"#ffffff\" padding=\"16px 25px\"><mj-column>";
 /// Prefix attempts before giving up; a collision on the first is already about 2^-64.
 const ATTEMPTS: usize = 4;
 
@@ -59,7 +66,7 @@ pub(crate) fn compile(doc: &Parsed) -> Result<Compiled, RenderError> {
 }
 
 /// A sentinel prefix nobody can guess. `z` and `k` appear in no entity `escaped` writes.
-fn random_prefix() -> String {
+pub(super) fn random_prefix() -> String {
     let mut bytes = [0_u8; 8];
     rand::fill(&mut bytes);
     format!("zk{}_", hex::encode(bytes))
@@ -135,6 +142,9 @@ struct Source {
     buf: String,
     prefix: String,
     slots: Vec<Slot>,
+    /// The style of the cell a raw HTML block sits in, which sets its text as `mj-text` does
+    /// (the column's own font size is zero).
+    html_cell: String,
 }
 
 impl Source {
@@ -143,6 +153,7 @@ impl Source {
             buf: String::with_capacity(8 * 1024),
             prefix,
             slots: Vec::new(),
+            html_cell: String::new(),
         }
     }
 
@@ -209,6 +220,10 @@ impl Source {
         } else {
             ("ltr", "left", "Arial, Helvetica, sans-serif")
         };
+        self.html_cell = format!(
+            "direction:{dir};text-align:{align};font-family:{font};font-size:16px;\
+             line-height:1.5;color:#222222;word-break:break-word;"
+        );
         self.raw("<mjml lang=\"");
         self.raw(doc.language.as_str());
         self.raw("\" dir=\"");
@@ -235,14 +250,33 @@ impl Source {
         self.raw("</mj-attributes></mj-head>");
         self.raw("<mj-body width=\"");
         self.raw(BODY_WIDTH);
-        self.raw(
-            "\" background-color=\"#f4f4f4\"><mj-section background-color=\"#ffffff\" \
-             padding=\"16px 0\"><mj-column>",
-        );
+        self.raw("\" background-color=\"#f4f4f4\">");
+        // Blocks share one white section, except a raw HTML block, which gets its own between
+        // the sections before and after it.
+        let mut open = false;
         for block in &doc.blocks {
+            let html = matches!(block, Block::Html(_));
+            if html && open {
+                self.raw("</mj-column></mj-section>");
+                open = false;
+            }
+            if html {
+                self.raw(HTML_SECTION);
+            } else if !open {
+                self.raw(SECTION);
+                open = true;
+            }
             self.block(block);
+            if html {
+                self.raw("</mj-column></mj-section>");
+            }
         }
-        self.raw("</mj-column></mj-section>");
+        if open || doc.blocks.is_empty() {
+            if !open {
+                self.raw(SECTION);
+            }
+            self.raw("</mj-column></mj-section>");
+        }
         self.footer(doc);
         // The open pixel, when on, goes last, outside every table.
         self.raw("<mj-raw>");
@@ -292,6 +326,24 @@ impl Source {
             }
             Block::Divider => {
                 self.raw("<mj-divider border-width=\"1px\" border-color=\"#dddddd\" />");
+            }
+            Block::Html(html) => {
+                // Inside a column, raw content sits in the column's table, so it takes a row.
+                self.raw("<mj-raw><tr><td style=\"");
+                let style = escaped(&self.html_cell, Escape::Html);
+                self.raw(&style);
+                self.raw("\">");
+                for part in &html.html {
+                    match part {
+                        HtmlPart::Markup(markup) => self.raw(markup),
+                        HtmlPart::Link(url) => self.slot(Slot::Link(url.clone())),
+                        HtmlPart::Field { name, fallback } => self.slot(Slot::Merge {
+                            name: name.clone(),
+                            fallback: fallback.clone(),
+                        }),
+                    }
+                }
+                self.raw("</td></tr></mj-raw>");
             }
         }
     }

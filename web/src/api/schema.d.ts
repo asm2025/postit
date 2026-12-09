@@ -3919,7 +3919,7 @@ export interface components {
          */
         DomainStatus: "ok" | "missing" | "weak" | "unknown";
         /** @description One block of an email body. */
-        EmailBlock: components["schemas"]["EmailHeadingBlock"] | components["schemas"]["EmailTextBlock"] | components["schemas"]["EmailImageBlock"] | components["schemas"]["EmailButtonBlock"] | components["schemas"]["EmailDividerBlock"];
+        EmailBlock: components["schemas"]["EmailHeadingBlock"] | components["schemas"]["EmailTextBlock"] | components["schemas"]["EmailImageBlock"] | components["schemas"]["EmailButtonBlock"] | components["schemas"]["EmailDividerBlock"] | components["schemas"]["EmailHtmlBlock"];
         /** @description A call-to-action button. */
         EmailButtonBlock: {
             /** @description Button text. */
@@ -3968,6 +3968,19 @@ export interface components {
              * @enum {string}
              */
             type: "heading";
+        };
+        /**
+         * @description Raw HTML pasted from another tool. The email agent sanitizes it (scripts, handlers,
+         *     forms, frames, and unsafe links are removed) and refuses it over 100 KiB.
+         */
+        EmailHtmlBlock: {
+            /** @description The HTML as written. */
+            html: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "html";
         };
         /** @description An image from the media library. */
         EmailImageBlock: {

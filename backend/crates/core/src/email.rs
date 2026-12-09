@@ -53,6 +53,12 @@ pub enum EmailBlock {
     },
     /// A horizontal rule.
     Divider,
+    /// Raw HTML pasted from another tool. The email agent sanitizes it (scripts, handlers,
+    /// forms, frames, and unsafe links are removed) and refuses it over 100 KiB.
+    Html {
+        /// The HTML as written.
+        html: String,
+    },
 }
 
 #[cfg(feature = "openapi")]
@@ -121,6 +127,16 @@ mod schema {
         tag: DividerTag,
     }
 
+    /// Raw HTML pasted from another tool. The email agent sanitizes it (scripts, handlers,
+    /// forms, frames, and unsafe links are removed) and refuses it over 100 KiB.
+    #[derive(ToSchema)]
+    pub(super) struct EmailHtmlBlock {
+        #[schema(rename = "type", inline)]
+        tag: HtmlTag,
+        /// The HTML as written.
+        html: String,
+    }
+
     #[derive(ToSchema)]
     #[schema(rename_all = "snake_case")]
     enum HeadingTag {
@@ -151,14 +167,21 @@ mod schema {
         Divider,
     }
 
+    #[derive(ToSchema)]
+    #[schema(rename_all = "snake_case")]
+    enum HtmlTag {
+        Html,
+    }
+
     /// Each tag and the name of its variant's schema.
-    fn variants() -> [(&'static str, std::borrow::Cow<'static, str>); 5] {
+    fn variants() -> [(&'static str, std::borrow::Cow<'static, str>); 6] {
         [
             ("heading", EmailHeadingBlock::name()),
             ("text", EmailTextBlock::name()),
             ("image", EmailImageBlock::name()),
             ("button", EmailButtonBlock::name()),
             ("divider", EmailDividerBlock::name()),
+            ("html", EmailHtmlBlock::name()),
         ]
     }
 
@@ -194,6 +217,8 @@ mod schema {
                 EmailDividerBlock::schema(),
             ));
             <EmailDividerBlock as ToSchema>::schemas(schemas);
+            schemas.push((EmailHtmlBlock::name().into(), EmailHtmlBlock::schema()));
+            <EmailHtmlBlock as ToSchema>::schemas(schemas);
         }
     }
 }
@@ -405,16 +430,20 @@ mod tests {
                 url: Url::parse("https://x.example/").unwrap(),
             },
             EmailBlock::Divider,
+            EmailBlock::Html {
+                html: "<p>x</p>".to_owned(),
+            },
         ];
         // A new variant stops this match compiling; its arm and `variants` then ask for a
         // sample above.
-        let variants = 5;
+        let variants = 6;
         let slot = |block: &EmailBlock| match block {
             EmailBlock::Heading { .. } => 0,
             EmailBlock::Text { .. } => 1,
             EmailBlock::Image { .. } => 2,
             EmailBlock::Button { .. } => 3,
             EmailBlock::Divider => 4,
+            EmailBlock::Html { .. } => 5,
         };
         let mut covered: Vec<usize> = samples.iter().map(slot).collect();
         covered.sort_unstable();
@@ -463,6 +492,10 @@ mod tests {
                 EmailBlock::Divider,
                 EmailBlock::Text {
                     text: "x".to_owned(),
+                },
+                // Raw HTML references no asset, even when it holds an image.
+                EmailBlock::Html {
+                    html: "<img src=\"https://x.example/a.png\" alt=\"\">".to_owned(),
                 },
                 image(a),
             ],

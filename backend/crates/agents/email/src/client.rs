@@ -40,7 +40,7 @@ use uuid::Uuid;
 use crate::classify::{Classified, classify};
 use crate::credentials::{self, Account};
 use crate::descriptor::MAX_HTML_BYTES;
-use crate::render::{RenderError, RenderedMail, Sender, Skeleton};
+use crate::render::{HTML_BLOCK_MAX_BYTES, RenderError, RenderedMail, Sender, Skeleton};
 use crate::smtp::SmtpTransport;
 use crate::transport::{
     EmailSession, EmailTransport, OutgoingMail, SendFailure, SentMail, TransportError,
@@ -118,6 +118,12 @@ fn render_violation(err: &RenderError) -> Violation {
         .at(path.clone()),
         RenderError::ImageMissing { path } => {
             Violation::new(ViolationCode::MediaMissing).at(path.clone())
+        }
+        RenderError::HtmlTooLarge { path, actual_bytes } => {
+            Violation::new(ViolationCode::EmailTooLarge)
+                .at(path.clone())
+                .param("max_bytes", HTML_BLOCK_MAX_BYTES)
+                .param("actual_bytes", *actual_bytes)
         }
         RenderError::PostalAddressMissing => {
             Violation::new(ViolationCode::EmailPostalAddressRequired)
