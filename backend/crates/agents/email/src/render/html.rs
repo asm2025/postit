@@ -10,6 +10,7 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ammonia::{Builder, UrlRelative};
@@ -49,6 +50,11 @@ const PARSE_LIMITS: Limits = Limits {
 /// a legacy paste whose unclosed tags the parser reopens (one measured at 233 KB from 100 KiB
 /// written), while a mail holding that much could never be sent anyway.
 pub(crate) const MAX_SANITIZED_BYTES: usize = 3 * MAX_HTML_BYTES;
+
+/// The most rows or columns a table cell may span; a larger `rowspan` or `colspan` is
+/// lowered to it, and one that is not a number is dropped, so no mail client is asked to lay
+/// out a 65,534-row cell. The plain text reads no spans at all ([`plain_text`]).
+const MAX_SPAN: u32 = 64;
 
 /// The kept tags that are void: they open no element.
 const VOID: [&str; 4] = ["br", "col", "hr", "img"];
@@ -282,7 +288,8 @@ fn builder(prefix: &str, found: Arc<Mutex<Found>>) -> Builder<'static> {
 
 /// One attribute that passed the tag and scheme rules. Merge tags stay in `alt` and `title`
 /// and are refused everywhere else; an `href` becomes a marker for the link it records; an
-/// `img src` must be `https`; a `style` that loads anything goes.
+/// `img src` must be `https`; a `style` that loads anything goes; a `rowspan` or `colspan` is
+/// kept to a number up to [`MAX_SPAN`].
 fn filter<'v>(
     prefix: &str,
     found: &mut Found,
@@ -309,6 +316,11 @@ fn filter<'v>(
             .filter(|url| url.scheme() == "https")
             .map(|url| Cow::Owned(url.as_str().to_owned())),
         "style" if loads_anything(value) => None,
+        "rowspan" | "colspan" => value
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .map(|span| Cow::Owned(span.clamp(1, MAX_SPAN).to_string())),
         _ => Some(Cow::Borrowed(value)),
     }
 }
@@ -469,49 +481,36 @@ fn has_attribute(mut attributes: &str, wanted: &str) -> bool {
 /// The plain text of sanitized `markup`, link markers still in place: links as footnotes,
 /// tables cell by cell, and no line wrapped. No line can be longer than the markup itself, so
 /// a width of its length never wraps one, which keeps a marker or a merge tag on one line.
-/// `html2text` adds a cell to every row a `rowspan` covers even in raw mode, which lays out
-/// nothing, so the spans are left out of what it reads ([`without_spans`]).
+///
+/// `html2text` parses the markup, then its cells lose their `rowspan` and `colspan` before it
+/// lays out tables: in raw mode the spans change no text, but `html2text` 0.17 adds a cell to
+/// every row a span covers, and panics on spans that hang past a table's last row by
+/// different counts.
 fn plain_text(markup: &str) -> Result<String, RenderError> {
-    let markup = without_spans(markup);
-    let text = html2text::config::plain_no_decorate()
+    let config = html2text::config::plain_no_decorate()
         .link_footnotes(true)
         .raw_mode(true)
         .no_link_wrapping()
-        .allow_width_overflow()
-        .string_from_read(markup.as_bytes(), markup.len() + 80)
+        .allow_width_overflow();
+    let dom = config
+        .parse_html(markup.as_bytes())
+        .map_err(|_| RenderError::Compile)?;
+    let mut nodes = vec![Rc::clone(&dom.document)];
+    while let Some(node) = nodes.pop() {
+        if let html2text::Element { attrs, .. } = &node.data {
+            attrs
+                .borrow_mut()
+                .retain(|attribute| !matches!(&*attribute.name.local, "rowspan" | "colspan"));
+        }
+        nodes.extend(node.children.borrow().iter().cloned());
+    }
+    let tree = config
+        .dom_to_render_tree(&dom)
+        .map_err(|_| RenderError::Compile)?;
+    let text = config
+        .render_to_string(tree, markup.len() + 80)
         .map_err(|_| RenderError::Compile)?;
     Ok(text.trim_matches('\n').to_owned())
-}
-
-/// Sanitized `markup` without its `rowspan` and `colspan` attributes. The serializer escapes
-/// `<` and `>` in text and attribute values and `"` in values, so each `<` to the next `>` is
-/// a tag, and ` rowspan="` in a tag starts the attribute, whose value ends at the next `"`.
-fn without_spans(markup: &str) -> String {
-    let mut out = String::with_capacity(markup.len());
-    let mut rest = markup;
-    while let Some(start) = rest.find('<') {
-        out.push_str(&rest[..start]);
-        let Some(len) = rest[start..].find('>') else {
-            break;
-        };
-        let mut tag = &rest[start..=start + len];
-        rest = &rest[start + len + 1..];
-        loop {
-            let found = [" rowspan=\"", " colspan=\""]
-                .iter()
-                .filter_map(|attribute| tag.find(attribute).map(|at| (at, attribute.len())))
-                .min();
-            let Some((at, len)) = found else {
-                break;
-            };
-            out.push_str(&tag[..at]);
-            let value = &tag[at + len..];
-            tag = value.find('"').map_or("", |end| &value[end + 1..]);
-        }
-        out.push_str(tag);
-    }
-    out.push_str(rest);
-    out
 }
 
 /// Splits sanitized markup, or its text, into parts.
@@ -713,16 +712,6 @@ mod tests {
             2
         );
         assert_eq!(depth("text"), 0);
-    }
-
-    #[test]
-    fn spans_are_left_out_of_tags_only() {
-        assert_eq!(
-            without_spans(
-                "<td rowspan=\"2\" colspan=\"3\" align=\"left\">a rowspan=\"x\"</td><td colspan=\"9\">"
-            ),
-            "<td align=\"left\">a rowspan=\"x\"</td><td>"
-        );
     }
 
     #[test]

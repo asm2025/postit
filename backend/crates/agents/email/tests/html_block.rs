@@ -853,25 +853,52 @@ fn html_block_mending_that_moves_many_children_is_refused() {
 
 #[test]
 fn html_block_rowspans_are_quick_for_the_plain_text() {
-    // The plain-text converter adds a cell per row for each overhanging cell; the plain text
-    // does not lay out a table, so the spans are left out of what it reads.
+    // The plain-text converter adds a cell per row for each overhanging cell, so the sanitizer
+    // keeps spans small.
     let source = format!("<table>{}</table>", "<tr><td rowspan=65534>x".repeat(2_500));
     assert_not_too_complex(&source);
     let source = fill("<table>", "<tr><td rowspan=65534 colspan=1000>x");
     assert_not_too_complex(&source);
-    // The HTML keeps them.
+    // A `>` in an earlier attribute value changes nothing.
+    let source = format!(
+        "<table>{}</table>",
+        "<tr><td title=\">\" rowspan=65534>x".repeat(2_500)
+    );
+    assert_not_too_complex(&source);
+    // Spans are kept up to 64, lowered past it, and dropped when not a number.
     let mail = mail_for(
         vec![html(
-            "<table><tr><td rowspan=\"2\" colspan=\"3\">Rye</td></tr></table>",
+            "<table><tr><td rowspan=\"2\" colspan=\"3\">Rye</td>\
+             <td rowspan=\"65534\" colspan=\" 99 \">Wheat</td>\
+             <td rowspan=\"x\" colspan=\"-1\">Oat</td></tr></table>",
         )],
         &[],
     );
     assert!(
-        mail.html.contains("rowspan=\"2\"") && mail.html.contains("colspan=\"3\""),
+        mail.html.contains("rowspan=\"2\" colspan=\"3\"")
+            && mail.html.contains("rowspan=\"64\" colspan=\"64\""),
         "{}",
         mail.html
     );
+    assert_eq!(mail.html.matches("rowspan=").count(), 2, "{}", mail.html);
+    assert_eq!(mail.html.matches("colspan=").count(), 2, "{}", mail.html);
     assert!(mail.text.contains("Rye"), "{}", mail.text);
+}
+
+#[test]
+fn html_block_spans_hanging_past_the_table_do_not_crash_the_plain_text() {
+    // Two cells hanging past the last row by different counts made the plain-text converter
+    // panic.
+    let mail = mail_for(
+        vec![html(
+            "<table><tr><td rowspan=2 colspan=3>Rye</td><td rowspan=5 colspan=4>Wheat</td>\
+             <td>Oat</td></tr></table>",
+        )],
+        &[],
+    );
+    for word in ["Rye", "Wheat", "Oat"] {
+        assert!(mail.text.contains(word), "{word} in {}", mail.text);
+    }
 }
 
 #[tokio::test]
