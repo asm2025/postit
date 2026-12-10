@@ -32,6 +32,13 @@ async fn sleep(Query(q): Query<Sleep>) -> &'static str {
     "done"
 }
 
+/// Panics with request data in the message, as a bug in a handler might.
+#[allow(clippy::panic, reason = "the route exists to panic")]
+async fn panics(body: axum::body::Bytes) -> String {
+    let text = String::from_utf8_lossy(&body);
+    panic!("handler bug while reading {text}");
+}
+
 async fn echo(body: axum::body::Bytes) -> String {
     body.len().to_string()
 }
@@ -111,6 +118,7 @@ pub fn router() -> Router<AppState> {
         .route("/sleep", get(sleep))
         .route("/echo", post(echo))
         .route("/marked", get(marked))
+        .route("/panic", post(panics))
         .route_layer(axum::middleware::from_fn(reject_act_as))
         .route("/idempotent", post(idempotent))
         .route("/versioned", put(versioned))

@@ -8,6 +8,7 @@ use axum::extract::{DefaultBodyLimit, FromRef, MatchedPath};
 use axum::http::{HeaderName, HeaderValue, Method, Request, Response, StatusCode, header};
 use axum::routing::get;
 use tower::ServiceBuilder;
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::request_id::{
@@ -70,6 +71,17 @@ fn make_span<B>(req: &Request<B>) -> Span {
 fn on_response<B>(res: &Response<B>, latency: Duration, span: &Span) {
     span.record("status", res.status().as_u16());
     tracing::debug!(latency_ms = latency.as_millis(), "response");
+}
+
+/// The answer to a request whose handler panicked: the standard `internal` problem, so the
+/// client gets a 500 with a request ID instead of a dropped connection. The panic's payload
+/// is neither logged here nor sent, as it can quote request data; the line logged carries the
+/// request's span (method, route, request ID) and nothing from the request itself.
+fn panicked(_payload: Box<dyn std::any::Any + Send + 'static>) -> axum::response::Response {
+    tracing::error!("a request handler panicked");
+    axum::response::IntoResponse::into_response(crate::error::ApiError::new(
+        crate::error::ErrorCode::Internal,
+    ))
 }
 
 fn cors(state: &AppState) -> CorsLayer {
@@ -251,7 +263,10 @@ pub fn api_router(state: AppState) -> Router {
             .layer(axum::middleware::from_fn_with_state(
                 state.clone(),
                 ip_rate_limit,
-            )),
+            ))
+            // Innermost, so the 500 it answers passes every layer above: the problem body,
+            // the request ID, the trace's status, CORS, and the headers.
+            .layer(CatchPanicLayer::custom(panicked)),
     )
     .with_state(state)
 }

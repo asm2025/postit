@@ -406,3 +406,24 @@ async fn authenticated_requests_are_never_charged_and_a_blocked_ip_never_reaches
         "a blocked IP is refused before the handler runs"
     );
 }
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn a_panicking_handler_answers_internal(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let res = app
+        .send(build(
+            Request::post("/api/v1/_test/panic"),
+            Body::from("card 4111-1111"),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(res.body["code"], "internal");
+    assert_eq!(res.body["status"], 500);
+    assert!(res.headers.contains_key("x-request-id"));
+    // Neither the panic message nor anything from the request reaches the client.
+    let text = res.body.to_string();
+    assert!(
+        !text.contains("4111") && !text.contains("handler bug"),
+        "{text}"
+    );
+}
