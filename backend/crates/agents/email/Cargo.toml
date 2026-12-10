@@ -24,6 +24,7 @@ base64 = { workspace = true, optional = true }
 hex.workspace = true
 hickory-resolver.workspace = true
 html2text.workspace = true
+html5ever.workspace = true
 lettre.workspace = true
 mrml.workspace = true
 postit-agent-kit.workspace = true

@@ -4,7 +4,7 @@ mod footer;
 mod html;
 mod merge;
 mod mjml;
-mod raw_scan;
+mod parse_cost;
 mod text;
 
 use std::collections::{BTreeMap, HashMap};
@@ -97,18 +97,23 @@ pub enum RenderError {
         /// The deepest nesting allowed.
         max_depth: usize,
     },
-    /// A raw HTML block with more start tags than `max_tags`, or whose formatting elements
-    /// (`b`, `font`, `a`, and the like) left open, times its start tags, pass `max_reopened`:
-    /// refused before it is sanitized, as the parser's work grows with both.
-    #[error("the HTML at {path} has too many tags")]
-    HtmlTooManyTags {
+    /// A raw HTML block whose parse would create more than `max_elements` elements (those the
+    /// parser reopens or copies included), take more than `max_attributes` attribute work, give
+    /// those elements more than `max_attribute_bytes` of attribute values, or insert an element
+    /// deeper than `max_depth`: refused before it is sanitized, as the time and memory the
+    /// sanitizer takes grow with these.
+    #[error("the HTML at {path} is too complex")]
+    HtmlTooComplex {
         /// Where the block's HTML is.
         path: String,
-        /// The most start tags allowed.
-        max_tags: usize,
-        /// The most elements the parser may have to reopen: formatting elements left open
-        /// times start tags.
-        max_reopened: usize,
+        /// The most elements the parse may create.
+        max_elements: usize,
+        /// The most attribute work the parse may take: attributes created or compared.
+        max_attributes: usize,
+        /// The most bytes of attribute values the created elements may carry.
+        max_attribute_bytes: usize,
+        /// The deepest the parse may insert an element.
+        max_depth: usize,
     },
     /// The sender has no postal address for the footer.
     #[error("the sender has no postal address")]

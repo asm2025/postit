@@ -2978,6 +2978,7 @@ dependencies = [
  "hex",
  "hickory-resolver",
  "html2text",
+ "html5ever",
  "insta",
  "lettre",
  "mrml",

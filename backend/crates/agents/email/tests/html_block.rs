@@ -601,13 +601,13 @@ const MAX_DEPTH: usize = 64;
 
 #[tokio::test]
 async fn html_block_deep_nesting_is_refused_not_a_crash() {
-    // 15 KB, far under the cap, but deep enough to overflow a recursive parser's stack. The
-    // deepest pastes the tag limit allows are refused the same way.
+    // Deep enough to overflow a recursive renderer's stack, yet under the parse's own depth
+    // limit, so the cap on the sanitized markup refuses them.
     for source in [
-        "<b>".repeat(5000),
-        "<b>".repeat(9_000),
-        "<div>".repeat(9_000),
-        format!("{}x", "<table><tr><td>".repeat(3_000)),
+        "<b>".repeat(200),
+        "<div>".repeat(PARSE_DEPTH),
+        // Four levels each: the parser adds the `tbody`.
+        format!("{}x", "<table><tr><td>".repeat(60)),
     ] {
         let blocks = || vec![text("Hi"), html(&source)];
         assert_eq!(
@@ -656,127 +656,221 @@ fn html_block_nesting_at_the_limit_renders() {
     ));
 }
 
-/// Asserts the pre-check refuses `source` for its tags, in well under the time the sanitizer
-/// would take to parse it.
-fn assert_too_many_tags(source: &str) {
+/// The parse's limits, as the renderer fixes them.
+const MAX_ELEMENTS: usize = 50_000;
+const MAX_ATTRIBUTES: usize = 500_000;
+const MAX_ATTRIBUTE_BYTES: usize = 1_000_000;
+const PARSE_DEPTH: usize = 256;
+
+/// A loose bound on the time a refusal, or an accepted input built to be costly, takes in a
+/// test build.
+const QUICK: Duration = Duration::from_secs(2);
+
+/// `unit` repeated to fill the raw-input cap after `head`.
+fn fill(head: &str, unit: &str) -> String {
+    let mut s = head.to_owned();
+    while s.len() + unit.len() <= CAP {
+        s.push_str(unit);
+    }
+    s
+}
+
+/// `unit(i)` for `i` from 0, to fill the raw-input cap after `head`.
+fn fill_with(head: &str, unit: impl Fn(usize) -> String) -> String {
+    let mut s = head.to_owned();
+    for i in 0.. {
+        let next = unit(i);
+        if s.len() + next.len() > CAP {
+            break;
+        }
+        s.push_str(&next);
+    }
+    s
+}
+
+/// `count` distinct `b` elements, each with `attributes` more.
+fn bold(count: usize, attributes: usize, extra: &str) -> String {
+    let attributes = (0..attributes).fold(String::new(), |mut s, i| {
+        let _ = write!(s, " a{i}");
+        s
+    });
+    (0..count).fold(String::new(), |mut s, i| {
+        let _ = write!(s, "<b{attributes}{extra} id={i}>");
+        s
+    })
+}
+
+/// Asserts `source` is refused for the parse's work, quickly.
+fn assert_too_complex(source: &str) {
     assert!(source.len() <= CAP, "{}", source.len());
     let started = std::time::Instant::now();
     let result = try_compile(vec![html(source)]);
     let took = started.elapsed();
     assert!(
-        matches!(result, Err(RenderError::HtmlTooManyTags { .. })),
+        matches!(result, Err(RenderError::HtmlTooComplex { .. })),
         "{:?} for {}",
         result.map(|_| ()),
         &source[..60]
     );
-    assert!(
-        took < Duration::from_millis(500),
-        "took {took:?} for {}",
-        &source[..60]
-    );
+    assert!(took < QUICK, "took {took:?} for {}", &source[..60]);
 }
 
-/// Asserts the pre-check lets `source` through: what the sanitizer and the depth cap make of
-/// it is another matter.
-fn assert_not_too_many_tags(source: &str) {
+/// Asserts the parse's limits let `source` through, and that compiling it is quick whatever
+/// the sanitizer and the depth cap make of it.
+fn assert_not_too_complex(source: &str) {
     assert!(source.len() <= CAP, "{}", source.len());
+    let started = std::time::Instant::now();
     let result = try_compile(vec![html(source)]);
+    let took = started.elapsed();
     assert!(
-        !matches!(result, Err(RenderError::HtmlTooManyTags { .. })),
+        !matches!(result, Err(RenderError::HtmlTooComplex { .. })),
         "refused {}",
         &source[..60]
     );
+    assert!(took < QUICK, "took {took:?} for {}", &source[..60]);
 }
-
-/// `unit` repeated until it holds more than `tags` start tags, counting `per_unit` in each.
-fn over(unit: &str, per_unit: usize, tags: usize) -> String {
-    unit.repeat(tags / per_unit + 1)
-}
-
-/// One more start tag than the pre-check allows.
-const OVER_TAGS: usize = 10_000;
 
 #[tokio::test]
-async fn html_block_too_many_tags_are_refused_before_sanitizing() {
-    // Deep or wide, any paste with more start tags than the limit is refused by counting them,
-    // however the parser would nest them, in comments or not.
+async fn html_block_deep_or_wide_parses_are_refused_before_sanitizing() {
+    // However the parser nests what it reads: deep, rebuilt, foreign, or after a broken comment.
     for source in [
-        over("<div>", 1, OVER_TAGS),
-        over("<span><li><dd></span>", 3, OVER_TAGS),
-        over("<b><li><dd></b>", 3, OVER_TAGS),
-        over("<b><i></b>", 2, OVER_TAGS),
-        over("<b><div></b>", 2, OVER_TAGS),
-        over("<div-x>", 1, OVER_TAGS),
-        format!("<svg>{}", over("<area>", 1, OVER_TAGS)),
-        format!("<svg>{}", over("<g>", 1, OVER_TAGS)),
-        format!("<!-->{}", over("<div>", 1, OVER_TAGS)),
-        format!("<!-- {} -->", over("<div>", 1, OVER_TAGS)),
-        format!("<p title=\"{}\">", over("<div>", 1, OVER_TAGS)),
+        "<div>".repeat(20_000),
+        "<b>".repeat(9_000),
+        fill("", "<span><li><dd></span>"),
+        fill("", "<b><li><dd></b>"),
+        fill("", "<b><i></b>"),
+        fill("", "<b><div></b>"),
+        fill("", "<div-x>"),
+        fill("<svg>", "<area>"),
+        fill("<svg>", "<g>"),
+        fill("<!-->", "<div>"),
+        fill("", "<table><tr><td>"),
+        fill("", "<template>"),
     ] {
-        assert_too_many_tags(&source);
+        assert_too_complex(&source);
     }
-    let found = violations(vec![html(&over("<div>", 1, OVER_TAGS))]).await;
+    let found = violations(vec![html(&"<div>".repeat(20_000))]).await;
     assert_eq!(found.len(), 1, "{found:?}");
     let found = &found[0];
     assert_eq!(found.code, ViolationCode::AgentRule);
     assert_eq!(found.path.as_deref(), Some("email.blocks[0].html"));
-    assert_eq!(found.params["max_tags"], json!(OVER_TAGS));
+    assert_eq!(found.params["max_elements"], json!(MAX_ELEMENTS));
+    assert_eq!(found.params["max_attributes"], json!(MAX_ATTRIBUTES));
+    assert_eq!(
+        found.params["max_attribute_bytes"],
+        json!(MAX_ATTRIBUTE_BYTES)
+    );
+    assert_eq!(found.params["max_depth"], json!(PARSE_DEPTH));
     assert!(
         found.params["message"]["key"]
             .as_str()
             .unwrap()
-            .ends_with("html_too_many_tags"),
+            .ends_with("html_too_complex"),
         "{found:?}"
     );
 }
 
 #[test]
-fn html_block_tags_up_to_the_limit_pass_the_pre_check() {
-    assert_not_too_many_tags(&"<p>x".repeat(OVER_TAGS));
+fn html_block_tags_in_comments_and_attributes_are_not_elements() {
+    let divs = "<div>".repeat(20_000);
+    assert_not_too_complex(&format!("<!-- {divs} -->"));
+    assert_not_too_complex(&format!("<p title=\"{divs}\">x</p>"));
 }
 
 #[test]
 fn html_block_formatting_left_open_before_many_tags_is_refused() {
     // Each formatting element left open is reopened in every later paragraph: eight before
-    // 6,300 paragraphs would make 50,000 elements.
-    let open = |k: usize| {
-        (0..k).fold(String::new(), |mut s, i| {
-            let _ = write!(s, "<b id={i}>");
-            s
-        })
-    };
-    assert_too_many_tags(&format!("<p>{}</p>{}", open(8), "<p>x".repeat(6_300)));
-    assert_too_many_tags(&format!(
+    // 25,000 paragraphs would make 200,000 elements.
+    assert_too_complex(&fill(&format!("<p>{}</p>", bold(8, 0, "")), "<p>x"));
+    assert_too_complex(&fill(&format!("<p>{}</p>", bold(32, 0, "")), "<p>x"));
+    assert_too_complex(&format!(
         "<p>{}</p>{}",
-        open(2_000),
+        bold(2_000, 0, ""),
         "<p>x</p>".repeat(2_000)
     ));
     // End tags in a comment close nothing.
-    assert_too_many_tags(&format!(
+    assert_too_complex(&format!(
         "<p>{}</p><!-- {} -->{}",
-        open(32),
+        bold(32, 0, ""),
         "</b>".repeat(32),
         "<p>x".repeat(2_000)
     ));
     // Distinct `font` colors left open in each paragraph.
-    let fonts = (0..2_000).fold(String::new(), |mut s, i| {
-        let _ = write!(s, "<p><font color=\"#{i:06x}\">Item {i}</p>");
-        s
-    });
-    assert_too_many_tags(&fonts);
+    assert_too_complex(&fill_with("", |i| {
+        format!("<p><font color=\"#{i:06x}\">Item {i}</p>")
+    }));
     // The same element left open is reopened at most three times, so this is cheap.
-    assert_not_too_many_tags(&"<p><b>x</p>".repeat(3_000));
+    assert_not_too_complex(&fill("", "<p><b>x</p>"));
 }
 
 #[test]
-fn html_block_unclosed_inline_tags_pass_the_pre_check() {
-    // Cells, paragraphs, and list items that leave an inline tag open. (`td` outside a table is
-    // ignored, so the `span`s really do nest: the depth cap refuses that one after sanitizing.)
-    for unit in ["<td><span>x</td>", "<p><b>x</p>", "<li><a>x</li>"] {
-        assert_not_too_many_tags(&unit.repeat(512));
+fn html_block_quoted_angle_bracket_in_formatting_left_open_is_refused() {
+    // A `>` inside a quoted attribute value does not end the tag: distinct `b`s left open in a
+    // closed paragraph, then paragraphs that reopen them all. 200 stay under the depth limit,
+    // so their copies are what is refused.
+    for (open, size) in [(200, 44_000), (300, 44_000), (1_000, CAP)] {
+        let mut source = format!("<p>{}</p>", bold(open, 0, " title=\">\""));
+        while source.len() + 4 <= size {
+            source.push_str("<p>x");
+        }
+        assert_too_complex(&source);
     }
-    assert!(try_compile(vec![html(&"<p><b>x</p>".repeat(512))]).is_ok());
-    assert!(try_compile(vec![html(&"<li><a>x</li>".repeat(512))]).is_ok());
+}
+
+#[test]
+fn html_block_costly_attributes_are_refused() {
+    // Formatting elements with many attributes left open: each later `b` is compared with
+    // every one, attribute by attribute.
+    assert_too_complex(&fill(&bold(100, 100, ""), "<b></b>"));
+    assert_too_complex(&fill(&bold(20, 500, ""), "<b></b>"));
+    // One formatting element with thousands of attributes, copied into every paragraph.
+    assert_too_complex(&fill(&format!("<p>{}</p>", bold(1, 5_000, "")), "<p>x"));
+    // Stray `<html>` tags, each adding an attribute the root compares with all it has.
+    assert_too_complex(&fill_with("", |i| format!("<html z{i}>")));
+    // A long value copied into every paragraph: the sanitizer filters and writes each copy.
+    for attribute in ["title", "style"] {
+        let value = "x".repeat(20_000);
+        assert_too_complex(&fill(
+            &format!("<p><b {attribute}=\"{value}\"></p>"),
+            "<p>x",
+        ));
+    }
+}
+
+#[test]
+fn html_block_mending_that_moves_many_children_is_refused() {
+    // Each `</b>` (or second `<a>`) closing over a block moves all the block's children into a
+    // new copy: few elements are created, but every move is counted.
+    let breaks = "<br>".repeat(100);
+    assert_too_complex(&fill("", &format!("<b><div>{breaks}</b>")));
+    assert_too_complex(&fill("", &format!("<b><i><div>{breaks}</b></i>")));
+    assert_too_complex(&fill("", &format!("<a><div>{breaks}<a>")));
+}
+
+#[test]
+fn html_block_costly_inputs_under_the_limits_are_quick() {
+    // One tag holding as many distinct attributes as fit.
+    assert_not_too_complex(&fill_with("<p", |i| format!(" a{i}")));
+    // Unknown end tags, each searched for through the deepest nesting allowed.
+    for open in ["<span>", "<b>", "<x-y>"] {
+        assert_not_too_complex(&fill(&open.repeat(PARSE_DEPTH), "</x>"));
+    }
+}
+
+#[test]
+fn html_block_unclosed_inline_tags_pass_the_parse_limits() {
+    // Paragraphs and list items that leave an inline tag open.
+    for unit in ["<p><b>x</p>", "<li><a>x</li>"] {
+        assert_not_too_complex(&unit.repeat(512));
+        assert!(try_compile(vec![html(&unit.repeat(512))]).is_ok());
+    }
+    // `td` outside a table is ignored, so these `span`s really do nest: the depth cap refuses
+    // them after sanitizing, and the parse's own limit at more than 256.
+    assert!(matches!(
+        try_compile(vec![html(&"<td><span>x</td>".repeat(200))]),
+        Err(RenderError::HtmlTooDeep { .. })
+    ));
+    assert_too_complex(&"<td><span>x</td>".repeat(512));
 }
 
 #[test]
@@ -841,6 +935,31 @@ fn html_block_large_legitimate_pastes_are_accepted() {
             "<tr><td><font face=Arial size=2><span style=\"color:#333\"><b>Fresh <i>rye</b> \
              <a href=\"https://b.example/x\">Shop</a><td>4.00",
             "</table>",
+        ),
+        // Legacy tables with several `font`s left open in every cell.
+        fill(
+            "<table width=600 border=0 cellpadding=4>",
+            "<tr><td><font face=Arial><font size=2><font color=#333333>Rye bread, sliced\
+             <td align=right><font face=Arial><font size=2><b>4.00",
+            "</table>",
+        ),
+        fill(
+            "",
+            "<p><font face=Arial><font size=2><b>Fresh rye</b> baked daily",
+            "",
+        ),
+        // A grid of linked images, and tables nested in tables.
+        fill(
+            "<table>",
+            "<tr><td><a href=\"https://shop.example/a\"><img src=\"https://img.example/a.png\" \
+             alt=\"Rye\" width=120></a><td><a href=\"https://shop.example/b\">\
+             <img src=\"https://img.example/b.png\" alt=\"Wheat\" width=120></a></tr>",
+            "</table>",
+        ),
+        fill(
+            "<table width=100%><tr><td align=center><table width=600><tr><td><table>",
+            "<tr><td><table><tr><td><font face=Arial size=2>Fresh</font></td></tr></table></td></tr>",
+            "</table></td></tr></table></td></tr></table>",
         ),
         // What Word puts on the clipboard: conditional comments holding markup, `o:p` tags.
         fill(

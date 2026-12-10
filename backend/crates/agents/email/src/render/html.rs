@@ -16,7 +16,7 @@ use ammonia::{Builder, UrlRelative};
 use url::Url;
 
 use super::merge::{MergeError, MergeTemplate, Part};
-use super::raw_scan::raw_counts;
+use super::parse_cost::{Limits, parse_work};
 use super::{LINK_SCHEMES, RenderError, checked_url};
 
 /// The most a raw HTML block may hold as written, in bytes. A larger block is refused before
@@ -28,15 +28,18 @@ const MARKER_SCHEME: &str = "x-postit-link";
 /// The deepest tag nesting a block may have. `mrml` recurses once per element when it parses
 /// and renders `mj-raw`, so a paste of thousands of nested tags would overflow its stack.
 const MAX_DEPTH: usize = 64;
-/// The most start tags the raw input may hold, counted by [`raw_counts`] before it is sanitized.
-/// Measured in release against `ammonia`: 10,000 nested `div`s take about 0.5 s to sanitize
-/// (15,000 take 1.1 s), while 100 KiB of real newsletter or Word HTML holds 3,500 to 7,000.
-const MAX_RAW_TAGS: usize = 10_000;
-/// The most elements the parser may have to reopen, bounded by the formatting elements left
-/// open at once times the start tags (each tag or text after one can reopen them all).
-/// Measured: 8 left open before 10,000 paragraphs take 0.6 s and 120 MB; 50,000 is about
-/// 0.4 s and 90 MB, and 100 KiB of newsletter HTML with unclosed `font` and `i` tags is 47,000.
-const MAX_RAW_REOPENED: usize = 50_000;
+/// The most parsing work a block may take, counted by [`parse_work`] before it is sanitized,
+/// in a dry run of exactly the parse `ammonia` does. Measured in release on 100 KiB inputs:
+/// realistic newsletter, legacy table, Word, and link-grid HTML counts 2,500 to 16,800
+/// elements with at most 154,000 attribute work, 53 KB of attribute values, and depth 17; the
+/// costliest inputs measured that pass (about 50,000 elements) take at most 0.48 s and 80 MB to
+/// compile and render for one recipient. The final depth cap, [`MAX_DEPTH`], is separate.
+const PARSE_LIMITS: Limits = Limits {
+    elements: 50_000,
+    attributes: 500_000,
+    attribute_bytes: 1_000_000,
+    depth: 256,
+};
 
 /// The kept tags that are void: they open no element.
 const VOID: [&str; 4] = ["br", "col", "hr", "img"];
@@ -141,9 +144,8 @@ struct Found {
 ///
 /// # Errors
 /// [`RenderError::HtmlTooLarge`] for input over [`HTML_BLOCK_MAX_BYTES`], before anything
-/// else; [`RenderError::HtmlTooManyTags`] for raw input with more start tags than
-/// [`MAX_RAW_TAGS`], or more formatting elements to reopen than [`MAX_RAW_REOPENED`], before it
-/// is sanitized; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but `alt` and
+/// else; [`RenderError::HtmlTooComplex`] for raw input whose parse passes [`PARSE_LIMITS`],
+/// before it is sanitized; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but `alt` and
 /// `title` (raw, percent-encoded, or CSS-escaped); [`RenderError::MergeTag`] for a merge tag
 /// that does not parse or that spans markup, or one the plain text would fill but the HTML shows
 /// as written; [`RenderError::HtmlTooDeep`] for tags nested deeper than [`MAX_DEPTH`].
@@ -167,14 +169,13 @@ fn sanitize_with(
         path: path.to_owned(),
         max_depth: MAX_DEPTH,
     };
-    let counts = raw_counts(input);
-    if counts.tags > MAX_RAW_TAGS
-        || counts.open_formatting.saturating_mul(counts.tags) > MAX_RAW_REOPENED
-    {
-        return Err(RenderError::HtmlTooManyTags {
+    if parse_work(input, &PARSE_LIMITS).exceeds(&PARSE_LIMITS) {
+        return Err(RenderError::HtmlTooComplex {
             path: path.to_owned(),
-            max_tags: MAX_RAW_TAGS,
-            max_reopened: MAX_RAW_REOPENED,
+            max_elements: PARSE_LIMITS.elements,
+            max_attributes: PARSE_LIMITS.attributes,
+            max_attribute_bytes: PARSE_LIMITS.attribute_bytes,
+            max_depth: PARSE_LIMITS.depth,
         });
     }
     for _ in 0..ATTEMPTS {

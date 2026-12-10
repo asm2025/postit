@@ -131,14 +131,21 @@ fn render_violation(err: &RenderError) -> Violation {
         ))
         .at(path.clone())
         .param("max_depth", *max_depth),
-        RenderError::HtmlTooManyTags {
+        RenderError::HtmlTooComplex {
             path,
-            max_tags,
-            max_reopened,
-        } => Violation::agent_rule(message("html_too_many_tags", "The HTML has too many tags"))
-            .at(path.clone())
-            .param("max_tags", *max_tags)
-            .param("max_reopened", *max_reopened),
+            max_elements,
+            max_attributes,
+            max_attribute_bytes,
+            max_depth,
+        } => Violation::agent_rule(message(
+            "html_too_complex",
+            "The HTML has too many elements or attributes, or nests them too deeply",
+        ))
+        .at(path.clone())
+        .param("max_elements", *max_elements)
+        .param("max_attributes", *max_attributes)
+        .param("max_attribute_bytes", *max_attribute_bytes)
+        .param("max_depth", *max_depth),
         RenderError::PostalAddressMissing => {
             Violation::new(ViolationCode::EmailPostalAddressRequired)
         }
