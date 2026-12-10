@@ -120,7 +120,7 @@ p256 = { version = "0.14", features = ["ecdsa", "getrandom", "pkcs8"] }
 rand = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
 reqwest = { version = "0", default-features = false, features = ["rustls-tls-native-roots", "json", "gzip", "multipart", "stream"] }
-rsa = "0.9"
+rsa = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_norway = "0.9"
