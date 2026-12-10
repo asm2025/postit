@@ -25,9 +25,11 @@ use html::SanitizedHtml;
 /// The most merge tags a document may hold, counted everywhere a recipient's value goes: the
 /// subject, the preheader, each block's text, and a raw HTML block's text, `alt`, and `title`.
 /// Each tag fills at most [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS)
-/// characters, six bytes each at the longest HTML escape, so a recipient's values add at most
-/// 500 x 256 x 6 bytes (768 KB) to the HTML part, about 2 ms and a few MB to fill. A
-/// newsletter that greets the reader by name and fills a field per paragraph uses 50 to 100.
+/// characters, six bytes each at the longest HTML escape. A tag in the body is written once
+/// into the HTML part and a subject tag twice (the subject is also the page title), so a
+/// recipient's values add at most about 1.5 MB to it (500 subject tags: 1.54 MB, filled in
+/// about 3 ms; 500 body tags: 775 KB, about 2 ms). A newsletter that greets the reader by name
+/// and fills a field per paragraph uses 50 to 100.
 pub const MAX_MERGE_TAGS: usize = 500;
 
 /// Who a campaign comes from, as the account's credentials hold it.

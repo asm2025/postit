@@ -278,15 +278,18 @@ impl EmailClient {
 
     /// `email_too_large` when the HTML part with merge tags empty
     /// ([`Skeleton::worst_case_html_bytes`]) would pass [`MAX_HTML_BYTES`]. A send checks each
-    /// recipient's own mail in [`outgoing`].
-    fn too_large(&self, skeleton: &Skeleton) -> Option<Violation> {
-        let bytes = skeleton.worst_case_html_bytes(self.ctx.link_signer.as_ref());
-        (bytes > MAX_HTML_BYTES).then(|| {
+    /// recipient's own mail in [`outgoing`]. Measuring fills one mail, so it runs on the
+    /// blocking pool ([`blocking`]).
+    async fn too_large(&self, skeleton: &Arc<Skeleton>) -> Result<Option<Violation>, AgentError> {
+        let skeleton = Arc::clone(skeleton);
+        let links = Arc::clone(&self.ctx.link_signer);
+        let bytes = blocking(move || skeleton.worst_case_html_bytes(links.as_ref())).await?;
+        Ok((bytes > MAX_HTML_BYTES).then(|| {
             Violation::new(ViolationCode::EmailTooLarge)
                 .at("email")
                 .param("max_bytes", MAX_HTML_BYTES)
                 .param("actual_bytes", bytes)
-        })
+        }))
     }
 
     /// `recipient`'s mail, filled on the blocking pool ([`blocking`]).
@@ -710,7 +713,7 @@ impl AgentClient for EmailClient {
         match self.compile(doc, media, &account.sender).await {
             Err(AgentError::Validation(violations)) => out.extend(violations),
             Err(err) => return Err(err),
-            Ok(skeleton) => out.extend(self.too_large(&skeleton)),
+            Ok(skeleton) => out.extend(self.too_large(&skeleton).await?),
         }
         Ok(out)
     }

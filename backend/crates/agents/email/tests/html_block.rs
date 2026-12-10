@@ -5,6 +5,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
+use std::sync::{Arc, Mutex};
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use postit_agent_email::{EmailAgent, EmailAgentConfig, RenderError, Sender, Skeleton};
@@ -84,6 +86,11 @@ fn url(s: &str) -> Url {
 
 /// What `validate` says about `blocks`, through a client that never connects.
 async fn violations(blocks: Vec<EmailBlock>) -> Vec<Violation> {
+    violations_signed(blocks, Arc::new(FakeLinkSigner)).await
+}
+
+/// [`violations`], with links signed by `signer`.
+async fn violations_signed(blocks: Vec<EmailBlock>, signer: Arc<dyn LinkSigner>) -> Vec<Violation> {
     let agent = EmailAgent::new(EmailAgentConfig {
         allow_private: true,
         image_url_ttl: Duration::from_secs(3600),
@@ -103,7 +110,9 @@ async fn violations(blocks: Vec<EmailBlock>) -> Vec<Violation> {
     plain.insert("tls".into(), json!("none"));
     let fields = CredentialFields::from_parts(plain, BTreeMap::new());
     let ctx = TestContext::new().with_credentials(Credentials::Fields(fields));
-    let client: Box<dyn AgentClient> = agent.create_client(ctx.agent_context(json!({}))).unwrap();
+    let mut context = ctx.agent_context(json!({}));
+    context.link_signer = signer;
+    let client: Box<dyn AgentClient> = agent.create_client(context).unwrap();
     let target = AccountRef {
         platform: PlatformId::new("email").unwrap(),
         account: AccountId::from_uuid(Uuid::from_u128(1)),
@@ -1422,4 +1431,51 @@ async fn validate_compiles_off_the_runtime_thread() {
     });
     let total = started.elapsed();
     assert!(ticked < total / 2, "timer at {ticked:?} of {total:?}");
+}
+
+/// Signs as [`FakeLinkSigner`] does, noting the thread each link is signed on.
+#[derive(Default)]
+struct ThreadSigner(Mutex<Vec<ThreadId>>);
+
+impl ThreadSigner {
+    fn note(&self) {
+        self.0.lock().unwrap().push(std::thread::current().id());
+    }
+}
+
+impl LinkSigner for ThreadSigner {
+    fn unsubscribe_url(&self, recipient: &DirectRecipient, language: EmailLanguage) -> Url {
+        self.note();
+        FakeLinkSigner.unsubscribe_url(recipient, language)
+    }
+
+    fn click_url(&self, send_id: DirectSendId, destination: &Url) -> Url {
+        self.note();
+        FakeLinkSigner.click_url(send_id, destination)
+    }
+
+    fn open_pixel_url(&self, send_id: DirectSendId) -> Url {
+        self.note();
+        FakeLinkSigner.open_pixel_url(send_id)
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn validate_measures_the_mail_off_the_runtime_thread() {
+    // Measuring a document fills one mail, signing its links; none of it may run on the
+    // runtime's one thread.
+    let signer = Arc::new(ThreadSigner::default());
+    let found = violations_signed(
+        vec![
+            text("Hello {{first_name}}"),
+            html("<a href=\"https://a.example/\">a</a>"),
+        ],
+        signer.clone(),
+    )
+    .await;
+    assert!(found.is_empty(), "{found:?}");
+    let threads = signer.0.lock().unwrap().clone();
+    assert!(!threads.is_empty(), "the measure signed links");
+    let runtime = std::thread::current().id();
+    assert!(threads.iter().all(|t| *t != runtime), "{threads:?}");
 }
