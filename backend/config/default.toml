@@ -1,6 +1,6 @@
 # Common baseline for every environment. Values that must differ per environment
 # (issuer, database url, secrets, CORS origins, ...) are set in `{env}.toml` or supplied
-# through `POSTIT__SECTION__KEY` env vars / `_FILE` secrets. See CLAUDE.md and
+# through `POSTIT__SECTION__KEY` env vars / `_FILE` secrets. See AGENTS.md and
 # `docs/contracts/02. foundation.md` ("Configuration layering").
 
 [server]

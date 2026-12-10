@@ -1,17 +1,17 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file guides coding agents (Claude Code, Codex, and others) working in this repository. It is the canonical file: each `CLAUDE.md` (root, `web/`, `mobile/`) is the single line `@AGENTS.md`, which Claude Code imports. Edit `AGENTS.md` only.
 
 ## Project state
 
 `postit` is a marketing tool for non-technical users on a small budget, self-hosted by a team or run as one hosted deployment: a Rust (edition 2024) REST API + background worker with a React web client (`web/`) and a Flutter mobile client (`mobile/`, Android and iOS only). Users sign in through a generic OIDC provider (Zitadel in dev), connect their own accounts (email sending method, Telegram, Slack, Discord, Bluesky, Mastodon, TikTok, X, YouTube, LinkedIn, Facebook, Instagram, Threads), write or AI-draft posts, publish them now, scheduled, or recurring, send email campaigns to consented contacts, reply to comments, and see analytics, in English. Owners can delegate scoped access to other users. It is **not** a CLI. Product guidelines (real accounts only, official APIs only, AI drafts and people approve) are in plan 03.
 
-Built so far: plan 02 (P1…P11) and plan 03 through D3 (B3–B7, C1–C3, D0c, D1–D3); no campaign screens yet (D4, D6). Each phase's plan, and its open `-deferred.md` (agent work) and `-verification.md` (human checks) files, are in `docs/plans/`.
+Built so far: plan 02 (P1…P11) and plan 03 through D3 and the whole web publishing UI, D4 (B3–B7, C1–C3, D0c, D1–D3, and D4's four slices: workspace and accounts; compose and publish, with media, brand profile, campaigns, the composer, the publish dialog, queue, history, and job detail; AI, with providers, generation history, the composer's AI panel, and random mode; and D4d, with contacts, lists, suppressions and CSV import, the email block editor with its server-rendered preview and test send, the sending-domain check, and first-run setup with the dashboard checklist); no calendar yet (D5), no mobile screens (D6). Each phase's plan, and its open `-deferred.md` (agent work) and `-verification.md` (human checks) files, are in `docs/plans/`.
 
 Things the code will not tell you:
 
 - The server's `email` and `telegram` features are on by default, so every build, production included, registers those agents; `--no-default-features` builds one with no agents. The drafter sits behind the default-on `ai` feature.
-- To try the scripted mock platforms, run `cargo dev` natively from `backend/` (alias for `cargo run --features mock-agent --`); the development Docker image builds with the mock; the server refuses to start in production with it compiled in.
+- To try the scripted mock platforms, run `cargo dev` natively from `backend/` (alias for `cargo run --features mock-agent --`); the development Docker image builds with the mock; the server refuses to start in production with it compiled in. The mock build also serves a development OAuth provider under `/dev/mock-oauth/` (an approval page, then token and revoke; `server/src/dev_oauth.rs`) that the `mock_oauth` platform connects through; its client secret is `POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET` in the development vault, so run `./vault.sh unpack` after pulling.
 - Zitadel's identity emails (verification, reset, and the rest, in English) are sent by postit through Zitadel's HTTP email provider webhook on an internal listener (`identity_mail`, port 44312), with the texts and branding applied by `cargo xtask zitadel-bootstrap` (`--check` verifies); the qa and production steps are the G1 checklist in `docs/deployment.md`.
 - Live tests are opt-in: `POSTIT_LIVE_TESTS=1` plus a per-provider key (for example `POSTIT_LIVE_GEMINI_KEY`).
 - Hosting is undecided; the image is host-neutral.
@@ -38,7 +38,7 @@ cargo test --workspace
 cargo xtask openapi             # regenerate backend/openapi.json and web/src/api/schema.d.ts (--check to verify; needs Node and `pnpm install` in web/)
 ```
 
-Web client commands live in `web/CLAUDE.md`; app commands live in `mobile/CLAUDE.md`.
+Web client commands live in `web/AGENTS.md`; app commands live in `mobile/AGENTS.md`.
 
 `cargo xtask openapi` also regenerates `mobile/lib/api/` (needs Flutter and `flutter pub get` in `mobile/`); `--skip-dart` skips that on a machine without Flutter, but `--check` and CI never skip it.
 
@@ -63,7 +63,7 @@ host exists). Every environment, development included, uses the
 default `postgres` superuser with a random password from the vault. Containers read the files
 with `env_file:`; a native `cargo run` reads `postit.env` through `POSTIT_SECRETS_FILE`
 (default set in `backend/.cargo/config.toml`). The maintainer re-packs `vault.7z` after a
-vault change (`./vault.sh pack`); Claude edits the extracted files only and never re-packs the
+vault change (`./vault.sh pack`); agents edit the extracted files only and never re-packs the
 archive, and never runs `vault pack` against the real vault.
 
 ## Target architecture (plan 01)

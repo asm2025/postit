@@ -46,4 +46,4 @@ answers a destructive confirmation for the user. The qa and production hostnames
 The full index, the first-run order, and everyday recipes are in `docs/scripts.md`. The
 scripts share `scripts/lib/common.{sh,ps1}`; `bash tests/scripts/run.sh` tests both halves
 of every script against fake executables. Secrets come from the vault — see the **Vault**
-section of the root `CLAUDE.md`.
+section of the root `AGENTS.md`.

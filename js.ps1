@@ -59,7 +59,7 @@ EXIT CODES
 
 MORE
   docs/scripts.md                       every operator script and the first-run order
-  web/CLAUDE.md                         the web client's commands
+  web/AGENTS.md                         the web client's commands
 '@
 }
 
