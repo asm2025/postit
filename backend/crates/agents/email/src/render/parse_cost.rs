@@ -14,6 +14,9 @@
 //!   compares when a stray `<html>` tag adds its own to the root, and the attributes the parser
 //!   compares when it adds a formatting element (it checks the new one against each like it
 //!   already open, attribute by attribute, to keep at most three);
+//! - the most attributes on one element: the tokenizer checks each new attribute name against
+//!   the tag's others, so a tag's cost grows with the square of its attributes, paid once here
+//!   and refused before `ammonia` pays it again;
 //! - the bytes of the attribute values those elements carry: a copy shares its value with the
 //!   original, but `ammonia` filters and writes out each copy's;
 //! - the depth of each element when it is inserted.
@@ -36,6 +39,8 @@ pub(crate) struct Limits {
     pub elements: usize,
     /// The most attribute work, as the module documentation counts it.
     pub attributes: usize,
+    /// The most attributes one element may carry.
+    pub element_attributes: usize,
     /// The most bytes of attribute values the elements may carry.
     pub attribute_bytes: usize,
     /// The deepest an element may be when it is inserted; a top-level element is at 1.
@@ -47,6 +52,8 @@ pub(crate) struct Limits {
 pub(crate) struct Work {
     pub elements: usize,
     pub attributes: usize,
+    /// The most attributes any one element carried.
+    pub widest: usize,
     pub attribute_bytes: usize,
     pub deepest: usize,
 }
@@ -56,6 +63,7 @@ impl Work {
     pub fn exceeds(&self, limits: &Limits) -> bool {
         self.elements > limits.elements
             || self.attributes > limits.attributes
+            || self.widest > limits.element_attributes
             || self.attribute_bytes > limits.attribute_bytes
             || self.deepest > limits.depth
     }
@@ -260,6 +268,7 @@ impl TreeSink for Counter {
         self.count(|work| {
             work.elements += 1;
             work.attributes += attrs.len();
+            work.widest = work.widest.max(attrs.len());
             work.attribute_bytes += value_bytes(&attrs);
         });
         let node = self.keep(Node {
@@ -338,6 +347,7 @@ impl TreeSink for Counter {
         target.attributes.set(had + attrs.len());
         self.count(|work| {
             work.attributes += had + attrs.len();
+            work.widest = work.widest.max(attrs.len());
             work.attribute_bytes += value_bytes(&attrs);
         });
     }
@@ -366,6 +376,7 @@ mod tests {
     const LOOSE: Limits = Limits {
         elements: 1_000,
         attributes: 1_000,
+        element_attributes: 100,
         attribute_bytes: 1_000,
         depth: 100,
     };
@@ -421,6 +432,7 @@ mod tests {
         let limits = Limits {
             elements: 10,
             attributes: 10,
+            element_attributes: 10,
             attribute_bytes: 10,
             depth: 10,
         };
@@ -432,6 +444,9 @@ mod tests {
         assert_eq!(wide.elements, 11);
         let attributes = parse_work(&"<br a>".repeat(1_000), &limits);
         assert_eq!(attributes.attributes, 11);
+        let wide = parse_work("<br a b c d e f g h i j k>", &limits);
+        assert_eq!(wide.widest, 11);
+        assert!(wide.exceeds(&limits));
         let bytes = parse_work(&"<br a=xyzw>".repeat(1_000), &limits);
         assert_eq!(bytes.attribute_bytes, 12);
         assert!(!parse_work(&"<br>".repeat(10), &limits).exceeds(&limits));

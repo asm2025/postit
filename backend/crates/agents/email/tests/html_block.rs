@@ -661,6 +661,9 @@ const MAX_ELEMENTS: usize = 50_000;
 const MAX_ATTRIBUTES: usize = 500_000;
 const MAX_ATTRIBUTE_BYTES: usize = 1_000_000;
 const PARSE_DEPTH: usize = 256;
+const MAX_ELEMENT_ATTRIBUTES: usize = 1_000;
+/// The most sanitized markup one block may make: three times the rendered size limit.
+const MAX_SANITIZED_BYTES: usize = 3 * CAP;
 
 /// A loose bound on the time a refusal, or an accepted input built to be costly, takes in a
 /// test build.
@@ -760,7 +763,8 @@ async fn html_block_deep_or_wide_parses_are_refused_before_sanitizing() {
         found.params["max_attribute_bytes"],
         json!(MAX_ATTRIBUTE_BYTES)
     );
-    assert_eq!(found.params["max_depth"], json!(PARSE_DEPTH));
+    assert_eq!(found.params["max_parse_depth"], json!(PARSE_DEPTH));
+    assert!(found.params.get("max_depth").is_none(), "{found:?}");
     assert!(
         found.params["message"]["key"]
             .as_str()
@@ -848,9 +852,136 @@ fn html_block_mending_that_moves_many_children_is_refused() {
 }
 
 #[test]
+fn html_block_rowspans_are_quick_for_the_plain_text() {
+    // The plain-text converter adds a cell per row for each overhanging cell; the plain text
+    // does not lay out a table, so the spans are left out of what it reads.
+    let source = format!("<table>{}</table>", "<tr><td rowspan=65534>x".repeat(2_500));
+    assert_not_too_complex(&source);
+    let source = fill("<table>", "<tr><td rowspan=65534 colspan=1000>x");
+    assert_not_too_complex(&source);
+    // The HTML keeps them.
+    let mail = mail_for(
+        vec![html(
+            "<table><tr><td rowspan=\"2\" colspan=\"3\">Rye</td></tr></table>",
+        )],
+        &[],
+    );
+    assert!(
+        mail.html.contains("rowspan=\"2\"") && mail.html.contains("colspan=\"3\""),
+        "{}",
+        mail.html
+    );
+    assert!(mail.text.contains("Rye"), "{}", mail.text);
+}
+
+#[tokio::test]
+async fn html_block_sanitized_markup_over_its_limit_is_refused() {
+    // Copies that each carry every allowed attribute: 66 KB written, megabytes sanitized.
+    let all = "style=\"color:red\" align=left valign=top width=1 height=1 bgcolor=red border=0 \
+               cellpadding=0 cellspacing=0 colspan=1 rowspan=1 title=t dir=ltr";
+    let mut source = format!("<p><font {all}><b {all}>x</p>");
+    for _ in 0..16_600 {
+        source.push_str("<p>x");
+    }
+    assert!(source.len() <= CAP);
+    let started = std::time::Instant::now();
+    let result = try_compile(vec![html(&source)]);
+    assert!(started.elapsed() < QUICK, "took {:?}", started.elapsed());
+    assert!(
+        matches!(
+            &result,
+            Err(RenderError::HtmlSanitizedTooLarge { path, max_bytes, actual_bytes })
+                if path == "email.blocks[0].html"
+                    && *max_bytes == MAX_SANITIZED_BYTES
+                    && *actual_bytes > MAX_SANITIZED_BYTES
+        ),
+        "{:?}",
+        result.map(|_| ())
+    );
+    let found = violations(vec![html(&source)]).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
+    assert_eq!(found[0].path.as_deref(), Some("email.blocks[0].html"));
+    assert_eq!(found[0].params["max_bytes"], json!(MAX_SANITIZED_BYTES));
+
+    // The limit is the document's: blocks that each fit are refused together.
+    let mut block = format!("<p><font {all}><b {all}>x</p>");
+    for _ in 0..800 {
+        block.push_str("<p>x");
+    }
+    assert!(try_compile(vec![html(&block)]).is_ok());
+    let result = try_compile((0..10).map(|_| html(&block)).collect());
+    assert!(
+        matches!(
+            &result,
+            Err(RenderError::HtmlSanitizedTooLarge { path, .. }) if path != "email.blocks[0].html"
+        ),
+        "{:?}",
+        result.map(|_| ())
+    );
+}
+
+#[test]
+fn html_block_element_with_too_many_attributes_is_refused() {
+    // Distinct names of one to four characters: the tokenizer's duplicate check is quadratic.
+    let names = |count: usize| {
+        let alphabet: Vec<char> = "abcdefghijklmnopqrstuvwxyz0123456789-_.".chars().collect();
+        (0..count).fold(String::new(), |mut s, mut i| {
+            s.push(' ');
+            loop {
+                s.push(alphabet[i % alphabet.len()]);
+                i /= alphabet.len();
+                if i == 0 {
+                    break;
+                }
+                i -= 1;
+            }
+            s
+        })
+    };
+    // The tokenizer reads the whole tag before the parse can be stopped: about 0.5 s in a
+    // release build, so the bound here is looser than [`QUICK`].
+    let wide = format!("<p{}", names(26_600));
+    let wide = format!("{}>", &wide[..CAP - 1]);
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        try_compile(vec![html(&wide)]),
+        Err(RenderError::HtmlTooComplex { .. })
+    ));
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        started.elapsed()
+    );
+    // At the limit, a tag is read.
+    assert_not_too_complex(&format!("<p{}>x</p>", names(MAX_ELEMENT_ATTRIBUTES)));
+    assert_too_complex(&format!("<p{}>x</p>", names(MAX_ELEMENT_ATTRIBUTES + 1)));
+}
+
+#[tokio::test]
+async fn raw_html_across_blocks_over_the_cap_is_refused() {
+    let block = format!("<p>{}</p>", "a".repeat(20_000));
+    let blocks = || (0..6).map(|_| html(&block)).collect::<Vec<_>>();
+    let total = 6 * block.len();
+    assert_eq!(
+        try_compile(blocks()).unwrap_err(),
+        RenderError::HtmlTooLarge {
+            path: "email.blocks".to_owned(),
+            actual_bytes: total,
+        }
+    );
+    let found = violations(blocks()).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
+    assert_eq!(found[0].path.as_deref(), Some("email.blocks"));
+    assert_eq!(found[0].params["max_bytes"], json!(CAP));
+    assert_eq!(found[0].params["actual_bytes"], json!(total));
+    // Five fit.
+    assert!(try_compile((0..5).map(|_| html(&block)).collect()).is_ok());
+}
+
+#[test]
 fn html_block_costly_inputs_under_the_limits_are_quick() {
-    // One tag holding as many distinct attributes as fit.
-    assert_not_too_complex(&fill_with("<p", |i| format!(" a{i}")));
     // Unknown end tags, each searched for through the deepest nesting allowed.
     for open in ["<span>", "<b>", "<x-y>"] {
         assert_not_too_complex(&fill(&open.repeat(PARSE_DEPTH), "</x>"));

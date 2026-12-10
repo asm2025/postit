@@ -135,8 +135,9 @@ fn render_violation(err: &RenderError) -> Violation {
             path,
             max_elements,
             max_attributes,
+            max_element_attributes,
             max_attribute_bytes,
-            max_depth,
+            max_parse_depth,
         } => Violation::agent_rule(message(
             "html_too_complex",
             "The HTML has too many elements or attributes, or nests them too deeply",
@@ -144,8 +145,17 @@ fn render_violation(err: &RenderError) -> Violation {
         .at(path.clone())
         .param("max_elements", *max_elements)
         .param("max_attributes", *max_attributes)
+        .param("max_element_attributes", *max_element_attributes)
         .param("max_attribute_bytes", *max_attribute_bytes)
-        .param("max_depth", *max_depth),
+        .param("max_parse_depth", *max_parse_depth),
+        RenderError::HtmlSanitizedTooLarge {
+            path,
+            max_bytes,
+            actual_bytes,
+        } => Violation::new(ViolationCode::EmailTooLarge)
+            .at(path.clone())
+            .param("max_bytes", *max_bytes)
+            .param("actual_bytes", *actual_bytes),
         RenderError::PostalAddressMissing => {
             Violation::new(ViolationCode::EmailPostalAddressRequired)
         }

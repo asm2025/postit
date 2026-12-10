@@ -18,6 +18,7 @@ use url::Url;
 use super::merge::{MergeError, MergeTemplate, Part};
 use super::parse_cost::{Limits, parse_work};
 use super::{LINK_SCHEMES, RenderError, checked_url};
+use crate::descriptor::MAX_HTML_BYTES;
 
 /// The most a raw HTML block may hold as written, in bytes. A larger block is refused before
 /// it is sanitized; the rendered size limit still applies to the whole mail afterwards.
@@ -31,15 +32,23 @@ const MAX_DEPTH: usize = 64;
 /// The most parsing work a block may take, counted by [`parse_work`] before it is sanitized,
 /// in a dry run of exactly the parse `ammonia` does. Measured in release on 100 KiB inputs:
 /// realistic newsletter, legacy table, Word, and link-grid HTML counts 2,500 to 16,800
-/// elements with at most 154,000 attribute work, 53 KB of attribute values, and depth 17; the
-/// costliest inputs measured that pass (about 50,000 elements) take at most 0.48 s and 80 MB to
-/// compile and render for one recipient. The final depth cap, [`MAX_DEPTH`], is separate.
+/// elements with at most 154,000 attribute work, 53 KB of attribute values, and depth 17. With
+/// these limits, [`MAX_SANITIZED_BYTES`], and the document's raw HTML cap, the costliest input
+/// measured took 0.49 s and 67 MB to compile and render for one recipient, refused or not. The
+/// final depth cap, [`MAX_DEPTH`], is separate.
 const PARSE_LIMITS: Limits = Limits {
     elements: 50_000,
     attributes: 500_000,
+    element_attributes: 1_000,
     attribute_bytes: 1_000_000,
     depth: 256,
 };
+
+/// The most sanitized markup a document's raw HTML blocks may make together, checked after each
+/// block is sanitized and before its plain text is derived or it is rendered: three times the rendered mail's limit. That leaves room for link markers and for
+/// a legacy paste whose unclosed tags the parser reopens (one measured at 233 KB from 100 KiB
+/// written), while a mail holding that much could never be sent anyway.
+pub(crate) const MAX_SANITIZED_BYTES: usize = 3 * MAX_HTML_BYTES;
 
 /// The kept tags that are void: they open no element.
 const VOID: [&str; 4] = ["br", "col", "hr", "img"];
@@ -148,15 +157,24 @@ struct Found {
 /// before it is sanitized; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but `alt` and
 /// `title` (raw, percent-encoded, or CSS-escaped); [`RenderError::MergeTag`] for a merge tag
 /// that does not parse or that spans markup, or one the plain text would fill but the HTML shows
-/// as written; [`RenderError::HtmlTooDeep`] for tags nested deeper than [`MAX_DEPTH`].
-pub(crate) fn sanitize(input: &str, path: &str) -> Result<SanitizedHtml, RenderError> {
-    sanitize_with(input, path, super::mjml::random_prefix)
+/// as written; [`RenderError::HtmlSanitizedTooLarge`] once the document's sanitized markup
+/// passes [`MAX_SANITIZED_BYTES`]; [`RenderError::HtmlTooDeep`] for tags nested deeper than
+/// [`MAX_DEPTH`].
+///
+/// `sanitized` is the markup the document's earlier blocks made; this block's is added to it.
+pub(crate) fn sanitize(
+    input: &str,
+    path: &str,
+    sanitized: &mut usize,
+) -> Result<SanitizedHtml, RenderError> {
+    sanitize_with(input, path, sanitized, super::mjml::random_prefix)
 }
 
 /// [`sanitize`], with the marker's random part from `random`.
 fn sanitize_with(
     input: &str,
     path: &str,
+    sanitized: &mut usize,
     mut random: impl FnMut() -> String,
 ) -> Result<SanitizedHtml, RenderError> {
     if input.len() > HTML_BLOCK_MAX_BYTES {
@@ -174,8 +192,9 @@ fn sanitize_with(
             path: path.to_owned(),
             max_elements: PARSE_LIMITS.elements,
             max_attributes: PARSE_LIMITS.attributes,
+            max_element_attributes: PARSE_LIMITS.element_attributes,
             max_attribute_bytes: PARSE_LIMITS.attribute_bytes,
-            max_depth: PARSE_LIMITS.depth,
+            max_parse_depth: PARSE_LIMITS.depth,
         });
     }
     for _ in 0..ATTEMPTS {
@@ -189,6 +208,14 @@ fn sanitize_with(
         if found.refused {
             return Err(RenderError::MergeTagInUrl {
                 path: path.to_owned(),
+            });
+        }
+        let total = *sanitized + markup.len();
+        if total > MAX_SANITIZED_BYTES {
+            return Err(RenderError::HtmlSanitizedTooLarge {
+                path: path.to_owned(),
+                max_bytes: MAX_SANITIZED_BYTES,
+                actual_bytes: total,
             });
         }
         // `mrml` parses and renders `mj-raw` content recursively, so deep nesting would
@@ -223,6 +250,7 @@ fn sanitize_with(
                 error: MergeError::BadName { at: 0 },
             });
         }
+        *sanitized = total;
         return Ok(SanitizedHtml { html, text });
     }
     Err(RenderError::Compile)
@@ -441,7 +469,10 @@ fn has_attribute(mut attributes: &str, wanted: &str) -> bool {
 /// The plain text of sanitized `markup`, link markers still in place: links as footnotes,
 /// tables cell by cell, and no line wrapped. No line can be longer than the markup itself, so
 /// a width of its length never wraps one, which keeps a marker or a merge tag on one line.
+/// `html2text` adds a cell to every row a `rowspan` covers even in raw mode, which lays out
+/// nothing, so the spans are left out of what it reads ([`without_spans`]).
 fn plain_text(markup: &str) -> Result<String, RenderError> {
+    let markup = without_spans(markup);
     let text = html2text::config::plain_no_decorate()
         .link_footnotes(true)
         .raw_mode(true)
@@ -450,6 +481,37 @@ fn plain_text(markup: &str) -> Result<String, RenderError> {
         .string_from_read(markup.as_bytes(), markup.len() + 80)
         .map_err(|_| RenderError::Compile)?;
     Ok(text.trim_matches('\n').to_owned())
+}
+
+/// Sanitized `markup` without its `rowspan` and `colspan` attributes. The serializer escapes
+/// `<` and `>` in text and attribute values and `"` in values, so each `<` to the next `>` is
+/// a tag, and ` rowspan="` in a tag starts the attribute, whose value ends at the next `"`.
+fn without_spans(markup: &str) -> String {
+    let mut out = String::with_capacity(markup.len());
+    let mut rest = markup;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let Some(len) = rest[start..].find('>') else {
+            break;
+        };
+        let mut tag = &rest[start..=start + len];
+        rest = &rest[start + len + 1..];
+        loop {
+            let found = [" rowspan=\"", " colspan=\""]
+                .iter()
+                .filter_map(|attribute| tag.find(attribute).map(|at| (at, attribute.len())))
+                .min();
+            let Some((at, len)) = found else {
+                break;
+            };
+            out.push_str(&tag[..at]);
+            let value = &tag[at + len..];
+            tag = value.find('"').map_or("", |end| &value[end + 1..]);
+        }
+        out.push_str(tag);
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Splits sanitized markup, or its text, into parts.
@@ -602,7 +664,10 @@ mod tests {
         // The input spells the first marker tried, link and all.
         let input = "<p>x-postit-link:zkaaaa_0_ <a href=\"https://a.example/\">a</a></p>";
         let mut tries = vec!["zkbbbb_".to_owned(), "zkaaaa_".to_owned()];
-        let html = sanitize_with(input, "email.blocks[0].html", || tries.pop().unwrap()).unwrap();
+        let html = sanitize_with(input, "email.blocks[0].html", &mut 0, || {
+            tries.pop().unwrap()
+        })
+        .unwrap();
         assert!(tries.is_empty(), "the second prefix was used");
         let links: Vec<_> = html
             .html
@@ -625,7 +690,8 @@ mod tests {
     fn a_marker_that_keeps_colliding_fails_closed() {
         let input = "<p>x-postit-link:zkaaaa_0_ <a href=\"https://a.example/\">a</a></p>";
         assert_eq!(
-            sanitize_with(input, "email.blocks[0].html", || "zkaaaa_".to_owned()),
+            sanitize_with(input, "email.blocks[0].html", &mut 0, || "zkaaaa_"
+                .to_owned()),
             Err(RenderError::Compile)
         );
     }
@@ -647,6 +713,16 @@ mod tests {
             2
         );
         assert_eq!(depth("text"), 0);
+    }
+
+    #[test]
+    fn spans_are_left_out_of_tags_only() {
+        assert_eq!(
+            without_spans(
+                "<td rowspan=\"2\" colspan=\"3\" align=\"left\">a rowspan=\"x\"</td><td colspan=\"9\">"
+            ),
+            "<td align=\"left\">a rowspan=\"x\"</td><td>"
+        );
     }
 
     #[test]

@@ -81,7 +81,8 @@ pub enum RenderError {
         /// Where the image is.
         path: String,
     },
-    /// A raw HTML block over its input cap, refused before it is sanitized.
+    /// A raw HTML block over its input cap, or the raw HTML of all blocks together over that
+    /// cap (`path` is then `email.blocks`), refused before it is sanitized.
     #[error("the HTML at {path} is too large")]
     HtmlTooLarge {
         /// Where the block's HTML is.
@@ -97,23 +98,38 @@ pub enum RenderError {
         /// The deepest nesting allowed.
         max_depth: usize,
     },
-    /// A raw HTML block whose parse would create more than `max_elements` elements (those the
-    /// parser reopens or copies included), take more than `max_attributes` attribute work, give
-    /// those elements more than `max_attribute_bytes` of attribute values, or insert an element
-    /// deeper than `max_depth`: refused before it is sanitized, as the time and memory the
-    /// sanitizer takes grow with these.
+    /// A raw HTML block whose parse would create and move more than `max_elements`
+    /// elements (those the parser reopens or copies included), take more than
+    /// `max_attributes` attribute work, give one element more than `max_element_attributes`
+    /// attributes, give the elements more than `max_attribute_bytes` of attribute values, or
+    /// insert an element deeper than `max_parse_depth`: refused before it is sanitized, as the
+    /// time and memory the sanitizer takes grow with these.
     #[error("the HTML at {path} is too complex")]
     HtmlTooComplex {
         /// Where the block's HTML is.
         path: String,
-        /// The most elements the parse may create.
+        /// The most elements the parse may create and move.
         max_elements: usize,
         /// The most attribute work the parse may take: attributes created or compared.
         max_attributes: usize,
+        /// The most attributes one element may carry.
+        max_element_attributes: usize,
         /// The most bytes of attribute values the created elements may carry.
         max_attribute_bytes: usize,
         /// The deepest the parse may insert an element.
-        max_depth: usize,
+        max_parse_depth: usize,
+    },
+    /// A raw HTML block whose sanitized markup, added to that of the blocks before it, passes
+    /// `max_bytes`, refused before its plain text is derived or it is rendered: copies of
+    /// elements the parser reopens can make the markup far larger than what was written.
+    #[error("the HTML at {path} is too large once sanitized")]
+    HtmlSanitizedTooLarge {
+        /// Where the block's HTML is.
+        path: String,
+        /// The most sanitized markup a block may make.
+        max_bytes: usize,
+        /// The size of the sanitized markup, this block's and the blocks' before it.
+        actual_bytes: usize,
     },
     /// The sender has no postal address for the footer.
     #[error("the sender has no postal address")]
@@ -219,6 +235,19 @@ impl Parsed {
             .as_deref()
             .map(|p| template(p, || "email.preheader".to_owned()))
             .transpose()?;
+        // Each block is checked on its own as well; one over the cap is reported at its path.
+        let raw_html = doc.blocks.iter().filter_map(|block| match block {
+            EmailBlock::Html { html } => Some(html.len()),
+            _ => None,
+        });
+        let total: usize = raw_html.clone().sum();
+        if total > HTML_BLOCK_MAX_BYTES && raw_html.clone().all(|len| len <= HTML_BLOCK_MAX_BYTES) {
+            return Err(RenderError::HtmlTooLarge {
+                path: "email.blocks".to_owned(),
+                actual_bytes: total,
+            });
+        }
+        let mut sanitized = 0;
         let mut blocks = Vec::with_capacity(doc.blocks.len());
         for (i, block) in doc.blocks.iter().enumerate() {
             let at = |field: &'static str| move || format!("email.blocks[{i}].{field}");
@@ -246,9 +275,11 @@ impl Parsed {
                     url: checked_url(url, at("url"))?,
                 },
                 EmailBlock::Divider => Block::Divider,
-                EmailBlock::Html { html } => {
-                    Block::Html(html::sanitize(html, &format!("email.blocks[{i}].html"))?)
-                }
+                EmailBlock::Html { html } => Block::Html(html::sanitize(
+                    html,
+                    &format!("email.blocks[{i}].html"),
+                    &mut sanitized,
+                )?),
             });
         }
         Ok(Self {
@@ -282,7 +313,8 @@ impl Skeleton {
     /// # Errors
     /// [`RenderError`] for a bad merge tag, a merge tag in a URL (or in any attribute of a raw
     /// HTML block but `alt` and `title`), a link scheme other than `http`, `https`, `mailto`,
-    /// or `tel`, an image with no URL, a raw HTML block over [`HTML_BLOCK_MAX_BYTES`], a
+    /// or `tel`, an image with no URL, a raw HTML block (or the blocks' raw HTML together) over
+    /// [`HTML_BLOCK_MAX_BYTES`], raw HTML too costly to parse or too large once sanitized, a
     /// sender with no postal address, or source `mrml` refuses.
     pub fn compile(
         doc: &EmailDocument,
