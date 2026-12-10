@@ -31,6 +31,25 @@ pub fn init(env: Environment) {
     };
 }
 
+/// Replaces the default panic hook, which prints a panic's message to stderr: the message of a
+/// panicking request handler or job may quote the request (a post's text, an address, a token).
+/// The hook logs through `tracing` only where the panic happened and on which thread. The
+/// server binary installs it at startup; tests and library crates keep the default hook, so a
+/// failing test still shows its message.
+pub fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
+        let thread = std::thread::current();
+        tracing::error!(
+            location = location.as_deref().unwrap_or("unknown"),
+            thread = thread.name().unwrap_or("unnamed"),
+            "a thread panicked; its message is not logged"
+        );
+    }));
+}
+
 /// `filter` with the [`SILENCED`] directives added.
 fn silenced(filter: EnvFilter) -> EnvFilter {
     SILENCED

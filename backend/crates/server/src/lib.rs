@@ -798,6 +798,7 @@ pub async fn run_from_env() -> anyhow::Result<()> {
     let role = Role::resolve(std::env::var("POSTIT_ROLE").ok().as_deref(), env)?;
     let settings = postit_config::load(env, &config_dir()).context("loading configuration")?;
     telemetry::init(env);
+    telemetry::install_panic_hook();
     let running = start(StartOptions {
         env,
         role,
