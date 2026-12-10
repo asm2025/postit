@@ -14,8 +14,9 @@ mod registry;
 
 pub use capability::{
     Commenter, DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender,
-    DomainFinding, DomainFindingCode, DomainRecord, DomainStatus, InboxReader, MetricsReader,
-    NativeScheduler, RemoteTarget, SenderDomainCheck, TEST_SEND_ID, is_dkim_selector,
+    DomainFinding, DomainFindingCode, DomainRecord, DomainStatus, InboxReader,
+    MERGE_VALUE_MAX_CHARS, MetricsReader, NativeScheduler, RemoteTarget, SenderDomainCheck,
+    TEST_SEND_ID, is_dkim_selector, merge_value_text,
 };
 pub use client::{
     Agent, AgentClient, PublishMode, PublishProgress, PublishRequest, ReconcileRequest,

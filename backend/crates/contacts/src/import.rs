@@ -31,7 +31,7 @@ use tokio::io::{AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, BufReader, R
 
 use crate::export::needs_neutralizing;
 use crate::jobs::ContactImportJob;
-use crate::service::{has_nul, refuse_nul, require};
+use crate::service::{has_nul, refuse_nul, require, too_long};
 use crate::{ContactError, ContactService, parse_address};
 
 /// How many file rows are staged, and how many staged rows the job applies, per transaction.
@@ -287,6 +287,23 @@ fn parse_row(
         Some(text) => Some(parse_time(&text).ok_or(ContactImportRejectionCode::ConsentAtInvalid)?),
         None => None,
     };
+    let fields: Map<String, Value> = columns
+        .fields
+        .iter()
+        .filter_map(|(index, name)| Some((name.clone(), Value::String(cell(*index)?))))
+        .collect();
+    let first_name = optional(columns.first_name);
+    let last_name = optional(columns.last_name);
+    // Checked before the address is taken, so a later row with it is read on its own.
+    let long = [&first_name, &last_name]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .chain(fields.values().filter_map(Value::as_str))
+        .any(too_long);
+    if long {
+        return Err(ContactImportRejectionCode::FieldTooLong);
+    }
     if !seen.insert(email_hash(key, &email)) {
         return Err(ContactImportRejectionCode::DuplicateInFile);
     }
@@ -299,17 +316,12 @@ fn parse_row(
                 .collect::<Vec<_>>()
         })
         .filter(|tags| !tags.is_empty());
-    let fields: Map<String, Value> = columns
-        .fields
-        .iter()
-        .filter_map(|(index, name)| Some((name.clone(), Value::String(cell(*index)?))))
-        .collect();
     let staged = StagedContact {
         email,
         consent_source,
         consent_at,
-        first_name: optional(columns.first_name),
-        last_name: optional(columns.last_name),
+        first_name,
+        last_name,
         tags,
         locale: optional(columns.locale),
         fields: (!fields.is_empty()).then_some(fields),
@@ -361,7 +373,9 @@ impl ContactService {
     /// The attestation, the mapping, and the list are checked before a byte is read, the header
     /// next. Rows the file itself condemns (`email_invalid`, `consent_missing`,
     /// `consent_at_invalid`, `row_malformed` for a wrong cell count or a NUL character in any
-    /// cell, `duplicate_in_file`) go to the report at once. A file that fails after the import
+    /// cell, `duplicate_in_file`, `field_too_long` for a name or custom field over
+    /// [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS) characters) go to the
+    /// report at once. A file that fails after the import
     /// exists leaves it `failed` with no staged rows and no job.
     ///
     /// # Errors

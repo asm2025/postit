@@ -39,6 +39,14 @@ pub enum ContactError {
         /// The input the value came in.
         field: &'static str,
     },
+    /// A name or a custom field's text is longer than
+    /// [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS) characters. `field` is
+    /// `first_name`, `last_name`, or `fields`; the value itself is never carried.
+    #[error("the {field} value is too long")]
+    TooLong {
+        /// The input the value came in.
+        field: &'static str,
+    },
     /// The search text is longer than [`SEARCH_MAX_CHARS`](crate::SEARCH_MAX_CHARS).
     #[error("the search text is too long")]
     SearchTooLong,

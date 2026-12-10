@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use postit_core::MERGE_VALUE_MAX_CHARS;
+
 /// How text is made safe for where it goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Escape {
@@ -107,16 +109,38 @@ impl MergeTemplate {
     }
 }
 
-/// The value a field renders: the recipient's, else the fallback, else nothing.
+/// The value a field renders: the recipient's, cut to [`MERGE_VALUE_MAX_CHARS`] characters,
+/// else the fallback (document text, which the document's own size bounds), else nothing.
+/// Contacts refuse longer values when they are written; the cut holds whatever path a value
+/// reaches the renderer by.
 pub(crate) fn value<'a>(
     fields: &'a BTreeMap<String, String>,
     name: &str,
     fallback: Option<&'a str>,
 ) -> &'a str {
     match fields.get(name) {
-        Some(v) if !v.is_empty() => v,
+        Some(v) if !v.is_empty() => match v.char_indices().nth(MERGE_VALUE_MAX_CHARS) {
+            Some((end, _)) => &v[..end],
+            None => v,
+        },
         _ => fallback.unwrap_or_default(),
     }
+}
+
+/// The most bytes a merge tag with `fallback` can write under `escape`, for any recipient:
+/// a value of [`MERGE_VALUE_MAX_CHARS`] characters, each at its longest (`&quot;` in HTML,
+/// four bytes of UTF-8 elsewhere), or the fallback, whichever is longer.
+pub(crate) fn worst_len(fallback: Option<&str>, escape: Escape) -> usize {
+    let per_char = match escape {
+        Escape::Html => "&quot;".len(),
+        Escape::Header | Escape::None => 4,
+    };
+    let fallback = fallback.map_or(0, |f| {
+        let mut out = String::new();
+        escape_into(&mut out, f, escape);
+        out.len()
+    });
+    (MERGE_VALUE_MAX_CHARS * per_char).max(fallback)
 }
 
 /// Appends `text` to `out`, made safe by `escape`.

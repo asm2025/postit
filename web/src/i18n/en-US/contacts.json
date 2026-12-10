@@ -153,7 +153,8 @@
     "consent_missing": "The consent source is empty.",
     "consent_at_invalid": "The consent date isn't a date (YYYY-MM-DD) or a full date and time.",
     "duplicate_in_file": "The same address appears earlier in the file.",
-    "contact_limit_exceeded": "Adding this contact would pass your contacts limit."
+    "contact_limit_exceeded": "Adding this contact would pass your contacts limit.",
+    "field_too_long": "A name or custom field is longer than 256 characters."
   },
   "import": {
     "title": "Import contacts",

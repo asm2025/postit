@@ -8,7 +8,9 @@ use postit_contacts::{
     ContactError, ContactPatch, ContactService, ContactsDeps, NewContactInput, SettableStatus,
     parse_address,
 };
-use postit_core::{ContactId, SuppressionId, SystemClock, SystemIdGenerator, UserId};
+use postit_core::{
+    ContactId, MERGE_VALUE_MAX_CHARS, SuppressionId, SystemClock, SystemIdGenerator, UserId,
+};
 use postit_data::contacts::{ContactFilter, SuppressionReason, SuppressionRepo};
 use postit_data::testkit::{callers, seed_user};
 use postit_data::{Capability, OwnerScope};
@@ -578,4 +580,89 @@ async fn create_merges_custom_fields_into_an_existing_contact(pool: PgPool) {
         merged.fields,
         serde_json::json!({"plan": "pro", "city": "Giza"})
     );
+}
+
+/// The field each over-long merge value is refused under, at one character past the maximum.
+fn too_long_cases() -> Vec<(&'static str, NewContactInput, ContactPatch)> {
+    let long = || Some("\u{e9}".repeat(MERGE_VALUE_MAX_CHARS + 1));
+    let mut first = input("long@example.com");
+    first.first_name = long();
+    let mut last = input("long@example.com");
+    last.last_name = long();
+    let mut cases = vec![
+        (
+            "first_name",
+            first,
+            ContactPatch {
+                first_name: Some(long()),
+                ..ContactPatch::default()
+            },
+        ),
+        (
+            "last_name",
+            last,
+            ContactPatch {
+                last_name: Some(long()),
+                ..ContactPatch::default()
+            },
+        ),
+    ];
+    // A custom field fills a merge tag as text: a string as it is, anything else as JSON.
+    for fields in [
+        serde_json::json!({ "company": "x".repeat(MERGE_VALUE_MAX_CHARS + 1) }),
+        serde_json::json!({ "seats": vec![1; MERGE_VALUE_MAX_CHARS] }),
+    ] {
+        let mut with = input("long@example.com");
+        with.fields = fields.as_object().cloned();
+        cases.push((
+            "fields",
+            with,
+            ContactPatch {
+                fields: Some(fields),
+                ..ContactPatch::default()
+            },
+        ));
+    }
+    cases
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn merge_values_over_the_maximum_are_refused(pool: PgPool) {
+    let owner = seed_user(&pool, "active").await;
+    set_cap(&pool, owner, 0).await;
+    let scope = OwnerScope::own(owner);
+    let svc = service(&pool);
+    let existing = svc.create(&scope, input("bob@example.com")).await.unwrap();
+
+    for (field, new, patch) in too_long_cases() {
+        match svc.create(&scope, new).await {
+            Err(ContactError::TooLong { field: got }) => assert_eq!(got, field),
+            other => panic!("create with a long {field}: {other:?}"),
+        }
+        match svc.update(&scope, existing.id, patch).await {
+            Err(ContactError::TooLong { field: got }) => assert_eq!(got, field),
+            other => panic!("update with a long {field}: {other:?}"),
+        }
+    }
+
+    // At the maximum, in characters rather than bytes, every value is kept.
+    let most = "\u{e9}".repeat(MERGE_VALUE_MAX_CHARS);
+    let mut at = input("most@example.com");
+    at.first_name = Some(most.clone());
+    at.last_name = Some(most.clone());
+    at.fields = serde_json::json!({ "company": most }).as_object().cloned();
+    let saved = svc.create(&scope, at).await.unwrap();
+    assert_eq!(saved.first_name.as_deref(), Some(most.as_str()));
+    let patched = svc
+        .update(
+            &scope,
+            existing.id,
+            ContactPatch {
+                last_name: Some(Some(most.clone())),
+                ..ContactPatch::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(patched.last_name.as_deref(), Some(most.as_str()));
 }

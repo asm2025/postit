@@ -187,6 +187,19 @@ describe('ContactsPage', () => {
     })
   })
 
+  it('names and field values stop at the merge value maximum', async () => {
+    mockContacts()
+    const user = userEvent.setup()
+    renderRouted(routes, { route: '/contacts' })
+
+    await user.click(await screen.findByRole('button', { name: 'Add contact' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Add a field' }))
+    for (const label of ['First name', 'Last name', 'Field value']) {
+      expect(within(dialog).getByLabelText(label)).toHaveAttribute('maxlength', '256')
+    }
+  })
+
   it('create says an existing address is updated, and opens the returned contact', async () => {
     mockContacts({ contacts: [contactFixture({ id: 'new', email: 'ada@example.com' })] })
     const user = userEvent.setup()

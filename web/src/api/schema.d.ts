@@ -1210,8 +1210,9 @@ export interface paths {
          * @description # Errors
          *
          *     409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with
-         *     `field` (`email`, `consent_source`, or the text value that holds a NUL character:
-         *     `first_name`, `last_name`, `fields`, `tags`, `locale`).
+         *     `field` (`email`, `consent_source`, the text value that holds a NUL character:
+         *     `first_name`, `last_name`, `fields`, `tags`, `locale`, or the merge value over 256
+         *     characters, with `max_length`: `first_name`, `last_name`, `fields`).
          */
         post: operations["create_contact"];
         delete?: never;
@@ -1269,7 +1270,8 @@ export interface paths {
          *     `max_bytes`) for a declared length far beyond them; 422 `csv_invalid` (a mapped header
          *     missing, or not UTF-8) or `validation_failed` (not multipart, parts out of order, bad
          *     options, a NUL character in a `columns` name, or `Idempotency-Key` without
-         *     `Content-Length`). A row with a NUL character in any cell is reported as `row_malformed`.
+         *     `Content-Length`). A row with a NUL character in any cell is reported as `row_malformed`,
+         *     and one with a name or custom field over 256 characters as `field_too_long`.
          */
         post: operations["import_contacts"];
         delete?: never;
@@ -1335,8 +1337,9 @@ export interface paths {
          *     403 `owner_only` when a delegate subscribes a contact the owner unsubscribed; 404 for an
          *     unknown contact; 409 `status_not_settable` (`bounced` or `complained`, or the address
          *     bounced or complained) or `suppressed` (subscribing an address that bounced, complained,
-         *     or opted out); 422 `validation_failed` (`field` is `consent_source` for a blank one, or the
-         *     text value that holds a NUL character).
+         *     or opted out); 422 `validation_failed` (`field` is `consent_source` for a blank one, the
+         *     text value that holds a NUL character, or the merge value over 256 characters, with
+         *     `max_length`: `first_name`, `last_name`, `fields`).
          */
         patch: operations["update_contact"];
         trace?: never;
@@ -3519,7 +3522,7 @@ export interface components {
          *     clients keep one message per code.
          * @enum {string}
          */
-        ContactImportRejectionCode: "row_malformed" | "email_invalid" | "consent_missing" | "consent_at_invalid" | "duplicate_in_file" | "contact_limit_exceeded";
+        ContactImportRejectionCode: "row_malformed" | "email_invalid" | "consent_missing" | "consent_at_invalid" | "duplicate_in_file" | "contact_limit_exceeded" | "field_too_long";
         /** @description A row an import did not turn into a contact. */
         ContactImportRejectionDto: {
             /** @description Why the row was rejected. */
@@ -3639,11 +3642,14 @@ export interface components {
             consent_source: string;
             /** @description The address. */
             email: string;
-            /** @description Custom merge fields. */
+            /**
+             * @description Custom merge fields. Each value, as the text a merge tag fills (a string as it is,
+             *     anything else as JSON), is at most 256 characters.
+             */
             fields?: Record<string, never> | null;
-            /** @description Given name. */
+            /** @description Given name, at most 256 characters. */
             first_name?: string | null;
-            /** @description Family name. */
+            /** @description Family name, at most 256 characters. */
             last_name?: string | null;
             /** @description The contact's language. */
             locale?: string | null;
@@ -5966,11 +5972,14 @@ export interface components {
             consent_at?: string | null;
             /** @description Where consent came from; cannot be blank. */
             consent_source?: string | null;
-            /** @description The custom merge fields, replacing the old ones. */
+            /**
+             * @description The custom merge fields, replacing the old ones. Each value, as the text a merge tag
+             *     fills (a string as it is, anything else as JSON), is at most 256 characters.
+             */
             fields?: Record<string, never> | null;
-            /** @description A new given name, or `null` to clear it. */
+            /** @description A new given name of at most 256 characters, or `null` to clear it. */
             first_name?: string | null;
-            /** @description A new family name, or `null` to clear it. */
+            /** @description A new family name of at most 256 characters, or `null` to clear it. */
             last_name?: string | null;
             /** @description A new language, or `null` to clear it. */
             locale?: string | null;
@@ -13089,7 +13098,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `validation_failed`; `field` names `email`, `consent_source`, or a text value holding a NUL character (`first_name`, `last_name`, `fields`, `tags`, `locale`) */
+            /** @description `validation_failed`; `field` names `email`, `consent_source`, or a text value holding a NUL character (`first_name`, `last_name`, `fields`, `tags`, `locale`), or a merge value over `max_length` (256) characters (`first_name`, `last_name`, `fields`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13604,7 +13613,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `validation_failed`; `field` is `consent_source` for a blank one, or the text value holding a NUL character */
+            /** @description `validation_failed`; `field` is `consent_source` for a blank one, the text value holding a NUL character, or a merge value over `max_length` (256) characters (`first_name`, `last_name`, `fields`) */
             422: {
                 headers: {
                     [name: string]: unknown;

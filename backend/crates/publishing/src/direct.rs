@@ -19,7 +19,7 @@ use postit_core::{
     AccountRef, AgentError, Clock, ContactListId, DeliveryAttemptId, DeliveryEvent, DeliveryId,
     DeliveryState, DirectBatchId, DirectRecipient, DirectSendId, DirectSendOutcome,
     DirectSendResult, GrantId, MediaAssetId, NotificationKind, ParkReason, Variant, Violation,
-    ViolationCode,
+    ViolationCode, merge_value_text,
 };
 use postit_data::accounts::{AccountRepo, AccountStatus};
 use postit_data::limits::{UserLimitDefaults, UserLimitsRepo};
@@ -833,13 +833,12 @@ fn recipient(found: &DirectRecipientRow, address: &str) -> DirectRecipient {
     }
 }
 
-/// Custom fields as text: strings as they are, other values as JSON, nulls left out.
+/// Custom fields as text ([`merge_value_text`]): strings as they are, other values as JSON,
+/// nulls left out.
 fn text_fields(fields: &Map<String, Value>) -> impl Iterator<Item = (String, String)> + '_ {
-    fields.iter().filter_map(|(key, value)| match value {
-        Value::Null => None,
-        Value::String(text) => Some((key.clone(), text.clone())),
-        other => Some((key.clone(), other.to_string())),
-    })
+    fields
+        .iter()
+        .filter_map(|(key, value)| Some((key.clone(), merge_value_text(value)?)))
 }
 
 /// Publishes the delivery when no row is left queued (recording `delivery_published` and, when

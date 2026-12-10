@@ -34,9 +34,11 @@ const MAX_DEPTH: usize = 64;
 /// in a dry run of exactly the parse `ammonia` does. Measured in release on 100 KiB inputs:
 /// realistic newsletter, legacy table, Word, and link-grid HTML counts 2,500 to 16,800
 /// elements with at most 154,000 attribute work, 53 KB of attribute values, and depth 17. With
-/// these limits, [`MAX_SANITIZED_BYTES`], and the document's raw HTML cap, the costliest input
-/// measured took 0.49 s and 67 MB to compile and render for one recipient, refused or not. The
-/// final depth cap, [`MAX_DEPTH`], is separate.
+/// these limits, [`MAX_SANITIZED_BYTES`], and the document's raw HTML cap, and with merge values
+/// within [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS), the costliest input
+/// measured took about 0.5 s (a refused tag of 26,600 attributes, read whole by the tokenizer)
+/// and at most 67 MB to compile and render for one recipient, refused or not. The final depth
+/// cap, [`MAX_DEPTH`], is separate.
 const PARSE_LIMITS: Limits = Limits {
     elements: 50_000,
     attributes: 500_000,
@@ -46,13 +48,14 @@ const PARSE_LIMITS: Limits = Limits {
 };
 
 /// The most sanitized markup a document's raw HTML blocks may make together, checked after each
-/// block is sanitized and before its plain text is derived or it is rendered: three times the rendered mail's limit. That leaves room for link markers and for
-/// a legacy paste whose unclosed tags the parser reopens (one measured at 233 KB from 100 KiB
-/// written), while a mail holding that much could never be sent anyway.
+/// block is sanitized and before its plain text is derived or it is rendered: three times the
+/// rendered mail's limit. That leaves room for link markers and for a legacy paste whose
+/// unclosed tags the parser reopens (one measured at 233 KB from 100 KiB written), while a mail
+/// holding that much could never be sent anyway.
 pub(crate) const MAX_SANITIZED_BYTES: usize = 3 * MAX_HTML_BYTES;
 
 /// The most rows or columns a table cell may span; a larger `rowspan` or `colspan` is
-/// lowered to it, and one that is not a number is dropped, so no mail client is asked to lay
+/// lowered to it, and one with no number is dropped ([`span`]), so no mail client is asked to lay
 /// out a 65,534-row cell. The plain text reads no spans at all ([`plain_text`]).
 const MAX_SPAN: u32 = 64;
 
@@ -160,12 +163,12 @@ struct Found {
 /// # Errors
 /// [`RenderError::HtmlTooLarge`] for input over [`HTML_BLOCK_MAX_BYTES`], before anything
 /// else; [`RenderError::HtmlTooComplex`] for raw input whose parse passes [`PARSE_LIMITS`],
-/// before it is sanitized; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but `alt` and
-/// `title` (raw, percent-encoded, or CSS-escaped); [`RenderError::MergeTag`] for a merge tag
-/// that does not parse or that spans markup, or one the plain text would fill but the HTML shows
-/// as written; [`RenderError::HtmlSanitizedTooLarge`] once the document's sanitized markup
-/// passes [`MAX_SANITIZED_BYTES`]; [`RenderError::HtmlTooDeep`] for tags nested deeper than
-/// [`MAX_DEPTH`].
+/// before it is sanitized; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but
+/// `alt` and `title` (raw, percent-encoded, or CSS-escaped); [`RenderError::MergeTag`] for a
+/// merge tag that does not parse or that spans markup, or one the plain text would fill but
+/// the HTML shows as written; [`RenderError::HtmlSanitizedTooLarge`] once the document's
+/// sanitized markup passes [`MAX_SANITIZED_BYTES`]; [`RenderError::HtmlTooDeep`] for tags nested
+/// deeper than [`MAX_DEPTH`].
 ///
 /// `sanitized` is the markup the document's earlier blocks made; this block's is added to it.
 pub(crate) fn sanitize(
@@ -316,13 +319,41 @@ fn filter<'v>(
             .filter(|url| url.scheme() == "https")
             .map(|url| Cow::Owned(url.as_str().to_owned())),
         "style" if loads_anything(value) => None,
-        "rowspan" | "colspan" => value
-            .trim()
-            .parse::<u32>()
-            .ok()
-            .map(|span| Cow::Owned(span.clamp(1, MAX_SPAN).to_string())),
+        "rowspan" | "colspan" => span(attribute, value).map(|span| Cow::Owned(span.to_string())),
         _ => Some(Cow::Borrowed(value)),
     }
+}
+
+/// A `rowspan` or `colspan` value read as browsers read it, by the HTML spec's rules for
+/// parsing non-negative integers (ASCII whitespace, an optional sign, then the leading digits:
+/// `2px` and `2.5` are 2), then kept to 1 to [`MAX_SPAN`]. `rowspan=0`, which spans to the end
+/// of the row group, stays 0; `colspan=0` is 1, as browsers read it. `None` when the value has
+/// no digits or is negative, so the attribute is dropped.
+fn span(attribute: &str, value: &str) -> Option<u32> {
+    let rest = value.trim_start_matches(['\t', '\n', '\u{c}', '\r', ' ']);
+    let (negative, rest) = match rest.as_bytes().first() {
+        Some(b'-') => (true, &rest[1..]),
+        Some(b'+') => (false, &rest[1..]),
+        _ => (false, rest),
+    };
+    let digits = &rest[..rest.bytes().take_while(u8::is_ascii_digit).count()];
+    if digits.is_empty() {
+        return None;
+    }
+    // Every digit past the first non-zero one only makes the number larger.
+    let significant = digits.trim_start_matches('0');
+    if negative && !significant.is_empty() {
+        return None;
+    }
+    // Too many digits for a `u32` is past the cap anyway.
+    let read = match significant {
+        "" => 0,
+        number => number.parse::<u32>().unwrap_or(u32::MAX),
+    };
+    Some(match (attribute, read) {
+        ("rowspan", 0) => 0,
+        (_, read) => read.clamp(1, MAX_SPAN),
+    })
 }
 
 /// Whether `value` holds `{{`, as written, percent-decoded (which also catches mixed forms

@@ -11,8 +11,8 @@ use postit_agent_email::{EmailAgent, EmailAgentConfig, RenderError, Sender, Skel
 use postit_agent_kit::testkit::{FakeLinkSigner, TestContext};
 use postit_core::{
     AccountId, AccountRef, Agent, AgentClient, CredentialFields, Credentials, DirectRecipient,
-    DirectSendId, EmailBlock, EmailDocument, EmailLanguage, LinkSigner, PlatformId, PostKind,
-    TEST_SEND_ID, Variant, Violation, ViolationCode,
+    DirectSendId, EmailBlock, EmailDocument, EmailLanguage, LinkSigner, MERGE_VALUE_MAX_CHARS,
+    PlatformId, PostKind, TEST_SEND_ID, Variant, Violation, ViolationCode,
 };
 use serde_json::{Map, json};
 use url::Url;
@@ -1229,4 +1229,136 @@ fn html_block_angle_brackets_in_an_alt_fallback_are_text() {
     );
     assert!(mail.html.contains("alt=\"a&lt;b\""), "{}", mail.html);
     assert!(mail.html.contains("title=\"c&gt;d\""), "{}", mail.html);
+}
+
+#[test]
+fn html_block_spans_are_read_as_browsers_read_them() {
+    // Leading whitespace, then leading digits: `2px` and `2.5` are 2, as the HTML spec's rules
+    // for parsing non-negative integers read them. `rowspan=0` (to the end of the row group)
+    // stays; `colspan=0` is 1. Past 64 is 64, however many digits.
+    let cell = |rowspan: &str, colspan: &str| {
+        let mail = mail_for(
+            vec![html(&format!(
+                "<table><tr><td rowspan=\"{rowspan}\" colspan=\"{colspan}\">Rye</td></tr></table>"
+            ))],
+            &[],
+        );
+        let get = |name: &str| {
+            let at = mail.html.find(&format!("{name}=\""))?;
+            let value = &mail.html[at + name.len() + 2..];
+            Some(value[..value.find('"').unwrap()].to_owned())
+        };
+        (get("rowspan"), get("colspan"))
+    };
+    let some = |s: &str| Some(s.to_owned());
+    assert_eq!(cell("2px", "2.5"), (some("2"), some("2")));
+    assert_eq!(cell("\t\n 3x", "+4"), (some("3"), some("4")));
+    assert_eq!(cell("0", "0"), (some("0"), some("1")));
+    assert_eq!(cell("-0", "00"), (some("0"), some("1")));
+    assert_eq!(
+        cell("99999999999999999999999", "65"),
+        (some("64"), some("64"))
+    );
+    assert_eq!(cell("-1", "px2"), (None, None));
+    assert_eq!(cell("", "+"), (None, None));
+}
+
+#[test]
+fn an_oversized_block_does_not_switch_off_the_document_cap() {
+    // Nine blocks that each take long to sanitize, then one past the per-block cap: refused at
+    // that block before any block is sanitized.
+    let slow = fill("", "<p><b>x</p>");
+    let big = format!("<p>{}</p>", "a".repeat(CAP + 1 - 7));
+    assert_eq!(big.len(), CAP + 1);
+    let mut blocks: Vec<_> = (0..9).map(|_| html(&slow)).collect();
+    blocks.push(html(&big));
+    let started = std::time::Instant::now();
+    assert_eq!(
+        try_compile(blocks).unwrap_err(),
+        RenderError::HtmlTooLarge {
+            path: "email.blocks[9].html".to_owned(),
+            actual_bytes: CAP + 1,
+        }
+    );
+    assert!(
+        started.elapsed() < Duration::from_millis(100),
+        "{:?}",
+        started.elapsed()
+    );
+    // Blocks that each fit, over the cap together, are refused before any is sanitized, and
+    // before a later block's bad merge tag is read.
+    let mut blocks: Vec<_> = (0..9).map(|_| html(&slow)).collect();
+    blocks.push(text("{{first_name"));
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        try_compile(blocks).unwrap_err(),
+        RenderError::HtmlTooLarge { path, .. } if path == "email.blocks"
+    ));
+    assert!(
+        started.elapsed() < Duration::from_millis(100),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn merge_tags_count_at_the_field_maximum() {
+    // About 6,800 tags fit one HTML block; each can fill MERGE_VALUE_MAX_CHARS characters.
+    let tags = fill("<p>", "{{first_name}}");
+    let found = violations(vec![html(&tags)]).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
+    assert_eq!(found[0].path.as_deref(), Some("email"));
+    assert!(
+        found[0].params["actual_bytes"].as_u64().unwrap()
+            > u64::try_from(6_800 * MERGE_VALUE_MAX_CHARS).unwrap()
+    );
+    // The same in text blocks, which have no raw cap.
+    let started = std::time::Instant::now();
+    let found = violations(vec![text(&"{{first_name}}".repeat(66_000))]).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
+    assert!(started.elapsed() < QUICK, "{:?}", started.elapsed());
+
+    // A realistic document with a few dozen merge tags passes.
+    let mut blocks = vec![EmailBlock::Heading {
+        text: "Hi {{first_name|there}}, spring is here".to_owned(),
+        level: postit_core::HeadingLevel::H1,
+    }];
+    for i in 0..10 {
+        blocks.push(text(&format!(
+            "Paragraph {i}: {{{{first_name|Friend}}}}, your {{{{plan|plan}}}} in \
+             {{{{city|town}}}} gets fresh bread every morning. Come early, the rye goes fast."
+        )));
+    }
+    blocks.push(html(
+        "<table width=\"100%\"><tr><td style=\"padding:8px\"><h2>Our hours</h2>\
+         <p>Dear {{first_name}} {{last_name}}, we open at 7.</p>\
+         <p><a href=\"https://bakery.example/menu\">See the menu</a></p></td></tr></table>",
+    ));
+    blocks.push(EmailBlock::Button {
+        label: "Order, {{first_name|friend}}".to_owned(),
+        url: url("https://bakery.example/order"),
+    });
+    let tags: usize = blocks
+        .iter()
+        .map(|b| format!("{b:?}").matches("{{").count())
+        .sum();
+    assert!(tags >= 30, "{tags}");
+    let found = violations(blocks).await;
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn validate_compiles_off_the_runtime_thread() {
+    // A costly document that is still read: on a one-thread runtime a timer due early fires
+    // long before the compile ends only when the compile runs elsewhere.
+    let slow = fill("", "<p><b>x</p>");
+    let started = std::time::Instant::now();
+    let (_, ticked) = tokio::join!(violations(vec![html(&slow)]), async {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        started.elapsed()
+    });
+    let total = started.elapsed();
+    assert!(ticked < total / 2, "timer at {ticked:?} of {total:?}");
 }

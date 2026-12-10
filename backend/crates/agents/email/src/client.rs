@@ -224,47 +224,74 @@ impl EmailClient {
         (urls, violations)
     }
 
-    /// Compiles the document, or every violation found. A missing postal address is
-    /// reported and the rest is still checked.
-    fn compile(
+    /// Compiles the document, or [`AgentError::Validation`] with every violation found. A
+    /// missing postal address is reported and the rest is still checked.
+    async fn compile(
         &self,
         doc: &EmailDocument,
         assets: &[MediaAsset],
         sender: &Sender,
-    ) -> Result<Skeleton, Vec<Violation>> {
-        let (skeleton, violations) = self.compile_lenient(doc, assets, sender)?;
+    ) -> Result<Arc<Skeleton>, AgentError> {
+        let (skeleton, violations) = self.compile_lenient(doc, assets, sender).await?;
         if violations.is_empty() {
             Ok(skeleton)
         } else {
-            Err(violations)
+            Err(AgentError::Validation(violations))
         }
     }
 
     /// Compiles the document for a preview: a missing postal address is returned beside the
     /// skeleton (compiled with a placeholder line) instead of refusing it, so a sender still
-    /// being set up previews. What the renderer refuses is every violation found.
-    fn compile_lenient(
+    /// being set up previews. What the renderer refuses is [`AgentError::Validation`] with
+    /// every violation found. The compile runs on the blocking pool ([`blocking`]).
+    async fn compile_lenient(
         &self,
         doc: &EmailDocument,
         assets: &[MediaAsset],
         sender: &Sender,
-    ) -> Result<(Skeleton, Vec<Violation>), Vec<Violation>> {
+    ) -> Result<(Arc<Skeleton>, Vec<Violation>), AgentError> {
         let (images, mut violations) = self.images(doc, assets);
         if !violations.is_empty() {
-            return Err(violations);
+            return Err(AgentError::Validation(violations));
         }
         let mut checked = sender.clone();
         if !credentials::has_postal_address(sender) {
             violations.push(Violation::new(ViolationCode::EmailPostalAddressRequired));
             "-".clone_into(&mut checked.postal_address);
         }
-        match Skeleton::compile(doc, &images, &checked) {
-            Ok(skeleton) => Ok((skeleton, violations)),
+        let doc = doc.clone();
+        match blocking(move || Skeleton::compile(&doc, &images, &checked)).await? {
+            Ok(skeleton) => Ok((Arc::new(skeleton), violations)),
             Err(err) => {
                 violations.push(render_violation(&err));
-                Err(violations)
+                Err(AgentError::Validation(violations))
             }
         }
+    }
+
+    /// `email_too_large` when the worst-case recipient's HTML part
+    /// ([`Skeleton::worst_case_html_bytes`]) would pass [`MAX_HTML_BYTES`].
+    fn too_large(&self, skeleton: &Skeleton) -> Option<Violation> {
+        let bytes = skeleton.worst_case_html_bytes(self.ctx.link_signer.as_ref());
+        (bytes > MAX_HTML_BYTES).then(|| {
+            Violation::new(ViolationCode::EmailTooLarge)
+                .at("email")
+                .param("max_bytes", MAX_HTML_BYTES)
+                .param("actual_bytes", bytes)
+        })
+    }
+
+    /// `recipient`'s mail, filled on the blocking pool ([`blocking`]).
+    async fn render_for(
+        &self,
+        skeleton: &Arc<Skeleton>,
+        recipient: &DirectRecipient,
+        open_tracking: bool,
+    ) -> Result<RenderedMail, AgentError> {
+        let skeleton = Arc::clone(skeleton);
+        let links = Arc::clone(&self.ctx.link_signer);
+        let recipient = recipient.clone();
+        blocking(move || skeleton.for_recipient(&recipient, links.as_ref(), open_tracking)).await
     }
 
     fn violations(&self, variant: &Variant) -> Vec<Violation> {
@@ -282,7 +309,7 @@ impl EmailClient {
     async fn send_all(
         &self,
         account: &Account,
-        skeleton: &Skeleton,
+        skeleton: &Arc<Skeleton>,
         recipients: &[DirectRecipient],
         open_tracking: bool,
     ) -> Result<Vec<DirectSendResult>, AgentError> {
@@ -292,8 +319,13 @@ impl EmailClient {
         let mut batch = Batch::new(recipients.len());
         let mut rest = recipients.iter();
         'batch: while let Some(recipient) = rest.next() {
-            let rendered =
-                skeleton.for_recipient(recipient, self.ctx.link_signer.as_ref(), open_tracking);
+            let Ok(rendered) = self.render_for(skeleton, recipient, open_tracking).await else {
+                // The blocking pool is shutting down: nothing more is sent, and nothing sent
+                // so far is lost.
+                batch.record(recipient, failed(true, "render_interrupted"));
+                batch.fail_rest(rest, "render_interrupted");
+                break 'batch;
+            };
             let (mail, remote_id) = match outgoing(account, &rendered, recipient) {
                 Ok(built) => built,
                 Err(reason) => {
@@ -463,13 +495,34 @@ async fn close(session: Option<Box<dyn EmailSession>>) {
     }
 }
 
+/// Runs `work` on tokio's blocking pool: compiling a document or filling it for a recipient
+/// can take a large part of a second, which must not hold a runtime worker. A panic in `work`
+/// carries on here, as it would have inline.
+///
+/// # Errors
+/// [`AgentError::Canceled`] when the runtime shuts down before `work` runs.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, AgentError> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(done) => Ok(done),
+        Err(err) if err.is_panic() => std::panic::resume_unwind(err.into_panic()),
+        Err(_) => Err(AgentError::Canceled),
+    }
+}
+
 /// The mail for one recipient and its remote ID (the `Message-ID` without brackets), or a
-/// fixed reason code when it cannot be built.
+/// fixed reason code when it cannot be built: `email_too_large` when its HTML part passes
+/// [`MAX_HTML_BYTES`], which the document's worst case already rules out, checked again here
+/// so that no oversized mail is ever built or sent.
 fn outgoing(
     account: &Account,
     rendered: &RenderedMail,
     recipient: &DirectRecipient,
 ) -> Result<(OutgoingMail, String), &'static str> {
+    if rendered.html.len() > MAX_HTML_BYTES {
+        return Err("email_too_large");
+    }
     let to: Address = recipient
         .address
         .trim()
@@ -535,9 +588,10 @@ impl DirectSender for EmailClient {
             return Err(AgentError::Validation(violations));
         };
         let account = self.account().await?;
-        let skeleton = self
-            .compile(doc, assets, &account.sender)
-            .map_err(AgentError::Validation)?;
+        let skeleton = self.compile(doc, assets, &account.sender).await?;
+        if let Some(too_large) = self.too_large(&skeleton) {
+            return Err(AgentError::Validation(vec![too_large]));
+        }
         if recipients.is_empty() {
             return Ok(Vec::new());
         }
@@ -565,9 +619,7 @@ impl DirectSender for EmailClient {
             ]));
         };
         let account = self.account().await?;
-        let (skeleton, _) = self
-            .compile_lenient(doc, assets, &account.sender)
-            .map_err(AgentError::Validation)?;
+        let (skeleton, _) = self.compile_lenient(doc, assets, &account.sender).await?;
         let sample = DirectRecipient {
             send_id: TEST_SEND_ID,
             address: PREVIEW_ADDRESS.to_owned(),
@@ -577,7 +629,7 @@ impl DirectSender for EmailClient {
                 .collect(),
             locale: doc.language.as_str().to_owned(),
         };
-        let mail = skeleton.for_recipient(&sample, self.ctx.link_signer.as_ref(), false);
+        let mail = self.render_for(&skeleton, &sample, false).await?;
         Ok(DirectPreview {
             subject: mail.subject,
             html: mail.html,
@@ -649,19 +701,10 @@ impl AgentClient for EmailClient {
             return Ok(out);
         };
         let account = self.account().await?;
-        match self.compile(doc, media, &account.sender) {
-            Err(violations) => out.extend(violations),
-            Ok(skeleton) => {
-                let bytes = skeleton.worst_case_html_bytes(self.ctx.link_signer.as_ref());
-                if bytes > MAX_HTML_BYTES {
-                    out.push(
-                        Violation::new(ViolationCode::EmailTooLarge)
-                            .at("email")
-                            .param("max_bytes", MAX_HTML_BYTES)
-                            .param("actual_bytes", bytes),
-                    );
-                }
-            }
+        match self.compile(doc, media, &account.sender).await {
+            Err(AgentError::Validation(violations)) => out.extend(violations),
+            Err(err) => return Err(err),
+            Ok(skeleton) => out.extend(self.too_large(&skeleton)),
         }
         Ok(out)
     }
@@ -720,5 +763,53 @@ pub(crate) fn discovered(account: &Account) -> Discovered {
             handle: None,
             avatar_url: None,
         }],
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use postit_core::{CredentialFields, Credentials, DirectSendId};
+    use serde_json::{Map, json};
+
+    use super::*;
+
+    fn account() -> Account {
+        let mut plain = Map::new();
+        plain.insert("transport".into(), json!("smtp"));
+        plain.insert("from_address".into(), json!("news@bakery.example"));
+        plain.insert("postal_address".into(), json!("12 Main St"));
+        plain.insert("host".into(), json!("127.0.0.1"));
+        plain.insert("port".into(), json!(25));
+        plain.insert("tls".into(), json!("none"));
+        let fields = CredentialFields::from_parts(plain, BTreeMap::new());
+        credentials::of_grant(&Credentials::Fields(fields)).unwrap()
+    }
+
+    fn mail(html_bytes: usize) -> RenderedMail {
+        RenderedMail {
+            subject: "News".to_owned(),
+            html: "x".repeat(html_bytes),
+            text: "x".to_owned(),
+            preheader: None,
+            unsubscribe: Url::parse("https://u.example/").unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_recipient_mail_over_the_size_limit_is_not_built() {
+        let recipient = DirectRecipient {
+            send_id: DirectSendId::from_uuid(Uuid::from_u128(1)),
+            address: "ada@example.com".to_owned(),
+            merge_fields: BTreeMap::new(),
+            locale: "en".to_owned(),
+        };
+        assert!(outgoing(&account(), &mail(MAX_HTML_BYTES), &recipient).is_ok());
+        assert_eq!(
+            outgoing(&account(), &mail(MAX_HTML_BYTES + 1), &recipient).err(),
+            Some("email_too_large")
+        );
     }
 }

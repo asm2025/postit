@@ -27,6 +27,12 @@ const fieldsOf = (rows: FieldRow[]): Record<string, string> =>
 const dayOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : '')
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
+/**
+ * The most characters a name or a custom field's value may hold: the server's `MERGE_VALUE_MAX_CHARS`, since each fills
+ * a merge tag in every campaign. `maxLength` counts UTF-16 units, so a value of emoji stops a little earlier.
+ */
+const MERGE_VALUE_MAX_CHARS = 256
+
 /** The statuses a person can set by hand; bounced and complained come from the mail system. */
 const SETTABLE: readonly ContactStatus[] = ['subscribed', 'unsubscribed']
 
@@ -145,6 +151,7 @@ export function ContactDialog({
             <Input
               id="contact-first"
               dir="auto"
+              maxLength={MERGE_VALUE_MAX_CHARS}
               value={firstName}
               onChange={(e) => {
                 setFirstName(e.target.value)
@@ -156,6 +163,7 @@ export function ContactDialog({
             <Input
               id="contact-last"
               dir="auto"
+              maxLength={MERGE_VALUE_MAX_CHARS}
               value={lastName}
               onChange={(e) => {
                 setLastName(e.target.value)
@@ -194,6 +202,7 @@ export function ContactDialog({
               <Input
                 dir="auto"
                 aria-label={t('contacts:dialog.fieldValue')}
+                maxLength={MERGE_VALUE_MAX_CHARS}
                 value={row.value}
                 onChange={(e) => {
                   setRows(rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))

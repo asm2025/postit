@@ -126,7 +126,7 @@ pub enum RenderError {
     HtmlSanitizedTooLarge {
         /// Where the block's HTML is.
         path: String,
-        /// The most sanitized markup a block may make.
+        /// The most sanitized markup the document's raw HTML blocks may make together.
         max_bytes: usize,
         /// The size of the sanitized markup, this block's and the blocks' before it.
         actual_bytes: usize,
@@ -235,13 +235,21 @@ impl Parsed {
             .as_deref()
             .map(|p| template(p, || "email.preheader".to_owned()))
             .transpose()?;
-        // Each block is checked on its own as well; one over the cap is reported at its path.
-        let raw_html = doc.blocks.iter().filter_map(|block| match block {
-            EmailBlock::Html { html } => Some(html.len()),
-            _ => None,
-        });
-        let total: usize = raw_html.clone().sum();
-        if total > HTML_BLOCK_MAX_BYTES && raw_html.clone().all(|len| len <= HTML_BLOCK_MAX_BYTES) {
+        // Before any block is sanitized: a block over the cap is refused at its own path, and
+        // otherwise the blocks' raw HTML together over the same cap is refused at the list.
+        let mut total = 0;
+        for (i, block) in doc.blocks.iter().enumerate() {
+            if let EmailBlock::Html { html } = block {
+                if html.len() > HTML_BLOCK_MAX_BYTES {
+                    return Err(RenderError::HtmlTooLarge {
+                        path: format!("email.blocks[{i}].html"),
+                        actual_bytes: html.len(),
+                    });
+                }
+                total += html.len();
+            }
+        }
+        if total > HTML_BLOCK_MAX_BYTES {
             return Err(RenderError::HtmlTooLarge {
                 path: "email.blocks".to_owned(),
                 actual_bytes: total,
@@ -363,9 +371,14 @@ impl Skeleton {
     }
 
     /// The largest HTML part any recipient can get, which is what `email_too_large` measures:
-    /// every link at its signed length under `links`, and merge values empty. The open pixel
-    /// is counted whether or not the campaign tracks opens, a deliberate overestimate that
-    /// keeps the measure one number per document.
+    /// every link at its signed length under `links`, and every merge tag at its worst, a value
+    /// of [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS) characters each written
+    /// at its longest escape, or its fallback when that is longer. The open pixel is counted
+    /// whether or not the campaign tracks opens, a deliberate overestimate that keeps the
+    /// measure one number per document. Nothing is filled: the values are counted, not written.
+    ///
+    /// The plain-text part needs no measure of its own: each of its merge tags is also in the
+    /// HTML part, where it counts for more.
     #[must_use]
     pub fn worst_case_html_bytes(&self, links: &dyn LinkSigner) -> usize {
         // Every real send ID, owner, and address hash has one length in a token.
@@ -375,7 +388,14 @@ impl Skeleton {
             merge_fields: BTreeMap::new(),
             locale: String::new(),
         };
-        self.for_recipient(&sample, links, true).html.len()
+        let unsubscribe = links.unsubscribe_url(&sample, self.language);
+        self.html.worst_len(&Fill {
+            recipient: &sample,
+            links,
+            unsubscribe: &unsubscribe,
+            tracked: true,
+            pixel: true,
+        })
     }
 }
 
@@ -418,6 +438,19 @@ impl Fill<'_> {
                          style=\"display:block;border:0;width:1px;height:1px;\" />",
                     );
                 }
+            }
+        }
+    }
+
+    /// The most bytes `slot` can write under `escape`: a merge tag at its worst
+    /// ([`merge::worst_len`]), anything else as written for this fill, through `scratch`.
+    pub(crate) fn worst_len(&self, slot: &Slot, escape: Escape, scratch: &mut String) -> usize {
+        match slot {
+            Slot::Merge { fallback, .. } => merge::worst_len(fallback.as_deref(), escape),
+            other => {
+                scratch.clear();
+                self.write(other, escape, scratch);
+                scratch.len()
             }
         }
     }

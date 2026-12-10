@@ -112,11 +112,14 @@ impl From<Contact> for ContactDto {
 pub struct CreateContactRequest {
     /// The address.
     pub email: String,
-    /// Given name.
+    /// Given name, at most 256 characters.
+    #[schema(max_length = 256)]
     pub first_name: Option<String>,
-    /// Family name.
+    /// Family name, at most 256 characters.
+    #[schema(max_length = 256)]
     pub last_name: Option<String>,
-    /// Custom merge fields.
+    /// Custom merge fields. Each value, as the text a merge tag fills (a string as it is,
+    /// anything else as JSON), is at most 256 characters.
     #[schema(value_type = Option<Object>)]
     pub fields: Option<Map<String, Value>>,
     /// Tags.
@@ -160,15 +163,16 @@ where
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateContactRequest {
-    /// A new given name, or `null` to clear it.
+    /// A new given name of at most 256 characters, or `null` to clear it.
     #[serde(default, deserialize_with = "present")]
-    #[schema(value_type = Option<String>)]
+    #[schema(value_type = Option<String>, max_length = 256)]
     pub first_name: Option<Option<String>>,
-    /// A new family name, or `null` to clear it.
+    /// A new family name of at most 256 characters, or `null` to clear it.
     #[serde(default, deserialize_with = "present")]
-    #[schema(value_type = Option<String>)]
+    #[schema(value_type = Option<String>, max_length = 256)]
     pub last_name: Option<Option<String>>,
-    /// The custom merge fields, replacing the old ones.
+    /// The custom merge fields, replacing the old ones. Each value, as the text a merge tag
+    /// fills (a string as it is, anything else as JSON), is at most 256 characters.
     #[schema(value_type = Option<Object>)]
     pub fields: Option<Map<String, Value>>,
     /// The tags, replacing the old ones.
@@ -400,4 +404,24 @@ pub struct ContactImportForm {
     /// The CSV file: UTF-8, comma or semicolon separated, with a header row.
     #[schema(value_type = String, format = Binary)]
     pub file: Vec<u8>,
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod max_length_tests {
+    /// The schema's `maxLength` is the limit the contact service checks.
+    #[test]
+    fn name_max_length_is_the_merge_value_maximum() {
+        let spec = serde_json::to_value(crate::openapi::openapi()).unwrap();
+        for schema in ["CreateContactRequest", "UpdateContactRequest"] {
+            for field in ["first_name", "last_name"] {
+                let property = &spec["components"]["schemas"][schema]["properties"][field];
+                assert_eq!(
+                    property["maxLength"],
+                    postit_core::MERGE_VALUE_MAX_CHARS,
+                    "{schema}.{field}: {property}"
+                );
+            }
+        }
+    }
 }

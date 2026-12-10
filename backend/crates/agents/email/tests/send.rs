@@ -1497,3 +1497,26 @@ async fn preview_refuses_a_merge_tag_that_does_not_parse() {
     };
     assert_eq!(violations[0].code, ViolationCode::EmailMergeTagInvalid);
 }
+
+#[tokio::test]
+async fn a_document_too_large_for_its_worst_case_recipient_is_not_sent() {
+    // Each tag can fill the field maximum, so the batch is refused before anyone gets it.
+    let sink = Sink::start(Script::default()).await;
+    let mut too_large = doc();
+    too_large.blocks.push(EmailBlock::Text {
+        text: "{{first_name}} ".repeat(200),
+    });
+    let client = client_for(&agent(), fields(&sink));
+    let direct = client.direct().unwrap();
+    let to = recipients(&["ada@example.com"]);
+    let err = direct
+        .send_batch(&account(), &to, &variant(too_large), &[])
+        .await
+        .unwrap_err();
+    let AgentError::Validation(found) = err else {
+        unreachable!("{err:?}");
+    };
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
+    assert!(sink.received().is_empty());
+}

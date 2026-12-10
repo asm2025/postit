@@ -10,7 +10,7 @@ use postit_contacts::{
     ColumnMap, ContactError, ContactImportJob, ContactService, ContactsDeps, ImportOptions,
     NewContactInput,
 };
-use postit_core::{ContactImportId, SystemClock, SystemIdGenerator, UserId};
+use postit_core::{ContactImportId, MERGE_VALUE_MAX_CHARS, SystemClock, SystemIdGenerator, UserId};
 use postit_data::contacts::{
     Contact, ContactFilter, ContactImport, ImportStatus, SuppressionReason, SuppressionRepo,
 };
@@ -1129,4 +1129,38 @@ async fn failure_mid_file_leaves_no_staged_rows(pool: PgPool) {
     );
     assert_eq!(queued_jobs(&pool).await, 0);
     assert!(contacts(&svc, &scope).await.is_empty());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn merge_values_over_the_maximum_rejected(pool: PgPool) {
+    let scope = owner(&pool, 0).await;
+    let svc = service(&pool);
+    let mut map = columns();
+    map.first_name = Some("first".to_string());
+    map.last_name = Some("last".to_string());
+    map.fields
+        .insert("Company".to_string(), "company".to_string());
+    let most = "\u{e9}".repeat(MERGE_VALUE_MAX_CHARS);
+    let over = "x".repeat(MERGE_VALUE_MAX_CHARS + 1);
+    let csv = format!(
+        "email,consent,first,last,Company\n\
+         a@example.com,form,{most},{most},{most}\n\
+         b@example.com,form,{over},,\n\
+         c@example.com,form,,{over},\n\
+         d@example.com,form,,,{over}\n"
+    );
+    let done = import(&svc, &scope, options(map), csv.as_bytes()).await;
+    assert_eq!(done.status, ImportStatus::Completed);
+    assert_eq!(
+        codes(&done),
+        vec![
+            (3, "field_too_long".to_string()),
+            (4, "field_too_long".to_string()),
+            (5, "field_too_long".to_string()),
+        ]
+    );
+    assert_eq!(done.rows_ok, 1);
+    let a = contact(&svc, &scope, "a@example.com").await;
+    assert_eq!(a.first_name.as_deref(), Some(most.as_str()));
+    assert_eq!(a.fields, json!({"company": most}));
 }

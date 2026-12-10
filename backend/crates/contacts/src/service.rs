@@ -6,7 +6,10 @@ use chrono::{DateTime, Utc};
 use emixdb::dto::{Pagination, ResultSet};
 use lettre::Address;
 use postit_config::ContactsSettings;
-use postit_core::{AuditEventId, Clock, ContactId, ContactListId, IdGenerator, SuppressionId};
+use postit_core::{
+    AuditEventId, Clock, ContactId, ContactListId, IdGenerator, MERGE_VALUE_MAX_CHARS,
+    SuppressionId, merge_value_text,
+};
 use postit_data::audit::{AuditEvent, AuditEventKind, AuditLog};
 use postit_data::contacts::{
     Contact, ContactChanges, ContactFilter, ContactList, ContactListRepo, ContactRepo,
@@ -69,6 +72,35 @@ pub(crate) fn refuse_nul<'a>(
 ) -> Result<(), ContactError> {
     if texts.into_iter().any(has_nul) {
         Err(ContactError::InvalidText { field })
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether `text` is longer than [`MERGE_VALUE_MAX_CHARS`] characters, the most a merge tag
+/// may fill: a contact's names and custom fields are what a campaign fills its tags with.
+pub(crate) fn too_long(text: &str) -> bool {
+    text.chars().nth(MERGE_VALUE_MAX_CHARS).is_some()
+}
+
+/// [`ContactError::TooLong`] for `field` when `text` is [`too_long`].
+fn refuse_long(field: &'static str, text: Option<&str>) -> Result<(), ContactError> {
+    if text.is_some_and(too_long) {
+        Err(ContactError::TooLong { field })
+    } else {
+        Ok(())
+    }
+}
+
+/// [`ContactError::TooLong`] (`fields`) when one of a contact's custom field `values` is
+/// [`too_long`] as the text a merge tag fills it with ([`merge_value_text`]).
+fn refuse_long_fields<'a>(values: impl IntoIterator<Item = &'a Value>) -> Result<(), ContactError> {
+    let long = values
+        .into_iter()
+        .filter_map(merge_value_text)
+        .any(|text| too_long(&text));
+    if long {
+        Err(ContactError::TooLong { field: "fields" })
     } else {
         Ok(())
     }
@@ -206,7 +238,9 @@ impl ContactService {
     ///
     /// [`ContactError::InvalidEmail`], [`ContactError::ConsentRequired`],
     /// [`ContactError::InvalidText`] for a NUL character in any text value,
-    /// [`ContactError::Limit`], [`ContactError::Forbidden`], or [`ContactError::Data`].
+    /// [`ContactError::TooLong`] for a name or custom field over [`MERGE_VALUE_MAX_CHARS`]
+    /// characters, [`ContactError::Limit`], [`ContactError::Forbidden`], or
+    /// [`ContactError::Data`].
     pub async fn create(
         &self,
         scope: &OwnerScope,
@@ -226,6 +260,9 @@ impl ContactService {
         if input.fields.as_ref().is_some_and(map_has_nul) {
             return Err(ContactError::InvalidText { field: "fields" });
         }
+        refuse_long("first_name", input.first_name.as_deref())?;
+        refuse_long("last_name", input.last_name.as_deref())?;
+        refuse_long_fields(input.fields.iter().flat_map(Map::values))?;
         let consent_at = input.consent_at.unwrap_or_else(|| self.clock.now());
         let hash = email_hash(self.signing_key.expose_secret(), &email);
 
@@ -269,7 +306,8 @@ impl ContactService {
     ///
     /// [`ContactError::NotFound`], [`ContactError::ConsentRequired`] for a blank consent
     /// source, [`ContactError::InvalidText`] for a NUL character in any text value,
-    /// [`ContactError::Suppressed`] when subscribing a bounced or complained address,
+    /// [`ContactError::TooLong`] for a name or custom field over [`MERGE_VALUE_MAX_CHARS`]
+    /// characters, [`ContactError::Suppressed`] when subscribing a bounced or complained address,
     /// [`ContactError::StatusNotSettable`] when unsubscribing one,
     /// [`ContactError::Forbidden`], or [`ContactError::Data`].
     pub async fn update(
@@ -300,6 +338,23 @@ impl ContactService {
         if patch.fields.as_ref().is_some_and(value_has_nul) {
             return Err(ContactError::InvalidText { field: "fields" });
         }
+        refuse_long(
+            "first_name",
+            patch.first_name.as_ref().and_then(Option::as_deref),
+        )?;
+        refuse_long(
+            "last_name",
+            patch.last_name.as_ref().and_then(Option::as_deref),
+        )?;
+        // A `fields` value that is not an object is the repository's to refuse.
+        refuse_long_fields(
+            patch
+                .fields
+                .as_ref()
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(Map::values),
+        )?;
         let changes = ContactChanges {
             first_name: patch.first_name,
             last_name: patch.last_name,

@@ -20,17 +20,21 @@ pub enum ContactImportRejectionCode {
     DuplicateInFile,
     /// Adding the contact would pass the owner's contact limit.
     ContactLimitExceeded,
+    /// A name or custom field is longer than
+    /// [`MERGE_VALUE_MAX_CHARS`](crate::MERGE_VALUE_MAX_CHARS) characters.
+    FieldTooLong,
 }
 
 impl ContactImportRejectionCode {
     /// Every code, in declaration order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::RowMalformed,
         Self::EmailInvalid,
         Self::ConsentMissing,
         Self::ConsentAtInvalid,
         Self::DuplicateInFile,
         Self::ContactLimitExceeded,
+        Self::FieldTooLong,
     ];
 
     /// The wire value, as stored in a report.
@@ -43,6 +47,7 @@ impl ContactImportRejectionCode {
             Self::ConsentAtInvalid => "consent_at_invalid",
             Self::DuplicateInFile => "duplicate_in_file",
             Self::ContactLimitExceeded => "contact_limit_exceeded",
+            Self::FieldTooLong => "field_too_long",
         }
     }
 }

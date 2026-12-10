@@ -11203,7 +11203,7 @@
           "contacts"
         ],
         "summary": "Adds a contact with its consent record, or updates the contact that has the address.\nA new contact counts against the owner's contacts cap; an update never does. Both answer\n201 with `Location`, so a client cannot tell them apart by status. Needs `edit`.",
-        "description": "# Errors\n\n409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with\n`field` (`email`, `consent_source`, or the text value that holds a NUL character:\n`first_name`, `last_name`, `fields`, `tags`, `locale`).",
+        "description": "# Errors\n\n409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with\n`field` (`email`, `consent_source`, the text value that holds a NUL character:\n`first_name`, `last_name`, `fields`, `tags`, `locale`, or the merge value over 256\ncharacters, with `max_length`: `first_name`, `last_name`, `fields`).",
         "operationId": "create_contact",
         "requestBody": {
           "content": {
@@ -11265,7 +11265,7 @@
             }
           },
           "422": {
-            "description": "`validation_failed`; `field` names `email`, `consent_source`, or a text value holding a NUL character (`first_name`, `last_name`, `fields`, `tags`, `locale`)",
+            "description": "`validation_failed`; `field` names `email`, `consent_source`, or a text value holding a NUL character (`first_name`, `last_name`, `fields`, `tags`, `locale`), or a merge value over `max_length` (256) characters (`first_name`, `last_name`, `fields`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11407,7 +11407,7 @@
           "contacts"
         ],
         "summary": "Starts a CSV import. The body is `multipart/form-data` with an `options` part (JSON) and\nthen a `file` part. `options.attest_consent` must be `true`; `columns` maps CSV headers to\ncontact fields (`email` and `consent_source` required). The file is read as it arrives:\nrows the file condemns are reported at once, the rest are applied by a background job, and\n`GET /contacts/imports/{id}` shows progress. A replay with the same `Idempotency-Key`,\n`options`, and `Content-Length` answers the first import. Owner-only.",
-        "description": "# Errors\n\n400 `consent_attestation_required`; 404 for an unknown `list_id`; 413 `csv_too_large`\npast `contacts.csv_max_bytes` or `contacts.csv_max_rows`, or `payload_too_large` (with\n`max_bytes`) for a declared length far beyond them; 422 `csv_invalid` (a mapped header\nmissing, or not UTF-8) or `validation_failed` (not multipart, parts out of order, bad\noptions, a NUL character in a `columns` name, or `Idempotency-Key` without\n`Content-Length`). A row with a NUL character in any cell is reported as `row_malformed`.",
+        "description": "# Errors\n\n400 `consent_attestation_required`; 404 for an unknown `list_id`; 413 `csv_too_large`\npast `contacts.csv_max_bytes` or `contacts.csv_max_rows`, or `payload_too_large` (with\n`max_bytes`) for a declared length far beyond them; 422 `csv_invalid` (a mapped header\nmissing, or not UTF-8) or `validation_failed` (not multipart, parts out of order, bad\noptions, a NUL character in a `columns` name, or `Idempotency-Key` without\n`Content-Length`). A row with a NUL character in any cell is reported as `row_malformed`,\nand one with a name or custom field over 256 characters as `field_too_long`.",
         "operationId": "import_contacts",
         "parameters": [
           {
@@ -11852,7 +11852,7 @@
           "contacts"
         ],
         "summary": "Changes a contact. The address never changes (an `email` member is refused). `status`\nmoves between `subscribed` and `unsubscribed` only; unsubscribing keeps the address\nsuppressed even if the contact is deleted and added again, and only the owner can\nsubscribe it again. Needs `edit`.",
-        "description": "# Errors\n\n403 `owner_only` when a delegate subscribes a contact the owner unsubscribed; 404 for an\nunknown contact; 409 `status_not_settable` (`bounced` or `complained`, or the address\nbounced or complained) or `suppressed` (subscribing an address that bounced, complained,\nor opted out); 422 `validation_failed` (`field` is `consent_source` for a blank one, or the\ntext value that holds a NUL character).",
+        "description": "# Errors\n\n403 `owner_only` when a delegate subscribes a contact the owner unsubscribed; 404 for an\nunknown contact; 409 `status_not_settable` (`bounced` or `complained`, or the address\nbounced or complained) or `suppressed` (subscribing an address that bounced, complained,\nor opted out); 422 `validation_failed` (`field` is `consent_source` for a blank one, the\ntext value that holds a NUL character, or the merge value over 256 characters, with\n`max_length`: `first_name`, `last_name`, `fields`).",
         "operationId": "update_contact",
         "parameters": [
           {
@@ -11928,7 +11928,7 @@
             }
           },
           "422": {
-            "description": "`validation_failed`; `field` is `consent_source` for a blank one, or the text value holding a NUL character",
+            "description": "`validation_failed`; `field` is `consent_source` for a blank one, the text value holding a NUL character, or a merge value over `max_length` (256) characters (`first_name`, `last_name`, `fields`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27607,7 +27607,8 @@
           "consent_missing",
           "consent_at_invalid",
           "duplicate_in_file",
-          "contact_limit_exceeded"
+          "contact_limit_exceeded",
+          "field_too_long"
         ]
       },
       "ContactImportRejectionDto": {
@@ -27839,21 +27840,23 @@
               "object",
               "null"
             ],
-            "description": "Custom merge fields."
+            "description": "Custom merge fields. Each value, as the text a merge tag fills (a string as it is,\nanything else as JSON), is at most 256 characters."
           },
           "first_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Given name."
+            "description": "Given name, at most 256 characters.",
+            "maxLength": 256
           },
           "last_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Family name."
+            "description": "Family name, at most 256 characters.",
+            "maxLength": 256
           },
           "locale": {
             "type": [
@@ -32797,21 +32800,23 @@
               "object",
               "null"
             ],
-            "description": "The custom merge fields, replacing the old ones."
+            "description": "The custom merge fields, replacing the old ones. Each value, as the text a merge tag\nfills (a string as it is, anything else as JSON), is at most 256 characters."
           },
           "first_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "A new given name, or `null` to clear it."
+            "description": "A new given name of at most 256 characters, or `null` to clear it.",
+            "maxLength": 256
           },
           "last_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "A new family name, or `null` to clear it."
+            "description": "A new family name of at most 256 characters, or `null` to clear it.",
+            "maxLength": 256
           },
           "locale": {
             "type": [

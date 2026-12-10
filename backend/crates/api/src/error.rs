@@ -665,6 +665,13 @@ impl From<postit_contacts::ContactError> for ApiError {
             E::InvalidText { field } => Self::new(ErrorCode::ValidationFailed)
                 .with_extension("field", field)
                 .with_detail("the value holds a NUL character"),
+            E::TooLong { field } => Self::new(ErrorCode::ValidationFailed)
+                .with_extension("field", field)
+                .with_extension("max_length", postit_core::MERGE_VALUE_MAX_CHARS)
+                .with_detail(format!(
+                    "the value is longer than {} characters",
+                    postit_core::MERGE_VALUE_MAX_CHARS
+                )),
             E::Suppressed => Self::new(ErrorCode::Suppressed),
             E::NotRemovable => Self::new(ErrorCode::SuppressionNotRemovable),
             E::StatusNotSettable => Self::new(ErrorCode::StatusNotSettable),
@@ -1080,6 +1087,7 @@ mod tests {
             (E::ConsentRequired, "validation_failed"),
             (E::InvalidName, "validation_failed"),
             (E::InvalidText { field: "tags" }, "validation_failed"),
+            (E::TooLong { field: "fields" }, "validation_failed"),
             (
                 E::Forbidden(postit_data::Capability::OwnerOnly),
                 "owner_only",
@@ -1099,6 +1107,15 @@ mod tests {
         assert_eq!(body["field"], "email");
         let (_, _, body) = render(E::InvalidText { field: "tags" }.into()).await;
         assert_eq!(body["field"], "tags");
+        let (_, _, body) = render(
+            E::TooLong {
+                field: "first_name",
+            }
+            .into(),
+        )
+        .await;
+        assert_eq!(body["field"], "first_name");
+        assert_eq!(body["max_length"], postit_core::MERGE_VALUE_MAX_CHARS);
     }
 
     #[tokio::test]

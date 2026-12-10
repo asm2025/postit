@@ -56,9 +56,10 @@ pub use agent::{
     DirectSendOutcome, DirectSendResult, DirectSender, DomainFinding, DomainFindingCode,
     DomainRecord, DomainStatus, EventContext, EventOutcome, EventResponse, ExchangeContext,
     GrantExchange, HttpHandle, HttpHandles, InboundEvent, InboxReader, LinkSigner,
-    LinkSignerSource, MetricsReader, NativeScheduler, OAuthTokens, PublishMode, PublishProgress,
-    PublishRequest, RawTokenResponse, ReconcileRequest, RegistryError, RemoteTarget,
-    SenderDomainCheck, TEST_SEND_ID, TokenExchange, exposed_capabilities, is_dkim_selector,
+    LinkSignerSource, MERGE_VALUE_MAX_CHARS, MetricsReader, NativeScheduler, OAuthTokens,
+    PublishMode, PublishProgress, PublishRequest, RawTokenResponse, ReconcileRequest,
+    RegistryError, RemoteTarget, SenderDomainCheck, TEST_SEND_ID, TokenExchange,
+    exposed_capabilities, is_dkim_selector, merge_value_text,
 };
 pub use clock::{Clock, SystemClock, TestClock};
 pub use compose::post_text;

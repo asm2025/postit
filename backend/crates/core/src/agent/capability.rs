@@ -103,6 +103,27 @@ pub struct DirectRecipient {
     pub locale: String,
 }
 
+/// The most characters one merge value may hold: a contact's name, or the text of one of its
+/// custom fields. Contacts refuse longer values when they are written, and the renderer cuts
+/// any value that reaches it longer, so one merge tag adds at most this many characters to a
+/// recipient's mail and a document's worst-case size is known before anything is sent.
+///
+/// 256 holds any real name or short note (database name columns of this size are common, and
+/// mail clients truncate display names far sooner) while 40 tags at the longest escape add
+/// about 60 KB, so a document with a few dozen tags still fits the 100 KiB mail limit.
+pub const MERGE_VALUE_MAX_CHARS: usize = 256;
+
+/// The text a custom field's value fills a merge tag with: a string as it is, any other
+/// value as JSON, and nothing for `null`.
+#[must_use]
+pub fn merge_value_text(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::Null => None,
+        serde_json::Value::String(text) => Some(text.clone()),
+        other => Some(other.to_string()),
+    }
+}
+
 /// The send ID reserved for a test email. A send carrying it has no `direct_sends` row, counts
 /// against no cap, gets no tracking rewrite, carries no unsubscribe headers, and takes a random
 /// `Message-ID`. Real send IDs are version 7 UUIDs, never nil.
