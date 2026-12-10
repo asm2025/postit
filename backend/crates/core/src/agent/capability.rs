@@ -106,11 +106,11 @@ pub struct DirectRecipient {
 /// The most characters one merge value may hold: a contact's name, or the text of one of its
 /// custom fields. Contacts refuse longer values when they are written, and the renderer cuts
 /// any value that reaches it longer, so one merge tag adds at most this many characters to a
-/// recipient's mail and a document's worst-case size is known before anything is sent.
+/// recipient's mail. With the email agent's cap on merge tags per document, that bounds the
+/// work of filling one recipient's mail.
 ///
 /// 256 holds any real name or short note (database name columns of this size are common, and
-/// mail clients truncate display names far sooner) while 40 tags at the longest escape add
-/// about 60 KB, so a document with a few dozen tags still fits the 100 KiB mail limit.
+/// mail clients truncate display names far sooner).
 pub const MERGE_VALUE_MAX_CHARS: usize = 256;
 
 /// The text a custom field's value fills a merge tag with: a string as it is, any other

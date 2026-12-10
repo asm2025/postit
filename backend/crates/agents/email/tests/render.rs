@@ -350,10 +350,8 @@ impl LinkSigner for LongSigner {
 fn worst_case_bytes_count_signed_links() {
     let skel = compile(&full(EmailLanguage::EnUs));
     let worst = skel.worst_case_html_bytes(&LongSigner);
-    // A recipient whose merge values are at their longest, tracking on, gets exactly the
-    // worst case.
-    let quotes = "\"".repeat(MERGE_VALUE_MAX_CHARS);
-    let mail = skel.for_recipient(&recipient(&[("first_name", &quotes)]), &LongSigner, true);
+    // A recipient with no merge values and tracking on gets exactly the estimate.
+    let mail = skel.for_recipient(&recipient(&[]), &LongSigner, true);
     assert_eq!(worst, mail.html.len());
     // Two tracked links, the unsubscribe link, and the pixel each count at their signed
     // length: the difference between two signers is exactly the difference of their links.
@@ -384,31 +382,19 @@ fn worst_case_bytes_count_signed_links() {
 }
 
 #[test]
-fn worst_case_bytes_count_merge_values_at_their_maximum() {
+fn worst_case_bytes_count_merge_values_empty() {
+    // The estimate fills every tag with its fallback, or nothing: a recipient's own values
+    // are checked when the mail is built for them.
     let skel = compile(&full(EmailLanguage::EnUs));
-    let worst = skel.worst_case_html_bytes(&LongSigner);
-    // Every merge tag at the field maximum, each character at its longest escape (`&quot;`),
-    // is exactly the worst case; the fallbacks, and any longer value, are less.
-    let quotes = "\"".repeat(MERGE_VALUE_MAX_CHARS);
-    let named = skel.for_recipient(&recipient(&[("first_name", &quotes)]), &LongSigner, true);
-    assert_eq!(worst, named.html.len());
-    let empty = skel.for_recipient(&recipient(&[]), &LongSigner, true);
-    assert!(empty.html.len() < worst);
-    let longer = "\"".repeat(4 * MERGE_VALUE_MAX_CHARS);
-    let cut = skel.for_recipient(&recipient(&[("first_name", &longer)]), &LongSigner, true);
-    assert_eq!(cut.html.len(), worst);
-
-    // A fallback longer than any value counts at its own length.
-    let fallback = "&".repeat(2 * MERGE_VALUE_MAX_CHARS);
-    let skel = compile(&EmailDocument {
-        subject: "Sale".to_owned(),
-        preheader: None,
-        language: EmailLanguage::EnUs,
-        blocks: vec![text(&format!("Hi {{{{first_name|{fallback}}}}}"))],
-    });
     let worst = skel.worst_case_html_bytes(&LongSigner);
     let empty = skel.for_recipient(&recipient(&[]), &LongSigner, true);
     assert_eq!(worst, empty.html.len());
+    let named = skel.for_recipient(
+        &recipient(&[("first_name", &"n".repeat(MERGE_VALUE_MAX_CHARS))]),
+        &LongSigner,
+        true,
+    );
+    assert!(named.html.len() > worst);
 }
 
 #[test]

@@ -22,6 +22,14 @@ pub use merge::{Escape, MergeError, MergeTemplate};
 
 use html::SanitizedHtml;
 
+/// The most merge tags a document may hold, counted everywhere a recipient's value goes: the
+/// subject, the preheader, each block's text, and a raw HTML block's text, `alt`, and `title`.
+/// Each tag fills at most [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS)
+/// characters, six bytes each at the longest HTML escape, so a recipient's values add at most
+/// 500 x 256 x 6 bytes (768 KB) to the HTML part, about 2 ms and a few MB to fill. A
+/// newsletter that greets the reader by name and fills a field per paragraph uses 50 to 100.
+pub const MAX_MERGE_TAGS: usize = 500;
+
 /// Who a campaign comes from, as the account's credentials hold it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sender {
@@ -131,6 +139,15 @@ pub enum RenderError {
         /// The size of the sanitized markup, this block's and the blocks' before it.
         actual_bytes: usize,
     },
+    /// More merge tags than `max` in the whole document: the subject, the preheader, every
+    /// block's text, and a raw HTML block's text, `alt`, and `title` together.
+    #[error("the email has too many merge tags")]
+    TooManyMergeTags {
+        /// The most merge tags a document may hold.
+        max: usize,
+        /// How many it holds.
+        actual: usize,
+    },
     /// The sender has no postal address for the footer.
     #[error("the sender has no postal address")]
     PostalAddressMissing,
@@ -186,6 +203,24 @@ pub(crate) enum Block {
     Divider,
     /// A raw HTML block, sanitized. It renders in its own section.
     Html(SanitizedHtml),
+}
+
+impl Block {
+    /// How many merge tags the block holds. A raw HTML block's plain text holds no more than
+    /// its HTML does, so its HTML parts are what count.
+    fn tags(&self) -> usize {
+        match self {
+            Self::Heading { text, .. } | Self::Text(text) | Self::Button { label: text, .. } => {
+                text.tags()
+            }
+            Self::Html(html) => html
+                .html
+                .iter()
+                .filter(|part| matches!(part, html::HtmlPart::Field { .. }))
+                .count(),
+            Self::Image { .. } | Self::Divider => 0,
+        }
+    }
 }
 
 fn template(source: &str, path: impl FnOnce() -> String) -> Result<MergeTemplate, RenderError> {
@@ -290,6 +325,15 @@ impl Parsed {
                 )?),
             });
         }
+        let tags = subject.tags()
+            + preheader.as_ref().map_or(0, MergeTemplate::tags)
+            + blocks.iter().map(Block::tags).sum::<usize>();
+        if tags > MAX_MERGE_TAGS {
+            return Err(RenderError::TooManyMergeTags {
+                max: MAX_MERGE_TAGS,
+                actual: tags,
+            });
+        }
         Ok(Self {
             language: doc.language,
             subject,
@@ -370,15 +414,13 @@ impl Skeleton {
         }
     }
 
-    /// The largest HTML part any recipient can get, which is what `email_too_large` measures:
-    /// every link at its signed length under `links`, and every merge tag at its worst, a value
-    /// of [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS) characters each written
-    /// at its longest escape, or its fallback when that is longer. The open pixel is counted
-    /// whether or not the campaign tracks opens, a deliberate overestimate that keeps the
-    /// measure one number per document. Nothing is filled: the values are counted, not written.
-    ///
-    /// The plain-text part needs no measure of its own: each of its merge tags is also in the
-    /// HTML part, where it counts for more.
+    /// The size of the HTML part `email_too_large` measures at validation: every link at its
+    /// signed length under `links`, and every merge tag empty, so showing its fallback. The
+    /// open pixel is counted whether or not the campaign tracks opens, a deliberate
+    /// overestimate that keeps the measure one number per document. A recipient's own values
+    /// make their mail longer by at most [`MAX_MERGE_TAGS`] times
+    /// [`MERGE_VALUE_MAX_CHARS`](postit_core::MERGE_VALUE_MAX_CHARS) characters; the send checks
+    /// each recipient's mail against the limit as it is built.
     #[must_use]
     pub fn worst_case_html_bytes(&self, links: &dyn LinkSigner) -> usize {
         // Every real send ID, owner, and address hash has one length in a token.
@@ -388,14 +430,7 @@ impl Skeleton {
             merge_fields: BTreeMap::new(),
             locale: String::new(),
         };
-        let unsubscribe = links.unsubscribe_url(&sample, self.language);
-        self.html.worst_len(&Fill {
-            recipient: &sample,
-            links,
-            unsubscribe: &unsubscribe,
-            tracked: true,
-            pixel: true,
-        })
+        self.for_recipient(&sample, links, true).html.len()
     }
 }
 
@@ -438,19 +473,6 @@ impl Fill<'_> {
                          style=\"display:block;border:0;width:1px;height:1px;\" />",
                     );
                 }
-            }
-        }
-    }
-
-    /// The most bytes `slot` can write under `escape`: a merge tag at its worst
-    /// ([`merge::worst_len`]), anything else as written for this fill, through `scratch`.
-    pub(crate) fn worst_len(&self, slot: &Slot, escape: Escape, scratch: &mut String) -> usize {
-        match slot {
-            Slot::Merge { fallback, .. } => merge::worst_len(fallback.as_deref(), escape),
-            other => {
-                scratch.clear();
-                self.write(other, escape, scratch);
-                scratch.len()
             }
         }
     }

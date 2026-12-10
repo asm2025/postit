@@ -156,6 +156,13 @@ fn render_violation(err: &RenderError) -> Violation {
             .at(path.clone())
             .param("max_bytes", *max_bytes)
             .param("actual_bytes", *actual_bytes),
+        RenderError::TooManyMergeTags { max, actual } => Violation::agent_rule(message(
+            "merge_tags_too_many",
+            "The email has too many merge tags",
+        ))
+        .at("email")
+        .param("max_merge_tags", *max)
+        .param("actual_merge_tags", *actual),
         RenderError::PostalAddressMissing => {
             Violation::new(ViolationCode::EmailPostalAddressRequired)
         }
@@ -269,8 +276,9 @@ impl EmailClient {
         }
     }
 
-    /// `email_too_large` when the worst-case recipient's HTML part
-    /// ([`Skeleton::worst_case_html_bytes`]) would pass [`MAX_HTML_BYTES`].
+    /// `email_too_large` when the HTML part with merge tags empty
+    /// ([`Skeleton::worst_case_html_bytes`]) would pass [`MAX_HTML_BYTES`]. A send checks each
+    /// recipient's own mail in [`outgoing`].
     fn too_large(&self, skeleton: &Skeleton) -> Option<Violation> {
         let bytes = skeleton.worst_case_html_bytes(self.ctx.link_signer.as_ref());
         (bytes > MAX_HTML_BYTES).then(|| {
@@ -512,9 +520,10 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The mail for one recipient and its remote ID (the `Message-ID` without brackets), or a
-/// fixed reason code when it cannot be built: `email_too_large` when its HTML part passes
-/// [`MAX_HTML_BYTES`], which the document's worst case already rules out, checked again here
-/// so that no oversized mail is ever built or sent.
+/// fixed reason code when it cannot be built: `email_too_large` when its HTML part, with this
+/// recipient's merge values, passes [`MAX_HTML_BYTES`]. This is the authoritative size check:
+/// validation measures the document with merge values empty, and a recipient's values can add
+/// up to [`MAX_MERGE_TAGS`](crate::MAX_MERGE_TAGS) times 256 characters.
 fn outgoing(
     account: &Account,
     rendered: &RenderedMail,
@@ -589,9 +598,6 @@ impl DirectSender for EmailClient {
         };
         let account = self.account().await?;
         let skeleton = self.compile(doc, assets, &account.sender).await?;
-        if let Some(too_large) = self.too_large(&skeleton) {
-            return Err(AgentError::Validation(vec![too_large]));
-        }
         if recipients.is_empty() {
             return Ok(Vec::new());
         }

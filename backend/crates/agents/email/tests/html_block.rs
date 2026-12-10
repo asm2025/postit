@@ -11,8 +11,8 @@ use postit_agent_email::{EmailAgent, EmailAgentConfig, RenderError, Sender, Skel
 use postit_agent_kit::testkit::{FakeLinkSigner, TestContext};
 use postit_core::{
     AccountId, AccountRef, Agent, AgentClient, CredentialFields, Credentials, DirectRecipient,
-    DirectSendId, EmailBlock, EmailDocument, EmailLanguage, LinkSigner, MERGE_VALUE_MAX_CHARS,
-    PlatformId, PostKind, TEST_SEND_ID, Variant, Violation, ViolationCode,
+    DirectSendId, EmailBlock, EmailDocument, EmailLanguage, LinkSigner, PlatformId, PostKind,
+    TEST_SEND_ID, Variant, Violation, ViolationCode,
 };
 use serde_json::{Map, json};
 use url::Url;
@@ -1301,35 +1301,23 @@ fn an_oversized_block_does_not_switch_off_the_document_cap() {
     );
 }
 
-#[tokio::test]
-async fn merge_tags_count_at_the_field_maximum() {
-    // About 6,800 tags fit one HTML block; each can fill MERGE_VALUE_MAX_CHARS characters.
-    let tags = fill("<p>", "{{first_name}}");
-    let found = violations(vec![html(&tags)]).await;
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
-    assert_eq!(found[0].path.as_deref(), Some("email"));
-    assert!(
-        found[0].params["actual_bytes"].as_u64().unwrap()
-            > u64::try_from(6_800 * MERGE_VALUE_MAX_CHARS).unwrap()
-    );
-    // The same in text blocks, which have no raw cap.
-    let started = std::time::Instant::now();
-    let found = violations(vec![text(&"{{first_name}}".repeat(66_000))]).await;
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].code, ViolationCode::EmailTooLarge);
-    assert!(started.elapsed() < QUICK, "{:?}", started.elapsed());
+/// The most merge tags a document may hold, as the renderer fixes it.
+const MAX_MERGE_TAGS: usize = 500;
 
-    // A realistic document with a few dozen merge tags passes.
+/// A newsletter: a heading, `paragraphs` paragraphs of `per` merge tags each, a raw HTML block
+/// with two, and a button with one.
+fn newsletter(paragraphs: usize, per: usize) -> Vec<EmailBlock> {
+    let tags = ["{{first_name|Friend}}", "{{plan|plan}}", "{{city|town}}"];
     let mut blocks = vec![EmailBlock::Heading {
         text: "Hi {{first_name|there}}, spring is here".to_owned(),
         level: postit_core::HeadingLevel::H1,
     }];
-    for i in 0..10 {
-        blocks.push(text(&format!(
-            "Paragraph {i}: {{{{first_name|Friend}}}}, your {{{{plan|plan}}}} in \
-             {{{{city|town}}}} gets fresh bread every morning. Come early, the rye goes fast."
-        )));
+    for i in 0..paragraphs {
+        let mut p = format!("Paragraph {i}: ");
+        for j in 0..per {
+            let _ = write!(p, "{} gets fresh bread every morning. ", tags[j % 3]);
+        }
+        blocks.push(text(&p));
     }
     blocks.push(html(
         "<table width=\"100%\"><tr><td style=\"padding:8px\"><h2>Our hours</h2>\
@@ -1340,13 +1328,86 @@ async fn merge_tags_count_at_the_field_maximum() {
         label: "Order, {{first_name|friend}}".to_owned(),
         url: url("https://bakery.example/order"),
     });
-    let tags: usize = blocks
+    blocks
+}
+
+fn tags_in(blocks: &[EmailBlock]) -> usize {
+    blocks
         .iter()
         .map(|b| format!("{b:?}").matches("{{").count())
-        .sum();
-    assert!(tags >= 30, "{tags}");
-    let found = violations(blocks).await;
-    assert!(found.is_empty(), "{found:?}");
+        .sum()
+}
+
+#[tokio::test]
+async fn realistic_newsletters_with_many_merge_tags_pass() {
+    for (paragraphs, per) in [(10, 3), (13, 3), (15, 4), (20, 5)] {
+        let blocks = newsletter(paragraphs, per);
+        let tags = tags_in(&blocks);
+        let found = violations(blocks).await;
+        assert!(found.is_empty(), "{tags} tags: {found:?}");
+    }
+    assert!(tags_in(&newsletter(20, 5)) >= 100);
+}
+
+#[tokio::test]
+async fn merge_tags_past_the_cap_are_refused() {
+    // Tags count wherever they are: subject, preheader, text, headings, button labels, and a
+    // raw HTML block's text, `alt`, and `title`.
+    let document = |extra: usize| {
+        let html_block = format!(
+            "<p>{}</p><img src=\"https://img.example/a.png\" alt=\"{{{{first_name}}}}\" \
+             title=\"{{{{last_name}}}}\">",
+            "{{first_name}} ".repeat(100)
+        );
+        let blocks = vec![
+            EmailBlock::Heading {
+                text: "{{first_name}}".repeat(50),
+                level: postit_core::HeadingLevel::H2,
+            },
+            html(&html_block),
+            EmailBlock::Button {
+                label: "{{first_name}}".repeat(46),
+                url: url("https://bakery.example/order"),
+            },
+            text(&"{{first_name}} ".repeat(300 + extra)),
+        ];
+        EmailDocument {
+            subject: "News for {{first_name}}".to_owned(),
+            preheader: Some("Hi {{first_name}}".to_owned()),
+            language: EmailLanguage::EnUs,
+            blocks,
+        }
+    };
+    // 2 + 50 + 102 + 46 + 300 = 500.
+    assert!(Skeleton::compile(&document(0), &HashMap::new(), &sender()).is_ok());
+    assert_eq!(
+        Skeleton::compile(&document(1), &HashMap::new(), &sender()).unwrap_err(),
+        RenderError::TooManyMergeTags {
+            max: MAX_MERGE_TAGS,
+            actual: MAX_MERGE_TAGS + 1,
+        }
+    );
+
+    // About 6,800 tags in one HTML block, and 66,000 in a text block: refused at once.
+    for blocks in [
+        vec![html(&fill("<p>", "{{first_name}}"))],
+        vec![text(&"{{first_name}}".repeat(66_000))],
+    ] {
+        let started = std::time::Instant::now();
+        let found = violations(blocks).await;
+        assert!(started.elapsed() < QUICK, "{:?}", started.elapsed());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, ViolationCode::AgentRule);
+        assert_eq!(found[0].path.as_deref(), Some("email"));
+        assert_eq!(found[0].params["max_merge_tags"], json!(MAX_MERGE_TAGS));
+        assert!(
+            found[0].params["message"]["key"]
+                .as_str()
+                .unwrap()
+                .ends_with("merge_tags_too_many"),
+            "{found:?}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]

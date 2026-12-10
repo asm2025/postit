@@ -61,8 +61,8 @@ pub use client::EmailClient;
 pub use descriptor::EMAIL;
 pub use dns::{HickoryLookup, LookupError, TxtLookup};
 pub use render::{
-    Escape, HTML_BLOCK_MAX_BYTES, MergeError, MergeTemplate, RenderError, RenderedMail, Sender,
-    Skeleton,
+    Escape, HTML_BLOCK_MAX_BYTES, MAX_MERGE_TAGS, MergeError, MergeTemplate, RenderError,
+    RenderedMail, Sender, Skeleton,
 };
 pub use smtp::{Resolve, SmtpServer, SmtpTransport, SystemResolve, TlsMode};
 pub use transport::{

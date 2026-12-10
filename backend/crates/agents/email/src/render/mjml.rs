@@ -58,19 +58,6 @@ impl Compiled {
         }
         out
     }
-
-    /// The most bytes [`Self::fill`] can write for a recipient whose links `fill` signs: each
-    /// merge tag at its worst ([`Fill::worst_len`]), counted without writing the values.
-    pub(crate) fn worst_len(&self, fill: &Fill<'_>) -> usize {
-        let mut scratch = String::new();
-        self.segments
-            .iter()
-            .map(|segment| match segment {
-                Segment::Text(range) => range.len(),
-                Segment::Slot(i) => fill.worst_len(&self.slots[*i], Escape::Html, &mut scratch),
-            })
-            .sum()
-    }
 }
 
 /// Compiles `doc` to HTML.

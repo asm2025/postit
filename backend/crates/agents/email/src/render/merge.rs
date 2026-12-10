@@ -107,6 +107,14 @@ impl MergeTemplate {
     pub(crate) fn parts(&self) -> &[Part] {
         &self.parts
     }
+
+    /// How many merge tags the text holds.
+    pub(crate) fn tags(&self) -> usize {
+        self.parts
+            .iter()
+            .filter(|part| matches!(part, Part::Field { .. }))
+            .count()
+    }
 }
 
 /// The value a field renders: the recipient's, cut to [`MERGE_VALUE_MAX_CHARS`] characters,
@@ -125,22 +133,6 @@ pub(crate) fn value<'a>(
         },
         _ => fallback.unwrap_or_default(),
     }
-}
-
-/// The most bytes a merge tag with `fallback` can write under `escape`, for any recipient:
-/// a value of [`MERGE_VALUE_MAX_CHARS`] characters, each at its longest (`&quot;` in HTML,
-/// four bytes of UTF-8 elsewhere), or the fallback, whichever is longer.
-pub(crate) fn worst_len(fallback: Option<&str>, escape: Escape) -> usize {
-    let per_char = match escape {
-        Escape::Html => "&quot;".len(),
-        Escape::Header | Escape::None => 4,
-    };
-    let fallback = fallback.map_or(0, |f| {
-        let mut out = String::new();
-        escape_into(&mut out, f, escape);
-        out.len()
-    });
-    (MERGE_VALUE_MAX_CHARS * per_char).max(fallback)
 }
 
 /// Appends `text` to `out`, made safe by `escape`.
