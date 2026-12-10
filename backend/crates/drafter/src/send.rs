@@ -385,6 +385,20 @@ mod tests {
     }
 
     #[test]
+    fn provider_message_redacts_secrets_on_escaped_lines() {
+        // The HTTP layer redacts the raw body, where `\n` inside a JSON string is two
+        // characters: each escaped line's `key: value` pair is redacted on its own.
+        let body = postit_http::redact_secrets(
+            r#"{"error":{"message":"echo\nauthorization: Bearer sk-abc123\nx-secret: hdr-value-77\nx-api-key: kv-998877\nend"}}"#,
+        );
+        let message = provider_message(&body).unwrap_or_default();
+        for secret in ["sk-abc123", "hdr-value-77", "kv-998877"] {
+            assert!(!message.contains(secret), "{message}");
+        }
+        assert!(message.starts_with("echo authorization"), "{message}");
+    }
+
+    #[test]
     fn provider_message_is_one_short_line() {
         let long = format!(r#"{{"error":{{"message":"{}"}}}}"#, "word ".repeat(100));
         let message = provider_message(&long).unwrap_or_default();

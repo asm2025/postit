@@ -31,7 +31,7 @@ use crate::config::{
     validate_base_url,
 };
 use crate::error::{DrafterError, FailureReason};
-use crate::factory::ProviderFactory;
+use crate::factory::{ProviderFactory, scrubbed, secret_values};
 use crate::model_kind::{self, ModelKind};
 use crate::presets::{Preset, preset, presets};
 use crate::provider::{ChatMessage, ChatRequest, LlmProvider, OutputMode, Part, Role};
@@ -1086,12 +1086,16 @@ impl DrafterService {
         Loaded::new(row)
     }
 
-    /// Opens the row's secret straight into the factory.
+    /// Opens the row's secret straight into the factory. The provider's failure messages are
+    /// cut of the secret's values (see [`scrubbed`]).
     pub(crate) fn build(&self, loaded: &Loaded) -> Result<Arc<dyn LlmProvider>, DrafterError> {
         let secret = self.open(&loaded.row)?;
-        self.inner
+        let values = secret_values(&secret);
+        let inner = self
+            .inner
             .factory
-            .build(&loaded.config, secret, loaded.preset)
+            .build(&loaded.config, secret, loaded.preset)?;
+        Ok(scrubbed(inner, values))
     }
 
     /// The row's opened secret; an empty one when none is stored.

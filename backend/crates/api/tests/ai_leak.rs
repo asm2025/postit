@@ -34,6 +34,8 @@ mod with_ai {
     const KEPT_PROMPT: &str = "KEPT-REQUEST-LEAK-ME";
     /// Opens every echoed error page, so a quoted page is found even without a secret in it.
     const ECHO_MARKER: &str = "ECHO-PAGE-LEAK-ME";
+    /// A sealed header whose name looks harmless, so only its value can be matched.
+    const PLAIN_HEADER: &str = "plain-LEAK-ME-42";
 
     async fn active_user(app: &TestApp, sub: &str) -> (String, UserId) {
         let token = app.token(sub);
@@ -133,6 +135,26 @@ mod with_ai {
         .unwrap()
     }
 
+    /// The provider's message in an answer: its echo page, quoted, with the secrets it held
+    /// redacted.
+    fn assert_quoted(message: &serde_json::Value) {
+        let message = message.as_str().unwrap_or_default();
+        assert!(message.starts_with(ECHO_MARKER), "{message:?}");
+        assert!(message.contains("[redacted]"), "{message:?}");
+    }
+
+    fn labeled(responses: &[(&str, TestResponse)]) -> Vec<(String, String)> {
+        responses
+            .iter()
+            .map(|(label, res)| {
+                (
+                    format!("{label} response"),
+                    String::from_utf8_lossy(&res.bytes).into_owned(),
+                )
+            })
+            .collect()
+    }
+
     async fn rows(pool: &PgPool, sql: &'static str) -> Vec<String> {
         sqlx::query_scalar::<_, String>(sql)
             .fetch_all(pool)
@@ -162,6 +184,10 @@ mod with_ai {
         let (logs, guard) = LogCapture::install();
 
         let mut responses: Vec<(&str, TestResponse)> = Vec::new();
+        // Answers that carry the provider's own message (contract 03, D2): it goes back to the
+        // person who made the call and may quote their request, the echo page and their prompt
+        // included, but never a secret.
+        let mut quoting: Vec<(&str, TestResponse)> = Vec::new();
         let created = app
             .call(
                 Method::POST,
@@ -174,7 +200,7 @@ mod with_ai {
                     "options": {
                         "baseURL": format!("{}/v1", server.uri()),
                         "apiKey": KEY,
-                        "headers": { "X-Secret": HEADER }
+                        "headers": { "X-Secret": HEADER, "X-Org": PLAIN_HEADER }
                     },
                     "models": { "m1": { "name": "Model one" } }
                 } } } })),
@@ -215,7 +241,10 @@ mod with_ai {
                 Method::PATCH,
                 &one,
                 Some(&owner),
-                Some(json!({ "api_key": KEY, "headers": { "X-Secret": HEADER } })),
+                Some(json!({
+                    "api_key": KEY,
+                    "headers": { "X-Secret": HEADER, "X-Org": PLAIN_HEADER }
+                })),
             )
             .await;
         assert_eq!(rekeyed.status, StatusCode::OK, "{:?}", rekeyed.body);
@@ -237,13 +266,15 @@ mod with_ai {
         assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
         assert_eq!(res.body["ok"], false);
         assert_eq!(res.body["reason"], "key_rejected");
-        responses.push(("failing test", res));
+        assert_quoted(&res.body["provider_message"]);
+        quoting.push(("failing test", res));
         let res = app
             .call(Method::GET, &format!("{one}/models"), Some(&owner), None)
             .await;
         assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
         assert_eq!(res.body["remote_error"], "key_rejected");
-        responses.push(("failing models", res));
+        assert_quoted(&res.body["remote_message"]);
+        quoting.push(("failing models", res));
         // The provider was sent the secrets, so its echo held them.
         let sent = server.received_requests().await.unwrap();
         assert!(!sent.is_empty());
@@ -251,6 +282,7 @@ mod with_ai {
             r.headers.get("authorization").and_then(|v| v.to_str().ok())
                 == Some(format!("Bearer {KEY}").as_str())
                 && r.headers.get("x-secret").and_then(|v| v.to_str().ok()) == Some(HEADER)
+                && r.headers.get("x-org").and_then(|v| v.to_str().ok()) == Some(PLAIN_HEADER)
         }));
 
         // The test, passing.
@@ -302,7 +334,8 @@ mod with_ai {
             .await;
         assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{:?}", res.body);
         assert_eq!(res.body["detail"], "key_rejected");
-        responses.push(("generate 401", res));
+        assert_quoted(&res.body["provider_message"]);
+        quoting.push(("generate 401", res));
         // Generate, the provider failing and quoting the request.
         answer_with(&server, Echo(500), model_list()).await;
         let res = app
@@ -315,6 +348,9 @@ mod with_ai {
             .await;
         assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{:?}", res.body);
         assert_eq!(res.body["detail"], "unavailable");
+        // A server error on a call that is not repeated leaves its outcome unknown: no
+        // message comes back, so nothing of the echo may either.
+        assert!(res.body["provider_message"].is_null(), "{:?}", res.body);
         responses.push(("generate 500", res));
 
         let res = app
@@ -412,15 +448,7 @@ mod with_ai {
             text.contains("/api/v1/ai/generate"),
             "the requests were logged"
         );
-        let bodies: Vec<(String, String)> = responses
-            .iter()
-            .map(|(label, res)| {
-                (
-                    format!("{label} response"),
-                    String::from_utf8_lossy(&res.bytes).into_owned(),
-                )
-            })
-            .collect();
+        let bodies = labeled(&responses);
         let mut outputs: Vec<(&str, &str)> = bodies
             .iter()
             .map(|(label, body)| (label.as_str(), body.as_str()))
@@ -431,6 +459,7 @@ mod with_ai {
             &[
                 KEY,
                 HEADER,
+                PLAIN_HEADER,
                 PROMPT,
                 KEPT_PROMPT,
                 ECHO_MARKER,
@@ -438,6 +467,12 @@ mod with_ai {
             ],
             &outputs,
         );
+        let quoted = labeled(&quoting);
+        let quoted: Vec<(&str, &str)> = quoted
+            .iter()
+            .map(|(label, body)| (label.as_str(), body.as_str()))
+            .collect();
+        assert_no_leak(&[KEY, HEADER, PLAIN_HEADER, owner.as_str()], &quoted);
         // The history and the rows may hold the kept prompt, and nothing else.
         let history = String::from_utf8_lossy(&history.bytes).into_owned();
         let mut kept_in: Vec<(&str, &str)> = vec![("kept generations response", history.as_str())];
@@ -447,7 +482,14 @@ mod with_ai {
                 .map(|row| ("generation row", row.as_str())),
         );
         assert_no_leak(
-            &[KEY, HEADER, PROMPT, ECHO_MARKER, owner.as_str()],
+            &[
+                KEY,
+                HEADER,
+                PLAIN_HEADER,
+                PROMPT,
+                ECHO_MARKER,
+                owner.as_str(),
+            ],
             &kept_in,
         );
     }

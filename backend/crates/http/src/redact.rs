@@ -249,9 +249,11 @@ static SECRET_PATTERNS: LazyLock<Option<Vec<(Regex, &'static str)>>> = LazyLock:
         ),
         // `key=value` / `key: value` (also JSON `"key": "value"`) whose key looks secret; a
         // value led by an auth scheme (`Authorization: Basic …`) is redacted whole. A quoted
-        // value with no closing quote (text cut mid-value) is redacted to the end.
+        // value with no closing quote (text cut mid-value) is redacted to the end. An unquoted
+        // value also ends at an escaped line break or tab (`\n`, `\r`, `\t`, as a JSON string
+        // writes them), so the next escaped line's pair is redacted on its own.
         (
-            r#"(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|apikey|key|authorization)[a-z0-9_.-]*)(["']?\s*[=:]\s*)(?:(?:bearer|basic|token)\s+)?("[^"]*"?|'[^']*'?|[^\s,;&"']+)"#.to_string(),
+            r#"(?i)\b([a-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|apikey|key|authorization)[a-z0-9_.-]*)(["']?\s*[=:]\s*)(?:(?:bearer|basic|token)\s+)?("[^"]*"?|'[^']*'?|(?:[^\s,;&"'\\]|\\[^nrt])+)"#.to_string(),
             "${1}${2}[redacted]",
         ),
         // Token-bearing query parameters inside a URL.
@@ -358,6 +360,20 @@ mod tests {
         assert!(redacted.as_str().contains("token=%5Bredacted%5D"));
         assert!(redacted.as_str().contains("page=2"));
         assert!(!redacted.as_str().contains("secret"));
+    }
+
+    #[test]
+    fn a_value_ends_at_an_escaped_line_break() {
+        // Inside a JSON string, a line break is the two characters `\n`: the next line's
+        // `key: value` pair is redacted on its own, not taken as part of this value.
+        let text =
+            r#"{"message":"authorization: Bearer sk-abc\nx-secret: hdr-77\r\napi_key=k-9\tz"}"#;
+        assert_eq!(
+            redact_secrets(text),
+            r#"{"message":"authorization: [redacted]\nx-secret: [redacted]\r\napi_key=[redacted]\tz"}"#
+        );
+        // A backslash that is no line break stays part of the value.
+        assert_eq!(redact_secrets(r"token=a\b c"), "token=[redacted] c");
     }
 
     #[test]
