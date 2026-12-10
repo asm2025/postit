@@ -1,7 +1,9 @@
 //! Publishing, retry, and resolve leak neither a credential nor the post text: not in a response,
 //! not in a problem's detail, not in a log line. A mock platform fails the publishes in the
-//! ways that carry platform text in a real agent. Its own test binary: tracing's callsite cache
-//! is process-wide, so a log-capturing test cannot share a binary with others.
+//! ways that carry platform text in a real agent. The one place the text may appear is a job's
+//! `text_head`, the post's first line shown to callers who can already read the whole post; it
+//! is checked to be exactly that and then left out. Its own test binary: tracing's callsite
+//! cache is process-wide, so a log-capturing test cannot share a binary with others.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -9,12 +11,35 @@ mod common;
 use axum::http::Method;
 use common::{Who, etag, world};
 use postit_http::testkit::leak::{LogCapture, assert_no_leak};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
 const TEXT: &str = "POST-TEXT-MARKER-4471 fresh loaves";
 /// The credential `common::connect` stores for every account.
 const TOKEN: &str = "s3cret-token-value";
+
+/// `body` without its `text_head` fields, each checked to be the post's first line.
+fn without_text_head(body: &[u8]) -> String {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(map) => {
+                if let Some(head) = map.remove("text_head") {
+                    assert_eq!(head, json!(TEXT), "a job shows the post's first line");
+                }
+                map.values_mut().for_each(strip);
+            }
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    match serde_json::from_slice::<Value>(body) {
+        Ok(mut value) => {
+            strip(&mut value);
+            value.to_string()
+        }
+        Err(_) => String::from_utf8_lossy(body).into(),
+    }
+}
 
 #[sqlx::test(migrations = "../data/migrations")]
 async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
@@ -43,10 +68,7 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
         )
         .await;
     assert_eq!(published.status, 201, "{:?}", published.body);
-    outputs.push((
-        "publish".into(),
-        String::from_utf8_lossy(&published.bytes).into(),
-    ));
+    outputs.push(("publish".into(), without_text_head(&published.bytes)));
     w.app.drain_publishing().await;
     let job_id = published.body["id"].as_str().unwrap().to_owned();
     let job = w
@@ -57,7 +79,7 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
             None,
         )
         .await;
-    outputs.push(("job".into(), String::from_utf8_lossy(&job.bytes).into()));
+    outputs.push(("job".into(), without_text_head(&job.bytes)));
     let delivery = job.body["deliveries"][0]["id"].as_str().unwrap().to_owned();
     assert_eq!(
         job.body["deliveries"][0]["state"], "failed",
@@ -72,10 +94,7 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
             None,
         )
         .await;
-    outputs.push((
-        "delivery".into(),
-        String::from_utf8_lossy(&read.bytes).into(),
-    ));
+    outputs.push(("delivery".into(), without_text_head(&read.bytes)));
     let retry = w
         .call(
             Who::Owner,
@@ -84,7 +103,7 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
             Some(json!({"confirm": true})),
         )
         .await;
-    outputs.push(("retry".into(), String::from_utf8_lossy(&retry.bytes).into()));
+    outputs.push(("retry".into(), without_text_head(&retry.bytes)));
     w.app.drain_publishing().await;
     let refused = w
         .call(
@@ -94,10 +113,7 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
             Some(json!({"outcome": "published"})),
         )
         .await;
-    outputs.push((
-        "refused resolve".into(),
-        String::from_utf8_lossy(&refused.bytes).into(),
-    ));
+    outputs.push(("refused resolve".into(), without_text_head(&refused.bytes)));
 
     // A post whose outcome nobody can verify, settled by hand.
     let (unknown, tag) = w.post_to(TEXT, &[w.b]).await;
@@ -144,7 +160,7 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
         .await;
     outputs.push((
         "retry without acknowledgment".into(),
-        String::from_utf8_lossy(&no_ack.bytes).into(),
+        without_text_head(&no_ack.bytes),
     ));
     let resolved = w
         .call(
@@ -155,14 +171,20 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
         )
         .await;
     assert_eq!(resolved.status, 200, "{:?}", resolved.body);
-    outputs.push((
-        "resolve".into(),
-        String::from_utf8_lossy(&resolved.bytes).into(),
-    ));
+    outputs.push(("resolve".into(), without_text_head(&resolved.bytes)));
     let list = w
         .call(Who::Owner, Method::GET, "/api/v1/publish-jobs", None)
         .await;
-    outputs.push(("jobs".into(), String::from_utf8_lossy(&list.bytes).into()));
+    outputs.push(("jobs".into(), without_text_head(&list.bytes)));
+    assert!(
+        list.body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|job| job["text_head"] == TEXT),
+        "{:?}",
+        list.body
+    );
     assert!(!logs.text().is_empty(), "the capture saw the run");
     outputs.push(("logs".into(), logs.text()));
 
