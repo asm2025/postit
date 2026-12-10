@@ -11,9 +11,13 @@ entry 2 below).
 
 ## Before merging: regenerate the Dart client
 
-- **Item:** `mobile/lib/api` was not regenerated for this slice's API changes (the email-preview route,
-  `GET /contacts/{id}/lists`, `q` on `GET /contacts`, the typed finding and rejection codes, the setup
-  preferences, and from the final review the preview's `preheader` and the import report's `limit`). The agent's machine has Flutter 3.50.1 and `mobile/pubspec.yaml` pins 3.50.0, so the Dart
+- **Item:** `mobile/lib/api` was last regenerated at f2d77fbf, before this slice's API changes: the
+  email-preview route (`POST /accounts/{id}/email-preview`, `preview_email`, with the preview's
+  `preheader`), `GET /contacts/{id}/lists` (`list_lists_of_contact`), `q` on `GET /contacts`, the
+  typed DNS finding and import rejection codes (now including `field_too_long`), the setup
+  preferences, the import report's `limit`, and from the review rounds `maxLength: 256` on
+  `first_name` and `last_name` in the contact create and update requests, plus the reworded
+  contact error docs (merge values at most 256 characters). The agent's machine has Flutter 3.50.1 and `mobile/pubspec.yaml` pins 3.50.0, so the Dart
   step of `cargo xtask openapi` fails there and `cargo xtask openapi --check` cannot pass. With Flutter
   3.50.0, run `cargo xtask openapi`, check `git diff mobile/lib/api`, and commit it. `backend/openapi.json`
   and `web/src/api/schema.d.ts` are already current (`cargo xtask openapi --skip-dart` leaves no diff).
