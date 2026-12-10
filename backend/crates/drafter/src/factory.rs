@@ -145,25 +145,72 @@ impl Scrubbed {
     }
 }
 
-/// `message` with every `value` in it replaced by [`REDACTED`], and, when the message was cut
-/// (it ends in an ellipsis) inside the value, the start of the value before the cut too.
+/// `message` with every `value` in it replaced by [`REDACTED`], in each form a provider may
+/// quote it in (see [`forms`]), and, when the message was cut (it ends in an ellipsis) inside
+/// one of them, the start of it before the cut too.
 fn cut_secret(message: &str, value: &str) -> String {
-    let mut out = message.replace(value, REDACTED);
+    let forms = forms(value);
+    let mut out = forms.iter().fold(message.to_owned(), |out, form| {
+        out.replace(form.as_str(), REDACTED)
+    });
     if let Some(body) = out.strip_suffix('…') {
-        let ends: Vec<usize> = value
-            .char_indices()
-            .map(|(i, c)| i + c.len_utf8())
-            .skip(SCRUB_MIN_CHARS - 1)
-            .collect();
-        let start = ends
-            .into_iter()
-            .rev()
-            .find(|&end| body.ends_with(&value[..end]));
-        if let Some(end) = start {
+        let cut = forms.iter().find_map(|form| {
+            let ends: Vec<usize> = form
+                .char_indices()
+                .map(|(i, c)| i + c.len_utf8())
+                .skip(SCRUB_MIN_CHARS - 1)
+                .collect();
+            ends.into_iter()
+                .rev()
+                .find(|&end| body.ends_with(&form[..end]))
+        });
+        if let Some(end) = cut {
             out = format!("{}{REDACTED}…", &body[..body.len() - end]);
         }
     }
     out
+}
+
+/// `value` as written, as a JSON string writes it (with `/` also as `\/`), and
+/// percent-encoded (upper and lower case hex, a space as `%20` or, in a form value, `+`).
+/// Longest first, so a longer form is cut before a shorter one it holds.
+fn forms(value: &str) -> Vec<String> {
+    let json = serde_json::to_string(value).unwrap_or_default();
+    let json = json
+        .strip_prefix('"')
+        .and_then(|j| j.strip_suffix('"'))
+        .unwrap_or(value)
+        .to_owned();
+    let form: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
+    let percent = form.replace('+', "%20");
+    let lower = |encoded: &str| {
+        let mut out = String::with_capacity(encoded.len());
+        let mut hex = 0;
+        for c in encoded.chars() {
+            if c == '%' {
+                hex = 2;
+                out.push(c);
+            } else if hex > 0 {
+                hex -= 1;
+                out.push(c.to_ascii_lowercase());
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    };
+    let mut forms = vec![
+        value.to_owned(),
+        json.replace('/', "\\/"),
+        json,
+        lower(&percent),
+        lower(&form),
+        percent,
+        form,
+    ];
+    forms.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    forms.dedup();
+    forms
 }
 
 #[async_trait]
@@ -218,6 +265,28 @@ mod tests {
             ]),
             query: BTreeMap::from([("code".to_owned(), SecretString::from("q-value-9"))]),
         }
+    }
+
+    #[test]
+    fn a_secret_is_cut_in_its_encoded_forms_too() {
+        let value = r#"sk/a+b "c" d\e"#;
+        let cases = [
+            // As a JSON string writes it, with and without `/` escaped.
+            r#"key: sk/a+b \"c\" d\\e!"#,
+            r#"key: sk\/a+b \"c\" d\\e!"#,
+            // Percent-encoded, as in a quoted URL, upper and lower case, and as a form value.
+            "key: sk%2Fa%2Bb%20%22c%22%20d%5Ce!",
+            "key: sk%2fa%2bb%20%22c%22%20d%5ce!",
+            "key: sk%2Fa%2Bb+%22c%22+d%5Ce!",
+        ];
+        for message in cases {
+            assert_eq!(cut_secret(message, value), "key: [redacted]!", "{message}");
+        }
+        // Cut inside an encoded form.
+        assert_eq!(
+            cut_secret("key: sk%2Fa%2Bb%20%2…", value),
+            "key: [redacted]…"
+        );
     }
 
     #[tokio::test]
