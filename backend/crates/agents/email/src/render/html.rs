@@ -16,6 +16,7 @@ use ammonia::{Builder, UrlRelative};
 use url::Url;
 
 use super::merge::{MergeError, MergeTemplate, Part};
+use super::raw_scan::raw_counts;
 use super::{LINK_SCHEMES, RenderError, checked_url};
 
 /// The most a raw HTML block may hold as written, in bytes. A larger block is refused before
@@ -27,10 +28,15 @@ const MARKER_SCHEME: &str = "x-postit-link";
 /// The deepest tag nesting a block may have. `mrml` recurses once per element when it parses
 /// and renders `mj-raw`, so a paste of thousands of nested tags would overflow its stack.
 const MAX_DEPTH: usize = 64;
-/// The deepest nesting the raw input may reach before it is sanitized, a generous bound read
-/// by [`raw_depth_exceeds`]. Sanitizing thousands of nested elements takes seconds, so input that
-/// deep is refused first; anything under it still meets [`MAX_DEPTH`] after sanitizing.
-const MAX_RAW_DEPTH: usize = 1024;
+/// The most start tags the raw input may hold, counted by [`raw_counts`] before it is sanitized.
+/// Measured in release against `ammonia`: 10,000 nested `div`s take about 0.5 s to sanitize
+/// (15,000 take 1.1 s), while 100 KiB of real newsletter or Word HTML holds 3,500 to 7,000.
+const MAX_RAW_TAGS: usize = 10_000;
+/// The most elements the parser may have to reopen, bounded by the formatting elements left
+/// open at once times the start tags (each tag or text after one can reopen them all).
+/// Measured: 8 left open before 10,000 paragraphs take 0.6 s and 120 MB; 50,000 is about
+/// 0.4 s and 90 MB, and 100 KiB of newsletter HTML with unclosed `font` and `i` tags is 47,000.
+const MAX_RAW_REOPENED: usize = 50_000;
 
 /// The kept tags that are void: they open no element.
 const VOID: [&str; 4] = ["br", "col", "hr", "img"];
@@ -135,8 +141,9 @@ struct Found {
 ///
 /// # Errors
 /// [`RenderError::HtmlTooLarge`] for input over [`HTML_BLOCK_MAX_BYTES`], before anything
-/// else; [`RenderError::HtmlTooDeep`] for raw input nested deeper than [`MAX_RAW_DEPTH`], before
-/// it is sanitized; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but `alt` and
+/// else; [`RenderError::HtmlTooManyTags`] for raw input with more start tags than
+/// [`MAX_RAW_TAGS`], or more formatting elements to reopen than [`MAX_RAW_REOPENED`], before it
+/// is sanitized; [`RenderError::MergeTagInUrl`] for a merge tag in any attribute but `alt` and
 /// `title` (raw, percent-encoded, or CSS-escaped); [`RenderError::MergeTag`] for a merge tag
 /// that does not parse or that spans markup, or one the plain text would fill but the HTML shows
 /// as written; [`RenderError::HtmlTooDeep`] for tags nested deeper than [`MAX_DEPTH`].
@@ -160,8 +167,15 @@ fn sanitize_with(
         path: path.to_owned(),
         max_depth: MAX_DEPTH,
     };
-    if raw_depth_exceeds(input, MAX_RAW_DEPTH) {
-        return Err(too_deep());
+    let counts = raw_counts(input);
+    if counts.tags > MAX_RAW_TAGS
+        || counts.open_formatting.saturating_mul(counts.tags) > MAX_RAW_REOPENED
+    {
+        return Err(RenderError::HtmlTooManyTags {
+            path: path.to_owned(),
+            max_tags: MAX_RAW_TAGS,
+            max_reopened: MAX_RAW_REOPENED,
+        });
     }
     for _ in 0..ATTEMPTS {
         // A marker is an absolute URL, or `ammonia` would drop it as a relative link.
@@ -358,163 +372,6 @@ fn css_unescape(css: &str) -> String {
         }
     }
     out
-}
-
-/// Elements whose start tag closes an open one of the same group, as HTML parsing does when a
-/// paste leaves them unclosed: a new `li` closes the `li` (and any `p`) still open, and so on.
-/// Only the current element and those under it that are also in the group are closed.
-const IMPLIED_CLOSE: [(&str, &[&str]); 9] = [
-    ("p", &["p"]),
-    ("li", &["p", "li"]),
-    ("dt", &["p", "dt", "dd"]),
-    ("dd", &["p", "dt", "dd"]),
-    ("td", &["p", "td", "th"]),
-    ("th", &["p", "td", "th"]),
-    ("tr", &["p", "td", "th", "tr"]),
-    ("tbody", &["p", "td", "th", "tr", "thead", "tbody", "tfoot"]),
-    ("option", &["option"]),
-];
-
-/// Elements whose end the parser implies when an enclosing element ends: `</ul>` closes an `li`
-/// or `p` left open inside it.
-const IMPLIED_END: [&str; 10] = [
-    "p", "li", "dd", "dt", "option", "optgroup", "rb", "rp", "rt", "rtc",
-];
-
-/// Table parts an end tag of the enclosing table part closes with it, beyond [`IMPLIED_END`].
-const TABLE_ENDS: [(&str, &[&str]); 5] = [
-    (
-        "table",
-        &[
-            "caption", "colgroup", "thead", "tbody", "tfoot", "tr", "td", "th",
-        ],
-    ),
-    ("thead", &["tr", "td", "th"]),
-    ("tbody", &["tr", "td", "th"]),
-    ("tfoot", &["tr", "td", "th"]),
-    ("tr", &["td", "th"]),
-];
-
-/// The formatting elements, which the parser closes and reopens around misnested tags.
-const FORMATTING: [&str; 14] = [
-    "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
-];
-
-/// Elements that open nothing, in any HTML a paste may hold.
-const RAW_VOID: [&str; 16] = [
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param",
-    "source", "track", "wbr", "frame",
-];
-
-/// An element [`raw_depth_exceeds`] holds open: its name and whether its tag had attributes.
-struct Open<'a> {
-    name: &'a str,
-    attributes: bool,
-}
-
-fn named(list: &[&str], name: &str) -> bool {
-    list.iter().any(|n| n.eq_ignore_ascii_case(name))
-}
-
-/// Whether the end tag `name` closes `above`, an element open inside the nearest open `name`,
-/// as the parser surely would: an element whose end is implied ([`IMPLIED_END`], and the table
-/// parts in [`TABLE_ENDS`]); and for a formatting element (the adoption agency's simple case),
-/// a `span` or a formatting element without attributes, which the parser reopens at most three
-/// times each.
-fn closes_above(name: &str, above: &Open<'_>) -> bool {
-    if named(&IMPLIED_END, above.name) {
-        return true;
-    }
-    if TABLE_ENDS
-        .iter()
-        .any(|(end, parts)| end.eq_ignore_ascii_case(name) && named(parts, above.name))
-    {
-        return true;
-    }
-    named(&FORMATTING, name)
-        && (above.name.eq_ignore_ascii_case("span")
-            || (!above.attributes && named(&FORMATTING, above.name)))
-}
-
-/// Whether raw, unsanitized `input` nests elements deeper than `limit`, read in one pass before
-/// the sanitizer sees it. It may count more than the parser nests, never meaningfully less, so
-/// what it lets through still meets [`MAX_DEPTH`] after sanitizing without costing seconds:
-///
-/// - A tag ends at its first `>`, quotes or not, and `<!` or `<?` skips to the first `>`
-///   (comments, doctypes): the parser never ends one sooner, so nothing it reads as a tag is
-///   skipped. What follows a `>` the parser reads as part of a comment or a value is counted.
-/// - A tag name runs to whitespace, `/`, or `>`, as the parser reads it; `/>` closes nothing.
-/// - An end tag closes the current element when the names match; it closes down to an earlier
-///   open element of its name only through elements the parser closes with it
-///   ([`closes_above`]). Any other end tag is ignored, which only ever counts more.
-/// - A start tag closes the open elements it implies ([`IMPLIED_CLOSE`]), so a long paste with
-///   unclosed `p`, `li`, or `td` tags is not mistaken for deep nesting.
-///
-/// Elements the parser adds on its own (a `tbody`, formatting it reopens) can make its nesting
-/// somewhat deeper than the count; [`MAX_RAW_DEPTH`] is far below what costs seconds.
-fn raw_depth_exceeds(input: &str, limit: usize) -> bool {
-    let bytes = input.as_bytes();
-    let mut open: Vec<Open<'_>> = Vec::new();
-    let mut at = 0;
-    while let Some(found) = input[at..].find('<') {
-        let start = at + found;
-        let closing = bytes.get(start + 1) == Some(&b'/');
-        let name_at = start + 1 + usize::from(closing);
-        let Some(&first) = bytes.get(name_at) else {
-            break;
-        };
-        if !first.is_ascii_alphabetic() {
-            if closing || matches!(first, b'!' | b'?') {
-                // A comment, a doctype, or a bogus one: to the first `>`.
-                at = input[start..]
-                    .find('>')
-                    .map_or(input.len(), |end| start + end + 1);
-            } else {
-                // A `<` in text.
-                at = start + 1;
-            }
-            continue;
-        }
-        let name_len = input[name_at..]
-            .find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>')
-            .unwrap_or(input.len() - name_at);
-        let name = &input[name_at..name_at + name_len];
-        let end = input[name_at..]
-            .find('>')
-            .map_or(input.len(), |end| name_at + end + 1);
-        let attributes = !input[name_at + name_len..end]
-            .trim_end_matches('>')
-            .trim_end_matches('/')
-            .trim()
-            .is_empty();
-        at = end;
-        if closing {
-            if let Some(index) = open.iter().rposition(|o| o.name.eq_ignore_ascii_case(name))
-                && open[index + 1..]
-                    .iter()
-                    .all(|above| closes_above(name, above))
-            {
-                open.truncate(index);
-            }
-            continue;
-        }
-        if named(&RAW_VOID, name) {
-            continue;
-        }
-        if let Some((_, closes)) = IMPLIED_CLOSE
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-        {
-            while open.last().is_some_and(|top| named(closes, top.name)) {
-                open.pop();
-            }
-        }
-        open.push(Open { name, attributes });
-        if open.len() > limit {
-            return true;
-        }
-    }
-    false
 }
 
 /// The deepest tag nesting in sanitized `markup`. The serializer escapes every `<` and `>`
@@ -789,38 +646,6 @@ mod tests {
             2
         );
         assert_eq!(depth("text"), 0);
-    }
-
-    #[test]
-    fn raw_depth_reads_tags_as_html_does() {
-        let deep = |unit: &str| raw_depth_exceeds(&unit.repeat(5), 4);
-        // Self-closing syntax still opens a non-void element; any case is the same tag.
-        assert!(deep("<div/>"));
-        assert!(deep("<DiV>"));
-        // Void elements, comments, doctypes, and text `<` open nothing.
-        assert!(!deep("<br><img src=x><hr/>"));
-        assert!(!deep("<!-- x --><!DOCTYPE html><?xml x?>"));
-        assert!(!deep("a < b <3 </ x>"));
-        // A comment or a tag ends at its first `>` here: past it, markup counts.
-        assert!(deep("<!-- a > <div> -->"));
-        assert!(deep("<p title=\"a > <div>\">x</p>"));
-        // A name runs to whitespace, `/`, or `>`: `</div>` does not close a `div-x`.
-        assert!(deep("<div-x></div>"));
-        // An end tag closes its element, through the elements whose end it implies.
-        assert!(!deep("<div></div>"));
-        assert!(!deep("<ul><li><p>x</ul>"));
-        assert!(!deep("<table><tr><td>x</table>"));
-        // It does not close through elements the parser keeps open or reopens.
-        assert!(deep("<span><div></span>"));
-        assert!(deep("<div><b></div>"));
-        assert!(deep("<b><div></b>"));
-        assert!(deep("<b><i id=x></b>"));
-        // Misnested formatting without attributes, and spans, close with it.
-        assert!(!deep("<b><i></b></i>"));
-        assert!(!deep("<b><span class=x></b></span>"));
-        // Implied ends close siblings.
-        assert!(!deep("<li><p>x"));
-        assert!(!deep("<tr><td>x<th>y"));
     }
 
     #[test]

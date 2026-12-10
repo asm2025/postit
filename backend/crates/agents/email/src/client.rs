@@ -131,6 +131,14 @@ fn render_violation(err: &RenderError) -> Violation {
         ))
         .at(path.clone())
         .param("max_depth", *max_depth),
+        RenderError::HtmlTooManyTags {
+            path,
+            max_tags,
+            max_reopened,
+        } => Violation::agent_rule(message("html_too_many_tags", "The HTML has too many tags"))
+            .at(path.clone())
+            .param("max_tags", *max_tags)
+            .param("max_reopened", *max_reopened),
         RenderError::PostalAddressMissing => {
             Violation::new(ViolationCode::EmailPostalAddressRequired)
         }

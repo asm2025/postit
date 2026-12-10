@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use postit_agent_email::{EmailAgent, EmailAgentConfig, RenderError, Sender, Skeleton};
@@ -601,12 +602,12 @@ const MAX_DEPTH: usize = 64;
 #[tokio::test]
 async fn html_block_deep_nesting_is_refused_not_a_crash() {
     // 15 KB, far under the cap, but deep enough to overflow a recursive parser's stack. The
-    // deepest pastes the cap allows are refused the same way.
+    // deepest pastes the tag limit allows are refused the same way.
     for source in [
         "<b>".repeat(5000),
-        "<b>".repeat(CAP / 3),
-        "<div>".repeat(CAP / 5),
-        format!("{}x", "<table><tr><td>".repeat(CAP / 16)),
+        "<b>".repeat(9_000),
+        "<div>".repeat(9_000),
+        format!("{}x", "<table><tr><td>".repeat(3_000)),
     ] {
         let blocks = || vec![text("Hi"), html(&source)];
         assert_eq!(
@@ -655,29 +656,15 @@ fn html_block_nesting_at_the_limit_renders() {
     ));
 }
 
-#[test]
-fn html_block_deep_nesting_is_refused_before_sanitizing() {
-    // Twenty thousand nested `div`s cost the sanitizer seconds; a scan of the raw input refuses
-    // them first.
-    let source = "<div>".repeat(CAP / 5);
-    let started = std::time::Instant::now();
-    assert!(matches!(
-        try_compile(vec![html(&source)]),
-        Err(RenderError::HtmlTooDeep { .. })
-    ));
-    let took = started.elapsed();
-    assert!(took < Duration::from_millis(500), "took {took:?}");
-}
-
-/// Asserts `source` is refused as too deep by the scan of the raw input, in well under the time
-/// the sanitizer would take to parse it.
-fn assert_refused_before_sanitizing(source: &str) {
+/// Asserts the pre-check refuses `source` for its tags, in well under the time the sanitizer
+/// would take to parse it.
+fn assert_too_many_tags(source: &str) {
     assert!(source.len() <= CAP, "{}", source.len());
     let started = std::time::Instant::now();
     let result = try_compile(vec![html(source)]);
     let took = started.elapsed();
     assert!(
-        matches!(result, Err(RenderError::HtmlTooDeep { .. })),
+        matches!(result, Err(RenderError::HtmlTooManyTags { .. })),
         "{:?} for {}",
         result.map(|_| ()),
         &source[..60]
@@ -689,38 +676,112 @@ fn assert_refused_before_sanitizing(source: &str) {
     );
 }
 
-#[test]
-fn html_block_empty_and_bang_closed_comments_do_not_hide_nesting() {
-    // `<!-->` and `<!--->` are whole comments, and `--!>` ends one: what follows is markup.
-    for comment in ["<!-->", "<!--->", "<!-- a --!>", "<!---->"] {
-        assert_refused_before_sanitizing(&format!("{comment}{}", "<div>".repeat(CAP / 6)));
+/// Asserts the pre-check lets `source` through: what the sanitizer and the depth cap make of
+/// it is another matter.
+fn assert_not_too_many_tags(source: &str) {
+    assert!(source.len() <= CAP, "{}", source.len());
+    let result = try_compile(vec![html(source)]);
+    assert!(
+        !matches!(result, Err(RenderError::HtmlTooManyTags { .. })),
+        "refused {}",
+        &source[..60]
+    );
+}
+
+/// `unit` repeated until it holds more than `tags` start tags, counting `per_unit` in each.
+fn over(unit: &str, per_unit: usize, tags: usize) -> String {
+    unit.repeat(tags / per_unit + 1)
+}
+
+/// One more start tag than the pre-check allows.
+const OVER_TAGS: usize = 10_000;
+
+#[tokio::test]
+async fn html_block_too_many_tags_are_refused_before_sanitizing() {
+    // Deep or wide, any paste with more start tags than the limit is refused by counting them,
+    // however the parser would nest them, in comments or not.
+    for source in [
+        over("<div>", 1, OVER_TAGS),
+        over("<span><li><dd></span>", 3, OVER_TAGS),
+        over("<b><li><dd></b>", 3, OVER_TAGS),
+        over("<b><i></b>", 2, OVER_TAGS),
+        over("<b><div></b>", 2, OVER_TAGS),
+        over("<div-x>", 1, OVER_TAGS),
+        format!("<svg>{}", over("<area>", 1, OVER_TAGS)),
+        format!("<svg>{}", over("<g>", 1, OVER_TAGS)),
+        format!("<!-->{}", over("<div>", 1, OVER_TAGS)),
+        format!("<!-- {} -->", over("<div>", 1, OVER_TAGS)),
+        format!("<p title=\"{}\">", over("<div>", 1, OVER_TAGS)),
+    ] {
+        assert_too_many_tags(&source);
     }
+    let found = violations(vec![html(&over("<div>", 1, OVER_TAGS))]).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    let found = &found[0];
+    assert_eq!(found.code, ViolationCode::AgentRule);
+    assert_eq!(found.path.as_deref(), Some("email.blocks[0].html"));
+    assert_eq!(found.params["max_tags"], json!(OVER_TAGS));
+    assert!(
+        found.params["message"]["key"]
+            .as_str()
+            .unwrap()
+            .ends_with("html_too_many_tags"),
+        "{found:?}"
+    );
 }
 
 #[test]
-fn html_block_end_tags_the_parser_ignores_do_not_close_anything() {
-    // The parser ignores `</span>` while a `div` is open inside the `span`: both stay open.
-    assert_refused_before_sanitizing(&"<span><div></span>".repeat(CAP / 19));
-    // `div-x` is its own element: `</div>` does not close it.
-    assert_refused_before_sanitizing(&"<div-x></div>".repeat(CAP / 14));
-    // The adoption agency algorithm keeps nesting misnested formatting around a block.
-    assert_refused_before_sanitizing(&"<b><div></b>".repeat(CAP / 13));
+fn html_block_tags_up_to_the_limit_pass_the_pre_check() {
+    assert_not_too_many_tags(&"<p>x".repeat(OVER_TAGS));
 }
 
 #[test]
-fn html_block_quotes_the_parser_does_not_read_do_not_hide_nesting() {
-    // Inside `style` the parser reads text, so the quote opens nothing, and `</style>` ends it.
-    assert_refused_before_sanitizing(&format!(
-        "<style><a x=\"</style>{}",
-        "<div>".repeat(CAP / 6)
+fn html_block_formatting_left_open_before_many_tags_is_refused() {
+    // Each formatting element left open is reopened in every later paragraph: eight before
+    // 6,300 paragraphs would make 50,000 elements.
+    let open = |k: usize| {
+        (0..k).fold(String::new(), |mut s, i| {
+            let _ = write!(s, "<b id={i}>");
+            s
+        })
+    };
+    assert_too_many_tags(&format!("<p>{}</p>{}", open(8), "<p>x".repeat(6_300)));
+    assert_too_many_tags(&format!(
+        "<p>{}</p>{}",
+        open(2_000),
+        "<p>x</p>".repeat(2_000)
     ));
-    // A quote after a bare `=` is part of an attribute name, not a value.
-    assert_refused_before_sanitizing(&format!("<p =\"x>{}", "<div>".repeat(CAP / 6)));
+    // End tags in a comment close nothing.
+    assert_too_many_tags(&format!(
+        "<p>{}</p><!-- {} -->{}",
+        open(32),
+        "</b>".repeat(32),
+        "<p>x".repeat(2_000)
+    ));
+    // Distinct `font` colors left open in each paragraph.
+    let fonts = (0..2_000).fold(String::new(), |mut s, i| {
+        let _ = write!(s, "<p><font color=\"#{i:06x}\">Item {i}</p>");
+        s
+    });
+    assert_too_many_tags(&fonts);
+    // The same element left open is reopened at most three times, so this is cheap.
+    assert_not_too_many_tags(&"<p><b>x</p>".repeat(3_000));
 }
 
 #[test]
-fn html_block_misnested_inline_tags_are_not_refused_as_deep() {
-    // Editors leave inline tags crossed; the parser closes them, so this is not nesting.
+fn html_block_unclosed_inline_tags_pass_the_pre_check() {
+    // Cells, paragraphs, and list items that leave an inline tag open. (`td` outside a table is
+    // ignored, so the `span`s really do nest: the depth cap refuses that one after sanitizing.)
+    for unit in ["<td><span>x</td>", "<p><b>x</p>", "<li><a>x</li>"] {
+        assert_not_too_many_tags(&unit.repeat(512));
+    }
+    assert!(try_compile(vec![html(&"<p><b>x</p>".repeat(512))]).is_ok());
+    assert!(try_compile(vec![html(&"<li><a>x</li>".repeat(512))]).is_ok());
+}
+
+#[test]
+fn html_block_misnested_inline_tags_are_accepted() {
+    // Editors leave inline tags crossed; the parser closes them.
     let mut source = String::new();
     while source.len() < CAP - 100 {
         source.push_str("<b><i>Rye</b> bread</i> ");
@@ -736,48 +797,67 @@ fn html_block_misnested_inline_tags_are_not_refused_as_deep() {
 }
 
 #[test]
-fn html_block_large_legitimate_pastes_are_not_refused_as_deep() {
-    // Real pastes leave `p`, `li`, `td`, `th`, and `tr` unclosed and use comments and quoted
-    // attributes holding `<`: none of that is nesting.
-    let mut rows = String::from("<!-- <div><div><div> --><table title=\"a <div> b\">");
-    while rows.len() < CAP - 2_000 {
-        rows.push_str("<tr><td>Rye<td align=\"right\">4.00<th>x");
-    }
-    rows.push_str("</table>");
-    let mut list = String::from("<ul>");
-    while list.len() < CAP - 2_000 {
-        list.push_str("<li>Bread<p>Fresh<li>Rolls");
-    }
-    list.push_str("</ul>");
-    let mut closed = String::from("<table>");
-    while closed.len() < CAP - 2_000 {
-        closed.push_str("<tr><td><p><b>Rye</b></p></td><td>4.00</td></tr>");
-    }
-    closed.push_str("</table>");
-    let mut paragraphs = String::new();
-    while paragraphs.len() < CAP - 2_000 {
-        paragraphs.push_str("<p>Fresh bread <span>daily</span><br>");
-    }
-    let mut nested = String::new();
-    while nested.len() < CAP - 2_000 {
-        nested.push_str("<ul><li>Bread<ul><li>Rye<li>Wheat</ul><li>Rolls<p>Soft</ul>");
-    }
-    // What Word puts on the clipboard: conditional comments holding markup, `o:p` tags.
-    let mut word = String::from(
-        "<!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:AllowPNG/>\
-         </o:OfficeDocumentSettings></xml><![endif]--><style><!-- p.MsoNormal {margin:0} --></style>",
-    );
-    while word.len() < CAP - 2_000 {
-        word.push_str(
+fn html_block_large_legitimate_pastes_are_accepted() {
+    // 100 KiB of what newsletters and Word paste: tables, lists, unclosed `p`, `li`, `td`, and
+    // inline tags, comments and quoted attributes holding `<`.
+    let fill = |head: &str, unit: &str, tail: &str| {
+        let mut s = head.to_owned();
+        while s.len() + unit.len() + tail.len() <= CAP {
+            s.push_str(unit);
+        }
+        s + tail
+    };
+    let sources = [
+        fill(
+            "<!-- <div><div><div> --><table title=\"a <div> b\">",
+            "<tr><td>Rye bread, sliced<td align=\"right\">4.00<th>Daily",
+            "</table>",
+        ),
+        fill(
+            "<ul>",
+            "<li>Bread, fresh daily<p>Baked at dawn<li>Rolls",
+            "</ul>",
+        ),
+        fill(
+            "<table>",
+            "<tr><td><p><b>Rye bread</b></p></td><td>4.00 a loaf</td></tr>",
+            "</table>",
+        ),
+        fill("", "<p>Fresh bread <span>daily</span><br>", ""),
+        fill(
+            "",
+            "<ul><li>Bread<ul><li>Rye, sliced<li>Wheat</ul><li>Rolls, soft<p>Ask in store</ul>",
+            "",
+        ),
+        fill(
+            "<table width=600>",
+            "<tr><td style=\"padding:8px\"><font face=Arial size=2><span style=\"color:#333\">\
+             <b>Fresh</b> <i>rye</i> <a href=\"https://b.example/x\">Shop</a></span></font></td></tr>",
+            "</table>",
+        ),
+        // Unclosed `font` and crossed `b` and `i` in every cell.
+        fill(
+            "<table width=600>",
+            "<tr><td><font face=Arial size=2><span style=\"color:#333\"><b>Fresh <i>rye</b> \
+             <a href=\"https://b.example/x\">Shop</a><td>4.00",
+            "</table>",
+        ),
+        // What Word puts on the clipboard: conditional comments holding markup, `o:p` tags.
+        fill(
+            "<!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:AllowPNG/>\
+             </o:OfficeDocumentSettings></xml><![endif]--><style><!-- p.MsoNormal {margin:0} --></style>",
             "<p class=MsoNormal><span lang=EN-US style='font-size:11.0pt'>Fresh<o:p></o:p></span></p>\
              <!--[if !supportLists]--><span>-</span><!--[endif]-->",
-        );
-    }
-    for source in [rows, list, closed, paragraphs, nested, word] {
+            "",
+        ),
+    ];
+    for source in sources {
         assert!(source.len() <= CAP);
+        let result = try_compile(vec![html(&source)]);
         assert!(
-            try_compile(vec![html(&source)]).is_ok(),
-            "{}",
+            result.is_ok(),
+            "{:?} for {}",
+            result.map(|_| ()),
             &source[..80]
         );
     }

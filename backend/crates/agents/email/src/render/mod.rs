@@ -4,6 +4,7 @@ mod footer;
 mod html;
 mod merge;
 mod mjml;
+mod raw_scan;
 mod text;
 
 use std::collections::{BTreeMap, HashMap};
@@ -95,6 +96,19 @@ pub enum RenderError {
         path: String,
         /// The deepest nesting allowed.
         max_depth: usize,
+    },
+    /// A raw HTML block with more start tags than `max_tags`, or whose formatting elements
+    /// (`b`, `font`, `a`, and the like) left open, times its start tags, pass `max_reopened`:
+    /// refused before it is sanitized, as the parser's work grows with both.
+    #[error("the HTML at {path} has too many tags")]
+    HtmlTooManyTags {
+        /// Where the block's HTML is.
+        path: String,
+        /// The most start tags allowed.
+        max_tags: usize,
+        /// The most elements the parser may have to reopen: formatting elements left open
+        /// times start tags.
+        max_reopened: usize,
     },
     /// The sender has no postal address for the footer.
     #[error("the sender has no postal address")]
