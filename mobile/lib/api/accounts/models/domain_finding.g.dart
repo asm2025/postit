@@ -13,7 +13,7 @@ DomainFinding _$DomainFindingFromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'record', 'status'],
   );
   return DomainFinding(
-    code: json['code'] as String,
+    code: DomainFinding._read_code(json['code']),
     record: DomainFinding._read_record(json['record']),
     status: DomainFinding._read_status(json['status']),
     additionalProperties:
@@ -27,7 +27,7 @@ DomainFinding _$DomainFindingFromJson(Map<String, dynamic> json) {
 
 Map<String, dynamic> _$DomainFindingToJson(DomainFinding instance) =>
     <String, dynamic>{
-      'code': instance.code,
+      'code': ?DomainFinding._write_code(instance.code),
       'record': ?DomainFinding._write_record(instance.record),
       'status': ?DomainFinding._write_status(instance.status),
     };

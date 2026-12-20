@@ -8,9 +8,9 @@ import 'severity.dart';
 
 part 'notification_dto.g.dart';
 
-/// One notification. `payload` is the object `kind` names. Labels in it (account name, platform, the other party's name) are the ones
-/// recorded with the notification, so an old row reads the same after a rename or a revoked
-/// grant. Clients must tolerate kinds added later.
+/// One notification. `payload` is the object `kind` names. Labels in it (account name,
+/// platform, the other party's name) are the ones recorded with the notification, so an old row
+/// reads the same after a rename or a revoked grant. Clients must tolerate kinds added later.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,

@@ -16,12 +16,19 @@ part 'update_preferences.g.dart';
 )
 class UpdatePreferences {
   const UpdatePreferences({
+    /// Whether the setup checklist is hidden.
+    this.checklistDismissed,
+
     /// Whether comment notifications are emailed as a daily digest.
     this.commentDigest,
 
     /// The master switch for emails about activity.
     this.emailNotifications,
     this.locale,
+
+    /// `true` records that first-run setup is done (idempotent: the first time stays);
+    /// `false` is rejected with `validation_failed`, since setup is never reopened.
+    this.setupCompleted,
 
     /// Whether the caller's AI prompts are kept with their generations.
     this.storeAiPrompts,
@@ -35,6 +42,10 @@ class UpdatePreferences {
 
   factory UpdatePreferences.fromJson(Map<String, Object?> json) =>
       _$UpdatePreferencesFromJson(json);
+
+  /// Whether the setup checklist is hidden.
+  @JsonKey(name: "checklist_dismissed", includeIfNull: false)
+  final bool? checklistDismissed;
 
   /// Whether comment notifications are emailed as a daily digest.
   @JsonKey(name: "comment_digest", includeIfNull: false)
@@ -50,6 +61,11 @@ class UpdatePreferences {
     toJson: UpdatePreferences._write_locale,
   )
   final LocaleDto? locale;
+
+  /// `true` records that first-run setup is done (idempotent: the first time stays);
+  /// `false` is rejected with `validation_failed`, since setup is never reopened.
+  @JsonKey(name: "setup_completed", includeIfNull: false)
+  final bool? setupCompleted;
 
   /// Whether the caller's AI prompts are kept with their generations.
   @JsonKey(name: "store_ai_prompts", includeIfNull: false)

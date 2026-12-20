@@ -2,7 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../ai/models/aspect_ratio.dart';
+import '../../accounts/models/aspect_ratio.dart';
 
 part 'aspect_range.g.dart';
 

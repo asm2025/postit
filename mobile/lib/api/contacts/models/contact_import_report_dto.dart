@@ -17,6 +17,9 @@ class ContactImportReportDto {
     /// The first 1,000 rejected rows.
     this.entries,
 
+    /// The owner's contacts cap, once a row was refused for it (`contact_limit_exceeded`).
+    this.limit,
+
     /// Every reject, counted by code.
     this.totals,
     this.additionalProperties = const {},
@@ -29,6 +32,14 @@ class ContactImportReportDto {
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final List<ContactImportRejectionDto>? entries;
 
+  /// The owner's contacts cap, once a row was refused for it (`contact_limit_exceeded`).
+  @JsonKey(
+    includeIfNull: false,
+    fromJson: ContactImportReportDto._read_limit,
+    toJson: ContactImportReportDto._write_limit,
+  )
+  final int? limit;
+
   /// Every reject, counted by code.
   @JsonKey(
     disallowNullValue: true,
@@ -38,7 +49,7 @@ class ContactImportReportDto {
   )
   final Map<String, int>? totals;
 
-  static const _knownKeys = <String>{"entries", "totals"};
+  static const _knownKeys = <String>{"entries", "limit", "totals"};
 
   @JsonKey(
     readValue: ContactImportReportDto._extras,
@@ -46,6 +57,11 @@ class ContactImportReportDto {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
+
+  static int? _read_limit(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
+
+  static Object? _write_limit(int? value) => value;
 
   static Map<String, int>? _read_totals(Object? value) => value == null
       ? null

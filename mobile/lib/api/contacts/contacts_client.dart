@@ -554,8 +554,8 @@ abstract class ContactsClient {
   ///
   /// # Errors
   ///
-  /// 422 for invalid paging or filters (`validation_failed` with `field` `tag` for a tag holding a
-  /// NUL character).
+  /// 422 for invalid paging or filters (`validation_failed` with `field` `tag` or `q` for a value
+  /// holding a NUL character, and `q` for search text over 100 characters).
   Future<models.PageContactDto> listContacts({
     Map<String, Object?> extra = const {
       "openapi.security": [
@@ -591,6 +591,11 @@ abstract class ContactsClient {
     /// Only contacts with this status.
     models.ContactStatusDto? status,
 
+    /// Only contacts whose email, first name, or last name contains this text, ignoring
+    /// case (`%` and `_` match themselves). Trimmed; blank is no filter; at most 100
+    /// characters.
+    String? q,
+
     /// 1-based page number (default 1).
     int? page,
 
@@ -611,6 +616,7 @@ abstract class ContactsClient {
         if (listId != null) "list_id": listId,
         if (tag != null) "tag": tag,
         if (status != null) "status": status.toJson(),
+        if (q != null) "q": q,
         if (page != null) "page": page,
         if (pageSize != null) "page_size": pageSize,
       },
@@ -675,9 +681,10 @@ abstract class ContactsClient {
   ///
   /// # Errors
   ///
-  /// 409 `contact_limit_exceeded` at the cap; 422 `validation_failed` with `field` (`email`,
-  /// `consent_source`, or the text value that holds a NUL character: `first_name`, `last_name`,
-  /// `fields`, `tags`, `locale`).
+  /// 409 `contact_limit_exceeded` at the cap, which `limit` holds; 422 `validation_failed` with
+  /// `field` (`email`, `consent_source`, the text value that holds a NUL character:
+  /// `first_name`, `last_name`, `fields`, `tags`, `locale`, or the merge value over 256
+  /// characters, with `max_length`: `first_name`, `last_name`, `fields`).
   @POST('/api/v1/contacts')
   @Headers({'Content-Type': 'application/json'})
   Future<ContactDto> createContact({
@@ -779,7 +786,8 @@ abstract class ContactsClient {
   /// `max_bytes`) for a declared length far beyond them; 422 `csv_invalid` (a mapped header
   /// missing, or not UTF-8) or `validation_failed` (not multipart, parts out of order, bad
   /// options, a NUL character in a `columns` name, or `Idempotency-Key` without
-  /// `Content-Length`). A row with a NUL character in any cell is reported as `row_malformed`.
+  /// `Content-Length`). A row with a NUL character in any cell is reported as `row_malformed`,
+  /// and one with a name or custom field over 256 characters as `field_too_long`.
   Future<ContactImportDto> importContacts({
     Map<String, Object?> extra = const {
       "openapi.security": [
@@ -1138,8 +1146,9 @@ abstract class ContactsClient {
   /// 403 `owner_only` when a delegate subscribes a contact the owner unsubscribed; 404 for an
   /// unknown contact; 409 `status_not_settable` (`bounced` or `complained`, or the address
   /// bounced or complained) or `suppressed` (subscribing an address that bounced, complained,
-  /// or opted out); 422 `validation_failed` (`field` is `consent_source` for a blank one, or the
-  /// text value that holds a NUL character).
+  /// or opted out); 422 `validation_failed` (`field` is `consent_source` for a blank one, the
+  /// text value that holds a NUL character, or the merge value over 256 characters, with
+  /// `max_length`: `first_name`, `last_name`, `fields`).
   @PATCH('/api/v1/contacts/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<ContactDto> updateContact({
@@ -1173,6 +1182,61 @@ abstract class ContactsClient {
     @Path('id') required String id,
     @Body() required UpdateContactRequest body,
   });
+
+  /// The lists one contact is in, by name. Needs `view`.
+  ///
+  /// # Errors
+  ///
+  /// 404 when the owner has no such contact.
+  Future<List<ContactListDto>> listListsOfContact({
+    Map<String, Object?> extra = const {
+      "openapi.security": [
+        {"oidc": []},
+      ],
+      "openapi.securitySchemes": {
+        "oidc": {
+          "type": "oauth2",
+          "flows": {
+            "authorizationCode": {
+              "scopes": {
+                "email": "Email address",
+                "offline_access": "Refresh tokens",
+                "openid": "OpenID Connect sign-in",
+                "profile": "Name and username",
+              },
+              "authorizationUrl": "https://idp.invalid/authorize",
+              "tokenUrl": "https://idp.invalid/token",
+            },
+          },
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// Contact ID
+    required String id,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(id))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/contacts/" + Uri.encodeComponent(id) + "/lists",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return (response.data as List<Object?>)
+        .map((item) => ContactListDto.fromJson(item as Map<String, Object?>))
+        .toList();
+  }
+
   Future<PageSuppressionDto> _listSuppressionsWithOptions({
     Map<String, Object?> extra = const {
       "openapi.security": [

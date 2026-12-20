@@ -2,6 +2,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'contact_import_rejection_code.dart';
+
 part 'contact_import_rejection_dto.g.dart';
 
 /// A row an import did not turn into a contact.
@@ -12,8 +14,7 @@ part 'contact_import_rejection_dto.g.dart';
 )
 class ContactImportRejectionDto {
   const ContactImportRejectionDto({
-    /// Why: `email_invalid`, `consent_missing`, `consent_at_invalid`, `row_malformed`,
-    /// `duplicate_in_file`, or `contact_limit_exceeded`.
+    /// Why the row was rejected.
     required this.code,
 
     /// The row's position in the file; the header is row 1.
@@ -24,10 +25,14 @@ class ContactImportRejectionDto {
   factory ContactImportRejectionDto.fromJson(Map<String, Object?> json) =>
       _$ContactImportRejectionDtoFromJson(json);
 
-  /// Why: `email_invalid`, `consent_missing`, `consent_at_invalid`, `row_malformed`,
-  /// `duplicate_in_file`, or `contact_limit_exceeded`.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String code;
+  /// Why the row was rejected.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: ContactImportRejectionDto._read_code,
+    toJson: ContactImportRejectionDto._write_code,
+  )
+  final ContactImportRejectionCode code;
 
   /// The row's position in the file; the header is row 1.
   @JsonKey(
@@ -46,6 +51,12 @@ class ContactImportRejectionDto {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
+
+  static ContactImportRejectionCode _read_code(Object? value) =>
+      ContactImportRejectionCode.fromJson(value);
+
+  static Object? _write_code(ContactImportRejectionCode value) =>
+      value.toJson();
 
   static int _read_row(Object? value) => _readJsonInteger(value);
 

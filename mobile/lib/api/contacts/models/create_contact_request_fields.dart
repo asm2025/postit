@@ -4,7 +4,8 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'create_contact_request_fields.g.dart';
 
-/// Custom merge fields.
+/// Custom merge fields. Each value, as the text a merge tag fills (a string as it is,
+/// anything else as JSON), is at most 256 characters.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,

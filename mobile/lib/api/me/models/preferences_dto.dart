@@ -15,6 +15,9 @@ part 'preferences_dto.g.dart';
 )
 class PreferencesDto {
   const PreferencesDto({
+    /// Whether the caller hid the dashboard's setup checklist.
+    required this.checklistDismissed,
+
     /// Whether comment notifications are emailed as a daily digest.
     required this.commentDigest,
 
@@ -23,6 +26,9 @@ class PreferencesDto {
 
     /// The language of the interface and of emails sent to the caller.
     required this.locale,
+
+    /// When the caller finished or skipped first-run setup; null until then. Never cleared.
+    this.setupCompletedAt,
 
     /// Whether the caller's AI prompts are kept with their generations, so the generation
     /// history shows them (for 30 days by default). Off unless the caller turns it on; a
@@ -41,6 +47,10 @@ class PreferencesDto {
   factory PreferencesDto.fromJson(Map<String, Object?> json) =>
       _$PreferencesDtoFromJson(json);
 
+  /// Whether the caller hid the dashboard's setup checklist.
+  @JsonKey(name: "checklist_dismissed", required: true, disallowNullValue: true)
+  final bool checklistDismissed;
+
   /// Whether comment notifications are emailed as a daily digest.
   @JsonKey(name: "comment_digest", required: true, disallowNullValue: true)
   final bool commentDigest;
@@ -58,6 +68,15 @@ class PreferencesDto {
   )
   final LocaleDto locale;
 
+  /// When the caller finished or skipped first-run setup; null until then. Never cleared.
+  @JsonKey(
+    name: "setup_completed_at",
+    includeIfNull: false,
+    fromJson: PreferencesDto._read_setupCompletedAt,
+    toJson: PreferencesDto._write_setupCompletedAt,
+  )
+  final DateTime? setupCompletedAt;
+
   /// Whether the caller's AI prompts are kept with their generations, so the generation
   /// history shows them (for 30 days by default). Off unless the caller turns it on; a
   /// delegate's generations follow the owner's choice.
@@ -74,9 +93,11 @@ class PreferencesDto {
   final String timezone;
 
   static const _knownKeys = <String>{
+    "checklist_dismissed",
     "comment_digest",
     "email_notifications",
     "locale",
+    "setup_completed_at",
     "store_ai_prompts",
     "switches",
     "timezone",
@@ -92,6 +113,12 @@ class PreferencesDto {
   static LocaleDto _read_locale(Object? value) => LocaleDto.fromJson(value);
 
   static Object? _write_locale(LocaleDto value) => value.toJson();
+
+  static DateTime? _read_setupCompletedAt(Object? value) =>
+      value == null ? null : DateTime.parse(value as String).toUtc();
+
+  static Object? _write_setupCompletedAt(DateTime? value) =>
+      value?.toUtc().toIso8601String();
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

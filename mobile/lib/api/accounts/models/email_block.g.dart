@@ -109,3 +109,23 @@ EmailDividerBlock _$EmailDividerBlockFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$EmailDividerBlockToJson(EmailDividerBlock instance) =>
     <String, dynamic>{};
+
+EmailHtmlBlock _$EmailHtmlBlockFromJson(Map<String, dynamic> json) {
+  $checkKeys(
+    json,
+    requiredKeys: const ['html'],
+    disallowNullValues: const ['html'],
+  );
+  return EmailHtmlBlock(
+    html: json['html'] as String,
+    additionalProperties:
+        EmailHtmlBlock._extras(json, 'additionalProperties') == null
+        ? const {}
+        : EmailHtmlBlock._readExtras(
+            EmailHtmlBlock._extras(json, 'additionalProperties'),
+          ),
+  );
+}
+
+Map<String, dynamic> _$EmailHtmlBlockToJson(EmailHtmlBlock instance) =>
+    <String, dynamic>{'html': instance.html};

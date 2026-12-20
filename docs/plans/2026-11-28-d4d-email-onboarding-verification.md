@@ -23,6 +23,11 @@ entry 2 below).
   and `web/src/api/schema.d.ts` are already current (`cargo xtask openapi --skip-dart` leaves no diff).
 - **Why an agent cannot do it:** it needs the pinned Flutter SDK, which is not on the agent's machine.
 - **Trigger:** before merging D4d (CI runs `--check` without `--skip-dart`).
+- **Resolved 2026-12-20:** the maintainer moved the Flutter pin to 3.50.1 (`mobile/pubspec.yaml`,
+  and with it CI, the README, `docs/deployment.md`, and `doctor`). `cargo xtask openapi` regenerated
+  `mobile/lib/api`, and `--check` then reported all three outputs current. The new required
+  `checklist_dismissed` preference broke one test helper (`test/helpers/fake_users.dart`), fixed;
+  `flutter analyze` is clean and `flutter test` passed (142 tests).
 
 ## 1. Run the D4d and D4 exit specs
 

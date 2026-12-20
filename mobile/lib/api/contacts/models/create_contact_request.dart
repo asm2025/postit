@@ -24,13 +24,14 @@ class CreateContactRequest {
     /// The address.
     required this.email,
 
-    /// Custom merge fields.
+    /// Custom merge fields. Each value, as the text a merge tag fills (a string as it is,
+    /// anything else as JSON), is at most 256 characters.
     this.fields,
 
-    /// Given name.
+    /// Given name, at most 256 characters.
     this.firstName,
 
-    /// Family name.
+    /// Family name, at most 256 characters.
     this.lastName,
 
     /// The contact's language.
@@ -60,15 +61,16 @@ class CreateContactRequest {
   @JsonKey(required: true, disallowNullValue: true)
   final String email;
 
-  /// Custom merge fields.
+  /// Custom merge fields. Each value, as the text a merge tag fills (a string as it is,
+  /// anything else as JSON), is at most 256 characters.
   @JsonKey(includeIfNull: false)
   final CreateContactRequestFields? fields;
 
-  /// Given name.
+  /// Given name, at most 256 characters.
   @JsonKey(name: "first_name", includeIfNull: false)
   final String? firstName;
 
-  /// Family name.
+  /// Family name, at most 256 characters.
   @JsonKey(name: "last_name", includeIfNull: false)
   final String? lastName;
 

@@ -104,4 +104,5 @@ PreferencesDto fakePreferences(String locale) => PreferencesDto(
   commentDigest: false,
   storeAiPrompts: false,
   switches: const [],
+  checklistDismissed: false,
 );

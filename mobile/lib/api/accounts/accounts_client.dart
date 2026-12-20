@@ -28,6 +28,8 @@ import 'models/credential_check_response.dart' show CredentialCheckResponse;
 import 'models/credentials_request.dart' show CredentialsRequest;
 import 'models/disconnect_response.dart' show DisconnectResponse;
 import 'models/dns_check_response.dart' show DnsCheckResponse;
+import 'models/email_preview_dto.dart' show EmailPreviewDto;
+import 'models/email_preview_request.dart' show EmailPreviewRequest;
 import 'models/o_auth_start_response.dart' show OAuthStartResponse;
 import 'models/options_schema.dart' show OptionsSchema;
 import 'models/page_account_dto.dart' show PageAccountDto;
@@ -1357,6 +1359,106 @@ abstract class AccountsClient {
     /// `unknown`.
     @Query('dkim_selector') String? dkimSelector,
   });
+  Future<EmailPreviewDto> _previewEmailWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.security": [
+        {"oidc": []},
+      ],
+      "openapi.securitySchemes": {
+        "oidc": {
+          "type": "oauth2",
+          "flows": {
+            "authorizationCode": {
+              "scopes": {
+                "email": "Email address",
+                "offline_access": "Refresh tokens",
+                "openid": "OpenID Connect sign-in",
+                "profile": "Name and username",
+              },
+              "authorizationUrl": "https://idp.invalid/authorize",
+              "tokenUrl": "https://idp.invalid/token",
+            },
+          },
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    required EmailPreviewRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/accounts/" + id.toString() + "/email-preview",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return EmailPreviewDto.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Renders an email document through the account's own renderer, as one recipient would get it,
+  /// with sample values for the merge fields (`first_name` "Alex", `last_name` "Rivera", every
+  /// other tag its fallback), no tracking, and the test unsubscribe link. Sends nothing and
+  /// touches no server, so it is not stopped by the live-publishing switch. Needs `edit` and an
+  /// account inside a delegate's limit. Limited per user by `rate_limit.email_previews`.
+  ///
+  /// `violations` holds every rule the document (with `options`, when sent) breaks, found by
+  /// the checks a test send runs; they do not stop the preview, so a document still being
+  /// written (no subject, no list chosen yet) previews with its violations listed. A missing
+  /// `options.lists` is `option_required` at `options.lists`.
+  ///
+  /// # Errors
+  ///
+  /// 422 `validation_failed` with its violations for a document the renderer refuses (a merge
+  /// tag that does not parse, an image that is not there), and for a disconnected account
+  /// (`reason` is `account_disconnected`); 409 `capability_unsupported` for an account that
+  /// cannot send to people, or `platform_disabled`;
+  /// 404 for a missing account, one outside a delegate's account limit, or a missing image.
+  @POST('/api/v1/accounts/{id}/email-preview')
+  @Headers({'Content-Type': 'application/json'})
+  Future<EmailPreviewDto> previewEmail({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.security": [
+        {"oidc": []},
+      ],
+      "openapi.securitySchemes": {
+        "oidc": {
+          "type": "oauth2",
+          "flows": {
+            "authorizationCode": {
+              "scopes": {
+                "email": "Email address",
+                "offline_access": "Refresh tokens",
+                "openid": "OpenID Connect sign-in",
+                "profile": "Name and username",
+              },
+              "authorizationUrl": "https://idp.invalid/authorize",
+              "tokenUrl": "https://idp.invalid/token",
+            },
+          },
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+
+    /// Account ID
+    @Path('id') required String id,
+    @Body() required EmailPreviewRequest body,
+  });
   Future<OptionsSchema> _getPublishOptionsWithOptions({
     Map<String, Object?> extra = const {
       "openapi.security": [
@@ -2279,6 +2381,52 @@ class _AccountsClientWithOptions extends _AccountsClient {
             options: options,
             id: id,
             dkimSelector: dkimSelector,
+          );
+  }
+
+  @override
+  Future<EmailPreviewDto> previewEmail({
+    Map<String, Object?> extra = const {
+      "openapi.security": [
+        {"oidc": []},
+      ],
+      "openapi.securitySchemes": {
+        "oidc": {
+          "type": "oauth2",
+          "flows": {
+            "authorizationCode": {
+              "scopes": {
+                "email": "Email address",
+                "offline_access": "Refresh tokens",
+                "openid": "OpenID Connect sign-in",
+                "profile": "Name and username",
+              },
+              "authorizationUrl": "https://idp.invalid/authorize",
+              "tokenUrl": "https://idp.invalid/token",
+            },
+          },
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    required EmailPreviewRequest body,
+  }) {
+    return options == null
+        ? super.previewEmail(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            body: body,
+          )
+        : _previewEmailWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            body: body,
           );
   }
 

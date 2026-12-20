@@ -2,7 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../ai/models/violation.dart';
+import '../../accounts/models/violation.dart';
 import '../../platforms/models/format_id.dart';
 
 part 'target_report_dto.g.dart';

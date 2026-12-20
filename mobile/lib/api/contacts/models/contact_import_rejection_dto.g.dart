@@ -15,7 +15,7 @@ ContactImportRejectionDto _$ContactImportRejectionDtoFromJson(
     disallowNullValues: const ['code', 'row'],
   );
   return ContactImportRejectionDto(
-    code: json['code'] as String,
+    code: ContactImportRejectionDto._read_code(json['code']),
     row: ContactImportRejectionDto._read_row(json['row']),
     additionalProperties:
         ContactImportRejectionDto._extras(json, 'additionalProperties') == null
@@ -29,6 +29,6 @@ ContactImportRejectionDto _$ContactImportRejectionDtoFromJson(
 Map<String, dynamic> _$ContactImportRejectionDtoToJson(
   ContactImportRejectionDto instance,
 ) => <String, dynamic>{
-  'code': instance.code,
+  'code': ?ContactImportRejectionDto._write_code(instance.code),
   'row': ?ContactImportRejectionDto._write_row(instance.row),
 };

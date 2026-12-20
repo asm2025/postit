@@ -2,10 +2,10 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../accounts/models/violation.dart';
 import 'ai_draft_dto.dart';
 import 'ai_usage_dto.dart';
 import 'message.dart';
-import 'violation.dart';
 
 part 'generation_dto.g.dart';
 

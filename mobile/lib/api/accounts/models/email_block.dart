@@ -5,6 +5,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'email_button_block_type.dart';
 import 'email_divider_block_type.dart';
 import 'email_heading_block_type.dart';
+import 'email_html_block_type.dart';
 import 'email_image_block_type.dart';
 import 'email_text_block_type.dart';
 import 'heading_level.dart';
@@ -26,12 +27,16 @@ sealed class EmailBlock {
         return EmailButtonBlock.fromJson(json);
       case "EmailDividerBlock":
         return EmailDividerBlock.fromJson(json);
+      case "EmailHtmlBlock":
+        return EmailHtmlBlock.fromJson(json);
       case "button":
         return EmailButtonBlock.fromJson(json);
       case "divider":
         return EmailDividerBlock.fromJson(json);
       case "heading":
         return EmailHeadingBlock.fromJson(json);
+      case "html":
+        return EmailHtmlBlock.fromJson(json);
       case "image":
         return EmailImageBlock.fromJson(json);
       case "text":
@@ -368,5 +373,63 @@ class EmailDividerBlock implements EmailBlock {
       ..._$EmailDividerBlockToJson(this),
     },
     "type": "divider",
+  };
+}
+
+/// Raw HTML pasted from another tool. The email agent sanitizes it (scripts, handlers,
+/// forms, frames, and unsafe links are removed) and refuses it over 100 KiB.
+@JsonSerializable(
+  explicitToJson: true,
+  includeIfNull: true,
+  disallowUnrecognizedKeys: false,
+)
+class EmailHtmlBlock implements EmailBlock {
+  const EmailHtmlBlock({
+    /// The HTML as written.
+    required this.html,
+    this.additionalProperties = const {},
+  });
+
+  factory EmailHtmlBlock.fromJson(Map<String, Object?> json) {
+    if (!json.containsKey("type") || json["type"] != "html") {
+      throw ArgumentError("Invalid discriminator: type");
+    }
+    return _$EmailHtmlBlockFromJson({
+      for (final entry in json.entries)
+        if (!const <String>{"type"}.contains(entry.key)) entry.key: entry.value,
+    });
+  }
+
+  /// The HTML as written.
+  @JsonKey(required: true, disallowNullValue: true)
+  final String html;
+
+  static const _knownKeys = <String>{"html", "type"};
+
+  @JsonKey(
+    readValue: EmailHtmlBlock._extras,
+    fromJson: EmailHtmlBlock._readExtras,
+    includeToJson: false,
+  )
+  final Map<String, Object?> additionalProperties;
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  EmailHtmlBlockType get type => EmailHtmlBlockType.html;
+
+  static Object? _extras(Map map, String _) => {
+    for (final entry in map.entries)
+      if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,
+  };
+
+  static Map<String, Object?> _readExtras(Object? value) =>
+      (value as Map<String, Object?>).map((key, item) => MapEntry(key, item));
+
+  Map<String, Object?> toJson() => {
+    ...{
+      for (final entry in additionalProperties.entries)
+        if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
+      ..._$EmailHtmlBlockToJson(this),
+    },
+    "type": "html",
   };
 }

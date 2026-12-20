@@ -16,6 +16,7 @@ ContactImportReportDto _$ContactImportReportDtoFromJson(
           (e) => ContactImportRejectionDto.fromJson(e as Map<String, dynamic>),
         )
         .toList(),
+    limit: ContactImportReportDto._read_limit(json['limit']),
     totals: ContactImportReportDto._read_totals(json['totals']),
     additionalProperties:
         ContactImportReportDto._extras(json, 'additionalProperties') == null
@@ -30,5 +31,6 @@ Map<String, dynamic> _$ContactImportReportDtoToJson(
   ContactImportReportDto instance,
 ) => <String, dynamic>{
   'entries': ?instance.entries?.map((e) => e.toJson()).toList(),
+  'limit': ?ContactImportReportDto._write_limit(instance.limit),
   'totals': ?ContactImportReportDto._write_totals(instance.totals),
 };

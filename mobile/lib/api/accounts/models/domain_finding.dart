@@ -2,6 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'domain_finding_code.dart';
 import 'domain_record.dart';
 import 'domain_status.dart';
 
@@ -15,7 +16,7 @@ part 'domain_finding.g.dart';
 )
 class DomainFinding {
   const DomainFinding({
-    /// A short fixed code naming the finding, such as `spf_missing`.
+    /// A fixed code naming the finding, such as `spf_missing`.
     required this.code,
 
     /// Which record.
@@ -29,9 +30,14 @@ class DomainFinding {
   factory DomainFinding.fromJson(Map<String, Object?> json) =>
       _$DomainFindingFromJson(json);
 
-  /// A short fixed code naming the finding, such as `spf_missing`.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String code;
+  /// A fixed code naming the finding, such as `spf_missing`.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: DomainFinding._read_code,
+    toJson: DomainFinding._write_code,
+  )
+  final DomainFindingCode code;
 
   /// Which record.
   @JsonKey(
@@ -59,6 +65,11 @@ class DomainFinding {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
+
+  static DomainFindingCode _read_code(Object? value) =>
+      DomainFindingCode.fromJson(value);
+
+  static Object? _write_code(DomainFindingCode value) => value.toJson();
 
   static DomainRecord _read_record(Object? value) =>
       DomainRecord.fromJson(value);

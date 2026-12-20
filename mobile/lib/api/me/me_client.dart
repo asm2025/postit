@@ -313,8 +313,8 @@ abstract class MeClient {
   ///
   /// # Errors
   ///
-  /// Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone or
-  /// an email switch on a kind that is never emailed.
+  /// Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone,
+  /// `setup_completed: false`, or an email switch on a kind that is never emailed.
   @PUT('/api/v1/me/preferences')
   @Headers({'Content-Type': 'application/json'})
   Future<PreferencesDto> putPreferences({

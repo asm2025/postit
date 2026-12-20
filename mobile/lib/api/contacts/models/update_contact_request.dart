@@ -21,13 +21,14 @@ class UpdateContactRequest {
     /// Where consent came from; cannot be blank.
     this.consentSource,
 
-    /// The custom merge fields, replacing the old ones.
+    /// The custom merge fields, replacing the old ones. Each value, as the text a merge tag
+    /// fills (a string as it is, anything else as JSON), is at most 256 characters.
     this.fields,
 
-    /// A new given name, or `null` to clear it.
+    /// A new given name of at most 256 characters, or `null` to clear it.
     this.firstName,
 
-    /// A new family name, or `null` to clear it.
+    /// A new family name of at most 256 characters, or `null` to clear it.
     this.lastName,
 
     /// A new language, or `null` to clear it.
@@ -54,15 +55,16 @@ class UpdateContactRequest {
   @JsonKey(name: "consent_source", includeIfNull: false)
   final String? consentSource;
 
-  /// The custom merge fields, replacing the old ones.
+  /// The custom merge fields, replacing the old ones. Each value, as the text a merge tag
+  /// fills (a string as it is, anything else as JSON), is at most 256 characters.
   @JsonKey(includeIfNull: false)
   final UpdateContactRequestFields? fields;
 
-  /// A new given name, or `null` to clear it.
+  /// A new given name of at most 256 characters, or `null` to clear it.
   @JsonKey(name: "first_name", includeIfNull: false)
   final String? firstName;
 
-  /// A new family name, or `null` to clear it.
+  /// A new family name of at most 256 characters, or `null` to clear it.
   @JsonKey(name: "last_name", includeIfNull: false)
   final String? lastName;
 
