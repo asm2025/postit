@@ -67,7 +67,7 @@ impl From<EndedReason> for EndedReasonDto {
     }
 }
 
-/// One side of a delegation: a user by ID, current name, status, and verified email.
+/// One side of a delegation: a user by ID, current name, status, and (for an owner) verified email.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct DelegationUserDto {
     /// User ID.
@@ -76,8 +76,8 @@ pub struct DelegationUserDto {
     pub display_name: String,
     /// The user's account status. A grant only works while both users are `active`.
     pub status: StatusDto,
-    /// The user's verified email; null when they have none. Clients show it to tell apart two
-    /// users with one name.
+    /// An owner's verified email, to tell apart two owners with one name; null when they have
+    /// none, and always null for a delegate (an owner never learns a delegate's address).
     pub email: Option<String>,
 }
 

@@ -84,11 +84,7 @@ function GrantedTab() {
       col.display({
         id: 'delegate',
         header: t('delegations:col.delegate'),
-        cell: ({ row: { original: d } }) => (
-          <bdi dir="auto" title={ownerTitle(d.delegate)}>
-            {d.delegate.display_name}
-          </bdi>
-        ),
+        cell: ({ row: { original: d } }) => <bdi dir="auto">{d.delegate.display_name}</bdi>,
       }),
       col.display({
         id: 'level',

@@ -59,13 +59,15 @@ async fn user(state: &AppState, id: UserId) -> Result<DelegationUserDto, ApiErro
 }
 
 fn dto(detail: &DelegationDetail) -> DelegationDto {
-    let party = |p: &DelegationParty| {
-        DelegationUserDto::new(p.id, p.display_name.clone(), p.status, p.email.clone())
+    let party = |p: &DelegationParty, email: Option<String>| {
+        DelegationUserDto::new(p.id, p.display_name.clone(), p.status, email)
     };
+    // Only the owner's email is shown (to tell apart owners with one name): an owner never
+    // learns a delegate's address beyond the one they typed to find them.
     DelegationDto::new(
         &detail.delegation,
-        party(&detail.owner),
-        party(&detail.delegate),
+        party(&detail.owner, detail.owner.email.clone()),
+        party(&detail.delegate, None),
     )
 }
 
@@ -109,7 +111,8 @@ pub async fn list(
                 view.delegation.delegate_id,
                 view.other_display_name,
                 view.other_status,
-                view.other_email,
+                // A delegate's email is never shown to the owner (see `dto`).
+                None,
             );
             DelegationDto::new(&view.delegation, owner.clone(), delegate)
         })

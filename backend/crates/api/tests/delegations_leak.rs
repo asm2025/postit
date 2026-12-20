@@ -110,8 +110,16 @@ async fn delegation_responses_leak_no_secrets(pool: PgPool) {
         .collect();
     outputs.push(("logs", log_text.as_str()));
     assert_no_leak(&[alice.as_str(), bob.as_str()], &outputs);
-    // A grant names each side's verified email, so two owners with one name can be told apart;
-    // the logs never carry an email.
+    // Only an owner's verified email is shown (to tell apart owners with one name): the owner's
+    // responses never carry the delegate's address, and the logs carry no email at all.
+    let owner_side: Vec<(&str, &str)> = outputs
+        .iter()
+        .copied()
+        .filter(|(label, _)| {
+            *label != "logs" && !label.contains("received") && !label.contains("workspaces")
+        })
+        .collect();
+    assert_no_leak(&["bob@postit.test"], &owner_side);
     assert_no_leak(
         &[
             "alice@postit.test",
