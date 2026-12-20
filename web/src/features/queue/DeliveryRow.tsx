@@ -32,9 +32,8 @@ export function DeliveryRow({
   zone: string | undefined
 }) {
   const { t } = useTranslation('queue')
-  const { dateTime, date } = useFormat()
-  const at = (iso: string) =>
-    zone ? date(iso, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }) : dateTime(iso)
+  const { dateTime, zoned } = useFormat()
+  const at = (iso: string) => (zone ? zoned(iso, zone) : dateTime(iso))
   const error = delivery.last_error
   const known = error !== undefined && error !== null && (KNOWN_CLASSES as readonly string[]).includes(error.class)
   const errorClass = known ? t(`errorClass.${error.class as (typeof KNOWN_CLASSES)[number]}`) : t('errorClass.unknown')

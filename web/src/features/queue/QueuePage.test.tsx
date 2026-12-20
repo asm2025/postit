@@ -1,7 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { accountFixture, API, delegatedWorkspaceFixture, ownWorkspaceFixture, platformFixture } from '@/test/fixtures'
+import {
+  accountFixture,
+  API,
+  delegatedWorkspaceFixture,
+  ownWorkspaceFixture,
+  platformFixture,
+  preferencesFixture,
+} from '@/test/fixtures'
 import { renderRouted } from '@/test/render'
 import { server } from '@/test/server'
 import { HistoryPage } from './HistoryPage'
@@ -85,6 +92,11 @@ describe('QueuePage', () => {
 
   it('shows the first line, the accounts, the time in the saved zone, and the status', async () => {
     mockJobs([job({ campaign_id: 'c1', account_ids: ['a1', 'a2'] })])
+    server.use(
+      http.get(`${API}/api/v1/me/preferences`, () =>
+        HttpResponse.json(preferencesFixture({ timezone: 'America/New_York' })),
+      ),
+    )
     renderRouted(routes, { route: '/queue' })
 
     const link = await screen.findByRole('link', { name: 'Spring sale starts' })
@@ -95,7 +107,8 @@ describe('QueuePage', () => {
     expect(within(row).getByText('Café')).toBeInTheDocument()
     expect(within(row).getByText('Scheduled')).toBeInTheDocument()
     expect(await within(row).findByText('Spring')).toBeInTheDocument()
-    expect(within(row).getByText(/Jun 1, 2036/)).toBeInTheDocument()
+    // The saved zone is named, so the time never reads as the browser's.
+    expect(await within(row).findByText('Jun 1, 2036, 5:30 AM EDT')).toBeInTheDocument()
   })
 
   it('shows "No text" for a post with no first line, and a test run badge', async () => {

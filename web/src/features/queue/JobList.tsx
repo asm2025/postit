@@ -34,7 +34,7 @@ function iso(local: string, zone: string | undefined): string | undefined {
  */
 export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode }) {
   const { t } = useTranslation(['queue', 'common', 'campaigns'])
-  const { date } = useFormat()
+  const { dateTime, zoned } = useFormat()
   const list = useListParams()
   const prefs = usePreferences()
   const platforms = usePlatforms()
@@ -102,8 +102,7 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
       col.display({
         id: 'when',
         header: t('queue:col.when'),
-        cell: ({ row: { original: j } }) =>
-          date(j.scheduled_at, { dateStyle: 'medium', timeStyle: 'short', ...(zone ? { timeZone: zone } : {}) }),
+        cell: ({ row: { original: j } }) => (zone ? zoned(j.scheduled_at, zone) : dateTime(j.scheduled_at)),
       }),
       col.display({
         id: 'status',
@@ -131,7 +130,7 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
         },
       }),
     ])
-  }, [t, date, zone, accounts.data, platforms.data, campaignOf])
+  }, [t, dateTime, zoned, zone, accounts.data, platforms.data, campaignOf])
 
   const title = t(`queue:${phase === 'open' ? 'queue' : 'history'}.title`)
   return (

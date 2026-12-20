@@ -36,7 +36,7 @@ import { useCancelJob, usePublishJob, useRescheduleJob } from './jobQueries'
 export function PublishJobPage() {
   const { t } = useTranslation(['queue', 'common'])
   const id = useParams().id ?? ''
-  const { dateTime, date } = useFormat()
+  const { dateTime, zoned } = useFormat()
   const clock = useClock()
   const access = useAccess()
   const canAct = access.atLeast('publish')
@@ -69,9 +69,7 @@ export function PublishJobPage() {
   }
   const { job: data, etag } = job.data
   const zone = prefs.data?.timezone
-  const when = zone
-    ? date(data.scheduled_at, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone })
-    : dateTime(data.scheduled_at)
+  const when = zone ? zoned(data.scheduled_at, zone) : dateTime(data.scheduled_at)
   const who = createdByLabel(data.created_by, {
     me: me.data?.id ?? null,
     ownerId: workspace.current?.owner.id ?? null,
