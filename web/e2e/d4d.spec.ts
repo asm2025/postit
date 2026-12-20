@@ -25,11 +25,13 @@ test.skip(
 // content security policy (which jsdom never applies), sends a test to herself, and publishes it live to the list.
 // The steps share the dev stack's state, so they run in order. The received mail is checked by eye in Papercut (see
 // the slice's verification file).
-test.describe.configure({ mode: 'serial' })
+// Each step signs in through Zitadel first, which alone can take most of the default 30 seconds.
+test.describe.configure({ mode: 'serial', timeout: 120_000 })
 
 // A per-run suffix keeps the names unique, so the spec can run again on the same database.
 const RUN = Date.now().toString(36)
-const ACCOUNT = `e2e-mailer-${RUN}`
+// An owner has at most one email sending method, so the account keeps one name and a later run reuses it.
+const ACCOUNT = 'e2e-mailer'
 const LIST = `e2e list ${RUN}`
 const PICTURE = `e2e-mail-picture-${RUN}.png`
 const SUBJECT = `E2E spring news ${RUN}`
@@ -49,10 +51,20 @@ test('the admin offers the email platform', async ({ browser }) => {
 
 test('the owner connects an email account and checks its sending domain', async ({ browser }) => {
   const owner = await signedIn(browser, OWNER, ownerPassword())
-  await connectEmail(owner, { name: ACCOUNT, address: `news-${RUN}@example.test` })
-
   await owner.goto('/accounts')
-  await owner.getByRole('link', { name: ACCOUNT }).click()
+  const connected = await owner
+    .getByRole('link', { name: ACCOUNT })
+    .first()
+    .waitFor({ timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!connected) {
+    await connectEmail(owner, { name: ACCOUNT, address: 'news@example.test' })
+    await owner.goto('/accounts')
+  }
+  await owner.getByRole('link', { name: ACCOUNT }).first().click()
   await expect(owner.getByRole('heading', { name: 'Sending domain' })).toBeVisible()
   await owner.getByRole('button', { name: 'Check my domain' }).click()
   // Whatever the lookups find, each of the three records gets a row with its status.

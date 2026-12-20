@@ -46,7 +46,15 @@ export function createQueryClient({
     }),
     defaultOptions: {
       queries: {
-        retry: retry ? (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2 : false,
+        // A server error is tried twice more; a rate-limited read waits as long as the server asks and
+        // tries again; any other client error is final.
+        retry: retry
+          ? (count, error) => count < 2 && (!(error instanceof ApiError) || error.status >= 500 || error.status === 429)
+          : false,
+        retryDelay: (count, error) =>
+          error instanceof ApiError && error.status === 429 && error.retryAfter !== undefined
+            ? error.retryAfter * 1000
+            : Math.min(1000 * 2 ** count, 30_000),
         refetchOnWindowFocus: false,
       },
       mutations: { retry: false },

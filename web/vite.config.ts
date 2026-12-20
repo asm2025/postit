@@ -23,6 +23,9 @@ export default defineConfig(({ command, mode }) => ({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   build: {
+    // The served CSP allows fonts only from the app (`font-src 'self'`), so a small font subset must
+    // ship as a file, never inlined as a `data:` URL. Other small assets keep Vite's default.
+    assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
     rolldownOptions: {
       output: {
         // Vendor code in stable groups: each stays under the 500 kB warning and keeps its

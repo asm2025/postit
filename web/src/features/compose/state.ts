@@ -160,11 +160,19 @@ function fromPost(post: PostDto, etag: string | null, generationId: string | nul
   }
 }
 
-/** JSON with sorted keys, so two equal values compare equal whatever order they were built in. */
+/**
+ * JSON with sorted keys, so two equal values compare equal whatever order they were built in. A key holding `null`
+ * counts as missing: the server leaves out an empty optional field (an email's `preheader`) that the client holds as
+ * `null`, and a saved post must not look changed because of it.
+ */
 function stable(value: unknown): string {
   return JSON.stringify(value, (_key, v: unknown) =>
     v && typeof v === 'object' && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      ? Object.fromEntries(
+          Object.entries(v as Record<string, unknown>)
+            .filter(([, x]) => x !== null)
+            .sort(([a], [b]) => a.localeCompare(b)),
+        )
       : v,
   )
 }

@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib'
-import { expect, type Browser, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { STACK } from '../playwright.config.ts'
 
 /** The two development users the specs sign in as; their passwords come from the dev stack's vault. */
@@ -22,9 +22,22 @@ export async function login(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: /next/i }).click()
 }
 
-/** A new browser with `email` signed in, ready on the shell. */
+/** The browser contexts `signedIn` opened, with the test that opened each. */
+const opened: { testId: string; context: BrowserContext }[] = []
+
+/**
+ * A new browser with `email` signed in, ready on the shell. The contexts an earlier test opened are closed first: left
+ * open, their pages keep polling as the same user and spend that user's API rate limit under the later tests.
+ */
 export async function signedIn(browser: Browser, email: string, password: string) {
-  const page = await (await browser.newContext(STACK)).newPage()
+  const { testId } = test.info()
+  for (const old of opened.filter((o) => o.testId !== testId)) {
+    opened.splice(opened.indexOf(old), 1)
+    await old.context.close()
+  }
+  const context = await browser.newContext(STACK)
+  opened.push({ testId, context })
+  const page = await context.newPage()
   await login(page, email, password)
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
   return page

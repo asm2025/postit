@@ -456,6 +456,24 @@ describe('composer state', () => {
     expect(afterOverride.etag).toBe('"v3-b"')
   })
 
+  it('an email saved without its empty preview text is clean', () => {
+    const email = { subject: 'Hi', language: 'en-US', blocks: [{ type: 'text', text: 'Hello' }] }
+    const state = run(loaded({ targets: ['a1'] }), {
+      type: 'setOverride',
+      account: 'a1',
+      override: { patch: { email: { ...email, preheader: null } }, options: {} },
+    } as Parameters<typeof reduce>[1])
+    const saved = reduce(state, {
+      type: 'savedStep',
+      // The server leaves the empty `preheader` out of its answer.
+      post: postFixture({ version: 2, targets: ['a1'], overrides: [serverOverride('a1', { email })] }),
+      etag: '"v2-a"',
+      part: { account: 'a1' },
+      generationId: null,
+    })
+    expect(isDirty(saved)).toBe(false)
+  })
+
   it('a first save that stops halfway continues with only what is left', () => {
     const typed = run(
       emptyState(),
