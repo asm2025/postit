@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { useCachedQuery } from '@/api/cachedQuery'
@@ -38,7 +39,7 @@ export function usePost(id: string | null) {
   return useQuery({
     queryKey: postKey(key, id),
     enabled: id !== null,
-    retry: false,
+    retry: retryRateLimited,
     // A post being edited is the user's working copy; it is re-read on demand, not behind their back.
     staleTime: Infinity,
     queryFn: async (): Promise<TaggedPost> => {
@@ -79,7 +80,7 @@ export function usePostElsewhere(
         // Keyed like the workspace data it is, so a switch drops it with the rest.
         queryKey: wsKey(w.own ? null : w.owner.id, 'postElsewhere', id),
         enabled: enabled && id !== null,
-        retry: false,
+        retry: retryRateLimited,
         // The answer is about another workspace, which can lose the post at any time: it is asked again on every
         // visit and dropped as soon as the page stops asking, never served from an earlier one.
         gcTime: 0,

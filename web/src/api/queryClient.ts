@@ -6,6 +6,13 @@ import { ApiError } from './errors'
 const RECHECK_ME = new Set(['account_pending', 'account_disabled', 'forbidden'])
 
 /**
+ * The `retry` of a query that must not try again on failure: it still waits out a rate limit (the client's
+ * `retryDelay` reads `Retry-After`) and tries again, twice at most, since a 429 says nothing about the data.
+ */
+export const retryRateLimited = (count: number, error: unknown) =>
+  count < 2 && error instanceof ApiError && error.status === 429
+
+/**
  * The app's query client (tests pass `retry: false`). `/me`'s own errors are left to the
  * gate; re-fetching `/me` from its own failure would loop. A `delegation_invalid` answer while a
  * workspace is active means that grant ended: `onDelegationInvalid` runs once per stored owner

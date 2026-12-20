@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { useCachedQuery } from '@/api/cachedQuery'
@@ -69,7 +70,7 @@ export function useAccount(id: string) {
   return useQuery({
     queryKey: accountKey(key, id),
     queryFn: () => unwrap(api.GET('/api/v1/accounts/{id}', { params: { path: { id } } })),
-    retry: false,
+    retry: retryRateLimited,
   })
 }
 

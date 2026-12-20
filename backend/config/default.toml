@@ -61,17 +61,21 @@ account_imports = "30days"
 check_interval = "5min"
 due_delivery_overdue_after = "5min"
 
+# Per IP: sign-in pages, `/auth/config`, and public links. A team behind one address shares it.
 [rate_limit.unauthenticated]
-rate_per_minute = 60
-burst = 20
+rate_per_minute = 240
+burst = 60
 
 [rate_limit.provisioning]
 rate_per_minute = 10
 burst = 5
 
+# Per user, every authenticated request. One page load of the app makes 15 to 30 requests (the composer one
+# per picture in the library), and a person may keep a few tabs open while two or three campaigns send, so
+# the bucket is sized for a busy person, not for an idle one: it only stops a runaway client or script.
 [rate_limit.authenticated]
-rate_per_minute = 300
-burst = 60
+rate_per_minute = 1800
+burst = 600
 
 # Pasted credentials and CSV imports call platforms on the user's behalf.
 [rate_limit.credential_checks]
@@ -104,15 +108,16 @@ rate_per_minute = 30
 burst = 10
 
 # Publishing actions (publish, validate, reschedule, cancel, retry, resolve) may call platforms.
+# The composer validates after each pause in typing, so this sits well above one person's pace.
 [rate_limit.publish_actions]
-rate_per_minute = 60
-burst = 20
+rate_per_minute = 240
+burst = 60
 
 # The email editor's live preview re-renders after each pause in typing; it opens no
 # connection and sends nothing, but it runs the renderer.
 [rate_limit.email_previews]
-rate_per_minute = 60
-burst = 20
+rate_per_minute = 240
+burst = 60
 
 [mail]
 transport = "smtp"

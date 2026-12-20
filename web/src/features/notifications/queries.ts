@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { unwrap } from '@/api/client'
@@ -40,7 +41,7 @@ export function useNotification(id: string | null) {
     queryKey: ['notifications', 'one', id],
     queryFn: () => unwrap(api.GET('/api/v1/notifications/{id}', { params: { path: { id: id ?? '' } } })),
     enabled: id !== null,
-    retry: false,
+    retry: retryRateLimited,
   })
 }
 

@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { useApi } from '@/api/ApiContext'
@@ -100,7 +101,7 @@ export function useAiModels(id: string | undefined, { enabled }: { enabled: bool
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     refetchOnMount: false,
-    retry: false,
+    retry: retryRateLimited,
     queryFn: () => unwrap(api.GET('/api/v1/ai/providers/{id}/models', { params: { path: { id: id ?? '' } } })),
   })
 }

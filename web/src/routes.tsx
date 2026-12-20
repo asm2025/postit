@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { SECTIONS, type TrailHandle } from '@/components/shell/crumbs'
 import { Shell } from '@/components/Shell'
+import { NotFoundPage } from '@/components/shell/NotFoundPage'
 import { CallbackPage } from '@/features/me/CallbackPage'
 import { Gate, RequireAdmin, RequireSession } from '@/features/me/Gate'
 import { LoginPage } from '@/features/me/LoginPage'
@@ -178,6 +179,8 @@ export const pageRoutes: RouteObject[] = [
       { path: 'jobs/:id', element: <JobDetailPage />, handle: { Trail: JobTrail } satisfies TrailHandle },
     ],
   },
+  // Last: any other address inside the shell names no page.
+  { path: '*', element: <NotFoundPage />, handle: { trail: [{ label: 'notFound.crumb' }] } satisfies TrailHandle },
 ]
 
 export function createRouter() {

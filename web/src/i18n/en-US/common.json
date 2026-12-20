@@ -143,14 +143,14 @@
     "next": "Next page"
   },
   "role": {
-    "admin": "admin",
-    "member": "member"
+    "admin": "Admin",
+    "member": "Member"
   },
   "status": {
-    "active": "active",
-    "pending": "pending",
-    "disabled": "disabled",
-    "deleting": "deleting"
+    "active": "Active",
+    "pending": "Pending",
+    "disabled": "Disabled",
+    "deleting": "Being deleted"
   },
   "brand": {
     "logo": "postit logo"
@@ -217,5 +217,11 @@
   "tagInput": {
     "remove": "Remove {{tag}}",
     "hint": "Press Enter to add"
+  },
+  "notFound": {
+    "crumb": "Page not found",
+    "title": "There is no page here",
+    "body": "The address may be mistyped, or the page may have moved.",
+    "home": "Go to Home"
   }
 }

@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap } from '@/api/client'
@@ -44,7 +45,7 @@ export function useConnectInfo(connectId: string | null) {
     queryKey: key('accounts', 'connect', connectId),
     queryFn: () => unwrap(api.GET('/api/v1/accounts/connect/{id}', { params: { path: { id: connectId ?? '' } } })),
     enabled: connectId !== null,
-    retry: false,
+    retry: retryRateLimited,
     staleTime: Infinity,
   })
 }

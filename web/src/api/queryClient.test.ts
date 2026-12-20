@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ApiError } from './errors'
-import { createQueryClient } from './queryClient'
+import { createQueryClient, retryRateLimited } from './queryClient'
 
 it('a rate-limited query waits for Retry-After and tries again', async () => {
   vi.useFakeTimers()
@@ -20,6 +20,13 @@ it('a rate-limited query waits for Retry-After and tries again', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('a query that opts out of retries still waits out a rate limit, and nothing else', () => {
+  expect(retryRateLimited(0, new ApiError(429, 'rate_limited', undefined, 1))).toBe(true)
+  expect(retryRateLimited(2, new ApiError(429, 'rate_limited', undefined, 1))).toBe(false)
+  expect(retryRateLimited(0, new ApiError(500, 'internal'))).toBe(false)
+  expect(retryRateLimited(0, new ApiError(404, 'not_found'))).toBe(false)
 })
 
 it('other client errors are not retried', async () => {

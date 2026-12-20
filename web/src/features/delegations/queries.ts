@@ -39,6 +39,7 @@ export function useUserLookup(email: string) {
     queryKey: ['users', 'lookup', email],
     queryFn: async () => (await unwrap(api.GET('/api/v1/users/lookup', { params: { query: { email } } }))).user ?? null,
     enabled: email !== '',
+    // The lookup bucket is slow on purpose: show its wait at once rather than sit through it.
     retry: false,
     staleTime: 30_000,
   })

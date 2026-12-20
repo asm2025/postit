@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { ensureOk, unwrap } from '@/api/client'
@@ -25,7 +26,7 @@ export function useMediaItem(id: string) {
   return useQuery({
     queryKey: key('media', 'one', id),
     queryFn: () => unwrap(api.GET('/api/v1/media/{id}', { params: { path: { id } } })),
-    retry: false,
+    retry: retryRateLimited,
   })
 }
 
@@ -37,7 +38,7 @@ export function useMediaItems(ids: readonly string[]): Media[] {
     queries: ids.map((id) => ({
       queryKey: key('media', 'one', id),
       queryFn: () => unwrap(api.GET('/api/v1/media/{id}', { params: { path: { id } } })),
-      retry: false,
+      retry: retryRateLimited,
     })),
   })
   return results.flatMap((r) => (r.data ? [r.data] : []))

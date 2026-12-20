@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useApi } from '@/api/ApiContext'
@@ -27,7 +28,7 @@ export function useContactImport(id: string | null) {
     queryKey: key('contacts', 'import', id),
     queryFn: () => unwrap(api.GET('/api/v1/contacts/imports/{id}', { params: { path: { id: id ?? '' } } })),
     enabled: id !== null,
-    retry: false,
+    retry: retryRateLimited,
   })
   const processing = query.data?.status === 'processing'
   const { refetch } = query

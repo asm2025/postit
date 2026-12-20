@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { unwrap } from '@/api/client'
@@ -21,7 +22,7 @@ export function useImport(id: string | null) {
     queryKey: key('accounts', 'import', id),
     queryFn: () => unwrap(api.GET('/api/v1/accounts/imports/{id}', { params: { path: { id: id ?? '' } } })),
     enabled: id !== null,
-    retry: false,
+    retry: retryRateLimited,
     refetchInterval: (query) => (query.state.data?.status === 'processing' ? POLL_MS : false),
   })
 }

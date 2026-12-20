@@ -1,3 +1,4 @@
+import { retryRateLimited } from '@/api/queryClient'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useApi } from '@/api/ApiContext'
@@ -59,7 +60,7 @@ export function usePublishJob(id: string) {
   const [startedAt] = useState(() => clock.now())
   const query = useQuery({
     queryKey: jobKey(key, id),
-    retry: false,
+    retry: retryRateLimited,
     staleTime: Infinity,
     queryFn: async (): Promise<TaggedJob> => {
       const { data, etag } = await unwrapWithEtag(api.GET('/api/v1/publish-jobs/{id}', { params: { path: { id } } }))
