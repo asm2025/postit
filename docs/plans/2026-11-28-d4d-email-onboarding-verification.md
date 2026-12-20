@@ -88,8 +88,8 @@ entry 2 below).
   query that turns retries off still waits out a 429 (except the slow delegate lookup, which shows its wait);
   `d4b.spec.ts` then passed 6 of 6. Also fixed: a catch-all route shows "There is no page here" with a way
   home; roles and statuses read "Admin", "Active", and so on; a grant that ended while the tab reloaded shows
-  the "access ended" notice. Two same-name owners need a product call, written up in
-  `2026-12-20-workspace-owner-disambiguation.md`. Still open here: `d4c.spec.ts` (needs an AI key).
+  the "access ended" notice. Two same-name owners are now told apart by the owner's
+  email (`2026-12-20-workspace-owner-disambiguation-done.md`, done 2026-12-21). Still open here: `d4c.spec.ts` (needs an AI key).
 
 ## 2. A campaign through Papercut, checked in its UI (from the web composer)
 

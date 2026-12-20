@@ -646,9 +646,10 @@ async fn delegate_lists_and_leaves_received_grant(pool: PgPool) {
 #[sqlx::test(migrations = "../data/migrations")]
 async fn workspaces_lists_own_first_then_received(pool: PgPool) {
     let app = TestApp::start(pool).await;
-    let (alice, alice_id) = active_user(&app, "alice").await;
+    // Alice's verified email is shown; Carol's is unverified, so it is not.
+    let (alice, alice_id) = active_user_with(&app, "alice", "alice@postit.test", true).await;
     let (bob, bob_id) = active_user(&app, "bob").await;
-    let (carol, carol_id) = active_user(&app, "carol").await;
+    let (carol, carol_id) = active_user_with(&app, "carol", "carol@postit.test", false).await;
     let (dave, _) = active_user(&app, "dave").await;
     let from_alice = id_of(
         &granted(
@@ -705,9 +706,11 @@ async fn workspaces_lists_own_first_then_received(pool: PgPool) {
     assert_eq!(list[1]["level"], "publish");
     assert_eq!(list[1]["all_accounts"], false);
     assert_eq!(list[1]["account_ids"], json!([]));
+    assert_eq!(list[1]["owner"]["email"], Value::Null);
 
     assert_eq!(list[2]["owner"]["id"], alice_id.to_string());
     assert_eq!(list[2]["owner"]["display_name"], "alice");
+    assert_eq!(list[2]["owner"]["email"], "alice@postit.test");
     assert_eq!(list[2]["delegation_id"], from_alice);
     assert_eq!(list[2]["level"], "view");
     assert_eq!(list[2]["all_accounts"], true);
@@ -743,8 +746,7 @@ async fn lookup_matches_exactly_and_hides_ambiguity(pool: PgPool) {
         assert_eq!(res.body["user"]["display_name"], "bob", "{query}");
         let keys: Vec<&String> = res.body["user"]
             .as_object()
-            .map(|o| o.keys().collect())
-            .unwrap_or_default();
+            .map_or_default(|o| o.keys().collect());
         assert_eq!(keys.len(), 2, "only id and display_name: {keys:?}");
     }
     for query in [

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { Button } from '@/components/ui/button'
 import { useWorkspace, type WorkspaceDto } from '@/workspace/context'
+import { ownerLabel } from '@/workspace/ownerLabel'
 
 /**
  * A post's link was opened in a workspace that does not hold it, and another workspace of the user's does: say
@@ -10,8 +11,11 @@ import { useWorkspace, type WorkspaceDto } from '@/workspace/context'
  */
 export function PostElsewhere({ workspace }: { workspace: WorkspaceDto }) {
   const { t } = useTranslation('compose')
-  const { switchTo } = useWorkspace()
-  const name = workspace.owner.display_name
+  const { switchTo, workspaces } = useWorkspace()
+  const name = ownerLabel(
+    workspace.owner,
+    workspaces.filter((w) => !w.own).map((w) => w.owner),
+  )
   return (
     <div className="flex flex-col items-start gap-3">
       <EmptyState>{workspace.own ? t('page.elsewhereOwn') : t('page.elsewhere', { name })}</EmptyState>

@@ -109,15 +109,16 @@ async fn delegation_responses_leak_no_secrets(pool: PgPool) {
         .map(|(l, b)| (l.as_str(), b.as_str()))
         .collect();
     outputs.push(("logs", log_text.as_str()));
+    assert_no_leak(&[alice.as_str(), bob.as_str()], &outputs);
+    // A grant names each side's verified email, so two owners with one name can be told apart;
+    // the logs never carry an email.
     assert_no_leak(
         &[
-            alice.as_str(),
-            bob.as_str(),
             "alice@postit.test",
             "bob@postit.test",
             "nobody@postit.test",
             "nobody%40postit.test",
         ],
-        &outputs,
+        &[("logs", log_text.as_str())],
     );
 }

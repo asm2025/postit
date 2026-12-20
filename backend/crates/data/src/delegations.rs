@@ -82,6 +82,8 @@ pub struct DelegationView {
     pub other_display_name: String,
     /// The other party's status.
     pub other_status: UserStatus,
+    /// The other party's email when it is verified; `None` otherwise.
+    pub other_email: Option<String>,
 }
 
 /// A grant to create in the scope owner's workspace.
@@ -171,6 +173,7 @@ struct ViewRow {
     updated_by: Option<Uuid>,
     other_display_name: String,
     other_status: String,
+    other_email: Option<String>,
 }
 
 impl TryFrom<ViewRow> for DelegationView {
@@ -198,6 +201,7 @@ impl TryFrom<ViewRow> for DelegationView {
             .try_into()?,
             other_display_name: row.other_display_name,
             other_status,
+            other_email: row.other_email,
         })
     }
 }
@@ -662,7 +666,8 @@ impl DelegationRepo {
                             WHERE a.delegation_id = d.id ORDER BY a.account_id) AS "account_ids!",
                       d.expires_at, d.ended_at, d.ended_reason, d.revoked_by,
                       d.created_at, d.updated_at, d.created_by, d.updated_by,
-                      u.display_name AS other_display_name, u.status AS other_status
+                      u.display_name AS other_display_name, u.status AS other_status,
+                      CASE WHEN u.email_verified THEN u.email::text END AS "other_email?"
                FROM delegations d
                JOIN users u ON u.id = d.delegate_id
                WHERE d.owner_id = $1
@@ -763,7 +768,8 @@ impl DelegationRepo {
                             WHERE a.delegation_id = d.id ORDER BY a.account_id) AS "account_ids!",
                       d.expires_at, d.ended_at, d.ended_reason, d.revoked_by,
                       d.created_at, d.updated_at, d.created_by, d.updated_by,
-                      u.display_name AS other_display_name, u.status AS other_status
+                      u.display_name AS other_display_name, u.status AS other_status,
+                      CASE WHEN u.email_verified THEN u.email::text END AS "other_email?"
                FROM delegations d
                JOIN users u ON u.id = d.owner_id
                WHERE d.delegate_id = $1 AND d.ended_at IS NULL

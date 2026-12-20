@@ -4,6 +4,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { OptionSelect, type Option } from '@/components/kit/OptionSelect'
 import { useWorkspace, type WorkspaceDto } from './context'
 import { hasUnsavedWork, setUnsavedWork } from './dirtyGuard'
+import { ownerLabel, ownerTitle } from './ownerLabel'
 
 const OWN = 'own'
 
@@ -16,9 +17,12 @@ export function WorkspaceSwitcher() {
   // Nothing to choose between.
   if (workspaces.length < 2) return null
 
+  // Two owners with one name are told apart by their emails.
+  const owners = workspaces.filter((w) => !w.own).map((w) => w.owner)
+  const name = (w: WorkspaceDto) => ownerLabel(w.owner, owners)
   const label = (w: WorkspaceDto): string => {
     if (w.own) return t('workspace.own')
-    const parts = [t('workspace.of', { name: w.owner.display_name })]
+    const parts = [t('workspace.of', { name: name(w) })]
     if (w.level) parts.push(t(`workspace.level.${w.level}`))
     if (w.all_accounts === false) parts.push(t('workspace.accounts', { count: w.account_ids?.length ?? 0 }))
     return parts.join(' · ')
@@ -27,7 +31,8 @@ export function WorkspaceSwitcher() {
   const options: Option[] = workspaces.map((w) => ({
     value: w.own ? OWN : w.owner.id,
     label: label(w),
-    short: w.own ? undefined : t('workspace.of', { name: w.owner.display_name }),
+    short: w.own ? undefined : t('workspace.of', { name: name(w) }),
+    title: w.own ? undefined : ownerTitle(w.owner),
   }))
   const change = (owner: string | null) => {
     if (hasUnsavedWork()) setAsking(owner)

@@ -14,6 +14,7 @@ DelegationUserDto _$DelegationUserDtoFromJson(Map<String, dynamic> json) {
   );
   return DelegationUserDto(
     displayName: json['display_name'] as String,
+    email: json['email'] as String?,
     id: json['id'] as String,
     status: DelegationUserDto._read_status(json['status']),
     additionalProperties:
@@ -28,6 +29,7 @@ DelegationUserDto _$DelegationUserDtoFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$DelegationUserDtoToJson(DelegationUserDto instance) =>
     <String, dynamic>{
       'display_name': instance.displayName,
+      'email': ?instance.email,
       'id': instance.id,
       'status': ?DelegationUserDto._write_status(instance.status),
     };

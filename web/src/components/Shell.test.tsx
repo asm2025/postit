@@ -224,6 +224,43 @@ it('switcher shows only whose workspace it is, with the full label as tooltip', 
   expect(option).toHaveClass('whitespace-normal', 'break-words')
 })
 
+it('two owners with one name are told apart by email, and every owner shows their email on hover', async () => {
+  mock('member')
+  const twin = '00000000-0000-7000-8000-0000000000f2'
+  const sameName = [
+    ownWorkspaceFixture(),
+    delegatedWorkspaceFixture(OLIVE, {
+      level: 'edit',
+      owner: { id: OLIVE, display_name: 'Sam Lee', status: 'active', email: 'sam@shop.test' },
+    }),
+    delegatedWorkspaceFixture(twin, {
+      level: 'view',
+      owner: { id: twin, display_name: 'sam lee', status: 'active', email: 'sam@cafe.test' },
+    }),
+    delegatedWorkspaceFixture(LIMITED, {
+      owner: { id: LIMITED, display_name: 'Lena Limited', status: 'active', email: 'lena@example.test' },
+    }),
+  ]
+  renderApp(null, { routes: app(), actAs: OLIVE, workspaces: sameName })
+  const trigger = await screen.findByRole('combobox', { name: 'Workspace' })
+  expect(trigger).toHaveTextContent(/^Sam Lee \(sam@shop\.test\)'s workspace$/)
+  expect(trigger).toHaveAttribute('title', "Sam Lee (sam@shop.test)'s workspace · Can edit\nsam@shop.test")
+  const banner = (await screen.findByText(/You are working in/)).closest<HTMLElement>('[role="status"]')
+  expect(banner).toHaveTextContent("You are working in Sam Lee (sam@shop.test)'s workspace (Can edit)")
+
+  await userEvent.click(trigger)
+  const list = await screen.findByRole('listbox')
+  expect(within(list).getByRole('option', { name: "sam lee (sam@cafe.test)'s workspace · View only" })).toHaveAttribute(
+    'title',
+    'sam@cafe.test',
+  )
+  // A unique name stays short; its email is only the hover text.
+  expect(within(list).getByRole('option', { name: /^Lena Limited's workspace/ })).toHaveAttribute(
+    'title',
+    'lena@example.test',
+  )
+})
+
 it('has no switcher when the user has only their own workspace', async () => {
   mock('member')
   renderApp(null, { routes: app() })

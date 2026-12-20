@@ -3773,10 +3773,15 @@ export interface components {
             /** @description The other party's display name. */
             party_name: string;
         };
-        /** @description One side of a delegation: a user by ID, current name, and status. */
+        /** @description One side of a delegation: a user by ID, current name, status, and verified email. */
         DelegationUserDto: {
             /** @description The user's current name. */
             display_name: string;
+            /**
+             * @description The user's verified email; null when they have none. Clients show it to tell apart two
+             *     users with one name.
+             */
+            email?: string | null;
             /**
              * Format: uuid
              * @description User ID.

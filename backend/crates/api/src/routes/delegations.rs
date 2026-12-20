@@ -54,12 +54,14 @@ async fn user(state: &AppState, id: UserId) -> Result<DelegationUserDto, ApiErro
         record.id,
         record.display_name,
         record.status,
+        record.email.filter(|_| record.email_verified),
     ))
 }
 
 fn dto(detail: &DelegationDetail) -> DelegationDto {
-    let party =
-        |p: &DelegationParty| DelegationUserDto::new(p.id, p.display_name.clone(), p.status);
+    let party = |p: &DelegationParty| {
+        DelegationUserDto::new(p.id, p.display_name.clone(), p.status, p.email.clone())
+    };
     DelegationDto::new(
         &detail.delegation,
         party(&detail.owner),
@@ -107,6 +109,7 @@ pub async fn list(
                 view.delegation.delegate_id,
                 view.other_display_name,
                 view.other_status,
+                view.other_email,
             );
             DelegationDto::new(&view.delegation, owner.clone(), delegate)
         })
@@ -231,6 +234,7 @@ pub async fn list_received(
                 view.delegation.owner_id,
                 view.other_display_name,
                 view.other_status,
+                view.other_email,
             );
             DelegationDto::new(&view.delegation, owner, delegate.clone())
         })

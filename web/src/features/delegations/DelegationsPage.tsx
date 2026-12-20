@@ -13,6 +13,7 @@ import { isolate } from '@/i18n/bidi'
 import { useFormat } from '@/i18n/useFormat'
 import { useListParams } from '@/lib/listParams'
 import { useWorkspace } from '@/workspace/context'
+import { ownerLabel, ownerTitle } from '@/workspace/ownerLabel'
 import { useAccess } from '@/workspace/useAccess'
 import { GrantDialog } from './GrantDialog'
 import { useGranted, useLeave, useReceived, type Delegation } from './queries'
@@ -83,7 +84,11 @@ function GrantedTab() {
       col.display({
         id: 'delegate',
         header: t('delegations:col.delegate'),
-        cell: ({ row: { original: d } }) => <bdi dir="auto">{d.delegate.display_name}</bdi>,
+        cell: ({ row: { original: d } }) => (
+          <bdi dir="auto" title={ownerTitle(d.delegate)}>
+            {d.delegate.display_name}
+          </bdi>
+        ),
       }),
       col.display({
         id: 'level',
@@ -168,6 +173,8 @@ function ReceivedTab() {
   const { actAs, switchTo } = useWorkspace()
   const cell = useColumns()
   const [leaving, setLeaving] = useState<Delegation | null>(null)
+  // Two owners with one name are told apart by their emails.
+  const owners = useMemo(() => (received.data?.data ?? []).map((d) => d.owner), [received.data])
 
   const columns = useMemo(() => {
     const col = columnHelper<Delegation>()
@@ -175,7 +182,11 @@ function ReceivedTab() {
       col.display({
         id: 'owner',
         header: t('delegations:col.owner'),
-        cell: ({ row: { original: d } }) => <bdi dir="auto">{d.owner.display_name}</bdi>,
+        cell: ({ row: { original: d } }) => (
+          <bdi dir="auto" title={ownerTitle(d.owner)}>
+            {ownerLabel(d.owner, owners)}
+          </bdi>
+        ),
       }),
       col.display({
         id: 'level',
@@ -201,7 +212,7 @@ function ReceivedTab() {
               variant="outline"
               size="sm"
               disabled={actAs === d.owner.id}
-              aria-label={t('delegations:open', { name: d.owner.display_name })}
+              aria-label={t('delegations:open', { name: ownerLabel(d.owner, owners) })}
               onClick={() => {
                 switchTo(d.owner.id)
               }}
@@ -211,7 +222,7 @@ function ReceivedTab() {
             <Button
               variant="outline"
               size="sm"
-              aria-label={t('delegations:leave.button', { name: d.owner.display_name })}
+              aria-label={t('delegations:leave.button', { name: ownerLabel(d.owner, owners) })}
               onClick={() => {
                 setLeaving(d)
               }}
@@ -223,7 +234,7 @@ function ReceivedTab() {
       }),
     ])
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, actAs, switchTo, cell.level, cell.accounts, cell.expiry])
+  }, [t, actAs, switchTo, owners, cell.level, cell.accounts, cell.expiry])
 
   return (
     <section className="flex flex-col gap-4">
@@ -240,7 +251,9 @@ function ReceivedTab() {
       <ConfirmDialog
         open={leaving !== null}
         title={t('delegations:leave.title')}
-        description={leaving ? t('delegations:leave.confirm', { name: isolate(leaving.owner.display_name) }) : ''}
+        description={
+          leaving ? t('delegations:leave.confirm', { name: isolate(ownerLabel(leaving.owner, owners)) }) : ''
+        }
         confirmLabel={t('delegations:leave.label')}
         destructive
         busy={leave.isPending}

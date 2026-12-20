@@ -28132,7 +28132,7 @@
       },
       "DelegationUserDto": {
         "type": "object",
-        "description": "One side of a delegation: a user by ID, current name, and status.",
+        "description": "One side of a delegation: a user by ID, current name, status, and verified email.",
         "required": [
           "id",
           "display_name",
@@ -28142,6 +28142,13 @@
           "display_name": {
             "type": "string",
             "description": "The user's current name."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user's verified email; null when they have none. Clients show it to tell apart two\nusers with one name."
           },
           "id": {
             "type": "string",

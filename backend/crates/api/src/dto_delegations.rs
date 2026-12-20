@@ -67,7 +67,7 @@ impl From<EndedReason> for EndedReasonDto {
     }
 }
 
-/// One side of a delegation: a user by ID, current name, and status.
+/// One side of a delegation: a user by ID, current name, status, and verified email.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct DelegationUserDto {
     /// User ID.
@@ -76,16 +76,25 @@ pub struct DelegationUserDto {
     pub display_name: String,
     /// The user's account status. A grant only works while both users are `active`.
     pub status: StatusDto,
+    /// The user's verified email; null when they have none. Clients show it to tell apart two
+    /// users with one name.
+    pub email: Option<String>,
 }
 
 impl DelegationUserDto {
-    /// The user `id` named `display_name` with `status`.
+    /// The user `id` named `display_name` with `status` and verified `email`.
     #[must_use]
-    pub fn new(id: postit_core::UserId, display_name: String, status: UserStatus) -> Self {
+    pub fn new(
+        id: postit_core::UserId,
+        display_name: String,
+        status: UserStatus,
+        email: Option<String>,
+    ) -> Self {
         Self {
             id: id.as_uuid(),
             display_name,
             status: status.into(),
+            email,
         }
     }
 }
@@ -233,6 +242,7 @@ impl From<Workspace> for WorkspaceDto {
             workspace.owner_id,
             workspace.owner_display_name,
             UserStatus::Active,
+            workspace.owner_email,
         );
         match workspace.access {
             None => Self {

@@ -143,6 +143,8 @@ pub struct Workspace {
     pub owner_id: UserId,
     /// The owner's display name.
     pub owner_display_name: String,
+    /// The owner's email when it is verified, to tell apart owners with one name.
+    pub owner_email: Option<String>,
     /// The grant, level, and account limit the user acts under; `None` for their own.
     pub access: Option<(DelegationId, Level, AccountLimit)>,
 }
@@ -156,6 +158,8 @@ pub struct DelegationParty {
     pub display_name: String,
     /// Their status.
     pub status: UserStatus,
+    /// Their email when it is verified.
+    pub email: Option<String>,
 }
 
 impl DelegationParty {
@@ -164,6 +168,7 @@ impl DelegationParty {
             id: record.id,
             display_name: record.display_name,
             status: record.status,
+            email: record.email.filter(|_| record.email_verified),
         }
     }
 }
@@ -491,6 +496,7 @@ impl DelegationService {
         let mut workspaces = vec![Workspace {
             owner_id: user,
             owner_display_name: own.display_name,
+            owner_email: own.email.filter(|_| own.email_verified),
             access: None,
         }];
         // One unpaged query: a delegate's received grants are a small set, and paging with
@@ -503,6 +509,7 @@ impl DelegationService {
                 .map(|v| Workspace {
                     owner_id: v.delegation.owner_id,
                     owner_display_name: v.other_display_name,
+                    owner_email: v.other_email,
                     access: Some((v.delegation.id, v.delegation.level, v.delegation.accounts)),
                 }),
         );

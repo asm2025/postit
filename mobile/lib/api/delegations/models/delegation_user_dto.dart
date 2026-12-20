@@ -6,7 +6,7 @@ import 'status_dto.dart';
 
 part 'delegation_user_dto.g.dart';
 
-/// One side of a delegation: a user by ID, current name, and status.
+/// One side of a delegation: a user by ID, current name, status, and verified email.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -16,6 +16,10 @@ class DelegationUserDto {
   const DelegationUserDto({
     /// The user's current name.
     required this.displayName,
+
+    /// The user's verified email; null when they have none. Clients show it to tell apart two
+    /// users with one name.
+    this.email,
 
     /// User ID.
     required this.id,
@@ -32,6 +36,11 @@ class DelegationUserDto {
   @JsonKey(name: "display_name", required: true, disallowNullValue: true)
   final String displayName;
 
+  /// The user's verified email; null when they have none. Clients show it to tell apart two
+  /// users with one name.
+  @JsonKey(includeIfNull: false)
+  final String? email;
+
   /// User ID.
   @JsonKey(required: true, disallowNullValue: true)
   final String id;
@@ -45,7 +54,7 @@ class DelegationUserDto {
   )
   final StatusDto status;
 
-  static const _knownKeys = <String>{"display_name", "id", "status"};
+  static const _knownKeys = <String>{"display_name", "email", "id", "status"};
 
   @JsonKey(
     readValue: DelegationUserDto._extras,

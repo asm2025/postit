@@ -2,11 +2,12 @@ import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useWorkspace } from './context'
+import { ownerLabel, ownerTitle } from './ownerLabel'
 
 /** Under the header while the tab works in someone else's workspace, and why it left one. */
 export function WorkspaceBanner() {
   const { t } = useTranslation()
-  const { current, switchTo, endedNotice, clearEndedNotice } = useWorkspace()
+  const { current, workspaces, switchTo, endedNotice, clearEndedNotice } = useWorkspace()
   const delegated = current && !current.own
   if (!delegated && !endedNotice) return null
   return (
@@ -29,9 +30,12 @@ export function WorkspaceBanner() {
           role="status"
           className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-raised px-4 py-2 text-sm"
         >
-          <span className="flex-1">
+          <span className="flex-1" title={ownerTitle(current.owner)}>
             {t('workspace.banner', {
-              name: current.owner.display_name,
+              name: ownerLabel(
+                current.owner,
+                workspaces.filter((w) => !w.own).map((w) => w.owner),
+              ),
               level: t(`workspace.level.${current.level ?? 'view'}`),
             })}
           </span>

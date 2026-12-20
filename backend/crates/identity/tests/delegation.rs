@@ -754,7 +754,8 @@ async fn workspaces_lists_own_then_received_hiding_inactive_owners(pool: PgPool)
     let me = active(&pool, "Me").await;
     let svc = service(&pool, now);
 
-    let a = active(&pool, "Alpha").await;
+    // Alpha's verified email is shown, to tell apart owners with one name; Bravo has none.
+    let a = user(&pool, "Alpha", "active", Some("alpha@example.com")).await;
     let ga = granted(&svc, a, request(me, Level::Edit)).await;
     let b = active(&pool, "Bravo").await;
     let b1 = account(&pool, b).await;
@@ -789,6 +790,7 @@ async fn workspaces_lists_own_then_received_hiding_inactive_owners(pool: PgPool)
         Workspace {
             owner_id: me,
             owner_display_name: "Me".to_string(),
+            owner_email: None,
             access: None,
         }
     );
@@ -800,11 +802,13 @@ async fn workspaces_lists_own_then_received_hiding_inactive_owners(pool: PgPool)
             Workspace {
                 owner_id: a,
                 owner_display_name: "Alpha".to_string(),
+                owner_email: Some("alpha@example.com".to_string()),
                 access: Some((ga.id, Level::Edit, AccountLimit::All)),
             },
             Workspace {
                 owner_id: b,
                 owner_display_name: "Bravo".to_string(),
+                owner_email: None,
                 access: Some((gb.id, Level::View, AccountLimit::only([b1]))),
             },
         ]

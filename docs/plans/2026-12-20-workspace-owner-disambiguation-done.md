@@ -37,3 +37,17 @@ What tells two same-name owners apart:
 ## Trigger
 
 Before D6 (the mobile workspace switcher has the same gap), or earlier when the maintainer decides the option.
+
+## Done 2026-12-21
+
+The maintainer chose option 1 and suggested the email as hover text. Both are in:
+
+- `DelegationUserDto.email` is the user's verified email (null otherwise), on both sides of a grant and on every
+  workspace owner (`postit-data` views select it, `postit-identity` carries it, the `me/workspaces` API test checks
+  a verified and an unverified owner). The delegation leak test still keeps emails out of the logs.
+- `web/src/workspace/ownerLabel.ts`: `ownerLabel` adds the email after the name only when another owner has the same
+  name (case and spaces ignored); `ownerTitle` is the hover text. The switcher (label, narrow label, trigger and
+  option tooltips), the banner, the delegations page's received tab (owner cell, Open and Leave labels, leave
+  confirmation), the delegate cell on the given tab, and the composer's "That post is in …'s workspace" use them.
+- Tests: `ownerLabel.test.ts`, and `Shell.test.tsx` renders two same-name owners plus a unique one.
+- The mobile client is regenerated; its switcher (D6) should call the same rule.

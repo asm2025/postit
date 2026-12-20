@@ -7,6 +7,8 @@ export interface Option {
   dir?: 'ltr'
   /** With `fill`, the shorter text the trigger shows when this option is selected. */
   short?: string
+  /** Hover text for the option and, with `fill`, for the trigger while it is selected (an owner's email). */
+  title?: string
 }
 
 interface Props {
@@ -45,7 +47,8 @@ export function OptionSelect({
   fill = false,
 }: Props) {
   const selected = fill ? options.find((o) => o.value === value) : undefined
-  const title = fill ? (selected?.label ?? (value ? undefined : anyLabel)) : undefined
+  const label = selected ? [selected.label, selected.title].filter(Boolean).join('\n') : undefined
+  const title = fill ? (label ?? (value ? undefined : anyLabel)) : undefined
   return (
     <Select
       value={value || (anyLabel ? ANY : undefined)}
@@ -64,7 +67,13 @@ export function OptionSelect({
           </SelectItem>
         )}
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value} dir={o.dir} className={fill ? FILL_ITEM : undefined}>
+          <SelectItem
+            key={o.value}
+            value={o.value}
+            dir={o.dir}
+            title={o.title}
+            className={fill ? FILL_ITEM : undefined}
+          >
             {o.label}
           </SelectItem>
         ))}
