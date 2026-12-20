@@ -2,6 +2,9 @@ import i18next from 'i18next'
 import type { SchemaFieldSpec } from '@/components/kit/schema'
 import { agentText } from '@/i18n/agentText'
 
+/** The import's own limit on the `display_name` column (`DISPLAY_NAME_MAX` in `postit-oauth`'s import). */
+const DISPLAY_NAME_MAX = 100
+
 /** The kind of value a field takes, in words, for the "it should be …" of a wrong-kind message. */
 const expected = (kind: 'text' | 'integer' | 'choice' | 'boolean' | 'datetime'): string =>
   i18next.t(`accounts:importExpected.${kind}`)
@@ -16,6 +19,8 @@ export function violationParams(
   spec: SchemaFieldSpec | undefined,
 ): Record<string, string | number> {
   const out: Record<string, string | number> = {}
+  // The one column every platform takes beside its credentials, checked by the import itself.
+  if (!spec && named === 'display_name') return { name: i18next.t('accounts:importDisplayName'), max: DISPLAY_NAME_MAX }
   if (spec) out.name = agentText(spec.label)
   else if (named) out.name = named
   if (!spec) return out

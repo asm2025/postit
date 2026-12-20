@@ -39,9 +39,19 @@ function shownCounts(importDto: AccountImport): Map<Shown, number> {
 
 const translate = i18next.t.bind(i18next) as (key: string, params?: object) => string
 
-/** A violation code in words: the shared catalog first, then the one code only an import raises. */
-function violationText(code: string, params: object): string {
-  if (i18next.exists(`violations:${code}`)) return translate(`violations:${code}`, params)
+/**
+ * A violation code in words: the shared catalog first, then the one code only an import raises. A limit the schema
+ * does not state (the server's own caps) has no number to show, so its message says it without one, never a raw
+ * placeholder.
+ */
+function violationText(code: string, params: Record<string, string | number>): string {
+  const named = { ...params, name: 'name' in params ? params.name : translate('accounts:importThisField') }
+  if (i18next.exists(`violations:${code}`)) {
+    const text = translate(`violations:${code}`, named)
+    if (!text.includes('{{')) return text
+    if (i18next.exists(`accounts:importUnstated.${code}`)) return translate(`accounts:importUnstated.${code}`, named)
+    return translate('accounts:importInvalid', named)
+  }
   return code === 'malformed_row' ? translate('accounts:importMalformed') : code
 }
 

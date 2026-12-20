@@ -505,6 +505,20 @@ describe('a row that a field limit rejected', () => {
     renderApp(<ImportPage />, { route: `/?import=${ID}` })
     expect(await screen.findByText('mystery is required.')).toBeInTheDocument()
   })
+
+  it('names the display name column and its limit', async () => {
+    mock({ get: () => rejected('option_too_long', 'display_name') })
+    renderApp(<ImportPage />, { route: `/?import=${ID}` })
+    expect(await screen.findByText('Display name can be at most 100 characters.')).toBeInTheDocument()
+  })
+
+  it('a limit the schema does not state is said without a number, never a placeholder', async () => {
+    mock({ get: () => rejected('option_too_long', 'mystery') })
+    renderApp(<ImportPage />, { route: `/?import=${ID}` })
+    const table = await screen.findByRole('table', { name: 'Report' })
+    expect(within(table).getByText('mystery is too long.')).toBeInTheDocument()
+    expect(table.textContent).not.toContain('{{')
+  })
 })
 
 describe('connecting after a check', () => {

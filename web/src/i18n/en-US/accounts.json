@@ -143,6 +143,13 @@
     }
   },
   "importMalformed": "This row does not have the same number of columns as the header.",
+  "importDisplayName": "Display name",
+  "importThisField": "This value",
+  "importInvalid": "{{name}} is not valid.",
+  "importUnstated": {
+    "option_too_long": "{{name}} is too long.",
+    "option_too_short": "{{name}} is too short."
+  },
   "importExpected": {
     "text": "text",
     "integer": "a whole number",
