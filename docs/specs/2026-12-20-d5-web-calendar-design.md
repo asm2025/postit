@@ -57,7 +57,7 @@ The user chose 1. The roadmap section gets an "As built (D5)" note recording thi
 
 - **Month:** the 6-week grid around the month (42 days, under the 62-day cap), in one request.
 - **Week:** 7 days.
-- **Agenda:** today plus the next 30 days, with **Show more** fetching the next 30. Each 30-day chunk is its own request and its own cache entry, because a single growing range would pass the 62-day cap on the second click.
+- **Agenda:** 30 days starting today (today and the next 29), with **Show more** fetching the next 30. Each 30-day chunk is its own request and its own cache entry, because a single growing range would pass the 62-day cap on the second click.
 - The first day of the week comes from `Intl.Locale(...).getWeekInfo()` (or `weekInfo`), falling back to Sunday for `en-US`. Today's locale is English only.
 - URL state: `?view=month|week|agenda&date=YYYY-MM-DD&campaign=<id>`. Previous, next, and Today move `date`: a month in the month view (to the first of that month), 7 days in the week view, and 30 days in the agenda. The default is month view on today. Reload and the back button keep the view.
 - The toolbar names the period shown: the month and year in the month view ("December 2026"), the first and last day in the week view, and the first and last loaded day in the agenda, all through `Intl`.
@@ -69,7 +69,7 @@ The user chose 1. The roadmap section gets an "As built (D5)" note recording thi
 - Each item shows the local time, `text_head` (in `<bdi dir="auto">`; empty shows the queue's "No text"), and the platform badges of its `account_ids` from the accounts query.
 - The color stripe is `campaign_color` when set, else a tone per `JobStatus`. Status tones come from one map shared with the queue badges. Hollow items are reserved for E1 occurrences.
 - Finished and failed jobs stay visible but muted.
-- A month cell shows at most 3 items, then a "+N more" control. That control opens a popover listing the day, with the same items, drag, and Move.
+- A month cell shows at most 3 items, then a "+N more" control. That control opens a popover listing the day, with the same items and **Move to…** but no drag: the popover covers the cells a drag would drop on.
 - Every item holds a link to `/publish-jobs/:id`. Its accessible name is the time, the text, and the status. When the item can move, two buttons sit beside the link, never inside it: a drag handle and an actions menu with **Move to…**. Dragging starts from the handle only, so the link keeps its role and a click on it always opens the job.
 
 ### Access
@@ -78,7 +78,7 @@ Drag and **Move to…** appear only on a `scheduled` item, and only when the cal
 
 ### Drag and drop
 
-- A drop target is a day cell (month) or a day column (week). A day before today in the zone is not a target. Neither is today, when the item's time of day has already passed there.
+- A drop target is a day cell (month) or a day column (week). A day before today in the zone is not a target. Neither is today, when the item's time of day has already passed there; that cutoff is the instant the move would send, resolved in the zone, so a DST change that day cannot shift it.
 - The new time is the target day at the item's own wall-clock time in the zone. It is sent as `at: { local, zone }`, so the server resolves daylight saving time, with `If-Match: item.etag`.
 - **Optimistic move:** the item shows on the new day at once, marked as pending. The pending position is drawn from the move mutations in flight, not written into the query cache. So a refetch during the move cannot pull it back, two moves at once cannot undo each other, and every cached range that shows either day agrees. A failed move ends its mutation, and the item is back where the server has it, with nothing to restore.
 - How each answer is handled:
@@ -89,7 +89,8 @@ Drag and **Move to…** appear only on a `scheduled` item, and only when the cal
   - **Other 422s and 403 `account_not_in_scope`:** roll back and show the message.
   - **Network error:** roll back and show the message.
 - Every message shows as a line in a `role="status"` region, as on the job page. The web client has no toasts.
-- dnd-kit's keyboard sensor gives keyboard drag from the handle: space lifts and drops, escape cancels, and enter does not lift. Its default step is 25 px, so a custom coordinate getter moves the item a whole day: left and right go to the next droppable day in that direction (mirrored in right-to-left), and up and down move a week in the month view. Screen-reader announcements are written with i18n.
+- Each drop reads its own result from the promise of `mutateAsync`. Callbacks passed to `mutate` fire only for the latest call on the hook, so with two drops in flight the first one's message would be lost.
+- dnd-kit's keyboard sensor gives keyboard drag from the handle: space lifts and drops, escape cancels, and enter does not lift. Its default step is 25 px, so a custom coordinate getter moves the item a whole day: left and right go to the next droppable day in that direction (mirrored in right-to-left), and up and down move a week in the month view and do nothing in the week view. Screen-reader announcements are written with i18n.
 
 ### Move to…
 
@@ -102,7 +103,8 @@ A **Calendar** nav item goes after Queue, with the lucide `CalendarDays` icon. T
 ## Tests
 
 - **Component, per view, in both directions:**
-  - Correct placement around zone midnight, with the browser in another zone.
+  - Correct placement around zone midnight, with the browser in another zone (the tests set `TZ` themselves rather than rely on the machine's zone).
+  - The 60 s refresh fires while visible and not while hidden.
   - A DST-change week.
   - Week start.
   - "+N more".
@@ -112,7 +114,7 @@ A **Calendar** nav item goes after Queue, with the lucide `CalendarDays` icon. T
 - **Drag:**
   - Success with a held count.
   - Rollback on `409`, `412`, `422` ambiguous (the dialog opens), and network error.
-  - Two moves at once, where the first fails: the second stays.
+  - Two moves at once, where the first fails: the second stays, and each reports its own result.
   - A past day refuses the drop.
   - Keyboard drag.
 - **Screenshots:** Playwright `toHaveScreenshot` of the month view in left-to-right and right-to-left, in the opt-in E2E spec. The repo has no DOM-snapshot practice, and jsdom does no layout, so a component test checks only that the views use logical classes.

@@ -31,7 +31,8 @@
 - **ETags are opaque on the client.** Send back exactly what the server gave; never build one from a version.
 - **Calendar range:** `[from, to)`, at most 62 days, enforced by the server.
 - **Kit rules:** pages build from `src/components/kit/`. `kitGuard.test.ts` forbids a raw `<table>` or `<select>` in a page. There are no "Back to …" links; the calendar is top level, so it gets no `handle`.
-- **Agenda span:** today plus 30 days; **Show more** adds 30 more. Each 30-day chunk is its own request and cache entry: one growing range would pass the 62-day cap on the second click.
+- **Browser zone in tests:** vitest runs in the machine's zone, which is not UTC on every machine. Every calendar and zone test file sets `process.env.TZ = 'America/Los_Angeles'` in `beforeAll` (Node honors it at runtime, on Windows too) and restores it in `afterAll`, so the browser zone always differs from the preference zones the tests use.
+- **Agenda span:** 30 days starting today (today and the next 29); **Show more** adds 30 more. Each 30-day chunk is its own request and cache entry: one growing range would pass the 62-day cap on the second click.
 - **Month cell:** at most 3 items, then "+N more".
 - **Refresh:** stale time 30 s, a 60 s refresh while visible, and refetch on focus.
 - **Direction:** every view is tested with `document.documentElement.dir` set to `'ltr'` and to `'rtl'` (the `describe.each` pattern in `ScheduleInput.test.tsx`).
@@ -97,9 +98,9 @@
 - [ ] **Step 2: Run them and see them fail.** Run `cargo test -p postit-api --test publishing calendar_item_etag`. Expected: FAIL, because `items[0]["etag"]` is null.
 - [ ] **Step 3: Implement.**
   - Add `pub version: i64` to `CalendarJob` and select `j.version` in the query (`i64::from(row.version)`).
-  - In `crate::preconditions`, add `pub fn tag(self) -> String { format!("\"v{}\"", self.0) }` with a doc comment, and make `header_value` call `HeaderValue::from_str(&self.tag())`, keeping its fallback. The format then has one owner.
+  - In `crate::preconditions`, add `pub fn tag(self) -> String { format!("\"v{}\"", self.0) }` with a doc comment, and make `header_value` call `HeaderValue::from_str(&self.tag())`, keeping its fallback. `check_if_match` builds its `bare` comparison from `current.tag()` too, and `of_body` keeps only its `-{hash}` suffix logic. The format then has one owner.
   - In the DTO, add `/// The job's entity tag; send it as If-Match to reschedule from the calendar. pub etag: String`, set from `ETag(job.version).tag()`.
-- [ ] **Step 4: Refresh the sqlx offline cache.** Run `./db.sh prepare` (needs the dev Postgres). Expected: `backend/.sqlx/` changes for the calendar query only.
+- [ ] **Step 4: Refresh the sqlx offline cache.** Run `./db.sh prepare` from Git Bash, or its twin `./db.ps1 prepare` from PowerShell (needs the dev Postgres). Expected: `backend/.sqlx/` changes for the calendar query only.
 - [ ] **Step 5: Run them and see them pass.** Run `cargo test -p postit-api --test publishing calendar`. Expected: every calendar test passes, the existing ones included.
 - [ ] **Step 6: Regenerate the clients.** Run `cargo xtask openapi`, then `cargo xtask openapi --check`. Expected: `openapi.json`, `schema.d.ts`, and `mobile/lib/api/` change; the check passes.
 - [ ] **Step 7: Gates.** Run `cargo fmt --check` and `cargo clippy --workspace --all-targets --all-features -- -D warnings`. Expected: clean.
@@ -227,6 +228,7 @@ type MoveResult =
   - The mutation has `mutationKey: key('publishJobs', 'calendar', 'move')`. It never writes to the query cache, so there are no snapshots and no rollback.
   - `onSettled` returns `qc.invalidateQueries({ queryKey: key('publishJobs') })`. TanStack keeps the mutation pending until that promise settles, so after a 200 the item stays on its new day until the refetch shows it there, and after a refusal it returns to the day the server has.
   - The mutation never throws to the caller: errors are mapped to a result.
+  - Callers read each drop's result from `mutateAsync(vars).then(show)`, never from callbacks passed to `mutate(vars, { onSuccess })`: TanStack Query fires those only for the latest call on the hook, so with two drops in flight the first one's message would be lost.
   - `usePendingMoves(): Map<string, { item: CalendarItem; scheduledAt: string }>`: `useMutationState` over that mutation key with `status: 'pending'`, keyed by `job_id`; `scheduledAt` is the ISO instant of `moveToDay(...)`, through `scheduleInstant`.
   - `applyPending(items: CalendarItem[], pending, from: string, to: string): { item: CalendarItem; pending: boolean }[]`: drops every item whose job is pending, then adds each pending item, with its new `scheduled_at`, whose new time falls in `[from, to)`. The views draw only its output, so every range agrees on where a moving item is.
 
@@ -242,6 +244,8 @@ type MoveResult =
   - `ambiguous time asks for a time`: a 422 with a `schedule_time_ambiguous` violation gives `{ kind: 'pickTime' }` carrying that violation, and the item is back on its old day.
   - `reports held deliveries`: a 200 with `{ moved: ['d1'], failed: ['d2', 'd3'] }` gives `{ kind: 'moved', held: 2 }`.
   - `ignores unknown kinds`: a response item with `kind: 'occurrence'` is not returned by `useCalendarRanges`.
+  - `refreshes every 60 s while visible`: advancing the test clock by 60 s sends one more calendar request; with `document.hidden` stubbed to `true`, advancing it again sends none.
+  - `two concurrent moves each report their own result`: two `mutateAsync` calls, the first answered 409 and the second 200, resolve to `{ kind: 'started' }` and `{ kind: 'moved', held: 0 }` respectively.
 - [ ] **Step 2: Run them and see them fail.** Run `pnpm exec vitest run src/features/calendar/queries.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement as specified above.**
 - [ ] **Step 4: Run them and see them pass.** Run `pnpm exec vitest run src/features/calendar/queries.test.tsx src/features/queue`. The queue tests cover the `WsKey` import change. Expected: PASS.
@@ -257,14 +261,15 @@ type MoveResult =
 - Modify: `web/src/components/Shell.test.tsx`: the expected nav list gains `['Calendar', '/calendar']` after Queue
 
 **Interfaces:**
-- Consumes: Tasks 2 to 4, `usePreferences`, `useAllAccounts`, `usePlatforms`, `PlatformBadge`, `useCampaigns`, `OptionSelect`, `useFormat`, and `useCanActOnJob`.
+- Consumes: Tasks 2 to 4, `usePreferences`, `useAllAccounts`, `usePlatforms`, `PlatformBadge`, `useCampaigns({ includeArchived: true, page: 1, pageSize: 100 })` (as `JobList` calls it), `OptionSelect`, `useFormat`, and `useCanActOnJob`.
 - Produces:
   - `CalendarItem` props: `{ item: CalendarItem; zone: string; pending?: boolean; handle?: ReactNode; onMove?: () => void }`. The item is a `div` row whose children are siblings, never nested in each other:
     - the `handle` slot, which Task 6 fills with the drag handle (empty in this task);
     - a `Link` to `/publish-jobs/${item.job_id}`, whose accessible name is `"{time}, {text}, {status}"`, with `text_head` in `<bdi dir="auto">` and `queue:noText` when the text is empty;
-    - when `onMove` is set, an actions menu button (`aria-label` from `item.actions`) from the kit's dropdown menu, holding **Move to…**.
+    - when `onMove` is set, an actions menu button (`aria-label` from `item.actions`) built on `@/components/ui/dropdown-menu`, holding **Move to…**.
 
     Its border-start color is `campaign_color` (an inline style) or `jobStatusTone(status)`. `published`, `canceled`, `failed`, and `partial` are muted. `pending` dims the row and sets `aria-busy`.
+  - `DayMore` is a popover on `@/components/ui/popover` listing the day's items with **Move to…** but no drag handle: the popover sits in a portal over the cells a drag would drop on, so dragging starts only from items in the grid.
   - `DayCell` slot props, used by Task 6: each view renders days through `renderDay(ymd: Ymd, items: { item: CalendarItem; pending: boolean }[]): ReactNode`, so Task 6 can wrap cells in droppables without touching the views. Every day cell carries `data-day={ymd}`.
   - The page draws `applyPending(items, usePendingMoves(), from, to)` (Task 4), never the raw query items.
   - URL state through `useSearchParams`:
@@ -289,7 +294,7 @@ type MoveResult =
   - `zone`: "Times in {{zone}}"
   - `campaign.all`: "All campaigns"
   - `campaign.none`: "No campaign"
-  - `more`: "+{{count}} more"
+  - `more`: "+{{count}} more" (one key, as `queue:reschedule.held` does; the text reads the same in every English plural form)
   - `showMore`: "Show more"
   - `empty`: "Nothing scheduled in these days."
   - `move.menu`: "Move to…"
@@ -297,10 +302,10 @@ type MoveResult =
 
   Task 6 adds its own keys.
 
-- [ ] **Step 1: Write the failing tests** in `CalendarPage.test.tsx`, wrapped in `describe.each(['ltr', 'rtl'])`. Use preferences `timezone: 'Asia/Tokyo'`, the browser zone left at the test default (UTC), and a test clock at `2026-12-20T03:00:00Z`.
+- [ ] **Step 1: Write the failing tests** in `CalendarPage.test.tsx`, wrapped in `describe.each(['ltr', 'rtl'])`. Use preferences `timezone: 'Asia/Tokyo'`, the browser zone set to `America/Los_Angeles` (see Global Constraints), and a test clock at `2026-12-20T03:00:00Z`.
   - `month view places a 23:30 Tokyo job on its Tokyo day`: a job at `2026-12-20T14:30:00Z` sits in the cell labeled for December 20, not 21.
   - `month view asks for the 6-week grid`: the calendar request's `from` is `2026-11-28T15:00:00.000Z` (Tokyo midnight of Nov 29) and its `to` is `2027-01-09T15:00:00.000Z`.
-  - `a crowded day shows three and "+N more"`: 5 jobs on one day show 3 links and a "+2 more" button. The button opens `DayMore`, which lists all 5.
+  - `a crowded day shows three and "+N more"`: 5 jobs on one day show 3 links and a "+2 more" button. The button opens `DayMore`, which lists all 5, each with its actions menu and none with a drag handle.
   - `week view lists the week in time order`.
   - `agenda view shows 30 days and Show more fetches the next 30`.
   - `campaign filter narrows items`: choosing "No campaign" hides items that have `campaign_id`.
@@ -330,16 +335,16 @@ type MoveResult =
   - `CalendarDnd({ view, zone, todayYmd, nowMs, onDrop, children })`. `onDrop` has the signature `(item: CalendarItem, target: Ymd) => void`. The component wraps `DndContext` with:
     - `PointerSensor` (activation distance 6 px);
     - `KeyboardSensor` with `keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] }`. The default also starts on Enter, which would block keyboard users from opening a job;
-    - `coordinateGetter: dayCoordinates(view)`. The default moves 25 px per arrow press, which does not leave a 100 px cell. `dayCoordinates` reads `context.droppableRects` and the enabled `context.droppableContainers` and returns coordinates that center the collision rect on the target cell. ArrowLeft and ArrowRight pick the nearest enabled cell in that screen direction on the same row, so right-to-left mirrors with no special case because its rects are mirrored. In the month view, ArrowUp and ArrowDown pick the cell in the same column one row up or down. Any other key returns `undefined`, so dnd-kit applies its default;
+    - `coordinateGetter: dayCoordinates(view)`. The default moves 25 px per arrow press, which does not leave a 100 px cell. `dayCoordinates` reads `context.droppableRects` and the enabled `context.droppableContainers` and returns coordinates that center the collision rect on the target cell. ArrowLeft and ArrowRight pick the nearest enabled cell in that screen direction on the same row, so right-to-left mirrors with no special case because its rects are mirrored. In the month view, ArrowUp and ArrowDown pick the cell in the same column one row up or down; in the week view they return `currentCoordinates`, so they do nothing rather than take dnd-kit's 25 px default step. Any other key returns `undefined`;
     - i18n `accessibility.announcements` and `screenReaderInstructions`.
   - `DragHandle({ item })`: a kit icon button (`GripVertical`, `aria-label` from `drag.handle`) that uses `useDraggable`'s `setActivatorNodeRef`, `listeners`, and `attributes`. The draggable's `setNodeRef` goes on the item row, so it moves as a whole. Only the handle gets the listeners and `role="button"`, so the item's link stays a link and a click on it always opens the job. Task 5's `handle` slot takes it.
   - `DroppableDay({ ymd, children })`.
-  - `canDropOn(item, target, todayYmd, zone, nowMs): boolean`. It is false for a day before `todayYmd`, false for `target === todayYmd` when `startOfDay(target) + time-of-day of the item` is at or before `nowMs`, and false when `target` is the item's own day.
+  - `canDropOn(item, target, todayYmd, zone, nowMs): boolean`. It is false for a day before `todayYmd`, false for `target === todayYmd` when `scheduleInstant(moveToDay(item.scheduled_at, zone, target))` is at or before `nowMs` (the same path the move takes, so a DST change that day cannot shift the cutoff by an hour), and false when `target` is the item's own day.
 - Rules:
   - Drag and **Move to…** apply only to `status === 'scheduled'` items, and only when `useCanActOnJob()` is true. The agenda view gets **Move to…** but no handle and no droppables.
   - A pending item has no handle until its move settles.
   - A rejected target is not a drop target (`useDroppable({ disabled })`), and an invalid drop does nothing.
-- Result handling: a message region (`role="status"`, the same markup as the job page's lines) shows one line per result. Copy, in `calendar.json` (exact):
+- Result handling: `onDrop` calls `move.mutateAsync(...)` and shows the result from its promise (Task 4), one line per drop. A message region (`role="status"`, the same markup as the job page's lines) shows one line per result. Copy, in `calendar.json` (exact):
   - `moved`: "Moved to {{day}}."
   - `held`: reuse `queue:reschedule.held`
   - `started`: "This post already started or was canceled, so it stayed where it was."
@@ -364,6 +369,8 @@ type MoveResult =
   - `an ambiguous time opens Move to… on that day`: the dialog is open, its input shows the dropped day, and the two offset buttons show.
   - `held deliveries are reported`.
   - `past days are not drop targets`: dragging onto yesterday sends no request.
+  - `today is not a target once the item's time has passed there`: with the clock after the item's wall time today, dragging it onto today sends no request.
+  - `arrow up and down do nothing in the week view`: `{ArrowDown}` then `{Space}` sends no request.
   - `view and limited publish delegates get no drag handle and no Move to…`
   - `the agenda has Move to… but no drag handle`
   - `finished items are not draggable`
