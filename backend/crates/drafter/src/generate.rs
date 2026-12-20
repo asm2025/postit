@@ -326,8 +326,7 @@ fn video_shown(asset: &MediaAsset, wanted: u32, cut: Option<VideoContext>) -> (S
         format!(" of about {} seconds", ms.saturating_add(500) / 1000)
     });
     let shown: Vec<Part> = cut
-        .map(|c| c.frames)
-        .unwrap_or_default()
+        .map_or_default(|c| c.frames)
         .into_iter()
         .take(wanted as usize)
         .map(|f| Part::Image { jpeg: f.jpeg })

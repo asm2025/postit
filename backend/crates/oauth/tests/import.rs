@@ -404,7 +404,7 @@ async fn connected_elsewhere_row(pool: PgPool) {
 
     let report = rows(&import);
     assert_eq!(report[0].status, ImportStatus::ConnectedElsewhere);
-    assert!(report[0].account_ids.is_empty());
+    assert_eq!(report[0].account_ids, [] as [postit_core::AccountId; 0]);
     assert_eq!(count(&pool, "connected_accounts").await, 1);
 }
 

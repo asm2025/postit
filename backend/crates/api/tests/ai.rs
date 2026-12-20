@@ -534,7 +534,7 @@ mod with_ai {
             "21 targets",
         );
         let violations = res.body["violations"].as_array().unwrap();
-        assert!(!violations.is_empty());
+        assert_ne!(violations.len(), 0);
         assert_eq!(violations[0]["path"], "targets");
         assert_eq!(provider.chat_calls(), 0);
 

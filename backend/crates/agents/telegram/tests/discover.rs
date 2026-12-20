@@ -68,7 +68,10 @@ async fn removed_then_lost_chat_is_not_offered() {
     bot.bot().await;
     bot.ok("getUpdates", json!([added.clone(), left.clone()]))
         .await;
-    assert!(verify(&bot, None).await.unwrap().accounts.is_empty());
+    assert_eq!(
+        verify(&bot, None).await.unwrap().accounts,
+        [] as [postit_core::DiscoveredAccount; 0]
+    );
 
     let bot = Bot::start().await;
     bot.bot().await;
@@ -118,7 +121,10 @@ async fn peek_conflict_falls_back_to_named_chats() {
     assert_eq!(found.accounts[0].remote_id, "-1003");
 
     // With nothing named, nothing is found, and that is not an error.
-    assert!(verify(&bot, None).await.unwrap().accounts.is_empty());
+    assert_eq!(
+        verify(&bot, None).await.unwrap().accounts,
+        [] as [postit_core::DiscoveredAccount; 0]
+    );
 }
 
 #[tokio::test]

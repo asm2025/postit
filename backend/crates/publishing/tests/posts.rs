@@ -244,7 +244,10 @@ async fn put_override_bumps_version(pool: PgPool) {
         )
         .await
         .unwrap();
-    assert!(removed.overrides.is_empty());
+    assert_eq!(
+        removed.overrides,
+        [] as [postit_data::posts::PostOverrideRow; 0]
+    );
     assert!(removed.post.version > after.post.version);
 }
 
@@ -259,7 +262,10 @@ async fn last_published_reports_newest_live_delivery(pool: PgPool) {
     // A dry run is not live history.
     let dry = published_post(&f, true).await;
     let dry_view = f.service.posts().get(&f.env.scope, dry).await.unwrap();
-    assert!(dry_view.last_published.is_empty());
+    assert_eq!(
+        dry_view.last_published,
+        [] as [postit_data::posts::LastPublished; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

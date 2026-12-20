@@ -229,8 +229,7 @@ async fn page(State(provider): Shared, Query(request): Query<Authorize>) -> Resp
     let scope = request
         .scope
         .as_deref()
-        .map(|s| format!(" It asks for: <strong>{}</strong>.", escape(s)))
-        .unwrap_or_default();
+        .map_or_default(|s| format!(" It asks for: <strong>{}</strong>.", escape(s)));
     let fields = [
         hidden("response_type", request.response_type.as_deref()),
         hidden("client_id", request.client_id.as_deref()),

@@ -715,8 +715,8 @@ mod tests {
             at: now() - Duration::seconds(secs),
             native: false,
         };
-        assert!(run(&d, &v, &[], at(59)).is_empty());
-        assert!(run(&d, &v, &[], at(60)).is_empty());
+        assert_eq!(run(&d, &v, &[], at(59)).len(), 0);
+        assert_eq!(run(&d, &v, &[], at(60)).len(), 0);
         assert_eq!(
             codes(&run(&d, &v, &[], at(61))),
             vec![ViolationCode::ScheduleInPast]
@@ -741,8 +741,8 @@ mod tests {
             at: now() + Duration::seconds(secs),
             native: true,
         };
-        assert!(run(&d, &v, &[], at(600)).is_empty());
-        assert!(run(&d, &v, &[], at(3600)).is_empty());
+        assert_eq!(run(&d, &v, &[], at(600)).len(), 0);
+        assert_eq!(run(&d, &v, &[], at(3600)).len(), 0);
         let early = run(&d, &v, &[], at(599));
         assert_eq!(
             codes(&early),
@@ -762,7 +762,7 @@ mod tests {
             at: now() + Duration::seconds(5),
             native: true,
         };
-        assert!(run(&standard(), &v, &[], schedule).is_empty());
+        assert_eq!(run(&standard(), &v, &[], schedule).len(), 0);
     }
 
     #[test]
@@ -850,7 +850,7 @@ mod tests {
             remote_comment_id: None,
             url: None,
         });
-        assert!(run(&standard(), &v, &[], Schedule::Now).is_empty());
+        assert_eq!(run(&standard(), &v, &[], Schedule::Now).len(), 0);
     }
 
     #[test]

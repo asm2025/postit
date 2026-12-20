@@ -95,7 +95,7 @@ async fn steps_stop_at_the_next_checkpoint_and_resume_from_the_ref() {
     let stopped = mock.publish(request(None), &progress).await;
     assert_eq!(stopped, Err(AgentError::Canceled));
     assert_eq!(script.chunk_uploads(), 1);
-    assert!(script.posts().is_empty());
+    assert_eq!(script.posts(), [] as [postit_agent_mock::MockPost; 0]);
 
     let resumed = mock
         .publish(request(Some("chunks:1")), &Recorder::default())

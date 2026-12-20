@@ -308,7 +308,10 @@ async fn mapped_header_missing_answers_csv_invalid(pool: PgPool) {
             .await,
         Err(ContactError::CsvInvalid)
     ));
-    assert!(import_rows(&pool, scope.owner).await.is_empty());
+    assert_eq!(
+        import_rows(&pool, scope.owner).await,
+        [] as [(std::string::String, i64); 0]
+    );
     assert_eq!(queued_jobs(&pool).await, 0);
 }
 
@@ -323,7 +326,10 @@ async fn attestation_required(pool: PgPool) {
             .await,
         Err(ContactError::AttestationRequired)
     ));
-    assert!(import_rows(&pool, scope.owner).await.is_empty());
+    assert_eq!(
+        import_rows(&pool, scope.owner).await,
+        [] as [(std::string::String, i64); 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -341,7 +347,10 @@ async fn import_is_owner_only(pool: PgPool) {
         .await,
         Err(ContactError::Forbidden(Capability::OwnerOnly))
     ));
-    assert!(import_rows(&pool, owner_id).await.is_empty());
+    assert_eq!(
+        import_rows(&pool, owner_id).await,
+        [] as [(std::string::String, i64); 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -713,7 +722,10 @@ async fn foreign_list_refused(pool: PgPool) {
             .await,
         Err(ContactError::NotFound)
     ));
-    assert!(import_rows(&pool, scope.owner).await.is_empty());
+    assert_eq!(
+        import_rows(&pool, scope.owner).await,
+        [] as [(std::string::String, i64); 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -953,7 +965,10 @@ async fn nul_in_mapping_names_is_refused(pool: PgPool) {
         ));
     }
     // Refused before an import exists.
-    assert!(import_rows(&pool, scope.owner).await.is_empty());
+    assert_eq!(
+        import_rows(&pool, scope.owner).await,
+        [] as [(std::string::String, i64); 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1011,7 +1026,10 @@ async fn windows_1252_bytes_answer_csv_invalid(pool: PgPool) {
             .await,
         Err(ContactError::CsvInvalid)
     ));
-    assert!(contacts(&svc, &scope).await.is_empty());
+    assert_eq!(
+        contacts(&svc, &scope).await,
+        [] as [postit_data::contacts::Contact; 0]
+    );
     // The bad header refused the file before any import row was made.
     assert_eq!(
         import_rows(&pool, scope.owner).await,
@@ -1128,7 +1146,10 @@ async fn failure_mid_file_leaves_no_staged_rows(pool: PgPool) {
         vec![("failed".to_string(), 0), ("failed".to_string(), 0)]
     );
     assert_eq!(queued_jobs(&pool).await, 0);
-    assert!(contacts(&svc, &scope).await.is_empty());
+    assert_eq!(
+        contacts(&svc, &scope).await,
+        [] as [postit_data::contacts::Contact; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

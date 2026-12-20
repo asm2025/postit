@@ -591,7 +591,7 @@ async fn reschedule_moves_pending_and_native_uploads(pool: PgPool) {
     let mut expected = vec![native.delivery, pending.delivery];
     expected.sort_by_key(DeliveryId::as_uuid);
     assert_eq!(ids, expected);
-    assert!(moved.failed.is_empty());
+    assert_eq!(moved.failed, [] as [postit_core::DeliveryId; 0]);
     let stored = row(&pool, pending.delivery).await;
     assert_eq!(stored.dispatch_gen, 1);
     assert_eq!(stored.next_attempt_at, Some(later));
@@ -680,7 +680,7 @@ async fn cancel_at_each_safe_checkpoint(pool: PgPool) {
         DeliveryState::Canceled
     );
     assert_eq!(fx.script.chunk_uploads(), 1, "stopped between chunks");
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
     assert_eq!(audits(&pool, "delivery_canceled").await, 1);
 
     // Before the first mutating call: a run whose claim already carries the request (it was
@@ -721,7 +721,7 @@ async fn cancel_at_each_safe_checkpoint(pool: PgPool) {
 
     assert_eq!(state(&pool, second.delivery).await, DeliveryState::Canceled);
     assert_eq!(fx.script.mutating_calls(), calls, "nothing called out");
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
 }
 
 /// [`one_live_job`] for a post with `text`.
@@ -783,7 +783,7 @@ async fn native_cancel_with_and_without_agent_delete(pool: PgPool) {
         .unwrap();
 
     assert_eq!(report.canceled, vec![deleted.delivery]);
-    assert!(report.not_cancelable.is_empty());
+    assert_eq!(report.not_cancelable, [] as [postit_core::DeliveryId; 0]);
     assert_eq!(
         state(&pool, deleted.delivery).await,
         DeliveryState::Canceled
@@ -1249,7 +1249,10 @@ async fn jobs_survive_delegation_revocation(pool: PgPool) {
         DeliveryState::Published
     );
     assert_eq!(fx.script.posts().len(), 1);
-    assert!(notices(&pool, delegate).await.is_empty());
+    assert_eq!(
+        notices(&pool, delegate).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 /// What one caller may do, per service call.

@@ -187,7 +187,7 @@ async fn create_from_preset_seals_key_and_audits(pool: PgPool) {
     assert_eq!(f.name, "OpenAI");
     assert_eq!(f.base_url.as_deref(), Some("https://api.openai.com/v1"));
     assert!(f.has_key);
-    assert!(f.header_names.is_empty());
+    assert_eq!(f.header_names, [] as [std::string::String; 0]);
     assert!(f.is_default, "the first provider becomes the default");
     assert_eq!(f.default_model.as_deref(), Some("gpt-test"));
     assert_eq!(f.models, ["gpt-test"]);
@@ -395,7 +395,14 @@ async fn update_key_writes_key_changed_other_changes_updated(pool: PgPool) {
         .unwrap();
     assert_eq!(owner_view(&view).name, "Renamed");
     assert_eq!(updated().await.len(), 1);
-    assert!(key_changed().await.is_empty());
+    assert_eq!(
+        key_changed().await,
+        [] as [(
+            std::option::Option<uuid::Uuid>,
+            std::option::Option<uuid::Uuid>,
+            serde_json::Value
+        ); 0]
+    );
     let details = &updated().await[0].2;
     assert_eq!(details["provider_id"], id.as_uuid().to_string());
     assert_eq!(details["name"], "Renamed");
@@ -654,7 +661,10 @@ async fn delete_audits_and_keeps_generations(pool: PgPool) {
     assert_eq!(rows[0].2["provider_id"], id.as_uuid().to_string());
     assert_eq!(rows[0].2["preset"], "openai");
     assert_eq!(rows[0].2["name"], "OpenAI");
-    assert!(h.svc.list_providers(&scope).await.unwrap().is_empty());
+    assert_eq!(
+        h.svc.list_providers(&scope).await.unwrap(),
+        [] as [postit_drafter::ProviderView; 0]
+    );
 
     let provider_id: Option<Uuid> =
         sqlx::query_scalar("SELECT provider_id FROM ai_generations WHERE id = $1")
@@ -727,7 +737,10 @@ async fn delegate_sees_names_and_models_only(pool: PgPool) {
         matches!(err, DrafterError::Forbidden(Capability::Edit)),
         "{err:?}"
     );
-    assert!(h.svc.list_providers(&c.stranger).await.unwrap().is_empty());
+    assert_eq!(
+        h.svc.list_providers(&c.stranger).await.unwrap(),
+        [] as [postit_drafter::ProviderView; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

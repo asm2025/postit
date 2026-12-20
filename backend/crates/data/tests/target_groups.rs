@@ -121,7 +121,7 @@ async fn limited_delegate_target_group_keeps_hidden_members(pool: PgPool) {
     let after = TargetGroupRepo::set_accounts(&mut c, &who.limited, group.id, &[])
         .await
         .unwrap();
-    assert!(after.accounts.is_empty());
+    assert_eq!(after.accounts, [] as [postit_core::AccountId; 0]);
     let full = TargetGroupRepo::get(&mut c, &who.owner, group.id)
         .await
         .unwrap();
@@ -203,7 +203,7 @@ async fn deleting_an_account_drops_it_from_groups(pool: PgPool) {
     let after = TargetGroupRepo::get(&mut c, &who.owner, group.id)
         .await
         .unwrap();
-    assert!(after.accounts.is_empty());
+    assert_eq!(after.accounts, [] as [postit_core::AccountId; 0]);
     TargetGroupRepo::delete(&mut c, &who.edit, group.id)
         .await
         .unwrap();

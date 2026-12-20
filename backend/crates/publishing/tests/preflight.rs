@@ -50,7 +50,7 @@ async fn preflight_detects_revoked_credential(pool: PgPool) {
         state(&pool, dispatch.delivery).await,
         DeliveryState::Parked(ParkReason::AccountNeedsReconnect)
     );
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

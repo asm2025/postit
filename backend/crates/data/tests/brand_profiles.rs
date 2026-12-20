@@ -78,7 +78,7 @@ async fn upsert_keeps_one_profile_per_owner(pool: PgPool) {
 
     assert_eq!(second.id, first.id);
     assert_eq!(second.fields.description, "two");
-    assert!(second.fields.examples.is_empty());
+    assert_eq!(second.fields.examples, [] as [std::string::String; 0]);
     let (rows,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM brand_profiles")
         .fetch_one(&pool)
         .await

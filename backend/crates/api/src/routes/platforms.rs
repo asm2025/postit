@@ -67,7 +67,7 @@ pub async fn oauth_callback(
     RawQuery(query): RawQuery,
 ) -> Response {
     // An unreadable platform ID matches no state: the service answers `state_invalid`.
-    let platform = platform.map(|Path(id)| id).unwrap_or_default();
+    let platform = platform.map_or_default(|Path(id)| id);
     let mut params = CallbackParams {
         code: None,
         state: None,

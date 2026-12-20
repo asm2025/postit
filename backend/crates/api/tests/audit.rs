@@ -131,7 +131,7 @@ async fn audit_user_refs_carry_display_names(pool: PgPool) {
         .as_str()
         .unwrap_or_default()
         .to_string();
-    assert!(!admin_name.is_empty());
+    assert_ne!(admin_name, "");
     let bob = app
         .call(Method::GET, "/api/v1/me", Some(&app.token("bob")), None)
         .await;
@@ -140,7 +140,7 @@ async fn audit_user_refs_carry_display_names(pool: PgPool) {
         .as_str()
         .unwrap_or_default()
         .to_string();
-    assert!(!bob_name.is_empty());
+    assert_ne!(bob_name, "");
     let approved = app
         .call(
             Method::PATCH,

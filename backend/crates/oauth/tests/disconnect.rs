@@ -304,8 +304,19 @@ async fn refused_while_in_flight_never_calls_the_hook(pool: PgPool) {
 
     assert!(matches!(result, Err(AccountError::JobActive)));
     let seen = seen.lock().unwrap();
-    assert!(seen.before.is_empty());
-    assert!(seen.canceled.is_empty());
+    assert_eq!(
+        seen.before,
+        [] as [(
+            postit_core::UserId,
+            postit_core::AccountId,
+            std::string::String,
+            i64
+        ); 0]
+    );
+    assert_eq!(
+        seen.canceled,
+        [] as [std::vec::Vec<postit_data::publishing::CancelOutcome>; 0]
+    );
 }
 
 async fn rename(pool: &PgPool, user: UserId, name: &str) {
@@ -362,8 +373,14 @@ async fn emptied_limit_notifies_both(pool: PgPool) {
         vec![(DelegationEvent::LimitEmptied, "Dan".to_owned())],
         "one notice: only the grant that became empty"
     );
-    assert!(delegation_notices(&pool, a_and_b).await.is_empty());
-    assert!(delegation_notices(&pool, everything).await.is_empty());
+    assert_eq!(
+        delegation_notices(&pool, a_and_b).await,
+        [] as [(postit_core::DelegationEvent, std::string::String); 0]
+    );
+    assert_eq!(
+        delegation_notices(&pool, everything).await,
+        [] as [(postit_core::DelegationEvent, std::string::String); 0]
+    );
 
     // Disconnecting the other account empties the second grant; the first, already empty,
     // is not announced again.
@@ -399,6 +416,12 @@ async fn ended_limited_grant_is_not_announced_on_disconnect(pool: PgPool) {
         .await
         .unwrap();
 
-    assert!(delegation_notices(&pool, delegate).await.is_empty());
-    assert!(delegation_notices(&pool, f.owner).await.is_empty());
+    assert_eq!(
+        delegation_notices(&pool, delegate).await,
+        [] as [(postit_core::DelegationEvent, std::string::String); 0]
+    );
+    assert_eq!(
+        delegation_notices(&pool, f.owner).await,
+        [] as [(postit_core::DelegationEvent, std::string::String); 0]
+    );
 }

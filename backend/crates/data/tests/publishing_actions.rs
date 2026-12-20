@@ -304,7 +304,7 @@ async fn reschedule_moves_pending_with_new_gen(pool: PgPool) {
         assert_eq!(dispatch.dispatch_gen, 1);
         assert_eq!(dispatch.run_at, when);
     }
-    assert!(moved.needs_agent.is_empty());
+    assert_eq!(moved.needs_agent, [] as [postit_core::DeliveryId; 0]);
     let job = JobRepo::get(&mut conn, &f.who.owner, f.job).await.unwrap();
     assert_eq!(job.scheduled_at, when);
     assert_eq!(job.status, JobStatus::Scheduled);
@@ -725,6 +725,12 @@ async fn cancel_with_status_reports_the_job_change(pool: PgPool) {
         JobRepo::cancel_with_status(&mut conn, &f.who.owner, f.job, Utc::now())
             .await
             .unwrap();
-    assert!(outcomes.is_empty());
+    assert_eq!(
+        outcomes,
+        [] as [(
+            postit_core::DeliveryId,
+            postit_data::publishing::CancelOutcome
+        ); 0]
+    );
     assert!(!change.became_partial());
 }

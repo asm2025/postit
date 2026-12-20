@@ -405,7 +405,7 @@ mod tests {
         let v = resolve_variant(&post(), &target(9), Some(&over)).unwrap();
         assert_eq!(v.text, "short");
         assert_eq!(v.link.as_ref().unwrap().as_str(), "https://example.com/");
-        assert!(v.tags.is_empty());
+        assert_eq!(v.tags.len(), 0);
         assert_eq!(v.options["privacy"], "public");
         assert!(v.disclose_ai_generated);
         assert_eq!(v.media.len(), 3);
@@ -468,7 +468,7 @@ mod tests {
             remote_comment_id: None,
             url: None,
         });
-        assert!(p.kind_violations().is_empty());
+        assert_eq!(p.kind_violations().len(), 0);
     }
 
     #[test]

@@ -42,8 +42,7 @@ async fn get_path(app: &Router, path: &str) -> (StatusCode, axum::http::HeaderMa
     let bytes = body
         .collect()
         .await
-        .map(http_body_util::Collected::to_bytes)
-        .unwrap_or_default();
+        .map_or_default(http_body_util::Collected::to_bytes);
     (
         parts.status,
         parts.headers,

@@ -477,7 +477,7 @@ impl JobConsole {
             started_at: row.started_at,
             finished_at: row.finished_at,
             recurring_name: row.recurring_name,
-            summary: spec.map(|s| s.summarize(&row.payload)).unwrap_or_default(),
+            summary: spec.map_or_default(|s| s.summarize(&row.payload)),
             error_kind: row.last_error_kind,
             error_code: row.last_error_code,
             actions,

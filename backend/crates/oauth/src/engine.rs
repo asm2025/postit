@@ -591,7 +591,7 @@ mod tests {
             scopes(&spec(" "), Some(&json!(["read", "write"]))),
             vec!["read", "write"]
         );
-        assert!(scopes(&spec(" "), None).is_empty());
+        assert_eq!(scopes(&spec(" "), None), [] as [std::string::String; 0]);
     }
 
     #[test]

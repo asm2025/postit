@@ -268,8 +268,7 @@ fn key_of(v: &Violation) -> String {
 fn codes(g: &Generation, account: AccountId) -> Vec<String> {
     g.violations
         .get(&account)
-        .map(|vs| vs.iter().map(key_of).collect())
-        .unwrap_or_default()
+        .map_or_default(|vs| vs.iter().map(key_of).collect())
 }
 
 struct Row {
@@ -332,7 +331,7 @@ async fn valid_first_answer_one_call(pool: PgPool) {
         .unwrap();
     assert_eq!(h.provider.chat_calls(), 1);
     assert!(g.violations.is_empty(), "{:?}", g.violations);
-    assert!(g.notes.is_empty());
+    assert_eq!(g.notes, [] as [postit_core::Message; 0]);
     assert_eq!(g.usage, Some(SCRIPTED_USAGE));
     assert_eq!(g.model, "gpt-test");
     assert!(g.draft.post.disclose_ai_generated);
@@ -558,7 +557,7 @@ async fn missing_target_triggers_repair_and_is_reported(pool: PgPool) {
         "{last}"
     );
     assert!(codes(&g, b).contains(&"ai.target_missing".to_owned()));
-    assert!(codes(&g, a).is_empty());
+    assert_eq!(codes(&g, a), [] as [std::string::String; 0]);
     assert_eq!(
         g.draft.overrides.len(),
         2,

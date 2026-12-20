@@ -121,7 +121,7 @@ async fn enqueue_at_does_not_run_before_run_at(pool: PgPool) {
         .unwrap_or_else(|e| unreachable!("enqueue_at: {e}"));
 
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(seen_tags(&seen).is_empty());
+    assert_eq!(seen_tags(&seen), [] as [u32; 0]);
     assert!(wait_until(Duration::from_secs(15), || seen_tags(&seen) == vec![3]).await);
     assert!(started.elapsed() >= Duration::from_secs(2));
     worker.stop().await;
@@ -270,5 +270,5 @@ async fn the_relay_records_the_attempt_limit_before_the_first_try(pool: PgPool) 
     .await;
     worker.stop().await;
     assert!(recorded, "the relay never recorded the attempt limit");
-    assert!(seen_tags(&seen).is_empty());
+    assert_eq!(seen_tags(&seen), [] as [u32; 0]);
 }

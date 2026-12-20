@@ -295,14 +295,11 @@ async fn list_sorts_by_created_at_in_both_directions(pool: PgPool) {
     let second = signed_up(&app, "second").await;
 
     let ids = |body: &serde_json::Value| -> Vec<String> {
-        body["data"]
-            .as_array()
-            .map(|rows| {
-                rows.iter()
-                    .filter_map(|r| r["id"].as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
+        body["data"].as_array().map_or_default(|rows| {
+            rows.iter()
+                .filter_map(|r| r["id"].as_str().map(str::to_string))
+                .collect()
+        })
     };
 
     let oldest_first = app

@@ -135,7 +135,7 @@ async fn transient_native_delete_failure_retries_then_completes(pool: PgPool) {
     step.run(fx.env.owner).await.unwrap();
 
     assert_eq!(state(&pool, native.delivery).await, DeliveryState::Canceled);
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

@@ -399,8 +399,7 @@ fn force_mfa(value: Option<&str>, environment: Environment) -> Result<bool> {
 /// A true/false setting named `name`; unset or empty gives `default`.
 fn bool_setting(name: &str, value: Option<&str>, default: bool) -> Result<bool> {
     match value
-        .map(str::trim)
-        .unwrap_or_default()
+        .map_or_default(str::trim)
         .to_ascii_lowercase()
         .as_str()
     {
@@ -515,10 +514,7 @@ fn smtp_step(list: &Value) -> SmtpStep {
 }
 
 fn providers_of(list: &Value) -> &[Value] {
-    list["result"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+    list["result"].as_array().map_or_default(Vec::as_slice)
 }
 
 async fn list_email_providers(client: &reqwest::Client, token: &str) -> Result<Value> {

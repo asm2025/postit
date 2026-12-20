@@ -98,16 +98,11 @@ pub fn default_csp(
     issuer: &url::Url,
     media_origin: Option<&url::Url>,
 ) -> String {
-    let origin = |raw: &str| {
-        url::Url::parse(raw)
-            .map(|u| u.origin().ascii_serialization())
-            .unwrap_or_default()
-    };
+    let origin =
+        |raw: &str| url::Url::parse(raw).map_or_default(|u| u.origin().ascii_serialization());
     let api = origin(api_base_url);
     let idp = issuer.origin().ascii_serialization();
-    let media = media_origin
-        .map(|u| format!(" {}", u.origin().ascii_serialization()))
-        .unwrap_or_default();
+    let media = media_origin.map_or_default(|u| format!(" {}", u.origin().ascii_serialization()));
     format!(
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
          img-src 'self' data:{media}; media-src 'self'{media}; font-src 'self'; \

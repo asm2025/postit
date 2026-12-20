@@ -433,7 +433,7 @@ mod with_ai {
             "SELECT row_to_json(g)::text FROM ai_generations g ORDER BY g.created_at",
         )
         .await;
-        assert!(!generations.is_empty());
+        assert_ne!(generations, [] as [std::string::String; 0]);
         assert_eq!(
             generations
                 .iter()

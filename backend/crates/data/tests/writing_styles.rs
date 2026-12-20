@@ -82,11 +82,9 @@ async fn writing_style_isolation_matrix(pool: PgPool) {
         WritingStyleRepo::upsert(&mut c, &who.stranger, id(), a, style("x")).await,
         Err(DataError::NotFound)
     ));
-    assert!(
-        WritingStyleRepo::list(&mut c, &who.stranger)
-            .await
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        WritingStyleRepo::list(&mut c, &who.stranger).await.unwrap(),
+        [] as [postit_data::writing_styles::WritingStyle; 0]
     );
 }
 

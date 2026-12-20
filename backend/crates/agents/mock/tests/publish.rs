@@ -154,7 +154,10 @@ async fn retryable_failure_is_retryable() {
         "{err:?}"
     );
     assert_eq!(err.retry_class(), RetryClass::Retryable);
-    assert!(agent.script().posts().is_empty());
+    assert_eq!(
+        agent.script().posts(),
+        [] as [postit_agent_mock::MockPost; 0]
+    );
 }
 
 #[tokio::test]
@@ -194,7 +197,10 @@ async fn outcome_unknown_lost_stores_nothing() {
         .await
         .unwrap_err();
     assert_eq!(err.retry_class(), RetryClass::Ambiguous);
-    assert!(agent.script().posts().is_empty());
+    assert_eq!(
+        agent.script().posts(),
+        [] as [postit_agent_mock::MockPost; 0]
+    );
 }
 
 #[tokio::test]
@@ -279,7 +285,10 @@ async fn native_time_outside_the_window_is_refused() {
             );
         }
     }
-    assert!(agent.script().posts().is_empty());
+    assert_eq!(
+        agent.script().posts(),
+        [] as [postit_agent_mock::MockPost; 0]
+    );
 }
 
 #[tokio::test]
@@ -317,7 +326,10 @@ async fn invalid_options_are_refused_by_validate_and_publish() {
             .unwrap_err();
         assert_eq!(rule_key(&err), want, "{name}={value}");
     }
-    assert!(agent.script().posts().is_empty());
+    assert_eq!(
+        agent.script().posts(),
+        [] as [postit_agent_mock::MockPost; 0]
+    );
     assert_eq!(agent.script().mutating_calls(), 0);
 }
 
@@ -451,7 +463,10 @@ async fn cancel_before_store() {
     let calls = agent.script().mutating_calls();
     let result = mock.publish(request(&post, key()), &Progress(true)).await;
     assert_eq!(result, Err(AgentError::Canceled));
-    assert!(agent.script().posts().is_empty());
+    assert_eq!(
+        agent.script().posts(),
+        [] as [postit_agent_mock::MockPost; 0]
+    );
     assert_eq!(agent.script().mutating_calls(), calls);
 }
 
@@ -475,7 +490,10 @@ async fn dry_run_stores_nothing() {
         panic!("Simulated expected, got {outcome:?}");
     };
     assert_eq!(planned.len(), 1, "{planned:?}");
-    assert!(agent.script().posts().is_empty());
+    assert_eq!(
+        agent.script().posts(),
+        [] as [postit_agent_mock::MockPost; 0]
+    );
     assert_eq!(agent.script().remote_calls(), calls);
 }
 

@@ -240,7 +240,7 @@ mod tests {
         d.validate().unwrap();
         assert_eq!(d.kind, AgentKind::Broadcast);
         assert!(d.capabilities.is_empty());
-        assert!(d.quota_buckets.is_empty());
+        assert_eq!(d.quota_buckets.len(), 0);
         let ids: Vec<_> = d.formats.iter().map(|f| f.id).collect();
         assert_eq!(
             ids,

@@ -196,7 +196,7 @@ async fn frames_without_ffmpeg_give_the_length_only(pool: PgPool) {
     let asset = put(&pool, &fx, owner, "video/mp4", MediaKind::Video, &bytes).await;
     let frames = MediaFrames::new(fx.store.clone(), BIG, None);
     let cut = frames.frames(&asset, 4).await.unwrap();
-    assert!(cut.frames.is_empty());
+    assert_eq!(cut.frames, [] as [postit_core::ContextImage; 0]);
     assert_eq!(cut.duration_ms, asset.duration_ms);
 }
 
@@ -256,7 +256,7 @@ async fn zero_frames_cuts_nothing(pool: PgPool) {
     // No ffmpeg is needed when nothing is cut.
     let frames = MediaFrames::new(fx.store.clone(), BIG, None);
     let video = frames.frames(&asset, 0).await.unwrap();
-    assert!(video.frames.is_empty());
+    assert_eq!(video.frames, [] as [postit_core::ContextImage; 0]);
     assert_eq!(video.duration_ms, Some(1_000));
 }
 

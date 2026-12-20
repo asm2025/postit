@@ -300,10 +300,10 @@ mod tests {
         assert_eq!(found[0].code, ViolationCode::MediaTooLarge);
         assert_eq!(found[0].path.as_deref(), Some("media[0]"));
         assert_eq!(found[0].params["option"], "as_file");
-        assert!(photo_violations_of(big, &json!({"as_file": true})).is_empty());
+        assert_eq!(photo_violations_of(big, &json!({"as_file": true})).len(), 0);
 
         let exact = asset(MediaKind::Image, "image/jpeg", 10_000_000, None);
-        assert!(photo_violations_of(exact, &json!({})).is_empty());
+        assert_eq!(photo_violations_of(exact, &json!({})).len(), 0);
     }
 
     #[test]
@@ -324,15 +324,21 @@ mod tests {
         assert_eq!(found(&two, &json!({"as_file": true})).len(), 1);
 
         // The live check accepted two 24 MB files; exactly the limit is fine too.
-        assert!(found(&[video(24_000_000), video(24_000_000)], &json!({})).is_empty());
-        assert!(found(&[video(25_000_000), video(25_000_000)], &json!({})).is_empty());
+        assert_eq!(
+            found(&[video(24_000_000), video(24_000_000)], &json!({})).len(),
+            0
+        );
+        assert_eq!(
+            found(&[video(25_000_000), video(25_000_000)], &json!({})).len(),
+            0
+        );
         assert_eq!(
             found(&[video(25_000_000), video(25_000_001)], &json!({})).len(),
             1
         );
 
         // One file has the file limit, which core validation reports; nothing doubled here.
-        assert!(found(&[video(49_000_000)], &json!({})).is_empty());
+        assert_eq!(found(&[video(49_000_000)], &json!({})).len(), 0);
     }
 
     #[test]
@@ -363,7 +369,7 @@ mod tests {
     #[test]
     fn a_gif_goes_to_send_animation_and_skips_photo_limits() {
         let gif = asset(MediaKind::Image, "image/gif", 20_000_000, None);
-        assert!(photo_violations_of(gif, &json!({})).is_empty());
+        assert_eq!(photo_violations_of(gif, &json!({})).len(), 0);
     }
 
     #[test]
@@ -380,11 +386,11 @@ mod tests {
             assert_eq!(found[0].code, ViolationCode::MediaAspectRatio);
         }
         let ok = asset(MediaKind::Image, "image/png", 1, Some((2_000, 100)));
-        assert!(photo_violations_of(ok, &json!({})).is_empty());
+        assert_eq!(photo_violations_of(ok, &json!({})).len(), 0);
 
         // No probed dimensions: nothing to judge.
         let unknown = asset(MediaKind::Image, "image/png", 1, None);
-        assert!(photo_violations_of(unknown, &json!({})).is_empty());
+        assert_eq!(photo_violations_of(unknown, &json!({})).len(), 0);
     }
 
     /// What core validation reports for the variant: the descriptor's rules, then the agent's.
@@ -407,7 +413,7 @@ mod tests {
         let mut v = variant(&"a".repeat(4_090), &[], &json!({}));
         v.tags = vec!["longtag".to_owned()];
         // Core validation reports it once; the agent adds nothing of its own.
-        assert!(violations(&v, &[]).is_empty());
+        assert_eq!(violations(&v, &[]).len(), 0);
         let found = validated(&v, &[]);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].code, ViolationCode::TextTooLong);

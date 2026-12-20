@@ -414,7 +414,7 @@ impl Mailer for FlakyMailer {
     async fn send(&self, message: RenderedMessage) -> Result<(), MailError> {
         if self
             .failures
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
             .is_ok()
         {
             return Err(MailError::Transient("smtp down: ada@example.com".into()));
@@ -580,7 +580,7 @@ async fn the_console_never_leaks_a_send_email_failure(pool: PgPool) {
         .as_array()
         .cloned()
         .unwrap_or_default();
-    assert!(!attempts.is_empty());
+    assert_ne!(attempts, [] as [serde_json::Value; 0]);
     for attempt in &attempts {
         assert!(attempt["error_message"].is_null(), "{attempt}");
     }

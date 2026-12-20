@@ -292,8 +292,11 @@ async fn worker_purge_revokes_a_discarded_result(pool: PgPool) {
         .confirm(&scope, &connect_id, Some(vec![]), AuditContext::default())
         .await
         .unwrap();
-    assert!(confirmed.connected.is_empty());
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(
+        confirmed.connected,
+        [] as [(postit_data::accounts::Account, postit_oauth::AccountChange); 0]
+    );
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 
     let console = f.console();
     let mut conn = pool.acquire().await.unwrap();
@@ -332,7 +335,7 @@ async fn delete_user_revokes_oauth_grants(pool: PgPool) {
     f.connected_by(&scope).await;
     assert_eq!(count(&pool, "SELECT count(*) FROM account_grants").await, 1);
     assert_eq!(count(&pool, "SELECT count(*) FROM oauth_states").await, 1);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 
     let ids = compose::system_ids();
     let jobs = JobQueue::new(pool.clone(), Arc::clone(&ids), compose::system_clock());

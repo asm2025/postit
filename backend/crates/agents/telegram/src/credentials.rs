@@ -151,8 +151,8 @@ mod tests {
                 ChatRef::Id(-1_001_234_567_890),
             ]
         );
-        assert!(parse(&fields("1:a", None)).unwrap().chats.is_empty());
-        assert!(parse(&fields("1:a", Some("  "))).unwrap().chats.is_empty());
+        assert_eq!(parse(&fields("1:a", None)).unwrap().chats.len(), 0);
+        assert_eq!(parse(&fields("1:a", Some("  "))).unwrap().chats.len(), 0);
         for bad in [
             "t.me/+AbCdEf",
             "t.me/joinchat/x",

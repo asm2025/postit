@@ -81,8 +81,7 @@ fn row(contact: &Contact, keys: &[String]) -> Vec<String> {
         contact.consent_source.clone().unwrap_or_default(),
         contact
             .consent_at
-            .map(|at| at.to_rfc3339_opts(SecondsFormat::AutoSi, true))
-            .unwrap_or_default(),
+            .map_or_default(|at| at.to_rfc3339_opts(SecondsFormat::AutoSi, true)),
         contact.status.as_str().to_string(),
     ];
     cells.extend(keys.iter().map(|key| field_cell(contact.fields.get(key))));

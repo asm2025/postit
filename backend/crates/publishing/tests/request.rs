@@ -80,7 +80,7 @@ async fn assemble_without_media_has_no_assets(pool: PgPool) {
         .await
         .unwrap();
 
-    assert!(assembled.assets.is_empty());
+    assert_eq!(assembled.assets, [] as [postit_core::MediaAsset; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

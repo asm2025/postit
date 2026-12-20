@@ -383,9 +383,12 @@ async fn outcome_unresolvable_never_unparks(pool: PgPool) {
             state(&pool, id).await,
             DeliveryState::Parked(ParkReason::OutcomeUnresolvable)
         );
-        assert!(publishes(&pool, id).await.is_empty());
+        assert_eq!(publishes(&pool, id).await, [] as [serde_json::Value; 0]);
     }
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 /// Review Focus 9: while a park's cause is still there, sweep after sweep leaves the delivery
@@ -441,8 +444,14 @@ async fn parked_delivery_stays_parked_while_its_cause_persists(pool: PgPool) {
             assert_eq!(state(&pool, id).await, DeliveryState::Parked(*reason));
         }
     }
-    assert!(queued(&pool, "publish_delivery").await.is_empty());
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        queued(&pool, "publish_delivery").await,
+        [] as [(serde_json::Value, chrono::DateTime<chrono::Utc>); 0]
+    );
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 /// Review Focus 9: a quota park whose `parked_until` comes more than `park_grace` after the
@@ -464,7 +473,7 @@ async fn quota_park_cleared_past_grace_asks_the_owner(pool: PgPool) {
         state(&pool, id).await,
         DeliveryState::Parked(ParkReason::QuotaExceeded)
     );
-    assert!(publishes(&pool, id).await.is_empty());
+    assert_eq!(publishes(&pool, id).await, [] as [serde_json::Value; 0]);
     assert_eq!(
         kinds(&notices(&pool, fx.env.owner).await),
         ["delivery_stale"]
@@ -624,7 +633,7 @@ async fn lost_queue_entry_delays_but_never_duplicates(pool: PgPool) {
 
     // The lost job turns up after all: its generation is retired.
     run(&fx.service, dispatch).await;
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
     let current = Dispatch {
         dispatch_gen: 1,
         ..dispatch
@@ -670,7 +679,10 @@ async fn sweep_that_makes_a_job_partial_notifies_once(pool: PgPool) {
         state(&pool, dispatches[1].delivery).await,
         DeliveryState::Canceled
     );
-    assert!(publishes(&pool, dispatches[1].delivery).await.is_empty());
+    assert_eq!(
+        publishes(&pool, dispatches[1].delivery).await,
+        [] as [serde_json::Value; 0]
+    );
     let all = notices(&pool, fx.env.owner).await;
     assert_eq!(count(&all, "job_partial"), 1, "{:?}", kinds(&all));
 }
@@ -706,7 +718,10 @@ async fn failed_duty_does_not_stop_the_others(pool: PgPool) {
         "{result:?}"
     );
     assert_eq!(row(&pool, overdue_one).await.dispatch_gen, 0);
-    assert!(publishes(&pool, overdue_one).await.is_empty());
+    assert_eq!(
+        publishes(&pool, overdue_one).await,
+        [] as [serde_json::Value; 0]
+    );
     // The later duty still ran and committed.
     assert_eq!(state(&pool, claimed_one).await, DeliveryState::Pending);
     assert_eq!(

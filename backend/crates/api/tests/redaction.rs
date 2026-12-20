@@ -66,8 +66,7 @@ async fn bearer_tokens_never_reach_logs_or_responses(pool: PgPool) {
         )
         .await
         .err()
-        .map(|e| format!("{e} {e:?}"))
-        .unwrap_or_default();
+        .map_or_default(|e| format!("{e} {e:?}"));
 
     let logs = logs.text();
     // The capture really saw the request path: the span and the extractor's rejection line.
@@ -81,7 +80,7 @@ async fn bearer_tokens_never_reach_logs_or_responses(pool: PgPool) {
     );
 
     let signature = token.rsplit('.').next().unwrap_or_default();
-    assert!(!signature.is_empty());
+    assert_ne!(signature, "");
     assert_no_leak(
         &[signature],
         &[

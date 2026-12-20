@@ -56,7 +56,7 @@ async fn shutdown_at_checkpoint_requeues_and_publishes_once(pool: PgPool) {
     assert_eq!(stored.dispatch_gen, dispatch.dispatch_gen + 1);
     assert_eq!(stored.attempt_count, 0, "a shutdown is no attempt");
     assert_eq!(stored.container_ref.as_deref(), Some("chunks:1"));
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
     let next = Dispatch {
         dispatch_gen: stored.dispatch_gen,
         ..dispatch

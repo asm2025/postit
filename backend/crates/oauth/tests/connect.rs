@@ -121,7 +121,7 @@ async fn start_invalid_credentials_names_field(pool: PgPool) {
         panic!("expected credentials_invalid");
     };
     assert_eq!(field.as_deref(), Some("token"));
-    assert!(missing_scopes.is_empty());
+    assert_eq!(missing_scopes, [] as [std::string::String; 0]);
     assert_eq!(count(&pool, "pending_connections").await, 0);
 }
 
@@ -136,7 +136,7 @@ async fn start_empty_discovery_returns_no_connect_id_and_stores_nothing(pool: Pg
         .unwrap();
 
     assert!(check.pending.is_none());
-    assert!(check.discovered.is_empty());
+    assert_eq!(check.discovered, [] as [postit_core::DiscoveredAccount; 0]);
     assert_eq!(count(&pool, "pending_connections").await, 0);
 }
 
@@ -179,7 +179,7 @@ async fn confirm_creates_grant_and_all_accounts(pool: PgPool) {
                 && *change == AccountChange::Created)
     );
     assert_eq!(confirmed.skipped_elsewhere, 0);
-    assert!(confirmed.unknown.is_empty());
+    assert_eq!(confirmed.unknown, [] as [std::string::String; 0]);
     assert_eq!(count(&pool, "account_grants").await, 1);
     assert_eq!(count(&pool, "connected_accounts").await, 2);
     assert_eq!(count(&pool, "pending_connections").await, 0);
@@ -415,7 +415,10 @@ async fn all_skipped_leaves_no_grant(pool: PgPool) {
         .await
         .unwrap();
 
-    assert!(confirmed.connected.is_empty());
+    assert_eq!(
+        confirmed.connected,
+        [] as [(postit_data::accounts::Account, postit_oauth::AccountChange); 0]
+    );
     assert_eq!(confirmed.skipped_elsewhere, 1);
     assert_eq!(count(&pool, "account_grants").await, grants_before);
 }

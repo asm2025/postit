@@ -270,10 +270,7 @@ async fn the_job_payload_holds_no_address_name_or_body(pool: PgPool) {
     let text = payload.to_string();
     assert!(!text.contains('@'), "{text}");
     assert!(!text.contains("Ada"), "{text}");
-    let keys: Vec<&String> = payload
-        .as_object()
-        .map(|o| o.keys().collect())
-        .unwrap_or_default();
+    let keys: Vec<&String> = payload.as_object().map_or_default(|o| o.keys().collect());
     assert_eq!(keys.len(), 3, "{text}");
     assert_eq!(payload["kind"], "user_approved");
     assert_eq!(payload["recipient"], recipient.as_uuid().to_string());
@@ -383,7 +380,10 @@ async fn a_skip_sends_nothing_and_audits_nothing(pool: PgPool) {
     .await
     .unwrap_or_else(|e| unreachable!("handle: {e}"));
     assert!(mailer.sent().is_empty());
-    assert!(audit_kinds(&pool, recipient).await.is_empty());
+    assert_eq!(
+        audit_kinds(&pool, recipient).await,
+        [] as [std::string::String; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -422,8 +422,11 @@ async fn a_transient_failure_retries_and_the_last_attempt_records_email_failed(p
 
     let first = h.handle(job(recipient), ctx(1)).await;
     assert!(matches!(first, Err(JobError::Retry(_))));
-    assert!(audit_kinds(&pool, recipient).await.is_empty());
-    assert!(loader.marked().is_empty());
+    assert_eq!(
+        audit_kinds(&pool, recipient).await,
+        [] as [std::string::String; 0]
+    );
+    assert_eq!(loader.marked(), [] as [postit_core::UserId; 0]);
 
     let last = h.handle(job(recipient), ctx(3)).await;
     assert!(matches!(last, Err(JobError::Retry(_))));

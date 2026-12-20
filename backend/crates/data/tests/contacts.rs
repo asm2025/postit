@@ -696,7 +696,10 @@ async fn owner_resubscribe_removes_manual_entry(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(back.status, ContactStatus::Subscribed);
-    assert!(entries(&pool, &who.owner).await.is_empty());
+    assert_eq!(
+        entries(&pool, &who.owner).await,
+        [] as [postit_data::contacts::Suppression; 0]
+    );
 }
 
 #[sqlx::test]
@@ -814,7 +817,10 @@ async fn remove_bounced_resubscribes_contact(pool: PgPool) {
         status_of(&pool, &who.owner, bob).await,
         ContactStatus::Subscribed
     );
-    assert!(entries(&pool, &who.owner).await.is_empty());
+    assert_eq!(
+        entries(&pool, &who.owner).await,
+        [] as [postit_data::contacts::Suppression; 0]
+    );
 }
 
 #[sqlx::test]
@@ -938,7 +944,10 @@ async fn remove_bounced_without_owner_unsubscribe_deletes_entry(pool: PgPool) {
     SuppressionRepo::remove(&mut c, &who.owner, id)
         .await
         .unwrap();
-    assert!(entries(&pool, &who.owner).await.is_empty());
+    assert_eq!(
+        entries(&pool, &who.owner).await,
+        [] as [postit_data::contacts::Suppression; 0]
+    );
     let again = add_contact(&pool, &who.owner, "bob@example.com").await;
     assert_eq!(
         status_of(&pool, &who.owner, again).await,
@@ -1089,7 +1098,7 @@ async fn upsert_none_keeps_existing_values(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(created.contact().fields, json!({}));
-    assert!(created.contact().tags.is_empty());
+    assert_eq!(created.contact().tags, [] as [std::string::String; 0]);
 }
 
 #[sqlx::test]
@@ -1244,11 +1253,11 @@ async fn take_chunk_removes_rows_it_returns(pool: PgPool) {
         rest.iter().map(|r| r.row_no).collect::<Vec<_>>(),
         vec![4, 5]
     );
-    assert!(
+    assert_eq!(
         ContactImportRepo::take_chunk(&mut tx, owner, id, 3)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [] as [postit_data::contacts::StagedRow; 0]
     );
     tx.commit().await.unwrap();
     assert_eq!(staged_count(&pool, id).await, 0);
@@ -1699,7 +1708,10 @@ async fn search_matches_email_and_names_case_insensitively(pool: PgPool) {
     assert_eq!(search(&pool, &who.owner, "GRACE").await, vec![grace]);
     assert_eq!(search(&pool, &who.owner, "hopp").await, vec![grace]);
     assert_eq!(search(&pool, &who.owner, "example").await, vec![ada, grace]);
-    assert!(search(&pool, &who.owner, "nobody").await.is_empty());
+    assert_eq!(
+        search(&pool, &who.owner, "nobody").await,
+        [] as [postit_core::ContactId; 0]
+    );
     // The count follows the filter.
     let (total, _) = ids(
         &pool,
@@ -1712,7 +1724,10 @@ async fn search_matches_email_and_names_case_insensitively(pool: PgPool) {
     .await;
     assert_eq!(total, 1);
     // Another owner's contacts never match.
-    assert!(search(&pool, &who.stranger, "bakery").await.is_empty());
+    assert_eq!(
+        search(&pool, &who.stranger, "bakery").await,
+        [] as [postit_core::ContactId; 0]
+    );
 }
 
 #[sqlx::test]
@@ -1821,11 +1836,11 @@ async fn for_contact_lists_its_lists_by_name(pool: PgPool) {
     assert!(lists.iter().all(|l| l.id != other.id));
 
     let loner = named(&mut c, &who.owner, "loner@example.com", None, None).await;
-    assert!(
+    assert_eq!(
         ContactListRepo::for_contact(&mut c, &who.owner, loner)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [] as [postit_data::contacts::ContactList; 0]
     );
 }
 

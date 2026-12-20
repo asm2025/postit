@@ -574,11 +574,11 @@ mod tests {
         assert_eq!(spec.authorize_url, auth);
         assert_eq!(spec.token_url, token);
         assert_eq!(spec.revoke_url, None);
-        assert!(spec.scopes.is_empty());
+        assert_eq!(spec.scopes.len(), 0);
         assert_eq!(spec.scope_separator, " ");
         assert_eq!(spec.pkce, Pkce::S256);
         assert_eq!(spec.client_auth, ClientAuth::Basic);
-        assert!(spec.extra_authorize_params.is_empty());
+        assert_eq!(spec.extra_authorize_params.len(), 0);
         assert_eq!(
             spec.refresh,
             RefreshPolicy {

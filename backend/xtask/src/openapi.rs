@@ -175,9 +175,8 @@ pub fn run(check: bool, skip_dart: bool) -> anyhow::Result<()> {
         let spec = dir.path().join("openapi.json");
         std::fs::write(&spec, &expected).context("writing the temp spec")?;
         let types = generate_types(&spec)?;
-        let committed = std::fs::read_to_string(&schema)
-            .map(|t| t.replace("\r\n", "\n"))
-            .unwrap_or_default();
+        let committed =
+            std::fs::read_to_string(&schema).map_or_default(|t| t.replace("\r\n", "\n"));
         if committed != types {
             bail!("web/src/api/schema.d.ts is stale; run `cargo xtask openapi`");
         }

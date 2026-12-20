@@ -180,7 +180,10 @@ async fn processing_schedules_a_poll(pool: PgPool) {
         wait >= chrono::Duration::seconds(14) && wait <= chrono::Duration::seconds(20),
         "{wait}"
     );
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -217,7 +220,10 @@ async fn retryable_failure_backs_off_with_new_generation(pool: PgPool) {
         json!({"delivery": dispatch.delivery.as_uuid(), "dispatch_gen": 1})
     );
     assert_eq!(micros(redispatched[0].1), next);
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -432,7 +438,10 @@ async fn grant_mark_commits_with_the_park(pool: PgPool) {
     );
     allow_notifications(&pool).await;
     // Nothing of the park survived: no notice, no reconnect audit, no parked error.
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
     assert_eq!(audits(&pool, "account_needs_reconnect").await, 0);
     assert_eq!(last_error(&pool, dispatch.delivery).await, None);
 }
@@ -583,8 +592,11 @@ async fn renewal_reports_cancel_request(pool: PgPool) {
         state(&pool, dispatch.delivery).await,
         DeliveryState::Canceled
     );
-    assert!(fx.script.posts().is_empty());
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -618,8 +630,11 @@ async fn dry_run_simulates_and_leaves_post_status(pool: PgPool) {
     .unwrap();
     assert_eq!(outcome.as_deref(), Some("simulated"));
     assert_eq!(summary.unwrap()["planned"], json!(["create the post"]));
-    assert!(fx.script.posts().is_empty());
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -845,7 +860,10 @@ async fn late_processing_receipt_is_not_recorded_as_published(pool: PgPool) {
         DeliveryState::OutcomeUnknown
     );
     assert_eq!(row(&pool, dispatch.delivery).await.remote_id, None);
-    assert!(queued(&pool, "poll_delivery_status").await.is_empty());
+    assert_eq!(
+        queued(&pool, "poll_delivery_status").await,
+        [] as [(serde_json::Value, chrono::DateTime<chrono::Utc>); 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -872,7 +890,10 @@ async fn lost_lease_stops_at_next_checkpoint(pool: PgPool) {
     );
     assert!(fx.script.posts().is_empty(), "stopped before the create");
     assert_eq!(last_error(&pool, dispatch.delivery).await, None);
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

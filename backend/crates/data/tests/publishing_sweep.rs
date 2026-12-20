@@ -151,7 +151,7 @@ async fn overdue_pending_skips_deliveries_not_yet_overdue(pool: PgPool) {
     let swept = Sweep::overdue_pending(&mut conn, Utc::now() - Duration::minutes(8), GRACE, 100)
         .await
         .unwrap();
-    assert!(swept.is_empty());
+    assert_eq!(swept, [] as [postit_data::publishing::Dispatch; 0]);
     assert_eq!(generation(&pool, deliveries[0]).await, 0);
 }
 
@@ -464,7 +464,10 @@ async fn orphaned_direct_ignores_deliveries_with_nothing_queued(pool: PgPool) {
         .await
         .unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    assert!(orphans(&mut conn, Utc::now()).await.is_empty());
+    assert_eq!(
+        orphans(&mut conn, Utc::now()).await,
+        [] as [postit_core::DeliveryId; 0]
+    );
 }
 
 /// The six reasons a sweep can clear, each with the change that clears it.
@@ -516,7 +519,10 @@ async fn unpark_each_reason_when_cleared(pool: PgPool) {
 
     let result = unpark(&pool, now, &[]).await;
     assert!(result.resumed.is_empty(), "nothing is cleared yet");
-    assert!(result.needs_owner.is_empty());
+    assert_eq!(
+        result.needs_owner,
+        [] as [(postit_core::UserId, postit_core::DeliveryId); 0]
+    );
 
     // Clear one blocker at a time and see exactly that delivery resume.
     let clears: [(usize, &str); 5] = [
@@ -612,8 +618,14 @@ async fn quota_park_resumes_at_parked_until_and_ages_from_due_time(pool: PgPool)
 
     // Before either period rolls over, nothing resumes.
     let result = unpark(&pool, now, &[]).await;
-    assert!(result.resumed.is_empty());
-    assert!(result.needs_owner.is_empty());
+    assert_eq!(
+        result.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(
+        result.needs_owner,
+        [] as [(postit_core::UserId, postit_core::DeliveryId); 0]
+    );
 
     // `soon` clears 4 minutes after it was due, inside the 5-minute grace: it resumes.
     let result = unpark(&pool, now + Duration::minutes(3), &[]).await;
@@ -628,7 +640,10 @@ async fn quota_park_resumes_at_parked_until_and_ages_from_due_time(pool: PgPool)
 
     // `late` clears 11 minutes after it was due: it stays parked and asks the owner once.
     let result = unpark(&pool, now + Duration::minutes(11), &[]).await;
-    assert!(result.resumed.is_empty());
+    assert_eq!(
+        result.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
     assert_eq!(result.needs_owner.len(), 1);
     assert_eq!(result.needs_owner[0].1, late);
     assert_eq!(
@@ -636,8 +651,14 @@ async fn quota_park_resumes_at_parked_until_and_ages_from_due_time(pool: PgPool)
         DeliveryState::Parked(ParkReason::QuotaExceeded)
     );
     let again = unpark(&pool, now + Duration::minutes(12), &[]).await;
-    assert!(again.resumed.is_empty());
-    assert!(again.needs_owner.is_empty());
+    assert_eq!(
+        again.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(
+        again.needs_owner,
+        [] as [(postit_core::UserId, postit_core::DeliveryId); 0]
+    );
 }
 
 async fn park_times(
@@ -676,8 +697,14 @@ async fn outcome_unresolvable_never_unparks(pool: PgPool) {
         &platforms(&["mastodon"]),
     )
     .await;
-    assert!(result.resumed.is_empty());
-    assert!(result.needs_owner.is_empty());
+    assert_eq!(
+        result.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(
+        result.needs_owner,
+        [] as [(postit_core::UserId, postit_core::DeliveryId); 0]
+    );
     assert_eq!(
         state(&pool, deliveries[0]).await,
         DeliveryState::Parked(ParkReason::OutcomeUnresolvable)
@@ -699,7 +726,10 @@ async fn stale_parked_notifies_owner_once(pool: PgPool) {
     .await;
 
     let first = unpark(&pool, Utc::now(), &[]).await;
-    assert!(first.resumed.is_empty());
+    assert_eq!(
+        first.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
     assert_eq!(first.needs_owner, vec![(owner, deliveries[0])]);
     assert_eq!(
         state(&pool, deliveries[0]).await,
@@ -707,7 +737,10 @@ async fn stale_parked_notifies_owner_once(pool: PgPool) {
     );
 
     let second = unpark(&pool, Utc::now(), &[]).await;
-    assert!(second.resumed.is_empty());
+    assert_eq!(
+        second.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
     assert!(second.needs_owner.is_empty(), "the owner is told once");
 }
 
@@ -724,7 +757,10 @@ async fn unpark_respects_platform_not_compiled(pool: PgPool) {
     )
     .await;
     let result = unpark(&pool, Utc::now(), &platforms(&["bluesky"])).await;
-    assert!(result.resumed.is_empty());
+    assert_eq!(
+        result.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
     assert_eq!(
         state(&pool, deliveries[0]).await,
         DeliveryState::Parked(ParkReason::PlatformUnavailable)

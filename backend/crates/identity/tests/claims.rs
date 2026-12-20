@@ -548,7 +548,7 @@ async fn a_pending_sign_up_enqueues_one_approval_email_per_active_admin(pool: Pg
     )
     .await
     .unwrap_or_else(|e| unreachable!("admin: {e}"));
-    assert!(send_email_rows(&pool).await.is_empty());
+    assert_eq!(send_email_rows(&pool).await, [] as [serde_json::Value; 0]);
 
     // A second active admin.
     let second = UserId::from(uuid::Uuid::now_v7());

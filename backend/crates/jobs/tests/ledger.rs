@@ -367,7 +367,15 @@ async fn a_canceled_job_never_runs(pool: PgPool) {
     assert!(acked(&pool, id).await);
     assert_eq!(runs.load(Ordering::SeqCst), 0);
     assert_eq!(job_state(&pool, id).await, "canceled");
-    assert!(attempts(&pool, id).await.is_empty());
+    assert_eq!(
+        attempts(&pool, id).await,
+        [] as [(
+            std::string::String,
+            std::option::Option<std::string::String>,
+            std::option::Option<std::string::String>,
+            std::option::Option<std::string::String>
+        ); 0]
+    );
     worker.stop().await;
 }
 
@@ -430,7 +438,15 @@ async fn a_job_canceled_after_the_relay_never_runs(pool: PgPool) {
     assert!(acked(&pool, id).await);
     assert_eq!(runs.load(Ordering::SeqCst), 0);
     assert_eq!(job_state(&pool, id).await, "canceled");
-    assert!(attempts(&pool, id).await.is_empty());
+    assert_eq!(
+        attempts(&pool, id).await,
+        [] as [(
+            std::string::String,
+            std::option::Option<std::string::String>,
+            std::option::Option<std::string::String>,
+            std::option::Option<std::string::String>
+        ); 0]
+    );
     worker.stop().await;
 }
 

@@ -54,8 +54,7 @@ fn event(kind: &str, body: &str, signature: Option<&str>) -> InboundEvent {
         kind: kind.to_owned(),
         path_params: BTreeMap::new(),
         headers: signature
-            .map(|s| vec![("X-Mock-Signature".to_owned(), s.as_bytes().to_vec())])
-            .unwrap_or_default(),
+            .map_or_default(|s| vec![("X-Mock-Signature".to_owned(), s.as_bytes().to_vec())]),
         raw_body: Bytes::from(body.to_owned()),
     }
 }

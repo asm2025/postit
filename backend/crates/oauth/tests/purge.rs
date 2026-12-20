@@ -119,7 +119,10 @@ async fn confirm(
 async fn discarded_by(f: &Fixture, scope: &OwnerScope) {
     let connect_id = connected_by(f, scope).await;
     let confirmed = confirm(f, scope, &connect_id, Some(&[])).await.unwrap();
-    assert!(confirmed.connected.is_empty());
+    assert_eq!(
+        confirmed.connected,
+        [] as [(postit_data::accounts::Account, postit_oauth::AccountChange); 0]
+    );
 }
 
 #[derive(sqlx::FromRow)]
@@ -199,7 +202,7 @@ async fn purge_job_deletes_expired_rows(pool: PgPool) {
     assert_eq!(report.revoked, 0);
     assert_eq!(count(&pool, "pending_connections").await, 0);
     assert_eq!(count(&pool, "oauth_states").await, 2);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     // The live result can still be confirmed.
     assert_eq!(
         confirm(&f, &f.scope, &live, None)
@@ -262,7 +265,7 @@ async fn purge_skips_results_whose_remote_user_is_in_use(pool: PgPool) {
     let report = purge(&f).await;
     assert_eq!(report.revoked, 0);
     assert_eq!(report.skipped, 1);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert!(state_rows(&pool).await.is_empty());
     let active: String = sqlx::query_scalar("SELECT status FROM account_grants")
         .fetch_one(&pool)
@@ -281,7 +284,7 @@ async fn purge_skips_results_whose_remote_user_is_in_use(pool: PgPool) {
     let report = purge(&f).await;
     assert_eq!(report.revoked, 0);
     assert_eq!(report.skipped, 1);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     let rows = state_rows(&pool).await;
     assert_eq!(rows.len(), 1);
     assert!(rows[0].connect_id_hash.is_some());
@@ -301,7 +304,7 @@ async fn purge_skips_results_without_remote_user_id(pool: PgPool) {
     let report = purge(&f).await;
     assert_eq!(report.revoked, 0);
     assert_eq!(report.skipped, 1);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(f.script.revoke_calls(), 0);
     assert!(state_rows(&pool).await.is_empty());
 }
@@ -318,7 +321,7 @@ async fn purge_drops_results_of_an_unavailable_platform(pool: PgPool) {
     let report = purge(&f).await;
     assert_eq!(report.revoked, 0);
     assert_eq!(report.skipped, 2);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(f.script.revoke_calls(), 0);
     assert!(state_rows(&pool).await.is_empty());
 }
@@ -331,7 +334,7 @@ async fn purge_uses_the_agent_revoke_without_revoke_url(pool: PgPool) {
     let report = purge(&f).await;
     assert_eq!(report.revoked, 1);
     assert_eq!(f.script.revoke_calls(), 1);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert!(state_rows(&pool).await.is_empty());
 }
 
@@ -397,7 +400,7 @@ async fn purge_retries_instead_of_dropping_on_a_database_error(pool: PgPool) {
             tokens,
             "{table}: the result is kept"
         );
-        assert!(f.provider.revoked().is_empty());
+        assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     }
 
     let report = purge(&f).await;

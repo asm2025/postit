@@ -223,14 +223,14 @@ mod tests {
         let err = res.unwrap_err();
         assert!(matches!(err, AgentError::Validation(_)));
         assert!(debug(&err).contains("agent_kit.media_empty"));
-        assert!(seen.is_empty());
+        assert_eq!(seen, [] as [(u64, usize, bool); 0]);
     }
 
     #[tokio::test]
     async fn upload_rejects_zero_chunk_size() {
         let (res, seen) = run(source(10, 3), 0, 0).await;
         assert!(debug(&res.unwrap_err()).contains("agent_kit.invalid_chunk_size"));
-        assert!(seen.is_empty());
+        assert_eq!(seen, [] as [(u64, usize, bool); 0]);
     }
 
     #[tokio::test]

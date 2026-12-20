@@ -102,8 +102,7 @@ fn hash(token: &str) -> String {
 fn form_decode(component: &str) -> String {
     url::form_urlencoded::parse(component.as_bytes())
         .next()
-        .map(|(key, _)| key.into_owned())
-        .unwrap_or_default()
+        .map_or_default(|(key, _)| key.into_owned())
 }
 
 fn field<'a>(form: &'a [(String, String)], name: &str) -> Option<&'a str> {

@@ -209,7 +209,7 @@ fn email_document(variant: Option<&RawVariant>, language: EmailLanguage) -> Emai
         None => (
             String::new(),
             String::new(),
-            variant.map(|v| vec![v.text.clone()]).unwrap_or_default(),
+            variant.map_or_default(|v| vec![v.text.clone()]),
         ),
     };
     paragraphs.retain(|p| !p.trim().is_empty());
@@ -239,8 +239,8 @@ pub fn to_draft(
         overrides.insert(
             brief.account,
             PostOverride {
-                text: Some(variant.map(|v| v.text.clone()).unwrap_or_default()),
-                tags: Some(variant.map(|v| v.tags.clone()).unwrap_or_default()),
+                text: Some(variant.map_or_default(|v| v.text.clone())),
+                tags: Some(variant.map_or_default(|v| v.tags.clone())),
                 email: brief
                     .is_email
                     .then(|| email_document(variant, language(brief.account))),
@@ -257,10 +257,10 @@ pub fn to_draft(
             } else {
                 PostKind::Post
             },
-            text: first.map(|v| v.text.clone()).unwrap_or_default(),
+            text: first.map_or_default(|v| v.text.clone()),
             media: media.to_vec(),
             link,
-            tags: first.map(|v| v.tags.clone()).unwrap_or_default(),
+            tags: first.map_or_default(|v| v.tags.clone()),
             disclose_ai_generated: true,
             reply_to,
         },
@@ -408,7 +408,7 @@ mod tests {
                 },
             ]
         );
-        assert!(doc.media_ids().is_empty());
+        assert_eq!(doc.media_ids(), [] as [postit_core::MediaAssetId; 0]);
     }
 
     #[test]
@@ -451,9 +451,9 @@ mod tests {
         ]})
         .to_string();
         let parsed = parse(&raw, &targets).unwrap();
-        assert!(parsed.missing.is_empty());
+        assert_eq!(parsed.missing, [] as [postit_core::AccountId; 0]);
         assert_eq!(parsed.variants[&id(1)].text, "");
-        assert!(parsed.variants[&id(1)].tags.is_empty());
+        assert_eq!(parsed.variants[&id(1)].tags, [] as [std::string::String; 0]);
         assert!(parsed.variants[&id(2)].email.is_some());
     }
 

@@ -853,11 +853,11 @@ async fn cap_reached_campaign_waits_and_resumes(pool: PgPool) {
     expire_leases(&pool).await;
     let grace = Duration::minutes(5);
     let just_before = resume_at + grace - Duration::seconds(1);
-    assert!(
+    assert_eq!(
         Sweep::orphaned_direct(&mut conn, just_before, grace, 10)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [] as [postit_data::publishing::Dispatch; 0]
     );
     let after = resume_at + grace + Duration::seconds(1);
     let listed = Sweep::orphaned_direct(&mut conn, after, grace, 10)

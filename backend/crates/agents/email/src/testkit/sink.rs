@@ -340,8 +340,7 @@ impl Sink {
                     } else {
                         let params = line
                             .split_once('>')
-                            .map(|(_, rest)| rest.trim().to_owned())
-                            .unwrap_or_default();
+                            .map_or_default(|(_, rest)| rest.trim().to_owned());
                         from = Some((address, params));
                         "250 2.1.0 ok\r\n".to_owned()
                     }
@@ -449,8 +448,7 @@ impl Sink {
 fn angle(line: &str) -> String {
     line.split_once('<')
         .and_then(|(_, rest)| rest.split_once('>'))
-        .map(|(address, _)| address.to_owned())
-        .unwrap_or_default()
+        .map_or_default(|(address, _)| address.to_owned())
 }
 
 /// A loopback port nothing listens on.

@@ -182,7 +182,7 @@ mod tests {
             Url::parse("https://example.com/token").unwrap(),
         );
         assert_eq!(spec.client_id_param, "client_id");
-        assert!(spec.extra_token_params.is_empty());
+        assert_eq!(spec.extra_token_params.len(), 0);
         let spec = spec
             .with_client_id_param("client_key")
             .with_extra_token_param("grant_extra", "1");

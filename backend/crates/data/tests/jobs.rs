@@ -871,7 +871,15 @@ async fn an_orphaned_job_is_killed_with_a_ledger_orphan_attempt(pool: PgPool) {
         vec![(s("retrying"), s("retry"), None, "w1".into()), orphan]
     );
     assert_eq!(state(&pool, recent).await, "queued");
-    assert!(attempt_rows(&pool, recent).await.is_empty());
+    assert_eq!(
+        attempt_rows(&pool, recent).await,
+        [] as [(
+            std::option::Option<std::string::String>,
+            std::option::Option<std::string::String>,
+            std::option::Option<std::string::String>,
+            std::string::String
+        ); 0]
+    );
     // The orphan attempt counts as a try: `attempts` equals the number of attempt rows.
     assert_eq!(attempts_and_rows(&pool, queued).await, (1, 1));
     assert_eq!(attempts_and_rows(&pool, failed).await, (2, 2));

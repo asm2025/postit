@@ -165,7 +165,7 @@ async fn disconnecting_one_of_two_accounts_keeps_the_grant_unrevoked(pool: PgPoo
 
     disconnect(&f, &f.scope, accounts[0]).await;
 
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(f.script.revoke_calls(), 0);
     assert_eq!(grant_state(&f, grant).await, ("active".to_owned(), true));
 }
@@ -190,7 +190,7 @@ async fn revoke_skipped_without_remote_user_id(pool: PgPool) {
 
     disconnect(&f, &f.scope, accounts[0]).await;
 
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(f.script.revoke_calls(), 0);
     assert_eq!(grant_count(&f).await, 0, "the grant is still deleted");
 }
@@ -209,7 +209,7 @@ async fn revoke_skipped_when_another_owner_holds_the_remote_user(pool: PgPool) {
 
     disconnect(&f, &f.scope, a_accounts[0]).await;
 
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(f.script.revoke_calls(), 0);
     assert_eq!(grant_count(&f).await, 1, "A's grant is deleted");
     assert_eq!(grant_state(&f, b_grant).await, ("active".to_owned(), true));
@@ -230,7 +230,7 @@ async fn revoke_skipped_while_a_pending_result_holds_the_remote_user(pool: PgPoo
 
     disconnect(&f, &f.scope, accounts[0]).await;
 
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(grant_count(&f).await, 0);
     // The other tab's result is untouched and still confirms.
     let confirmed = f
@@ -250,7 +250,7 @@ async fn agent_revoke_used_when_spec_has_no_revoke_url(pool: PgPool) {
     disconnect(&f, &f.scope, accounts[0]).await;
 
     assert_eq!(f.script.revoke_calls(), 1);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(grant_count(&f).await, 0);
 }
 
@@ -294,7 +294,7 @@ async fn revoke_waits_for_a_running_refresh(pool: PgPool) {
         !revoke.is_finished(),
         "the revoke must wait for the refresh"
     );
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 
     refresh.commit().await.unwrap();
     tokio::time::timeout(Duration::from_secs(10), revoke)
@@ -364,7 +364,10 @@ async fn oauth_deletion_step_revokes_pending_results(pool: PgPool) {
         .confirm(&f.scope, &discarded, Some(vec![]), AuditContext::default())
         .await
         .unwrap();
-    assert!(confirmed.connected.is_empty());
+    assert_eq!(
+        confirmed.connected,
+        [] as [(postit_data::accounts::Account, postit_oauth::AccountChange); 0]
+    );
     // A live result of the remote user the owner's grant also holds.
     f.script.set_exchange(script("mock-user"));
     connected_by(&f, &f.scope).await;
@@ -530,7 +533,7 @@ async fn oauth_deletion_step_retries_a_result_on_a_database_error(pool: PgPool) 
             "{table}: {result:?}"
         );
         assert_eq!(state_count(&pool).await, 1, "{table}: the result is kept");
-        assert!(f.provider.revoked().is_empty());
+        assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     }
 
     step.run(f.owner).await.unwrap();
@@ -555,7 +558,7 @@ async fn oauth_deletion_step_retries_a_grant_on_a_database_error(pool: PgPool) {
         "{result:?}"
     );
     assert_eq!(grant_state(&f, grant).await, ("active".to_owned(), true));
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 
     step.run(f.owner).await.unwrap();
     assert_eq!(f.provider.revoked(), vec![sha256_hex("r-retry")]);
@@ -581,7 +584,7 @@ async fn oauth_deletion_step_drops_revokes_of_a_disabled_platform(pool: PgPool) 
         .await
         .unwrap();
 
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
     assert_eq!(state_count(&pool).await, 0);
     assert_eq!(grant_state(&f, grant).await, ("revoked".to_owned(), false));
 }

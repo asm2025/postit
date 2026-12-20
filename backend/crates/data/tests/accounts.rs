@@ -194,7 +194,7 @@ async fn empty_limit_sees_no_accounts(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("list: {e}"));
     assert_eq!(listed.total, 0);
-    assert!(listed.data.is_empty());
+    assert_eq!(listed.data, [] as [postit_data::accounts::Account; 0]);
     assert!(matches!(
         AccountRepo::get(&mut c, &who.limited, a.id).await,
         Err(DataError::NotFound)
@@ -1136,7 +1136,7 @@ async fn due_for_refresh_pages_by_id(pool: PgPool) {
 
     assert_eq!(first, all[..2].to_vec());
     assert_eq!(second, all[2..].to_vec());
-    assert!(third.is_empty());
+    assert_eq!(third, [] as [postit_core::GrantId; 0]);
 }
 
 #[sqlx::test]
@@ -1185,11 +1185,11 @@ async fn store_tokens_and_reconnect_by_passed(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("warned: {e}"));
     commit(tx).await;
-    assert!(
+    assert_eq!(
         GrantRepo::reconnect_by_passed(&mut c, now)
             .await
-            .unwrap_or_else(|e| unreachable!("passed again: {e}"))
-            .is_empty()
+            .unwrap_or_else(|e| unreachable!("passed again: {e}")),
+        [] as [postit_core::GrantId; 0]
     );
 }
 

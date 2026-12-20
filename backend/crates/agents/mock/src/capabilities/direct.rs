@@ -133,8 +133,7 @@ impl DirectSender for MockClient {
         let subject = variant
             .email
             .as_ref()
-            .map(|email| email.subject.clone())
-            .unwrap_or_default();
+            .map_or_default(|email| email.subject.clone());
         let texts = block_texts(variant);
         let mut html = String::from("<html><body>");
         for text in &texts {

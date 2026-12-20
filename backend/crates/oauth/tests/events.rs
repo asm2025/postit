@@ -150,7 +150,7 @@ async fn deauthorize_event_revokes_matching_grants(pool: PgPool) {
     assert_eq!(recorded, expected);
     assert!(events.iter().all(|details| details["platform"] == OAUTH));
     // The platform already ended the authorization: nothing is sent back to it.
-    assert!(provider.revoked().is_empty());
+    assert_eq!(provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

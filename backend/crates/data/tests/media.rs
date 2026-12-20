@@ -382,11 +382,9 @@ async fn get_many_keeps_order_and_refuses_strangers(pool: PgPool) {
         .unwrap();
     let ids: Vec<_> = got.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![b.id, a.id, b.id]);
-    assert!(
-        MediaRepo::get_many(&mut c, &who.owner, &[])
-            .await
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        MediaRepo::get_many(&mut c, &who.owner, &[]).await.unwrap(),
+        [] as [postit_data::media::Media; 0]
     );
     assert!(matches!(
         MediaRepo::get_many(&mut c, &who.stranger, &[a.id]).await,

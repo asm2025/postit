@@ -259,7 +259,10 @@ async fn deauthorize_notifies_revoked(pool: PgPool) {
         ]
     );
     assert_eq!(names(&got), ["acct-1", "acct-2"]);
-    assert!(rows(&f, other).await.is_empty());
+    assert_eq!(
+        rows(&f, other).await,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -270,7 +273,10 @@ async fn reminders_at_seven_days_and_one_day_once_each(pool: PgPool) {
     // Outside the window: nothing.
     set_reconnect_by(&f, g, Duration::days(10)).await;
     run(&f).await;
-    assert!(rows(&f, f.owner).await.is_empty());
+    assert_eq!(
+        rows(&f, f.owner).await,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
 
     set_reconnect_by(&f, g, Duration::days(6)).await;
     run(&f).await;
@@ -345,5 +351,8 @@ async fn delegates_are_not_told_about_reconnects(pool: PgPool) {
     run(&f).await;
 
     assert_eq!(rows(&f, f.owner).await.len(), 2);
-    assert!(rows(&f, delegate).await.is_empty());
+    assert_eq!(
+        rows(&f, delegate).await,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
 }

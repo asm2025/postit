@@ -51,7 +51,7 @@ async fn fetches_discovery_and_jwks() {
         .jwks()
         .await
         .unwrap_or_else(|e| unreachable!("jwks: {e}"));
-    assert!(jwks.keys.is_empty());
+    assert_eq!(jwks.keys, [] as [jsonwebtoken::jwk::Jwk; 0]);
 }
 
 #[tokio::test]
@@ -203,7 +203,7 @@ async fn an_unknown_kid_during_an_outage_returns_the_cached_set_and_refetches_on
             .jwks_for_kid(kid)
             .await
             .unwrap_or_else(|e| unreachable!("a cached set must be returned for {kid}: {e}"));
-        assert!(jwks.keys.is_empty());
+        assert_eq!(jwks.keys, [] as [jsonwebtoken::jwk::Jwk; 0]);
     }
     let requests = server.received_requests().await.unwrap_or_default();
     assert_eq!(
@@ -244,7 +244,7 @@ async fn a_stale_cache_with_a_failing_idp_refetches_once_per_minute_across_concu
                 .await
                 .unwrap_or_else(|e| unreachable!("join: {e}"))
                 .unwrap_or_else(|e| unreachable!("the stale set must be served: {e}"));
-            assert!(jwks.keys.is_empty());
+            assert_eq!(jwks.keys, [] as [jsonwebtoken::jwk::Jwk; 0]);
         }
         let requests = server.received_requests().await.unwrap_or_default();
         assert_eq!(

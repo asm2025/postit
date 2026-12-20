@@ -1353,7 +1353,7 @@ async fn delegate_refused(pool: PgPool) {
     assert_problem(&own, StatusCode::NOT_FOUND, "not_found");
     assert_problem(&named, StatusCode::FORBIDDEN, "delegation_invalid");
     assert_problem(&anonymous, StatusCode::UNAUTHORIZED, "unauthenticated");
-    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1375,7 +1375,7 @@ async fn user_without_address_409(pool: PgPool) {
     let res = test_email(&m.app, Some(&token), None, &account, &document()).await;
 
     assert_problem(&res, StatusCode::CONFLICT, "email_address_missing");
-    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1393,7 +1393,7 @@ async fn kill_switch_409(pool: PgPool) {
 
     assert_problem(&off, StatusCode::CONFLICT, "live_publish_disabled");
     assert_problem(&unseeded, StatusCode::CONFLICT, "live_publish_disabled");
-    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1407,7 +1407,7 @@ async fn disabled_platform_409(pool: PgPool) {
     let res = test_email(&m.app, Some(&m.admin), None, &account, &document()).await;
 
     assert_problem(&res, StatusCode::CONFLICT, "platform_disabled");
-    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1442,7 +1442,7 @@ async fn invalid_document_422(pool: PgPool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "validation_failed",
     );
-    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1580,7 +1580,7 @@ async fn unverified_address_409(pool: PgPool) {
     let res = test_email(&m.app, Some(&token), None, &account, &document()).await;
 
     assert_problem(&res, StatusCode::CONFLICT, "email_address_missing");
-    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 /// The route's own timeout replaces `server.request_timeout`, so a send slower than that
@@ -1849,7 +1849,7 @@ async fn mock_account_409_capability_unsupported(pool: PgPool) {
     let res = dns_check(&d.app, Some(&d.admin), None, &account, "").await;
 
     assert_problem(&res, StatusCode::CONFLICT, "capability_unsupported");
-    assert!(d.records.asked().is_empty());
+    assert_eq!(d.records.asked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1875,7 +1875,7 @@ async fn dns_check_delegate_refused(pool: PgPool) {
     assert_problem(&own, StatusCode::NOT_FOUND, "not_found");
     assert_problem(&named, StatusCode::FORBIDDEN, "delegation_invalid");
     assert_problem(&anonymous, StatusCode::UNAUTHORIZED, "unauthenticated");
-    assert!(d.records.asked().is_empty());
+    assert_eq!(d.records.asked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1902,7 +1902,7 @@ async fn bad_selector_422(pool: PgPool) {
         StatusCode::UNPROCESSABLE_ENTITY,
         "validation_failed",
     );
-    assert!(d.records.asked().is_empty());
+    assert_eq!(d.records.asked(), [] as [std::string::String; 0]);
 }
 
 /// A bad selector and a delegate's refusal come before the charge: with a bucket of one,
@@ -2018,7 +2018,7 @@ async fn preview_answers_html_and_text(pool: PgPool) {
     );
     assert_eq!(res.body["violations"], json!([]));
     // A preview sends nothing.
-    assert!(m.script.sends().is_empty());
+    assert_eq!(m.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
     assert_eq!(m.script.previews(), 1);
 }
 

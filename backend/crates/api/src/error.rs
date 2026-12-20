@@ -910,8 +910,7 @@ mod tests {
             .unwrap_or_default();
         let listed: Vec<&str> = schema["enum"]
             .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
-            .unwrap_or_default();
+            .map_or_default(|a| a.iter().filter_map(|v| v.as_str()).collect());
         let wire: Vec<&str> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
         assert_eq!(listed, wire);
     }

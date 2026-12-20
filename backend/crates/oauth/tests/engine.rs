@@ -554,9 +554,12 @@ async fn revoke_sends_token_and_hint() {
 async fn missing_scopes_only_when_response_lists_scopes() {
     let provider = provider().await;
     let spec = provider.spec();
-    assert!(missing_scopes(&spec, &[]).is_empty());
+    assert_eq!(missing_scopes(&spec, &[]), [] as [std::string::String; 0]);
     assert_eq!(missing_scopes(&spec, &["read".to_owned()]), vec!["write"]);
-    assert!(missing_scopes(&spec, &["write".to_owned(), "read".to_owned()]).is_empty());
+    assert_eq!(
+        missing_scopes(&spec, &["write".to_owned(), "read".to_owned()]),
+        [] as [std::string::String; 0]
+    );
 
     // Through a real response: no `scope`, then a narrower one.
     let exchange = exchange_code(
@@ -570,8 +573,11 @@ async fn missing_scopes_only_when_response_lists_scopes() {
     )
     .await
     .unwrap();
-    assert!(exchange.tokens.scopes.is_empty());
-    assert!(missing_scopes(&spec, &exchange.tokens.scopes).is_empty());
+    assert_eq!(exchange.tokens.scopes, [] as [std::string::String; 0]);
+    assert_eq!(
+        missing_scopes(&spec, &exchange.tokens.scopes),
+        [] as [std::string::String; 0]
+    );
 
     provider.set_granted_scopes(Some(vec!["read".to_owned()]));
     let exchange = exchange_code(

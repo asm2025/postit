@@ -172,11 +172,11 @@ async fn paused_recurrence_not_due(pool: PgPool) {
         .await
         .unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    assert!(
+    assert_eq!(
         RecurrenceRepo::due(&mut conn, Utc::now(), 10)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [] as [postit_data::recurrences::DueRecurrence; 0]
     );
 }
 
@@ -185,11 +185,9 @@ async fn future_recurrence_not_due(pool: PgPool) {
     let _fx = fixture(&pool).await;
     let mut conn = pool.acquire().await.unwrap();
     let earlier = Utc::now() - Duration::hours(1);
-    assert!(
-        RecurrenceRepo::due(&mut conn, earlier, 10)
-            .await
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        RecurrenceRepo::due(&mut conn, earlier, 10).await.unwrap(),
+        [] as [postit_data::recurrences::DueRecurrence; 0]
     );
 }
 

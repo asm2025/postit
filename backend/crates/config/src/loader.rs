@@ -1736,8 +1736,8 @@ admin_subject = \"sub-1\"
             "[vault.keys]\n1 = 5550199\n",
         );
         let err = load_with(Environment::Development, dir.path(), []).err();
-        let rendered = err.map(|e| e.to_string()).unwrap_or_default();
-        assert!(!rendered.is_empty());
+        let rendered = err.map_or_default(|e| e.to_string());
+        assert_ne!(rendered, "");
         assert!(!rendered.contains("5550199"), "{rendered}");
     }
 

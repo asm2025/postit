@@ -334,7 +334,7 @@ async fn push_delivers_payload_without_text(pool: PgPool) {
     assert_eq!(payload["id"], ids[0].to_string());
     assert_eq!(payload["kind"], "delivery_failed");
     assert_eq!(payload["tag"], job.as_uuid().to_string());
-    assert!(!payload["title"].as_str().unwrap().is_empty());
+    assert_ne!(payload["title"].as_str().unwrap(), "");
     assert!(payload["body"].as_str().unwrap().contains("Shop"));
     let text = String::from_utf8(plain).unwrap();
     assert!(!text.contains(&url), "the endpoint URL is in the payload");
@@ -892,7 +892,7 @@ async fn push_switch_off_enqueues_nothing(pool: PgPool) {
     )
     .await;
     assert_eq!(n.len(), 1);
-    assert!(push_jobs(&pool).await.is_empty());
+    assert_eq!(push_jobs(&pool).await, [] as [postit_notify::PushSend; 0]);
     // Info kinds are not pushed by default either.
     record(
         &pool,
@@ -901,7 +901,7 @@ async fn push_switch_off_enqueues_nothing(pool: PgPool) {
         Notice::DeliveryPublished(delivery(PublishJobId::from(Uuid::now_v7()))),
     )
     .await;
-    assert!(push_jobs(&pool).await.is_empty());
+    assert_eq!(push_jobs(&pool).await, [] as [postit_notify::PushSend; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -922,7 +922,7 @@ async fn push_disabled_enqueues_nothing(pool: PgPool) {
         Notice::DeliveryFailed(delivery(PublishJobId::from(Uuid::now_v7()))),
     )
     .await;
-    assert!(push_jobs(&pool).await.is_empty());
+    assert_eq!(push_jobs(&pool).await, [] as [postit_notify::PushSend; 0]);
 
     // With push off in the deployment, a job left over from before ends quietly.
     let off = PushSender::new(PushSenderDeps {
@@ -954,7 +954,7 @@ async fn a_user_without_devices_gets_no_jobs(pool: PgPool) {
         Notice::DeliveryFailed(delivery(PublishJobId::from(Uuid::now_v7()))),
     )
     .await;
-    assert!(push_jobs(&pool).await.is_empty());
+    assert_eq!(push_jobs(&pool).await, [] as [postit_notify::PushSend; 0]);
 }
 
 #[test]

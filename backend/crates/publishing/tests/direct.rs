@@ -935,9 +935,15 @@ async fn direct_dry_run_reports_count_and_writes_nothing(pool: PgPool) {
             .unwrap();
     assert_eq!(summary["audience"], json!(2));
     assert_eq!(summary["mode"], json!("dry_run"));
-    assert!(batch_jobs(&pool, dispatch.delivery).await.is_empty());
-    assert!(fx.script.sends().is_empty());
-    assert!(notices(&pool, fx.owner()).await.is_empty());
+    assert_eq!(
+        batch_jobs(&pool, dispatch.delivery).await,
+        [] as [chrono::DateTime<chrono::Utc>; 0]
+    );
+    assert_eq!(fx.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
+    assert_eq!(
+        notices(&pool, fx.owner()).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1027,7 +1033,10 @@ async fn processing_timeout_exempts_direct_with_queued_rows(pool: PgPool) {
         state(&pool, dispatch.delivery).await,
         DeliveryState::Processing
     );
-    assert!(queued(&pool, "reconcile_delivery").await.is_empty());
+    assert_eq!(
+        queued(&pool, "reconcile_delivery").await,
+        [] as [(serde_json::Value, chrono::DateTime<chrono::Utc>); 0]
+    );
     drain(&fx.service, &pool, dispatch).await;
     assert_eq!(
         state(&pool, dispatch.delivery).await,
@@ -1195,7 +1204,7 @@ async fn permanent_batch_error_is_bounded_by_tries(pool: PgPool) {
         jobs,
         "a fourth run does nothing"
     );
-    assert!(fx.script.sends().is_empty());
+    assert_eq!(fx.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 /// A provider that answers "busy" to every batch for good: each refused call counts a try per
@@ -1249,7 +1258,7 @@ async fn transient_batch_error_is_bounded_by_tries(pool: PgPool) {
         counts(&pool, dispatch.delivery).await,
         json!({"audience": 2, "queued": 0, "sent": 0, "failed": 2, "suppressed": 0, "bounced": 0})
     );
-    assert!(fx.script.sends().is_empty());
+    assert_eq!(fx.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 /// A refused batch that also held a row recorded without a send (the contact unsubscribed
@@ -1460,7 +1469,7 @@ async fn batch_that_cannot_build_its_message_fails_the_campaign(pool: PgPool) {
     assert_eq!(stored, two_stopped());
     assert_eq!(jobs, 1, "no next batch");
     assert_eq!(failed, 1);
-    assert!(fx.script.sends().is_empty());
+    assert_eq!(fx.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

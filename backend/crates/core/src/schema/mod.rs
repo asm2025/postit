@@ -531,7 +531,7 @@ mod tests {
             ),
             [ViolationCode::OptionTooShort]
         );
-        assert!(codes(&s, json!({"t": "abc"})).is_empty());
+        assert_eq!(codes(&s, json!({"t": "abc"})).len(), 0);
         assert_eq!(
             codes(&s, json!({"t": "abcd"})),
             [ViolationCode::OptionTooLong]
@@ -547,8 +547,8 @@ mod tests {
                     "x-postit-depends-on":{"field":"kind","equals":"b"}}
             },"required":["extra"]}"#,
         );
-        assert!(codes(&s, json!({"kind":"a"})).is_empty());
-        assert!(codes(&s, json!({"kind":"a","extra":5})).is_empty());
+        assert_eq!(codes(&s, json!({"kind":"a"})).len(), 0);
+        assert_eq!(codes(&s, json!({"kind":"a","extra":5})).len(), 0);
         assert_eq!(
             codes(&s, json!({"kind":"b"})),
             [ViolationCode::OptionRequired]
@@ -567,7 +567,7 @@ mod tests {
                     "x-postit-no-default":true,"x-postit-label":LBL}}}"#,
         );
         assert_eq!(codes(&s, json!({})), [ViolationCode::OptionRequired]);
-        assert!(codes(&s, json!({"privacy":"a"})).is_empty());
+        assert_eq!(codes(&s, json!({"privacy":"a"})).len(), 0);
     }
 
     #[test]
@@ -580,7 +580,7 @@ mod tests {
             codes(&s, json!({"agree":false})),
             [ViolationCode::OptionConsentRequired]
         );
-        assert!(codes(&s, json!({"agree":true})).is_empty());
+        assert_eq!(codes(&s, json!({"agree":true})).len(), 0);
         assert_eq!(
             codes(&s, json!({"agree":"yes"})),
             [ViolationCode::OptionType]
@@ -593,8 +593,11 @@ mod tests {
             r#"{"type":"object","properties":{
                 "at":{"type":"string","format":"date-time","x-postit-label":LBL}}}"#,
         );
-        assert!(codes(&s, json!({"at":"2026-10-18T10:00:00Z"})).is_empty());
-        assert!(codes(&s, json!({"at":"2026-10-18T10:00:00+03:00"})).is_empty());
+        assert_eq!(codes(&s, json!({"at":"2026-10-18T10:00:00Z"})).len(), 0);
+        assert_eq!(
+            codes(&s, json!({"at":"2026-10-18T10:00:00+03:00"})).len(),
+            0
+        );
         assert_eq!(
             codes(&s, json!({"at":"yesterday"})),
             [ViolationCode::OptionType]

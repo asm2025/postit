@@ -431,7 +431,7 @@ mod tests {
     fn token_is_not_the_address_hash() {
         let hash = postit_data::email_hash::email_hash(KEY, "bob@example.com");
         let t = token(&unsub_url());
-        assert!(!t.is_empty());
+        assert_ne!(t, "");
         assert_ne!(t, URL_SAFE_NO_PAD.encode(hash));
         assert!(!t.contains(&hex::encode(hash)));
         let raw = URL_SAFE_NO_PAD.decode(&t).unwrap();

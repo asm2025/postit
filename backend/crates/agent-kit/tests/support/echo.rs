@@ -698,7 +698,7 @@ impl DirectSender for EchoClient {
         _assets: &[MediaAsset],
     ) -> Result<DirectPreview, AgentError> {
         let email = variant.email.as_ref();
-        let subject = email.map(|e| e.subject.clone()).unwrap_or_default();
+        let subject = email.map_or_default(|e| e.subject.clone());
         let texts: Vec<&str> = email
             .into_iter()
             .flat_map(|e| e.blocks.iter())

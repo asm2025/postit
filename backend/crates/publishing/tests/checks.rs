@@ -312,7 +312,7 @@ async fn parking_never_degrades_to_dry_run(pool: PgPool) {
         DeliveryState::Parked(ParkReason::LivePublishDisabled)
     );
     assert_eq!(attempts(&pool, dispatch.delivery).await, 0);
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
     assert_eq!(fx.script.mutating_calls(), 0);
 }
 
@@ -439,12 +439,18 @@ async fn dry_run_records_no_notifications(pool: PgPool) {
         state(&pool, dispatch.delivery).await,
         DeliveryState::Parked(ParkReason::PlatformDisabled)
     );
-    assert!(notices(&pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        notices(&pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
 }
 
 /// Nothing happened to the delivery: no notice, and no lease taken.
 async fn assert_untouched(pool: &PgPool, fx: &common::Fixture, delivery: postit_core::DeliveryId) {
-    assert!(notices(pool, fx.env.owner).await.is_empty());
+    assert_eq!(
+        notices(pool, fx.env.owner).await,
+        [] as [postit_core::Notice; 0]
+    );
     let lease: Option<DateTime<Utc>> =
         sqlx::query_scalar("SELECT lease_expires_at FROM deliveries WHERE id = $1")
             .bind(delivery.as_uuid())

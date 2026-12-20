@@ -138,7 +138,7 @@ async fn single_upload_short_body_fails(pool: PgPool) {
         "{err:?}"
     );
     assert_eq!(only_asset(&env).await.status, MediaStatus::Failed);
-    assert!(files_under(env.dir.path()).is_empty());
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -159,7 +159,7 @@ async fn long_body_fails(pool: PgPool) {
         "{err:?}"
     );
     assert_eq!(only_asset(&env).await.status, MediaStatus::Failed);
-    assert!(files_under(env.dir.path()).is_empty());
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -176,7 +176,7 @@ async fn spoofed_mime_refused(pool: PgPool) {
         "{err:?}"
     );
     assert_eq!(only_asset(&env).await.status, MediaStatus::Failed);
-    assert!(files_under(env.dir.path()).is_empty());
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -196,7 +196,7 @@ async fn svg_and_html_refused(pool: PgPool) {
             "{err:?}"
         );
     }
-    assert!(files_under(env.dir.path()).is_empty());
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
     // An SVG name is refused before any row exists.
     let err = env
         .service
@@ -448,7 +448,7 @@ async fn quota_enforced_up_front(pool: PgPool) {
         err,
         MediaServiceError::StorageQuotaExceeded { .. }
     ));
-    assert!(files_under(env.dir.path()).is_empty());
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -621,7 +621,7 @@ async fn append_holds_no_row_lock_while_the_body_streams(pool: PgPool) {
         .unwrap();
     drop(feed);
     assert_eq!(append.await.unwrap().unwrap(), total);
-    assert!(parts_under(&env).is_empty());
+    assert_eq!(parts_under(&env), [] as [std::path::PathBuf; 0]);
     let done = env.service.complete(&env.scope, session.id).await.unwrap();
     assert_eq!(done.sha256.unwrap(), Sha256::digest(&bytes).to_vec());
 }
@@ -666,7 +666,7 @@ async fn concurrent_appends_of_one_range_commit_once(pool: PgPool) {
     );
     let stored = std::fs::read(env.dir.path().join(&session.storage_key)).unwrap();
     assert_eq!(stored, b"BBBBBBBBBB");
-    assert!(parts_under(&env).is_empty());
+    assert_eq!(parts_under(&env), [] as [std::path::PathBuf; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -803,7 +803,7 @@ async fn a_probe_that_never_ends_refuses_the_file(pool: PgPool) {
         "{err:?}"
     );
     assert_eq!(only_asset(&env).await.status, MediaStatus::Failed);
-    assert!(files_under(env.dir.path()).is_empty());
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

@@ -184,7 +184,10 @@ async fn take_unemailed_critical_marks_exactly_what_it_returns(pool: PgPool) {
     let again = NotificationRepo::take_unemailed_critical(&mut conn, user, t)
         .await
         .unwrap();
-    assert!(again.is_empty());
+    assert_eq!(
+        again,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
 }
 
 #[sqlx::test]
@@ -201,7 +204,10 @@ async fn row_not_wanted_by_email_is_settled_at_insert(pool: PgPool) {
     let taken = NotificationRepo::take_unemailed_critical(&mut conn, user, Utc::now())
         .await
         .unwrap();
-    assert!(taken.is_empty());
+    assert_eq!(
+        taken,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
 }
 
 #[sqlx::test]
@@ -220,11 +226,11 @@ async fn take_undigested_comments_marks_what_it_returns(pool: PgPool) {
 
     let ids: Vec<_> = taken.iter().map(|n| n.id).collect();
     assert_eq!(ids, vec![c1, c2]);
-    assert!(
+    assert_eq!(
         NotificationRepo::take_undigested_comments(&mut conn, user, t)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [] as [postit_data::notifications::NotificationRow; 0]
     );
     let settled = NotificationRepo::get_for_user(&mut conn, user, settled)
         .await
@@ -269,11 +275,11 @@ async fn another_users_notification_is_not_found(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(listed.total, 0);
-    assert!(
+    assert_eq!(
         NotificationRepo::take_unemailed_critical(&mut conn, stranger, Utc::now())
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [] as [postit_data::notifications::NotificationRow; 0]
     );
 }
 

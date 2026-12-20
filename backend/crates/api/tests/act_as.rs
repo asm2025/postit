@@ -630,8 +630,7 @@ async fn matrix_account_reads_follow_the_account_limit(pool: PgPool) {
         assert_eq!(list.status, StatusCode::OK, "{who}: {:?}", list.body);
         let ids: Vec<&str> = list.body["data"]
             .as_array()
-            .map(|all| all.iter().filter_map(|a| a["id"].as_str()).collect())
-            .unwrap_or_default();
+            .map_or_default(|all| all.iter().filter_map(|a| a["id"].as_str()).collect());
         if who == "limited" {
             assert_eq!(ids, vec![w.b.as_str()], "{who} sees only B");
         } else {

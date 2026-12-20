@@ -395,7 +395,7 @@ async fn callback_success_redirects_with_connect_id(pool: PgPool) {
     let grant_bytes = row.grant_tokens.clone().unwrap();
     let tokens = open_tokens(&row);
     let access = tokens["access_token"].as_str().unwrap();
-    assert!(!access.is_empty());
+    assert_ne!(access, "");
     assert!(!bytes_contain(&grant_bytes, access));
     assert_eq!(tokens["remote_user_id"].as_str(), Some("mock-user"));
     assert!(tokens["refresh_token"].is_string());
@@ -544,7 +544,7 @@ async fn assert_discarded(f: &Fixture, pool: &PgPool, remote_user_id: Option<&st
     assert!(tokens["access_token"].is_string());
     assert_eq!(tokens["remote_user_id"].as_str(), remote_user_id);
     assert_eq!(grant_and_account_rows(pool).await, (0, 0));
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -781,7 +781,7 @@ async fn pending_read_by_other_user_discards_and_404s(pool: PgPool) {
     assert!(row.expired);
     assert!(row.grant_tokens.is_some());
     assert_eq!(row.remote_user_id.as_deref(), Some("mock-user"));
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

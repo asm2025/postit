@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(url.host_str(), Some("media.example"));
         assert_eq!(url.path(), format!("/public/media/{}", a.as_uuid()));
         assert_eq!(exp_of(&url), exp.timestamp());
-        assert!(!query(&url, "sig").is_empty());
+        assert_ne!(query(&url, "sig"), "");
         let thumb = signer().sign(&SignedTarget::Thumbnail(a), exp);
         assert_eq!(
             thumb.path(),

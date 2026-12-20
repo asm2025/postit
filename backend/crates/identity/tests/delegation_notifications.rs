@@ -300,8 +300,14 @@ async fn pending_sign_in_notifies_every_active_admin_once(pool: PgPool) {
         );
         assert_eq!(rows[0].owner, None);
     }
-    assert!(rows(&pool, disabled).await.is_empty());
-    assert!(rows(&pool, newcomer.id).await.is_empty());
+    assert_eq!(
+        rows(&pool, disabled).await,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
+    assert_eq!(
+        rows(&pool, newcomer.id).await,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
     let emails: i64 =
         sqlx::query_scalar("SELECT count(*) FROM job_outbox WHERE job_type = 'send_email'")
             .fetch_one(&pool)
@@ -337,7 +343,10 @@ async fn a_bootstrap_admin_sign_in_notifies_no_one(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("transform: {e}"));
 
-    assert!(rows(&pool, root.id).await.is_empty());
+    assert_eq!(
+        rows(&pool, root.id).await,
+        [] as [postit_data::notifications::NotificationRow; 0]
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -362,6 +371,6 @@ async fn notification_payload_names_only_the_party(pool: PgPool) {
         .fetch_all(&pool)
         .await
         .unwrap_or_else(|e| unreachable!("payloads: {e}"));
-    assert!(!stored.is_empty());
+    assert_ne!(stored, [] as [std::string::String; 0]);
     assert!(stored.iter().all(|p| !p.contains('@')));
 }

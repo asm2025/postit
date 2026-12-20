@@ -150,7 +150,10 @@ async fn comment_follows_outcome_and_faults() {
         .await
         .unwrap_err();
     assert_eq!(err.retry_class(), RetryClass::Retryable);
-    assert!(agent.script().comments().is_empty());
+    assert_eq!(
+        agent.script().comments(),
+        [] as [postit_agent_mock::MockComment; 0]
+    );
 
     let landed = reply(target.clone(), Some("outcome_unknown_landed"));
     let k = key();
@@ -384,19 +387,15 @@ async fn inbox_returns_seeded_comments_and_cursor() {
         .fetch_since(&account("mock"), page.cursor.as_deref())
         .await
         .unwrap();
-    assert!(caught_up.items.is_empty());
+    assert_eq!(caught_up.items, [] as [postit_core::InboxItem; 0]);
     assert_eq!(caught_up.cursor.as_deref(), Some("mock-comment-3"));
 
     // Another account's posts are not in this inbox.
     let mut other = account("mock");
     other.remote_id = "mock-account-other".to_owned();
-    assert!(
-        inbox
-            .fetch_since(&other, None)
-            .await
-            .unwrap()
-            .items
-            .is_empty()
+    assert_eq!(
+        inbox.fetch_since(&other, None).await.unwrap().items,
+        [] as [postit_core::InboxItem; 0]
     );
 }
 
@@ -508,7 +507,10 @@ async fn reschedule_and_delete() {
     assert_eq!(agent.script().posts()[0].publish_at, Some(later));
 
     scheduler.delete(&account("mock"), &moved).await.unwrap();
-    assert!(agent.script().posts().is_empty());
+    assert_eq!(
+        agent.script().posts(),
+        [] as [postit_agent_mock::MockPost; 0]
+    );
     let err = mock.status(&account("mock"), &moved).await.unwrap_err();
     assert!(
         matches!(
@@ -605,14 +607,14 @@ async fn scheduled_post_liveness_agrees_across_status_metrics_and_inbox() {
             .views,
         Some(0)
     );
-    assert!(
+    assert_eq!(
         mock.inbox()
             .unwrap()
             .fetch_since(&account("mock"), None)
             .await
             .unwrap()
-            .items
-            .is_empty()
+            .items,
+        [] as [postit_core::InboxItem; 0]
     );
 
     // Past its time the post is live for every reader, though nobody asked for its status.
@@ -803,7 +805,10 @@ async fn direct_outcomes_by_address() {
         1,
         "validate reports the missing subject"
     );
-    assert!(mock.validate(&email(), &[]).await.unwrap().is_empty());
+    assert_eq!(
+        mock.validate(&email(), &[]).await.unwrap(),
+        [] as [postit_core::Violation; 0]
+    );
 }
 
 #[tokio::test]
@@ -917,7 +922,10 @@ async fn direct_rejected_token_fails_the_batch() {
         .await
         .unwrap_err();
     assert_eq!(err.retry_class(), RetryClass::NeedsReconnect);
-    assert!(agent.script().sends().is_empty());
+    assert_eq!(
+        agent.script().sends(),
+        [] as [postit_agent_mock::MockSend; 0]
+    );
 }
 
 #[tokio::test]

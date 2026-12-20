@@ -565,8 +565,7 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
             .variant
             .email
             .as_ref()
-            .map(postit_core::EmailDocument::media_ids)
-            .unwrap_or_default();
+            .map_or_default(postit_core::EmailDocument::media_ids);
         return direct::start(
             service,
             &claimed,

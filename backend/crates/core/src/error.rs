@@ -51,7 +51,7 @@ pub enum AgentError {
         missing_scopes: Vec<String>,
     },
     /// Credentials the user entered are wrong.
-    #[error("invalid credentials{}", field.as_deref().map(|f| format!(" ({f})")).unwrap_or_default())]
+    #[error("invalid credentials{}", field.as_deref().map_or_default(|f| format!(" ({f})")))]
     InvalidCredentials {
         /// The credential field at fault, when known.
         field: Option<String>,
@@ -88,7 +88,7 @@ pub enum AgentError {
         capability: Capability,
     },
     /// The platform answered with an error.
-    #[error("remote error{}: {message}", status.map(|s| format!(" {s}")).unwrap_or_default())]
+    #[error("remote error{}: {message}", status.map_or_default(|s| format!(" {s}")))]
     Remote {
         /// HTTP status, when there was one.
         status: Option<u16>,

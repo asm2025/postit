@@ -16,9 +16,7 @@ fn get_as(addr: SocketAddr, path: &str, bearer: Option<&str>) -> (u16, String) {
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap_or_default();
-    let auth = bearer
-        .map(|t| format!("Authorization: Bearer {t}\r\n"))
-        .unwrap_or_default();
+    let auth = bearer.map_or_default(|t| format!("Authorization: Bearer {t}\r\n"));
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: localhost\r\n{auth}Connection: close\r\n\r\n"
@@ -221,7 +219,7 @@ async fn wildcard_cors_origin_is_a_startup_error(pool: PgPool) {
         internal_listener: None,
     })
     .await;
-    let message = result.err().map(|e| format!("{e:#}")).unwrap_or_default();
+    let message = result.err().map_or_default(|e| format!("{e:#}"));
     assert!(message.contains("cors.allowed_origins"), "got: {message}");
 }
 
@@ -258,7 +256,7 @@ async fn web_root_without_index_html_fails_startup(pool: PgPool) {
         internal_listener: None,
     })
     .await;
-    let err = result.err().map(|e| format!("{e:#}")).unwrap_or_default();
+    let err = result.err().map_or_default(|e| format!("{e:#}"));
     assert!(err.contains("index.html"), "got {err:?}");
 }
 

@@ -314,7 +314,7 @@ async fn confirm_creates_oauth_grant_and_chosen_accounts_only(pool: PgPool) {
     .await;
     assert_eq!(events, 2);
     not_found(&confirm(&f, &f.scope, &connect_id, None).await);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -356,7 +356,7 @@ async fn confirm_by_other_user_is_404_and_discards(pool: PgPool) {
     assert_eq!(grants_of(&pool, f.owner).await, 0);
     assert_eq!(grants_of(&pool, stranger).await, 0);
     assert_eq!(accounts_of(&pool, f.owner).await, 0);
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -385,7 +385,10 @@ async fn confirm_with_nothing_chosen_discards(pool: PgPool) {
             .await
             .unwrap();
         assert_eq!(confirmed.connect, ConnectKind::OAuth);
-        assert!(confirmed.connected.is_empty());
+        assert_eq!(
+            confirmed.connected,
+            [] as [(postit_data::accounts::Account, postit_oauth::AccountChange); 0]
+        );
         assert_eq!(confirmed.unknown.len(), chosen.len());
         not_found(&confirm(&f, &f.scope, &connect_id, None).await);
         assert_only_discarded(&pool).await;
@@ -408,7 +411,10 @@ async fn confirm_with_every_account_elsewhere_discards(pool: PgPool) {
 
     let connect_id = connected(&f).await;
     let confirmed = confirm(&f, &f.scope, &connect_id, None).await.unwrap();
-    assert!(confirmed.connected.is_empty());
+    assert_eq!(
+        confirmed.connected,
+        [] as [(postit_data::accounts::Account, postit_oauth::AccountChange); 0]
+    );
     assert_eq!(confirmed.skipped_elsewhere, 2);
     assert_eq!(grants_of(&pool, f.owner).await, 0);
     assert_eq!(accounts_of(&pool, f.owner).await, 0);
@@ -444,7 +450,7 @@ async fn attacker_initiated_connection_attaches_nothing(pool: PgPool) {
         assert_eq!(grants_of(&pool, user).await, 0);
         assert_eq!(accounts_of(&pool, user).await, 0);
     }
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -490,7 +496,7 @@ async fn reconnect_moves_account_and_deletes_old_grant_without_revoke(pool: PgPo
     assert_eq!(grants.len(), 1);
     assert_eq!(Some(GrantId::from(grants[0].id)), moved.grant_id);
     assert!(state_rows(&pool).await.is_empty());
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -570,7 +576,10 @@ async fn credential_connect_never_calls_after_exchange(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(confirmed.connect, ConnectKind::Credentials);
-    assert!(!confirmed.connected.is_empty());
+    assert_ne!(
+        confirmed.connected,
+        [] as [(postit_data::accounts::Account, postit_oauth::AccountChange); 0]
+    );
 
     assert_eq!(script.exchange_calls(), 0);
     assert_eq!(oauth_script.exchange_calls(), 0);
@@ -770,7 +779,7 @@ async fn cancel_after_confirm_is_not_found(pool: PgPool) {
         Err(AccountError::NotFound)
     ));
     assert_eq!(grants_of(&pool, f.owner).await, 1, "the confirm stands");
-    assert!(f.provider.revoked().is_empty());
+    assert_eq!(f.provider.revoked(), [] as [std::string::String; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
