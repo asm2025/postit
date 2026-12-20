@@ -28,7 +28,7 @@
 ## Carried in
 
 - No `docs/plans/*-deferred.md` entry matches this work.
-- `docs/plans/2026-11-27-d4a-workspace-accounts-verification.md` item (c), the workspace switcher overflowing the 15.5rem sidebar column, touches this sidebar. Commit 53e72103 looks like the fix; remind the user it is waiting for their confirmation. Do not mark it resolved yourself.
+- `docs/plans/2026-11-27-d4a-workspace-accounts-verification-done.md` item (c), the workspace switcher overflowing the 15.5rem sidebar column, touches this sidebar. Commit 53e72103 looks like the fix; remind the user it is waiting for their confirmation. Do not mark it resolved yourself.
 
 ## Review Focus
 

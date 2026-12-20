@@ -147,3 +147,12 @@ its Papercut check for D4d.
   Confirm landed on Accounts with "1 account connected." and `oauth` (Mock OAuth) Active. Every
   part of this item has now passed except the defects (a) and (b) above, which stay open. Left
   behind: the Mock OAuth account `oauth`. Item 1's spec run is still to do.
+- **Resolved 2026-12-20:** defects (a) and (b) are fixed and checked live on the Docker `-App` stack. (a): the
+  `d4a.spec.ts` run's connect report reads "Connected: 3" (`ImportReport.tsx` calls a row of a connecting run that
+  has its accounts "Connected"). (b): a 1,050-row Mock file stopped at the row limit, and the connect run offered
+  "Connect the 1,000 rows read"; cancel ended "Import canceled." The later findings are fixed too: the import
+  report never shows a raw placeholder (a `display_name` over its limit names the column and its 100-character
+  cap; a limit the schema does not state reads "… is too long."), "Connect valid rows" is not offered when no
+  row is valid, a link to an owner's post opened in a new tab offers the switch, the media page reads "0 bytes",
+  and a reload after a revoke now shows the same notice as a revoke mid-session (`WorkspaceProvider.tsx`). Every
+  part of this item has passed.

@@ -67,7 +67,7 @@
 - Evaluated, no change: `2026-11-01-c3-telegram-agent-deferred.md`, "Telegram counts characters, not UTF-16 units". Its trigger is "phase D4 if a user hits the early stop". The composer's counter uses the descriptor's `utf16_units`, so an emoji-heavy Telegram text shows "too long" at 2,048 emoji, the same point the server stops; no user has reported it. Task 13 adds one line under the entry saying D4b checked it and the trigger did not fire; the entry stays open.
 - Evaluated, not in D4b: `2026-10-30-c1-c2-contacts-email-agent-deferred.md`, "Client catalog entries for the new violation codes and the DNS finding codes". Its trigger names D4, and the spec gives the web half (the DNS finding catalog on the email setup screen) to D4d. D4b adds no DNS screen; the entry stays open.
 - Not in D4b: `fit` and `trim` fixes stay hints until E4; email content waits for D4d; the AI panel and random mode for D4c.
-- Human checks: before starting, remind the maintainer that `2026-11-27-d4a-workspace-accounts-verification.md` (the D4a Playwright run and the hand walk-through) is still open although D4a is merged. `2026-11-27-consolidated-verification.md` has no D4b-triggered item. This slice's own Playwright run goes to its verification file (Task 13).
+- Human checks: before starting, remind the maintainer that `2026-11-27-d4a-workspace-accounts-verification-done.md` (the D4a Playwright run and the hand walk-through) is still open although D4a is merged. `2026-11-27-consolidated-verification.md` has no D4b-triggered item. This slice's own Playwright run goes to its verification file (Task 13).
 
 ---
 
@@ -379,7 +379,7 @@ Picks up `docs/plans/2026-11-27-d4a-workspace-accounts-deferred.md`, "The checkl
 ### Task 13: End-to-end spec, live check, docs, and wrap-up
 
 **Files:**
-- Create: `web/e2e/d4b.spec.ts`, `docs/plans/2026-11-28-d4b-compose-publish-verification.md`
+- Create: `web/e2e/d4b.spec.ts`, `docs/plans/2026-11-28-d4b-compose-publish-verification-done.md`
 - Modify: `CLAUDE.md` ("Project state": D4b built), `docs/contracts/03. publishing roadmap.md` (an "As built (D4b)" note under Phase D4 with this plan's decisions), `docs/plans/2026-11-01-c3-telegram-agent-deferred.md` (the one-line D4b note under "Telegram counts characters")
 
 **Interfaces:**

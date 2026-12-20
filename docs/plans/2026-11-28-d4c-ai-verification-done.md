@@ -5,8 +5,8 @@ passwords, or a signed-in browser on the dev stack. Each entry says why an agent
 it is due.
 
 Still open from earlier slices, and waiting for you: the D4a file
-`2026-11-27-d4a-workspace-accounts-verification.md` and the D4b file
-`2026-11-28-d4b-compose-publish-verification.md`. The provider checks (entry 2 below) moved to
+`2026-11-27-d4a-workspace-accounts-verification-done.md` and the D4b file
+`2026-11-28-d4b-compose-publish-verification-done.md`. The provider checks (entry 2 below) moved to
 `2026-11-30-ai-providers-verification-deferred.md`.
 
 ## 1. Run the D4c end-to-end spec

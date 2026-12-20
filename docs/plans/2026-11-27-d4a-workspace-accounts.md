@@ -545,7 +545,7 @@ A Web Push click opens `/?notification=<id>` (`web/public/sw.js`), and the web a
 ### Task 17: Guards, end-to-end spec, docs, and wrap-up
 
 **Files:**
-- Create: `web/src/features/noPlatformIds.test.ts`, `web/e2e/support.ts`, `web/e2e/d4a.spec.ts`, `docs/plans/2026-11-27-d4a-workspace-accounts-verification.md`
+- Create: `web/src/features/noPlatformIds.test.ts`, `web/e2e/support.ts`, `web/e2e/d4a.spec.ts`, `docs/plans/2026-11-27-d4a-workspace-accounts-verification-done.md`
 - Modify: `web/e2e/smoke.spec.ts` (import `login` from `support.ts`), `CLAUDE.md` ("Project state": D4a built), `docs/contracts/03. publishing roadmap.md` (an "As built (D4a)" note under Phase D4, including the decisions listed at the top of this plan), `docs/plans/2026-11-01-c3-telegram-agent-deferred.md` (connection guide: web half resolved in D4a Tasks 1 and 13; stays open for D6)
 
 **Interfaces:**
@@ -563,7 +563,7 @@ A Web Push click opens `/?notification=<id>` (`web/public/sw.js`), and the web a
 - [ ] **Step 1: Write** `noPlatformIds.test.ts`; run it; fix any hit.
 - [ ] **Step 2: Write** `support.ts` and `d4a.spec.ts`; run `pnpm exec playwright test --list` to prove they parse.
 - [ ] **Step 3: Live check.** If the Playwright plugin's browser tools are available, start `cargo dev` (from `backend/`) and `pnpm dev`, ask the maintainer to sign in as the owner in the driven browser, and walk the D4a "done when" flow (connect by credentials and mock OAuth, import with progress, act as a delegate) on `https://postit.local:44315`, noting any defect and fixing it in this task. Whatever could not be checked (the delegate's session, the full spec run) goes to the verification file.
-- [ ] **Step 4: Write** `2026-11-27-d4a-workspace-accounts-verification.md`: (1) run `POSTIT_E2E=1 pnpm exec playwright test e2e/d4a.spec.ts` against the dev stack — why: needs the Zitadel passwords; trigger: before merging D4a. (2) any item Step 3 could not cover, each with why and trigger. Remind the maintainer that `2026-11-27-consolidated-verification.md` has no D4a-triggered items (D2 checks wait for D4c, Papercut for D4d).
+- [ ] **Step 4: Write** `2026-11-27-d4a-workspace-accounts-verification-done.md`: (1) run `POSTIT_E2E=1 pnpm exec playwright test e2e/d4a.spec.ts` against the dev stack — why: needs the Zitadel passwords; trigger: before merging D4a. (2) any item Step 3 could not cover, each with why and trigger. Remind the maintainer that `2026-11-27-consolidated-verification.md` has no D4a-triggered items (D2 checks wait for D4c, Papercut for D4d).
 - [ ] **Step 5: Run** the full web gate and the backend gates (`fmt`, `clippy`, `check`, `xtask openapi --check`); all pass.
 - [ ] **Step 6: Commit** `chore: guard against platform IDs in the web app and document D4a`.
 

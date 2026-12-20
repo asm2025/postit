@@ -20,7 +20,7 @@ on its own, and the quality gates (root `CLAUDE.md`, `web/CLAUDE.md`) pass after
 - No open `docs/plans/*-deferred.md` entry has a trigger this plan matches: D4a's `identity_unreachable` waits
   for sign-in or session work, and the sidebar's right-to-left resize waits for the first right-to-left
   language. Task 1 adds a component that must work in right-to-left, but does not touch the resize handle.
-- Waiting for the maintainer: items 1 and 2 of `2026-11-27-d4a-workspace-accounts-verification.md` (run the
+- Waiting for the maintainer: items 1 and 2 of `2026-11-27-d4a-workspace-accounts-verification-done.md` (run the
   D4a spec, walk D4a by hand). Task 2 makes item 1 possible; the run itself stays a human check.
 
 ## 1. Breadcrumbs instead of back links
@@ -273,7 +273,7 @@ it never issued, so it cannot serve a browser as it is, and registering the agen
 **Done when.** `cargo dev` offers "Mock OAuth" after the admin switches it on; the OAuth connect goes through
 the approval page and returns to `/accounts` with no `connect_id` in the address; the quality gates pass; and
 `e2e/d4a.spec.ts` is ready to run twice in a row on one database. The run itself is a human check (item 1 of
-`2026-11-27-d4a-workspace-accounts-verification.md`); update that item's instructions for the run id.
+`2026-11-27-d4a-workspace-accounts-verification-done.md`); update that item's instructions for the run id.
 
 ## 3. Smaller findings from the walk
 

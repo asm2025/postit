@@ -4,8 +4,8 @@ Checks only a person can do, because they need the Zitadel passwords, a signed-i
 UI, or the dev stack running. Each entry says why an agent cannot do it and when it is due.
 
 Still open from earlier slices, and waiting for you: the D4a file
-`2026-11-27-d4a-workspace-accounts-verification.md`, the D4b file
-`2026-11-28-d4b-compose-publish-verification.md`, the D4c file `2026-11-28-d4c-ai-verification-done.md`, and the
+`2026-11-27-d4a-workspace-accounts-verification-done.md`, the D4b file
+`2026-11-28-d4b-compose-publish-verification-done.md`, the D4c file `2026-11-28-d4c-ai-verification-done.md`, and the
 consolidated file `2026-11-27-consolidated-verification.md` (its "A campaign through Papercut" entry is
 entry 2 below).
 
@@ -83,6 +83,13 @@ entry 2 below).
   Not Found" (no catch-all route); the users table shows raw role and status values (`member`, `active`); two
   owners with one display name are indistinguishable in the delegate's workspace switcher; whether a reload
   after a revoke shows the "access ended" notice was not settled.
+  Later the same day, on the maintainer's go-ahead: the per-user limit is raised to 1,800 a minute with a burst
+  of 600 (publish actions and email previews 240 a minute, burst 60; unauthenticated 240, burst 60), and every
+  query that turns retries off still waits out a 429 (except the slow delegate lookup, which shows its wait);
+  `d4b.spec.ts` then passed 6 of 6. Also fixed: a catch-all route shows "There is no page here" with a way
+  home; roles and statuses read "Admin", "Active", and so on; a grant that ended while the tab reloaded shows
+  the "access ended" notice. Two same-name owners need a product call, written up in
+  `2026-12-20-workspace-owner-disambiguation.md`. Still open here: `d4c.spec.ts` (needs an AI key).
 
 ## 2. A campaign through Papercut, checked in its UI (from the web composer)
 

@@ -30,7 +30,7 @@ agent cannot do it and when it is due.
   maintainer's vault and are not given to an agent. Starting the full Docker stack is also the
   maintainer's call.
 - **Trigger:** with the batched D4 human checks, together with item 1 of
-  `2026-11-27-d4a-workspace-accounts-verification.md` (the D4a end-to-end spec), which also does the
+  `2026-11-27-d4a-workspace-accounts-verification-done.md` (the D4a end-to-end spec), which also does the
   OAuth connect. It does not block a merge: the maintainer merged `feat/breadcrumbs-mock-oauth` into
   `stage` on 2026-12-01 with this check still open.
 - **Resolved 2026-12-20:** on the Docker `-App` stack, after four rebuild-and-restart cycles of

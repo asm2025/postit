@@ -3,7 +3,7 @@
 Checks only a person can do, because they need the Zitadel passwords, a signed-in browser, or the dev
 stack running with the mock platforms. Each entry says why an agent cannot do it and when it is due.
 `2026-11-27-consolidated-verification.md` has no D4b-triggered item. The D4a file
-`2026-11-27-d4a-workspace-accounts-verification.md` is still open although D4a is merged: its
+`2026-11-27-d4a-workspace-accounts-verification-done.md` is still open although D4a is merged: its
 Playwright run and its walk-through are waiting for you.
 
 ## 1. Run the D4b end-to-end spec
@@ -59,6 +59,17 @@ Playwright run and its walk-through are waiting for you.
   is not refused: it starts a new upload, which ends as a "Failed" tile in the media grid with no
   reason shown; the quota reads 41.7 MB while the first try was waiting, so an unfinished upload
   holds its full reservation.
+
+- **Resolved 2026-12-20:** an agent drove Chromium through Playwright on the Docker `-App` stack, with a 203 MB
+  H.264 video (13 chunks of 16 MB) and the upload throttled to 3 MB/s through the DevTools protocol. Reload: after
+  two chunks the page was reloaded; it offered "Pick the same file to continue", and picking the same file sent
+  `HEAD` then continued at `bytes 32000000-`, and the video ended ready with its thumbnail and "1:00". Offline: a
+  fresh upload went offline (DevTools offline) for a full minute after three chunks; the client retried until it
+  paused, "Try again" after the connection came back asked the offset and sent only the rest (`bytes 64000000-`
+  on), and it ended ready. Workspace switch: `member@postit.com` started the video in their own workspace and switched
+  to Postit Admin's after the first chunk; in the next 30 seconds no chunk went anywhere (no `PUT`, none with
+  `X-Postit-Act-As`), and the switcher shows the owner's media. Finding, by design: a minute offline exceeds the
+  client's eight tries, so the upload waits for "Try again" rather than carrying on by itself.
 
 ## 3. Walk the composer and the queue by hand
 
@@ -150,3 +161,20 @@ Playwright run and its walk-through are waiting for you.
   Cairo) with no zone named. Not done: the retry and resolve recheck (needs live publishes to the
   mock). Left behind: the draft "Verification walk: two platforms in one post (Telegram and Mock).
   Do not publish live." and its test-run job.
+- **Resolved 2026-12-20:** on the Docker `-App` stack with the raised per-user
+  limits, an agent reran `d4b.spec.ts` (6 of 6 passed) and, with the maintainer's go-ahead, did the live
+  recheck on a new Mock account (`rc-mxwbhmq0`). Retry: outcome "Permanent failure" ended Failed; "Try again"
+  with "Yes, send it again for real." ran a second try (two rows in `delivery_attempts`) and ended Failed again,
+  but the job page still cannot show that a second try ran (`attempt_count` is the retry budget, reset by the
+  retry): deferred to `2026-11-28-d4b-compose-publish-deferred.md`. Resolve: "Response lost after posting" with
+  "Cannot tell" went On hold; "Mark what happened" offers "It is live" and "It did not go out", and the second
+  ended it Failed. Fixed in code (`claude/project-thread-2jkjqa`, unit-tested): (c) "Reapply my changes" puts
+  back only the fields this tab changed, so a field the other tab saved survives, and the panel names every
+  changed field; (d) the gap and overlap messages show "Mar 30, 2036, 2:30 AM", not the raw ISO time; (e) a
+  finished delivery (canceled, test run, failed) shows no "Next try"; (f) the shared counter leaves out accounts
+  that have their own text. Also fixed: known error classes no longer show the raw code (it is in the tooltip;
+  an unknown class still shows it), a delivery that went out shows no old error, the too-many-files fix keeps
+  the first files the format takes ("Keep only the first 4 files") instead of removing all, and the "Pick the same
+  file to continue" input refuses a different file and names the one it needs, and the queue, history, and job page
+  name the saved zone with each time ("5:30 AM EDT"). Every part of this item has now passed or is fixed; the try
+  history on the job page is deferred agent work, not a human check.
