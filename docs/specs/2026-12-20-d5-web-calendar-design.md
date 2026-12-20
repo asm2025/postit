@@ -57,10 +57,11 @@ The user chose 1. The roadmap section gets an "As built (D5)" note recording thi
 
 - **Month:** the 6-week grid around the month (42 days, under the 62-day cap), in one request.
 - **Week:** 7 days.
-- **Agenda:** today plus the next 30 days, with **Show more** fetching the next 30.
+- **Agenda:** today plus the next 30 days, with **Show more** fetching the next 30. Each 30-day chunk is its own request and its own cache entry, because a single growing range would pass the 62-day cap on the second click.
 - The first day of the week comes from `Intl.Locale(...).getWeekInfo()` (or `weekInfo`), falling back to Sunday for `en-US`. Today's locale is English only.
-- URL state: `?view=month|week|agenda&date=YYYY-MM-DD&campaign=<id>`. Previous, next, and Today move `date`. The default is month view on today. Reload and the back button keep the view.
-- Query key: `['calendar', workspaceKey, from, to]`. Stale time 30 s, refetch on focus, and a 60 s refresh through the clock seam (`web/src/lib/clock.tsx`) while the page is visible. A reschedule, cancel, or publish anywhere invalidates `['calendar']`.
+- URL state: `?view=month|week|agenda&date=YYYY-MM-DD&campaign=<id>`. Previous, next, and Today move `date`: a month in the month view (to the first of that month), 7 days in the week view, and 30 days in the agenda. The default is month view on today. Reload and the back button keep the view.
+- The toolbar names the period shown: the month and year in the month view ("December 2026"), the first and last day in the week view, and the first and last loaded day in the agenda, all through `Intl`.
+- Query key: the workspace key `['publishJobs', 'calendar', from, to]`. Because it sits under `publishJobs`, the invalidation that a reschedule, cancel, or publish anywhere already does refreshes the calendar too. Stale time 30 s, refetch on focus, and a 60 s refresh through the clock seam (`web/src/lib/clock.tsx`) while the page is visible.
 - Campaign filtering happens on the client, over `campaign_id`. The filter is a single select, like the queue's, with a "No campaign" option.
 
 ### Items
@@ -69,7 +70,7 @@ The user chose 1. The roadmap section gets an "As built (D5)" note recording thi
 - The color stripe is `campaign_color` when set, else a tone per `JobStatus`. Status tones come from one map shared with the queue badges. Hollow items are reserved for E1 occurrences.
 - Finished and failed jobs stay visible but muted.
 - A month cell shows at most 3 items, then a "+N more" control. That control opens a popover listing the day, with the same items, drag, and Move.
-- Every item is a link to `/publish-jobs/:id`. Its accessible name is the time, the text, and the status.
+- Every item holds a link to `/publish-jobs/:id`. Its accessible name is the time, the text, and the status. When the item can move, two buttons sit beside the link, never inside it: a drag handle and an actions menu with **Move to…**. Dragging starts from the handle only, so the link keeps its role and a click on it always opens the job.
 
 ### Access
 
@@ -79,16 +80,16 @@ Drag and **Move to…** appear only on a `scheduled` item, and only when the cal
 
 - A drop target is a day cell (month) or a day column (week). A day before today in the zone is not a target. Neither is today, when the item's time of day has already passed there.
 - The new time is the target day at the item's own wall-clock time in the zone. It is sent as `at: { local, zone }`, so the server resolves daylight saving time, with `If-Match: item.etag`.
-- **Optimistic move:** the item moves in the cached range at once and shows as pending.
+- **Optimistic move:** the item shows on the new day at once, marked as pending. The pending position is drawn from the move mutations in flight, not written into the query cache. So a refetch during the move cannot pull it back, two moves at once cannot undo each other, and every cached range that shows either day agrees. A failed move ends its mutation, and the item is back where the server has it, with nothing to restore.
 - How each answer is handled:
-  - **200:** refetch. If `failed` is not empty, show the job page's message (`queue:reschedule.held`, count): natively scheduled uploads that kept their old time.
+  - **200:** refetch, and keep the item pending until the refetch lands, so it never flashes back to the old day. If `failed` is not empty, show the job page's message (`queue:reschedule.held`, count): natively scheduled uploads that kept their old time.
   - **409 `not_reschedulable`:** roll back and explain that the post already started or was canceled.
   - **412:** roll back, refetch, and say it changed elsewhere and to try again.
   - **422 with `schedule_time_ambiguous` or `schedule_time_nonexistent`:** roll back and open **Move to…** on that day, showing the job page's ambiguity choice.
   - **Other 422s and 403 `account_not_in_scope`:** roll back and show the message.
   - **Network error:** roll back and show the message.
-- Every message is announced through a live region and shown as a toast.
-- dnd-kit's keyboard sensor gives keyboard drag (space to lift, arrows to move by day, mirrored in right-to-left). It comes with screen-reader announcements written with i18n.
+- Every message shows as a line in a `role="status"` region, as on the job page. The web client has no toasts.
+- dnd-kit's keyboard sensor gives keyboard drag from the handle: space lifts and drops, escape cancels, and enter does not lift. Its default step is 25 px, so a custom coordinate getter moves the item a whole day: left and right go to the next droppable day in that direction (mirrored in right-to-left), and up and down move a week in the month view. Screen-reader announcements are written with i18n.
 
 ### Move to…
 
@@ -111,9 +112,10 @@ A **Calendar** nav item goes after Queue, with the lucide `CalendarDays` icon. T
 - **Drag:**
   - Success with a held count.
   - Rollback on `409`, `412`, `422` ambiguous (the dialog opens), and network error.
+  - Two moves at once, where the first fails: the second stays.
   - A past day refuses the drop.
   - Keyboard drag.
-- **Snapshots:** DOM snapshots of each view in left-to-right and right-to-left, following D4's composer snapshot practice.
+- **Screenshots:** Playwright `toHaveScreenshot` of the month view in left-to-right and right-to-left, in the opt-in E2E spec. The repo has no DOM-snapshot practice, and jsdom does no layout, so a component test checks only that the views use logical classes.
 - **Backend:** API tests for the `etag` field (accepted, `412` after a change) in `backend/crates/api/tests/publishing.rs`.
 - **E2E:** `web/e2e/d5.spec.ts` (opt-in, like D4's) schedules a post, sees it on the calendar, drags it a day, and sees the job page's new time. Its human run goes in the plan's `-verification.md`.
 
@@ -121,7 +123,7 @@ A **Calendar** nav item goes after Queue, with the lucide `CalendarDays` icon. T
 
 - The `etag` comes from `j.version` added to the calendar query, emitted in a form that `preconditions.rs` already accepts (`"v{n}"` or `"v{n}-{hash}"`).
 - `canJobActions` becomes a shared hook that both the job page and the calendar use.
-- Optimistic moves and rollbacks use `setQueriesData` over every cached `['calendar', …]` range, because the spill-over days of adjacent months overlap.
+- Optimistic moves are an overlay drawn from `useMutationState` over the pending move mutations, not cache writes, because the spill-over days of adjacent months overlap and a whole-cache snapshot restore would undo a concurrent move.
 - The status-tone map is new. The queue badges adopt it too, so one owner decides status colors.
 - Drag is `@dnd-kit/core`. There is no date library: wall-clock math stays on `Intl`, as `ScheduleInput` does today.
 
