@@ -1,7 +1,7 @@
 # AI provider checks (human, deferred)
 
 Moved on 2026-11-30 from `2026-11-27-consolidated-verification.md` ("AI drafter providers (D2)") and
-item 2 of `2026-11-28-d4c-ai-verification.md`, because they wait for keys, subscriptions, or hardware
+item 2 of `2026-11-28-d4c-ai-verification-done.md`, because they wait for keys, subscriptions, or hardware
 the maintainer does not have yet, and should not keep those files open. Each can be done from the UI:
 add the provider on `/ai/new`, read the test result on its page, list its models with "Show all
 models", and generate from the composer's AI panel. Mark an entry resolved with the date and result;

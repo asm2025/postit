@@ -110,8 +110,9 @@ test('the owner revokes the grant; the delegate lands back in their own workspac
   await owner.getByRole('alertdialog').getByRole('button', { name: 'Revoke access' }).click()
   await expect(owner.getByText('You have not given anyone access.')).toBeVisible()
 
-  // The delegate's next request in that workspace is refused, and the tab leaves it once.
-  await delegate.goto('/accounts')
+  // The delegate's next request in that workspace is refused, and the tab leaves it once. A link inside the app, as a
+  // person would follow, not a reload: a reload signs the tab in again first, which the notice does not wait for.
+  await delegate.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Accounts' }).click()
   await expect(delegate.getByRole('alert').filter({ hasText: /access to that workspace ended/i })).toBeVisible()
   await expect(delegate.getByRole('status').filter({ hasText: 'You are working in' })).toHaveCount(0)
 })

@@ -11,6 +11,7 @@ Origins: D1 = `2026-10-29-d1-publishing-engine-notifications-verification-done.m
 - **Why an agent cannot:** needs Papercut's UI and a person's browser session on `postit.local`.
 - **Trigger:** any time (the D3 exit flow passed on 2026-11-27 with the basic campaign checks); repeat once in D4 when the web composer can send a campaign.
 - **D4d:** the web composer can now send a campaign. The repeat, with the raw HTML block's link, script, and external image added, is entry 2 of `2026-11-28-d4d-email-onboarding-verification.md`; mark this entry resolved with it.
+- **Resolved 2026-12-20** with that entry (the `d4d.spec.ts` run, its mail read from Papercut's files).
 
 ### Live alert and digest email (D1)
 - **Item:** with a real SMTP provider, confirm a critical notice sends one alert email about two minutes later (several notices of one job coalesced into one email), the daily comment digest arrives at 08:00 in the user's time zone, and both render correctly in common mail clients. (The development alert email for a failed delivery was already received on 2026-11-08.)

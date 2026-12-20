@@ -33,3 +33,7 @@ agent cannot do it and when it is due.
   `2026-11-27-d4a-workspace-accounts-verification.md` (the D4a end-to-end spec), which also does the
   OAuth connect. It does not block a merge: the maintainer merged `feat/breadcrumbs-mock-oauth` into
   `stage` on 2026-12-01 with this check still open.
+- **Resolved 2026-12-20:** on the Docker `-App` stack, after four rebuild-and-restart cycles of
+  postit-server, every sign-in of the spec runs worked (dozens, through Zitadel on 44300), and `d4a.spec.ts`
+  connected a Mock OAuth account through `/dev/mock-oauth/` (postit-server reaching its own token route on
+  44310) and passed. No call failed now and then.

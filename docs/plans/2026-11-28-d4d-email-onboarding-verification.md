@@ -5,7 +5,7 @@ UI, or the dev stack running. Each entry says why an agent cannot do it and when
 
 Still open from earlier slices, and waiting for you: the D4a file
 `2026-11-27-d4a-workspace-accounts-verification.md`, the D4b file
-`2026-11-28-d4b-compose-publish-verification.md`, the D4c file `2026-11-28-d4c-ai-verification.md`, and the
+`2026-11-28-d4b-compose-publish-verification.md`, the D4c file `2026-11-28-d4c-ai-verification-done.md`, and the
 consolidated file `2026-11-27-consolidated-verification.md` (its "A campaign through Papercut" entry is
 entry 2 below).
 
@@ -61,6 +61,28 @@ entry 2 below).
 - **Trigger:** before merging D4d. Both specs share the dev stack's state; `d4.spec.ts` uses its fresh user
   once, so run it on an emptied database or with a new user. Expect to fix a selector or two on the first
   run, as with the earlier specs.
+- **Status 2026-12-20 (open, mostly done):** an agent ran the specs on the Docker `-App` stack (image rebuilt,
+  postit schemas dropped, Papercut on the host), with fresh users made through Zitadel's management API.
+  `d4d.spec.ts` passed 4 of 4, `d4.spec.ts` 5 of 5, `d4a.spec.ts` 4 of 4. `d4c.spec.ts` was not run (no AI key;
+  the maintainer chose to skip it). `d4b.spec.ts` passed its first 3 steps; the dry run, the scheduled live
+  publish, and the delegate's step did not run to the end: the owner's per-user API bucket
+  (`rate_limit.authenticated`, 300 a minute, burst 60) ran dry and the job page, whose query sets `retry: false`,
+  showed "Something went wrong / Too many requests". A composer load alone makes about 25 requests (one
+  `view-url` per picture in the library), so the specs, run back to back as one owner, exceed it.
+  Fixed on the way (`claude/project-thread-2jkjqa`): a rate-limited read was final (it now waits for
+  `Retry-After` and tries again, where a query does not opt out with `retry: false`); Vite inlined small font
+  subsets as `data:` URLs, which the served `font-src 'self'` blocked (the d4d CSP check caught it); an email saved
+  with no preview text stayed "You have changes that are not saved" (the server leaves the `null` preheader out);
+  and spec gaps: `d4d` reconnected an email account each run (an owner has one), `d4` opened `/admin/users`
+  (the page is `/users`) and assumed `member@postit.com` had signed in, `d4a` checked the revoke notice after a
+  full reload (now an in-app link, as the hand check did), and every spec left earlier tests' contexts polling
+  as the same user (now closed by `signedIn`).
+  Findings left open: the per-user limit against the app's request volume (raise the default, cut the requests,
+  or both: a product call); every query with `retry: false` (job, post, account, media, imports) still dead-ends
+  on a 429; an unknown URL such as `/admin/users` shows React Router's raw "Unexpected Application Error! 404
+  Not Found" (no catch-all route); the users table shows raw role and status values (`member`, `active`); two
+  owners with one display name are indistinguishable in the delegate's workspace switcher; whether a reload
+  after a revoke shows the "access ended" notice was not settled.
 
 ## 2. A campaign through Papercut, checked in its UI (from the web composer)
 
@@ -76,6 +98,16 @@ entry 2 below).
   unsubscribe headers and its footer link shows the "this was a test" page.
 - **Why an agent cannot do it:** it needs Papercut's UI and a person's browser session on `postit.local`.
 - **Trigger:** D4d. Resolve the consolidated file's entry with it.
+- **Resolved 2026-12-20:** from the passing `d4d.spec.ts` run (`mxw8qcdd`), read from Papercut's stored `.eml`
+  files rather than its window: five campaign messages (ada, nameless, csv-one to csv-three; `gone` got
+  nothing), each with an HTML and a plain-text part and both `List-Unsubscribe` headers; "Hello Ada" and "Hello
+  there"; the footer names the sender and "1 Baker Street, Springfield 00000" with the unsubscribe link; the
+  library image is served from `/public/media/`; the button and the raw block's link go through `/public/t/c/` in
+  both parts and answer `303` to `https://example.com/menu` and `/raw-link`; no `<script>` survives; the
+  external picture is in the HTML. The unsubscribe link's `GET` page says "Nothing changes until you select the
+  button"; its form's `POST` answered "You are unsubscribed", and ada's contact is now `unsubscribed`. The test
+  send to admin@postit.com has no unsubscribe headers, untracked links, and its footer link answers "This link
+  came from a test email, so nothing changed." Not seen by eye: how Papercut's own window draws the messages.
 
 ## 3. The preview under the served policy, by eye
 
@@ -89,3 +121,6 @@ entry 2 below).
   CSP rules), not a fix to make inside D4d.
 - **Why an agent cannot do it:** it needs a signed-in browser on the running stack.
 - **Trigger:** before merging D4d; entry 1's `d4d.spec.ts` run covers the same assertions when it passes.
+- **Resolved 2026-12-20:** `d4d.spec.ts` passed against the served policy on the Docker `-App` stack: the
+  `srcdoc` frame renders at both widths, its document holds no script, and the only policy violation is the
+  external picture's `img-src` (after the inlined-font fix above); the external picture is in the received mail.

@@ -306,7 +306,7 @@ Expected: all pass (including `kitGuard.test.ts` and the i18n catalog tests).
   - Type into a form, then narrow the window below `md` and widen it again while pinned: the text stays, the menu button shows below `md`, and nothing is cut off.
   - Repeat once with `dir="rtl"` set on `<html>` in devtools: panel, handle, edge strip, and sheet sit on the right.
 
-  Fix anything that fails in this task. Anything only a person can check (for example a real touch device) goes to `docs/plans/2026-11-28-web-sidebar-pin-resize-verification.md`.
+  Fix anything that fails in this task. Anything only a person can check (for example a real touch device) goes to `docs/plans/2026-11-28-web-sidebar-pin-resize-verification-done.md`.
 
 - [ ] **Step 7: Commit**
 
@@ -317,5 +317,5 @@ git commit -m "feat(web): pinnable, resizable sidebar"
 
 ## Finishing
 
-- Fix every issue found, minor ones included. Only work that truly cannot be done in this plan goes to `docs/plans/2026-11-28-web-sidebar-pin-resize-deferred.md`, and human-only checks go to `docs/plans/2026-11-28-web-sidebar-pin-resize-verification.md`. Commit either file with the branch and name it in the final report.
+- Fix every issue found, minor ones included. Only work that truly cannot be done in this plan goes to `docs/plans/2026-11-28-web-sidebar-pin-resize-deferred.md`, and human-only checks go to `docs/plans/2026-11-28-web-sidebar-pin-resize-verification-done.md`. Commit either file with the branch and name it in the final report.
 - Remind the user of the d4a verification item (c) listed under "Carried in".

@@ -43,6 +43,30 @@ export async function signedIn(browser: Browser, email: string, password: string
   return page
 }
 
+/**
+ * Makes sure `email` is an active user: signs it in once, and if that first sign-in left it waiting for approval,
+ * approves it as the admin. A grant by email finds only a user who has signed in, so a delegate on an emptied
+ * database needs this first.
+ */
+export async function ensureApproved(browser: Browser, email: string, password: string) {
+  const page = await (await browser.newContext(STACK)).newPage()
+  await login(page, email, password)
+  const waiting = page.getByRole('heading', { name: 'Waiting for approval' })
+  const shell = page.getByRole('navigation', { name: 'Main' })
+  await expect(waiting.or(shell)).toBeVisible()
+  const pending = await waiting.isVisible()
+  await page.context().close()
+  if (!pending) return
+
+  const admin = await signedIn(browser, OWNER, ownerPassword())
+  await admin.goto('/users')
+  await admin.getByRole('searchbox').fill(email)
+  const row = admin.getByRole('row').filter({ hasText: email })
+  await row.getByRole('button', { name: /^Actions for / }).click()
+  await admin.getByRole('menuitem', { name: 'Approve' }).click()
+  await expect(row).toContainText(/active/i)
+}
+
 /** Switches the named platforms on for everyone, as the admin; one that is already on is left alone. */
 export async function offerPlatforms(page: Page, names: string[]) {
   await page.goto('/admin/platforms')

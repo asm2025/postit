@@ -1,0 +1,24 @@
+# D4c deferred (agent work)
+
+Defects the D4c human checks found (`2026-11-28-d4c-ai-verification-done.md`, item 3, status 2026-11-29 second
+pass) that no fix has picked up yet. Moved here on 2026-12-20, when every item of that verification file had
+passed or been skipped, so the defects stay tracked after the file is renamed. Each is agent work.
+
+1. **nginx proxy timeout shorter than the AI timeout.** `docker/shared/nginx/app.conf` was raised to
+   `proxy_read_timeout 630s` on 2026-11-29 (D4b); recheck that it stays above `ai.request_timeout` (120s) and
+   close this entry if so. Trigger: the next change to `app.conf` or the AI timeout.
+2. **A stray `",` in an Ollama draft.** A `qwen3.5:4b` answer ended the post text with `",`: a fragment of the
+   JSON answer passed the drafter's parser. Trigger: the next drafter change (parser hardening).
+3. **"Provider default" with no default model.** The Model picker offers it when the provider has none, and
+   generating then answers `422`. Hide the choice, or preselect a model. Trigger: the next AI panel change.
+4. **RouteLLM's curated model list is empty.** Abacus AI RouteLLM lists only "Provider default" until "Show all
+   models". Trigger: the next preset catalog change.
+5. **A billing refusal reads as a bad request.** Anthropic with no credit answered `502 bad_request`; the panel says
+   "The provider could not accept this request. Try another model, or shorten the prompt." Map the provider's
+   billing errors to their own message. Trigger: the next drafter error-mapping change.
+6. **The rate-limit message does not count down.** "Try again in 1 second." stays as written and never clears.
+   Trigger: the next AI panel change.
+7. **The drawer's description is read twice.** One `sr-only` copy (the dialog's `aria-describedby`) plus the
+   visible one. Trigger: the next AI panel change.
+8. **An empty brief after random mode.** Back in the composer, the panel's brief is empty and says "Describe what
+   the post should say." under a draft that is already filled. Trigger: the next AI panel change.

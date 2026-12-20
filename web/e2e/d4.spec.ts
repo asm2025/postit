@@ -8,6 +8,7 @@ import {
   createList,
   DELEGATE,
   delegatePassword,
+  ensureApproved,
   literal,
   login,
   offerPlatforms,
@@ -56,7 +57,7 @@ test('a new user waits, the admin approves, and setup starts', async ({ browser 
   await login(page, FRESH, freshPassword())
   await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible()
 
-  await admin.goto('/admin/users')
+  await admin.goto('/users')
   await admin.getByRole('searchbox').fill(FRESH)
   const row = admin.getByRole('row').filter({ hasText: FRESH })
   await expect(row).toBeVisible()
@@ -129,6 +130,7 @@ test('the new user sends a campaign to a contact', async ({ browser }) => {
 })
 
 test('a delegate with publish does the same in that workspace', async ({ browser }) => {
+  await ensureApproved(browser, DELEGATE, delegatePassword())
   const owner = await signedIn(browser, FRESH, freshPassword())
   await owner.goto('/delegations')
   await owner.getByRole('button', { name: 'Give access' }).click()

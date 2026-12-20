@@ -35,8 +35,13 @@ its Papercut check for D4d.
   `./vault.sh unpack`. `development.toml` names `[platforms.mock_oauth]`, so a server without
   `POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET` refuses to start. The committed `!ref/vault.7z`
   holds that secret since 2026-12-01 (item 1 of
-  `2026-12-01-web-breadcrumbs-and-dev-mock-oauth-verification.md`). Old
+  `2026-12-01-web-breadcrumbs-and-dev-mock-oauth-verification-done.md`). Old
   rows pile up in the development database; `./db.ps1 drop` clears them when that matters.
+
+- **Resolved 2026-12-20:** an agent ran it on the Docker `-App` stack on an emptied database: 4 of 4 passed,
+  the Mock OAuth connect included. One fix first: the revoke step reloaded `/accounts`, which signs the tab in
+  again before the notice can show; it now follows the sidebar's Accounts link, as the hand check did. Whether
+  a reload after a revoke shows the notice is noted as open in the D4d file (entry 1).
 
 ## 2. Walk the D4a flow by hand in a browser
 
