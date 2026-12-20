@@ -72,9 +72,6 @@ export function DeliveryRow({
             : t('delivery.errorCode', { class: errorClass, code: error.code })}
         </p>
       )}
-      {delivery.attempt_count > 1 && (
-        <p className="text-xs text-muted-foreground">{t('delivery.attempts', { count: delivery.attempt_count })}</p>
-      )}
       {delivery.next_attempt_at && !finished && (
         <p className="text-xs text-muted-foreground">{t('delivery.next', { time: at(delivery.next_attempt_at) })}</p>
       )}

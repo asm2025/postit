@@ -207,11 +207,6 @@ describe('PublishJobPage', () => {
     expect(screen.queryByText(/^Last error/)).not.toBeInTheDocument()
   })
 
-  it('a delivery tried again says how many tries it took', async () => {
-    setup({ job: jobFixture({ deliveries: [deliveryFixture({ state: 'failed', attempt_count: 2 })] }) })
-    expect(await screen.findByText('Tried 2 times')).toBeInTheDocument()
-  })
-
   it('an unknown error class still shows the code', async () => {
     setup({
       job: jobFixture({
