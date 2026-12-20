@@ -10,6 +10,8 @@
     "shorten": "Shorten the text to {{max}}",
     "removeMedia": "Remove this file",
     "removeAllMedia": "Remove all files",
+    "keepFirstMedia_one": "Keep only the first file",
+    "keepFirstMedia_other": "Keep only the first {{count}} files",
     "fit": "Needs a {{aspect}} crop",
     "trim": "Needs a video of {{seconds}} seconds or less"
   },

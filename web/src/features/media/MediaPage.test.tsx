@@ -97,6 +97,30 @@ describe('MediaPage', () => {
     expect(s.calls.put.map((p) => p.range)).toEqual(['bytes 4-7/10', 'bytes 8-9/10'])
   })
 
+  it('a different file picked to continue is refused, with the one it needs', async () => {
+    const s = mockUploadServer({ chunkMax: 4 })
+    s.seed('old', { size: 10, offset: 4 })
+    saveUpload({
+      sessionId: 'old',
+      owner: null,
+      name: 'a.png',
+      size: 10,
+      lastModified: 5,
+      chunkMax: 4,
+      expiresAt: null,
+    })
+    mockLibrary([photo({ id: 'old', status: 'uploading', has_thumbnail: false, original_filename: 'a.png' })])
+    const user = userEvent.setup()
+    renderApp(<MediaPage />)
+
+    const other = new File([new Uint8Array(12)], 'a.png', { lastModified: 5, type: 'image/png' })
+    await user.upload(await screen.findByLabelText('Continue the upload of a.png'), other)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That is a different file. Pick a.png (10 bytes)')
+    expect(s.calls.start).toHaveLength(0)
+    expect(s.calls.put).toHaveLength(0)
+  })
+
   it('a row with no session in this tab shows only its status', async () => {
     mockLibrary([photo({ id: 'elsewhere', status: 'uploading', has_thumbnail: false })])
     renderApp(<MediaPage />)

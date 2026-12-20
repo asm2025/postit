@@ -21,6 +21,7 @@
   },
   "resume": "Pick the same file to continue",
   "resumeFile": "Continue the upload of {{name}}",
+  "notSameFile": "That is a different file. Pick {{name}} ({{size}}), the one this upload started with.",
   "queue": {
     "queued": "Waiting",
     "uploading": "Uploading",

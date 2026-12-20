@@ -22,8 +22,9 @@ import { storedSessions, type StoredUpload } from './uploadStore'
 
 const ACCEPT = 'image/*,video/*'
 
-const sameFile = (item: UploadItem, stored: StoredUpload) =>
-  item.file.name === stored.name && item.file.size === stored.size && item.file.lastModified === stored.lastModified
+const isStoredFile = (file: File, stored: StoredUpload) =>
+  file.name === stored.name && file.size === stored.size && file.lastModified === stored.lastModified
+const sameFile = (item: UploadItem, stored: StoredUpload) => isStoredFile(item.file, stored)
 
 /** The workspace's pictures and videos: upload (resumable), browse, inspect, delete. */
 export function MediaPage() {
@@ -39,6 +40,8 @@ export function MediaPage() {
   const [confirming, setConfirming] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  // The unfinished upload whose continue input got another file: it says so instead of starting a new upload.
+  const [notSame, setNotSame] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const remove = useDeleteMedia()
 
@@ -153,11 +156,23 @@ export function MediaPage() {
                           className="sr-only"
                           aria-label={t('media:resumeFile', { name: session.name })}
                           onChange={(e) => {
-                            pick(e.target.files)
+                            const file = e.target.files?.[0]
                             e.target.value = ''
+                            if (!file) return
+                            if (isStoredFile(file, session)) {
+                              setNotSame(null)
+                              pick([file])
+                            } else {
+                              setNotSame(m.id)
+                            }
                           }}
                         />
                       </label>
+                      {notSame === m.id && (
+                        <span role="alert" className="text-destructive">
+                          {t('media:notSameFile', { name: session.name, size: bytes(session.size) })}
+                        </span>
+                      )}
                     </div>
                   )}
                 </MediaThumb>

@@ -11,6 +11,15 @@ export interface FocusText {
   open?: ComposerAction
 }
 
+/**
+ * How many files a `remove_media` fix with no index keeps: too many files for the format keep its first `max`;
+ * anything else (a format that takes no files) keeps none.
+ */
+export function keptCount(violation: Violation): number | null {
+  const max = (violation.params as Record<string, unknown> | null | undefined)?.max
+  return violation.code === 'media_count' && typeof max === 'number' && max > 0 ? max : null
+}
+
 const ownOf = (state: ComposerState, account: string): TargetOverride | undefined =>
   account in state.overrides ? state.overrides[account] : undefined
 
@@ -26,7 +35,9 @@ export function applyFix(
   const fix = violation.fix
   if (!fix) return null
   if (fix.type === 'remove_media') {
-    const without = <T>(items: T[]): T[] => (fix.index == null ? [] : items.filter((_, i) => i !== fix.index))
+    const keep = keptCount(violation)
+    const without = <T>(items: T[]): T[] =>
+      fix.index != null ? items.filter((_, i) => i !== fix.index) : keep === null ? [] : items.slice(0, keep)
     if (target === null) {
       return { type: 'setBase', patch: { media: without(state.base.media) } }
     }

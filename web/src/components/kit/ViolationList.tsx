@@ -4,6 +4,7 @@ import type { components } from '@/api/schema'
 import { Button } from '@/components/ui/button'
 import type { Account } from '@/features/accounts/queries'
 import { usePlatforms } from '@/features/platforms/queries'
+import { keptCount } from '@/features/compose/fixes'
 import { agentText, type AgentMessage } from '@/i18n/agentText'
 import { useFormat } from '@/i18n/useFormat'
 import { PlatformBadge } from './PlatformBadge'
@@ -85,7 +86,11 @@ function Line({
             onFix(target, violation)
           }}
         >
-          {fix.index == null ? t('fix.removeAllMedia') : t('fix.removeMedia')}
+          {fix.index != null
+            ? t('fix.removeMedia')
+            : keptCount(violation) !== null
+              ? t('fix.keepFirstMedia', { count: keptCount(violation) ?? 0 })
+              : t('fix.removeAllMedia')}
         </Button>
       )}
       {fix?.type === 'fit' && (

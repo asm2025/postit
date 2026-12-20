@@ -36,6 +36,15 @@ describe('applyFix', () => {
     })
   })
 
+  it('too many files keep the first ones the format takes, not none', () => {
+    const tooMany: Violation = { ...fixOf({ type: 'remove_media' }), params: { min: 0, max: 2, actual: 3 } as never }
+    expect(applyFix(withMedia(), null, tooMany)).toEqual({
+      type: 'setBase',
+      patch: { media: [expect.objectContaining({ media_id: 'm1' }), expect.objectContaining({ media_id: 'm2' })] },
+    })
+    expect(applyFix(withMedia(), 'a1', tooMany)).toMatchObject({ override: { patch: { media: ['m1', 'm2'] } } })
+  })
+
   it('remove_media on a target changes only that target, starting from the post files', () => {
     const action = applyFix(withMedia(), 'a1', fixOf({ type: 'remove_media', index: 0 }))
     expect(action).toEqual({
