@@ -4,7 +4,8 @@ import { connectMock, offerPlatforms, OWNER, ownerPassword, signedIn as signedIn
 test.skip(
   !process.env.POSTIT_E2E || !process.env.POSTIT_E2E_AI_PRESET || !process.env.POSTIT_E2E_AI_KEY,
   'opt-in: needs the dev stack (cargo dev, for the mock platforms), Zitadel, and a real provider key ' +
-    '(POSTIT_E2E_AI_PRESET is the display name of a preset on the add page, POSTIT_E2E_AI_KEY its API key)',
+    '(POSTIT_E2E_AI_PRESET is the display name of a preset on the add page, POSTIT_E2E_AI_KEY its API key, and ' +
+    'POSTIT_E2E_AI_MODEL the default model for a preset that has none, such as OpenAI)',
 )
 
 // The D4c slice end to end: the owner adds an AI provider, tests it, drafts for two accounts in the composer,
@@ -19,6 +20,7 @@ const EDITED = 'Edited by hand, e2e run.'
 
 const presetName = () => process.env.POSTIT_E2E_AI_PRESET ?? ''
 const providerKey = () => process.env.POSTIT_E2E_AI_KEY ?? ''
+const providerModel = () => process.env.POSTIT_E2E_AI_MODEL ?? ''
 
 const signedIn = (browser: Browser) => signedInAs(browser, OWNER, ownerPassword())
 
@@ -32,6 +34,8 @@ test('the owner adds a provider from a preset and sees its test result', async (
   await owner.goto('/ai/new')
   await owner.getByRole('button', { name: `Choose ${presetName()}` }).click()
   await owner.getByLabel(/^API key/).fill(providerKey())
+  // Some presets name no default model (OpenAI): without one, every request must pick a model.
+  if (providerModel()) await owner.getByLabel('Default model (optional)').fill(providerModel())
   await owner.getByRole('button', { name: 'Add provider' }).click()
 
   // The first test ran once after create and its result is on the provider's page.
@@ -45,6 +49,8 @@ test('the owner adds a provider from a preset and sees its test result', async (
 })
 
 test('the owner drafts for two accounts, edits one variant, dry-runs, and publishes live', async ({ browser }) => {
+  // A real provider can take most of a minute to write two variants.
+  test.setTimeout(180_000)
   const owner = await signedIn(browser)
   await owner.goto('/compose/new')
   await owner.getByRole('checkbox', { name: FIRST }).check()
@@ -83,6 +89,7 @@ test('the owner drafts for two accounts, edits one variant, dry-runs, and publis
 })
 
 test('random mode makes a draft that is saved', async ({ browser }) => {
+  test.setTimeout(180_000)
   const owner = await signedIn(browser)
   await owner.goto('/compose/new')
   await owner.getByRole('button', { name: 'Let AI write it' }).click()
