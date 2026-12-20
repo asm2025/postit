@@ -119,7 +119,10 @@ describe('the publish dialog across openings', () => {
     await user.type(within(dialog).getByLabelText('Date'), '2036-03-30')
     await user.type(within(dialog).getByLabelText('Time'), '02:30')
 
-    expect(await within(dialog).findByText(/doesn't exist in Europe\/Paris/)).toBeInTheDocument()
+    // The wall-clock time reads as a date and time, never the raw 2036-03-30T02:30:00.
+    expect(
+      await within(dialog).findByText("Mar 30, 2036, 2:30 AM doesn't exist in Europe/Paris", { exact: false }),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
     expect(within(dialog).getByRole('button', { name: 'Schedule it' })).toBeDisabled()
   })

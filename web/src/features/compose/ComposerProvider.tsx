@@ -14,6 +14,7 @@ import {
   isDirty,
   reduce,
   snapshotOf,
+  changedFields,
   type BaseFields,
   type ComposerAction,
   type ComposerState,
@@ -186,8 +187,8 @@ export function ComposerProvider({ initial, onCreated, children }: Props) {
     const stored = takeStoredDraft(first.postId)
     return stored
       ? {
-          base: { ...stored.base, media: first.base.media },
-          targets: first.targets,
+          base: changedFields({ ...stored.base, media: first.base.media }, first.base),
+          targets: null,
           overrides: {},
           removed: [],
           generationId: null,

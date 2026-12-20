@@ -97,6 +97,15 @@
     "shared": "The shared post",
     "account": "Changes for {{name}}",
     "removed": "Back to the shared post for {{name}}",
+    "also": "Also changed: {{fields}}",
+    "targets": "Changed which accounts it goes to",
+    "fields": {
+      "link": "the link",
+      "tags": "the tags",
+      "media": "the files",
+      "campaign_id": "the campaign",
+      "disclose_ai_generated": "the AI label"
+    },
     "reapply": "Reapply my changes",
     "copy": "Copy the text",
     "copied": "Copied.",

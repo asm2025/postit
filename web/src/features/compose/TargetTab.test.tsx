@@ -138,6 +138,8 @@ describe('TargetTabs', () => {
     await user.clear(own)
     await user.type(own, 'short')
     expect(await screen.findByText('5 / 280')).toBeInTheDocument()
+    // Shop has its own text now: the shared text is counted only for the account that still gets it.
+    expect(screen.getAllByText(/ \/ /).map((n) => n.textContent)).toEqual(['5 / 280', '120 / 100'])
   })
 
   it('a target text counts under the measure of its own format, including link and tags when it says so', async () => {

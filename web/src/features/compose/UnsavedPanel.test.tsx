@@ -34,4 +34,24 @@ describe('UnsavedPanel', () => {
     expect(await screen.findByText('Changes for ⁨متجر⁩')).toBeInTheDocument()
     expect(screen.getByText('Back to the shared post for ⁨Café⁩')).toBeInTheDocument()
   })
+
+  it('names every field a change holds, not only its text', async () => {
+    renderApp(
+      <UnsavedPanel
+        snapshot={{
+          base: { tags: ['spring'] },
+          targets: null,
+          overrides: { a1: { patch: { link: 'https://a.example/' }, options: {} } },
+          removed: [],
+          generationId: null,
+        }}
+        onReapply={() => undefined}
+        onDismiss={() => undefined}
+      />,
+    )
+
+    expect(await screen.findByText('Also changed: the tags')).toBeInTheDocument()
+    expect(screen.getByText('Also changed: the link')).toBeInTheDocument()
+    expect(screen.queryByText('Changed which accounts it goes to')).toBeNull()
+  })
 })

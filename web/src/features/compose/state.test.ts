@@ -518,6 +518,34 @@ describe('composer state', () => {
     expect(basePatch(back)).toEqual({ text: 'my edit' })
   })
 
+  it('reapply keeps what the other tab saved in a field I did not touch', () => {
+    const mine = run(loaded({ text: 'v1', tags: ['old'], targets: ['a1'] }), {
+      type: 'setBase',
+      patch: { tags: ['mine'] },
+    })
+    const snapshot = snapshotOf(mine)
+    expect(snapshot.base).toEqual({ tags: ['mine'] })
+    expect(snapshot.targets).toBeNull()
+
+    const reloaded = reduce(mine, {
+      type: 'load',
+      post: postFixture({
+        text: 'v1',
+        tags: ['old'],
+        link: 'https://theirs.example/',
+        version: 2,
+        targets: ['a1', 'a2'],
+      }),
+      etag: '"v2"',
+    })
+    const back = reduce(reloaded, { type: 'reapply', snapshot })
+
+    expect(back.base.tags).toEqual(['mine'])
+    expect(back.base.link).toBe('https://theirs.example/')
+    expect(back.targets).toEqual(['a1', 'a2'])
+    expect(basePatch(back)).toEqual({ tags: ['mine'] })
+  })
+
   it('reapply also replays a removed override', () => {
     const withOverride = loaded({ targets: ['a1'], overrides: [serverOverride('a1', { text: 'x' })] })
     const mine = reduce(withOverride, { type: 'setOverride', account: 'a1', override: null })

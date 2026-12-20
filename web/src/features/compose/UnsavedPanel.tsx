@@ -3,7 +3,15 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useAccounts } from '@/features/accounts/queries'
 import { isolate } from '@/i18n/bidi'
-import type { UnsavedSnapshot } from './state'
+import type { PostOverride, UnsavedSnapshot } from './state'
+
+/** The fields a change holds besides its text, named the way the composer labels them. */
+const OTHER_FIELDS = ['link', 'tags', 'media', 'campaign_id', 'disclose_ai_generated'] as const
+type Other = (typeof OTHER_FIELDS)[number]
+
+function otherFields(change: Partial<Record<Other, unknown>>): Other[] {
+  return OTHER_FIELDS.filter((k) => k in change && change[k] !== undefined)
+}
 
 /** The unsaved work a conflict or a forced switch kept: what it holds, with a way to put it back or copy the text. */
 export function UnsavedPanel({
@@ -23,9 +31,19 @@ export function UnsavedPanel({
   const [copied, setCopied] = useState(false)
   const name = (id: string) => isolate(accounts.data?.data.find((a) => a.id === id)?.display_name ?? '…')
 
-  const texts = [snapshot.base.text, ...Object.values(snapshot.overrides).map((o) => o.patch.text ?? '')]
+  const texts = [snapshot.base.text ?? '', ...Object.values(snapshot.overrides).map((o) => o.patch.text ?? '')]
     .filter((x) => x !== '')
     .join('\n\n')
+  const also = (change: Partial<Record<Other, unknown>>) => {
+    const fields = otherFields(change)
+    return fields.length === 0 ? null : (
+      <p className="text-muted-foreground">
+        {t('conflict.also', { fields: fields.map((f) => t(`conflict.fields.${f}`)).join(', ') })}
+      </p>
+    )
+  }
+  const sharedChanged = snapshot.base.text !== undefined || otherFields(snapshot.base).length > 0 || snapshot.targets
+
   const copy = () => {
     void navigator.clipboard.writeText(texts).then(() => {
       setCopied(true)
@@ -44,12 +62,18 @@ export function UnsavedPanel({
         <p className="text-sm text-muted-foreground">{restored ? t('conflict.restored') : t('conflict.body')}</p>
       </div>
       <ul className="flex flex-col gap-2 text-sm">
-        <li>
-          <span className="font-medium">{t('conflict.shared')}</span>
-          <p dir="auto" className="whitespace-pre-wrap text-muted-foreground">
-            {snapshot.base.text}
-          </p>
-        </li>
+        {sharedChanged && (
+          <li>
+            <span className="font-medium">{t('conflict.shared')}</span>
+            {snapshot.base.text !== undefined && (
+              <p dir="auto" className="whitespace-pre-wrap text-muted-foreground">
+                {snapshot.base.text}
+              </p>
+            )}
+            {also(snapshot.base)}
+            {snapshot.targets && <p className="text-muted-foreground">{t('conflict.targets')}</p>}
+          </li>
+        )}
         {Object.entries(snapshot.overrides).map(([account, override]) => (
           <li key={account}>
             <span className="font-medium">{t('conflict.account', { name: name(account) })}</span>
@@ -58,6 +82,7 @@ export function UnsavedPanel({
                 {override.patch.text}
               </p>
             )}
+            {also(override.patch as Partial<Record<Other, unknown>> & PostOverride)}
           </li>
         ))}
         {snapshot.removed.map((account) => (

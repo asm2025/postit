@@ -69,8 +69,8 @@ describe('check and fixes in the composer', () => {
     const field = document.activeElement as HTMLTextAreaElement
     expect(field.value).toBe('x'.repeat(120))
     expect([field.selectionStart, field.selectionEnd]).toEqual([100, 120])
-    // The shared counter and the account's own counter both read 120 of 100.
-    expect(await screen.findAllByText('120 / 100')).toHaveLength(2)
+    // Only the account's own counter reads 120 of 100: the shared text no longer goes to that account.
+    expect(await screen.findAllByText('120 / 100')).toHaveLength(1)
   })
 
   it('remove_media drops the file from the post', async () => {

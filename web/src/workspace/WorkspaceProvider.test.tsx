@@ -234,11 +234,13 @@ it('delegation_invalid returns to own workspace once', async () => {
   expect(mounts).toBe(2)
 })
 
-it('unknown stored owner falls back to own', async () => {
+it('unknown stored owner falls back to own and says the access ended', async () => {
   accounts()
   renderApp(null, { routes: routes(), actAs: 'ghost', workspaces: [ownWorkspaceFixture()] })
   expect(await screen.findByText('in: own')).toBeInTheDocument()
   expect(getActAs()).toBeNull()
+  // A grant revoked while the tab reloaded reads the same as one revoked mid-session.
+  expect(await screen.findByRole('alert')).toHaveTextContent(/access to that workspace ended/i)
 })
 
 it('act-as survives a remount (sessionStorage)', async () => {

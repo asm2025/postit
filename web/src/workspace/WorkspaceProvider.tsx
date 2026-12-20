@@ -66,14 +66,18 @@ export function WorkspaceScope({ children }: { children: ReactNode }) {
     [dropWorkspaceData, navigate],
   )
 
-  // A stored owner the user no longer holds a grant to: back to the own workspace. The key the
-  // shell remounts on carries the owner, so the store change alone is enough.
+  // A stored owner the user no longer holds a grant to (the grant ended while the tab was closed
+  // or reloading): back to the own workspace, with the same notice as a grant that ends mid-session.
+  // The key the shell remounts on carries the owner, so the store change alone is enough.
+  const lost = list.isSuccess && !known
+  // Set while rendering (React's "adjust state on a change" pattern): the effect below changes the store.
+  if (lost && endedNotice === null) setEndedNotice(t('workspace.ended'))
   useEffect(() => {
-    if (list.isSuccess && !known) {
+    if (lost) {
       dropWorkspaceData()
       setActAs(null)
     }
-  }, [list.isSuccess, known, dropWorkspaceData])
+  }, [lost, dropWorkspaceData])
 
   // The server says the grant ended: once, back to the own workspace, with the reason.
   useEffect(

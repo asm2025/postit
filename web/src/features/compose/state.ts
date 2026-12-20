@@ -48,8 +48,17 @@ export interface ComposerState extends Content {
   lastPublished: LastPublishedDto[]
 }
 
-/** The unsaved work a conflict keeps: the shared post, the targets, and only the overrides that changed. */
-export interface UnsavedSnapshot extends Content {
+/**
+ * The unsaved work a conflict keeps: only what the user changed, so putting it back over a newer version keeps what
+ * the other tab saved in every field the user did not touch.
+ */
+export interface UnsavedSnapshot {
+  /** The fields of the shared post the user changed. */
+  base: Partial<BaseFields>
+  /** The accounts picked, when the user changed them; null when they did not. */
+  targets: string[] | null
+  /** The overrides the user added or changed, whole. */
+  overrides: Record<string, TargetOverride>
   /** Accounts whose override the user removed. */
   removed: string[]
   /** The AI generation the unsaved text came from and the server has not linked yet, if any. */
@@ -310,15 +319,16 @@ export function reduce(state: ComposerState, action: ComposerAction): ComposerSt
     }
     case 'reapply': {
       const { snapshot } = action
+      const targets = snapshot.targets ?? state.targets
       const overrides = {
         ...pick(state.overrides, (a) => !snapshot.removed.includes(a)),
         ...snapshot.overrides,
       }
       return {
         ...state,
-        base: snapshot.base,
-        targets: snapshot.targets,
-        overrides: pick(overrides, (a) => snapshot.targets.includes(a)),
+        base: { ...state.base, ...structuredClone(snapshot.base) },
+        targets,
+        overrides: pick(overrides, (a) => targets.includes(a)),
         generationId: snapshot.generationId ?? state.generationId,
         beforeDraft: null,
       }
@@ -352,12 +362,22 @@ export function baseChanged(state: ComposerState): boolean {
   return !sameValue(state.base, saved.base) || !sameValue(sorted(state.targets), sorted(saved.targets))
 }
 
+/** The fields of ase that differ from 
+eference, copied. */
+export function changedFields(base: BaseFields, reference: BaseFields): Partial<BaseFields> {
+  const keys = Object.keys(base) as (keyof BaseFields)[]
+  return structuredClone(
+    Object.fromEntries(keys.filter((k) => !sameValue(base[k], reference[k])).map((k) => [k, base[k]])),
+  )
+}
+
 /** What a conflict must not lose: everything unsaved, in a form that can be put back over a newer version. */
 export function snapshotOf(state: ComposerState): UnsavedSnapshot {
   const { put, remove } = changedOverrides(state)
+  const saved = state.saved ?? emptyContent()
   return {
-    base: structuredClone(state.base),
-    targets: [...state.targets],
+    base: changedFields(state.base, saved.base),
+    targets: sameValue(sorted(state.targets), sorted(saved.targets)) ? null : [...state.targets],
     overrides: Object.fromEntries(put.map((a) => [a, structuredClone(state.overrides[a])])),
     removed: remove,
     generationId: state.generationId !== (state.saved?.generationId ?? null) ? state.generationId : null,

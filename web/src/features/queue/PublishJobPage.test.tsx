@@ -184,7 +184,32 @@ describe('PublishJobPage', () => {
     expect(page).toContain('Outcome unknown')
     expect(page).toContain('It may or may not be live, and postit cannot tell.')
     expect(page).toContain('Check the account yourself, then mark what happened.')
-    expect(page).toContain('Last error: Waiting to try again (some_code)')
+    expect(page).toContain('Last error: Waiting to try again')
+    expect(page).not.toContain('(some_code)')
+  })
+
+  it('a finished delivery shows no next try, and one that went out shows no old error', async () => {
+    const next = '2026-12-20T12:00:00Z'
+    setup({
+      job: jobFixture({
+        deliveries: [
+          deliveryFixture({ id: 'c', state: 'canceled', next_attempt_at: next }),
+          deliveryFixture({ id: 's', state: 'simulated', next_attempt_at: next }),
+          deliveryFixture({ id: 'p', state: 'published', last_error: { class: 'ambiguous', code: 'outcome_unknown' } }),
+          deliveryFixture({ id: 'w', state: 'pending', next_attempt_at: next }),
+        ],
+      }),
+    })
+
+    await screen.findByText('Spring sale starts')
+    await screen.findAllByText('Waiting')
+    expect(screen.getAllByText(/^Next try /)).toHaveLength(1)
+    expect(screen.queryByText(/^Last error/)).not.toBeInTheDocument()
+  })
+
+  it('a delivery tried again says how many tries it took', async () => {
+    setup({ job: jobFixture({ deliveries: [deliveryFixture({ state: 'failed', attempt_count: 2 })] }) })
+    expect(await screen.findByText('Tried 2 times')).toBeInTheDocument()
   })
 
   it('an unknown error class still shows the code', async () => {

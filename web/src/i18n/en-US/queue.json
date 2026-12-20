@@ -97,7 +97,10 @@
   },
   "delivery": {
     "remote": "See it on the platform",
-    "error": "Last error: {{class}} ({{code}})",
+    "error": "Last error: {{class}}",
+    "errorCode": "Last error: {{class}} ({{code}})",
+    "attempts_one": "Tried {{count}} time",
+    "attempts_other": "Tried {{count}} times",
     "next": "Next try {{time}}",
     "nativeAt": "The platform publishes it {{time}}",
     "direct": "{{sent}} of {{audience}} sent, {{failed}} failed, {{bounced}} bounced, {{skipped}} skipped"

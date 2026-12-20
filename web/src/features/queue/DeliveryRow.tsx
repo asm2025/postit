@@ -5,7 +5,7 @@ import type { Account } from '@/features/accounts/queries'
 import type { Platform } from '@/features/platforms/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { DeliveryActions } from './DeliveryActions'
-import type { Delivery } from './deliveryStates'
+import { TERMINAL, type Delivery } from './deliveryStates'
 
 const KNOWN_CLASSES = [
   'retryable',
@@ -36,11 +36,12 @@ export function DeliveryRow({
   const at = (iso: string) =>
     zone ? date(iso, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }) : dateTime(iso)
   const error = delivery.last_error
-  const errorClass =
-    error && (KNOWN_CLASSES as readonly string[]).includes(error.class)
-      ? t(`errorClass.${error.class as (typeof KNOWN_CLASSES)[number]}`)
-      : t('errorClass.unknown')
+  const known = error !== undefined && error !== null && (KNOWN_CLASSES as readonly string[]).includes(error.class)
+  const errorClass = known ? t(`errorClass.${error.class as (typeof KNOWN_CLASSES)[number]}`) : t('errorClass.unknown')
   const direct = delivery.direct
+  // A finished delivery has no next try, and one that went out (or was stopped) has no error left to explain.
+  const finished = TERMINAL.includes(delivery.state)
+  const showError = error && !['published', 'simulated', 'canceled'].includes(delivery.state)
 
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-line p-3">
@@ -63,10 +64,18 @@ export function DeliveryRow({
           {t(`parkReason.${delivery.parked_reason}`)} {t(`parkHint.${delivery.parked_reason}`)}
         </p>
       )}
-      {error && (
-        <p className="text-sm text-destructive">{t('delivery.error', { class: errorClass, code: error.code })}</p>
+      {showError && (
+        // A known class reads in words; its code stays for support in the tooltip. An unknown class shows the code.
+        <p className="text-sm text-destructive" title={error.code}>
+          {known
+            ? t('delivery.error', { class: errorClass })
+            : t('delivery.errorCode', { class: errorClass, code: error.code })}
+        </p>
       )}
-      {delivery.next_attempt_at && (
+      {delivery.attempt_count > 1 && (
+        <p className="text-xs text-muted-foreground">{t('delivery.attempts', { count: delivery.attempt_count })}</p>
+      )}
+      {delivery.next_attempt_at && !finished && (
         <p className="text-xs text-muted-foreground">{t('delivery.next', { time: at(delivery.next_attempt_at) })}</p>
       )}
       {delivery.remote_publish_at && (

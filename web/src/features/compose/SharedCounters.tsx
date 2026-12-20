@@ -13,6 +13,8 @@ export function SharedCounters() {
   const groups = new Map<string, { max: number; used: number; names: string[] }>()
   for (const info of targets) {
     if (!info.format) continue
+    // Its own text is counted in its own tab: the shared text does not go to it.
+    if (info.account.id in state.overrides && state.overrides[info.account.id].patch.text !== undefined) continue
     const rules = info.format.text
     const key = `${String(rules.max)}|${rules.measure}|${String(rules.includes_link_and_tags ?? false)}`
     const used = measureText(countedText(state.base, rules), rules.measure)

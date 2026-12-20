@@ -13,6 +13,9 @@ type TargetReport = components['schemas']['TargetReportDto']
 
 const translate = i18next.t.bind(i18next) as (key: string, options?: Record<string, unknown>) => string
 
+/** A local date-time with no zone or offset, as the schedule violations carry it. */
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/
+
 interface Props {
   /** Problems with the whole post or its schedule. */
   violations: readonly Violation[]
@@ -44,8 +47,13 @@ function Line({
   onFix?: (target: string | null, violation: Violation) => void
 }) {
   const { t } = useTranslation('compose')
-  const { number } = useFormat()
-  const params = (violation.params ?? {}) as Record<string, unknown>
+  const { number, date } = useFormat()
+  const params = { ...(violation.params ?? {}) } as Record<string, unknown>
+  // A schedule problem names a wall-clock time in the zone it was read in (`2027-03-14T02:30:00`). It is shown as
+  // that same wall-clock time, formatted in UTC so the browser's own zone (whose clocks may skip it too) cannot move it.
+  if (typeof params.local === 'string' && LOCAL_TIME.test(params.local)) {
+    params.local = date(`${params.local}Z`, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+  }
   const message =
     violation.code === 'agent_rule' && params.message
       ? agentText(params.message as AgentMessage)
