@@ -22,6 +22,9 @@ const presetName = () => process.env.POSTIT_E2E_AI_PRESET ?? ''
 const providerKey = () => process.env.POSTIT_E2E_AI_KEY ?? ''
 const providerModel = () => process.env.POSTIT_E2E_AI_MODEL ?? ''
 
+// Earlier runs leave providers with the preset's name, so each run renames its own to a name no other has.
+const ownName = `e2e-${presetName().toLowerCase().replaceAll(/\W+/g, '-')}-${String(Date.now())}`
+
 const signedIn = (browser: Browser) => signedInAs(browser, OWNER, ownerPassword())
 
 /** Writes with the provider this run added, when the owner has more than one. */
@@ -29,7 +32,7 @@ async function pickProvider(scope: Locator, page: Page) {
   const picker = scope.getByRole('combobox', { name: 'Provider' })
   if ((await picker.count()) === 0) return
   await picker.click()
-  await page.getByRole('option', { name: presetName(), exact: true }).click()
+  await page.getByRole('option', { name: ownName, exact: true }).click()
 }
 
 test('the owner adds a provider from a preset and sees its test result', async ({ browser }) => {
@@ -62,6 +65,10 @@ test('the owner adds a provider from a preset and sees its test result', async (
     const names = await owner.getByRole('listitem').filter({ hasText: 'From the provider' }).allInnerTexts()
     console.log(`${presetName()} lists ${String(names.length)} models:`, names.map((n) => n.split('\n')[0]).join(', '))
   }
+  // Name it for this run, so the composer can tell it from the providers earlier runs left.
+  await owner.getByRole('textbox', { name: 'Name', exact: true }).fill(ownName)
+  await owner.getByRole('button', { name: 'Rename' }).click()
+  await expect(owner.getByRole('heading', { level: 1, name: ownName })).toBeVisible()
   // The key is never shown again.
   await expect(owner.getByText(providerKey())).toHaveCount(0)
   await expect(owner.getByLabel('Replace the key')).toHaveValue('')
