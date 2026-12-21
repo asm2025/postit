@@ -26,6 +26,9 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 - **Item:** create a provider from the `anthropic` preset with a real key, test it, and generate once. Confirm: the pinned `anthropic-version` `2026-10-21` (`ANTHROPIC_VERSION` in `backend/crates/drafter/src/anthropic.rs`) is current; `output_config.format` with a `json_schema` is accepted with no beta header, and the drafter's answer schema (`output_schema` in `backend/crates/drafter/src/prompt.rs`) is not refused with a 400 (`ai_provider_failed` with `bad_request`); `GET /v1/models` pages with `after_id`, `has_more`, `last_id` (`GET /ai/providers/{id}/models` lists every model); a configured `options.temperature` still succeeds, since the drafter never sends it to Anthropic. Change the one constant if the version moved.
 - **Why an agent cannot:** needs a paid Anthropic key.
 - **2026-11-29 (still open):** a key with no credit answered `502` `ai_provider_failed` with `bad_request`, so the schema itself is still unconfirmed; the panel's text for `bad_request` ("Try another model, or shorten the prompt.") misleads for a billing refusal. Since 2026-12-21 that refusal is `no_credit`, with its own message.
+- **2026-12-21 (still open):** a new key authenticated and "Show all models" listed the live models, but the
+  account has no credit: test and generate answer `no_credit`. Schema, temperature and paging past one page are
+  still unconfirmed.
 
 ### Gemini accepts the structured-output schema
 - **Item:** confirm Gemini's OpenAI-compatible endpoint accepts the drafter's answer schema (a refusal shows as `ai_provider_failed` with `bad_request`; fix by simplifying the schema or setting that preset to `json_object`). The live test `live_gemini_post_mode` passed on 2026-11-20 with `gemini-flash-lite-latest`, so this is likely already confirmed; tick it off if a generate with a schema-bearing request has worked.
@@ -36,10 +39,14 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 - **Item:** with a paid ChatLLM subscription and credit, run `POST .../test` and generate; then set `modalities.input` to include `image` on a vision model and generate with an image, confirming RouteLLM accepts the OpenAI `image_url` data-URL content array. If it works, consider turning the preset's `images_by_default` on. History: on 2026-11-22 listing worked (OpenAI shape, `route-llm` listed) but test and generate answered `rate_limited` because the monthly credit was spent.
 - **Why an agent cannot:** needs a paid subscription with credit.
 - **2026-11-29 (still open):** from the composer's AI panel, "Show all models" listed about 140 models (the curated list is empty: the picker shows only "Provider default" until then), and a generate with `route-llm` answered `rate_limited` twice, 20s apart, as on 2026-11-22.
+- **2026-12-21 (still open):** listing worked (138 models); test and generate answer `no_credit` ("You have no
+  remaining credits to use the LLM apis.").
 
 ### Moonshot (Kimi) model listing
 - **Item:** call `GET {base}/models` with a real key. The preset sets `lists_models: false`; if it answers in the OpenAI shape, turn listing on in `presets.rs`.
 - **Why an agent cannot:** needs a Moonshot key.
+- **2026-12-21 (still open):** with a key and `kimi-k3`, the test answered `no_credit` (the account is suspended for
+  insufficient balance), so generate is unconfirmed too. The answer of `GET {base}/models` is not recorded yet.
 
 ### llama.cpp server
 - **Item:** confirm which port a current `llama-server` listens on by default (the README says 9931; Docker images often use 8080) and fix the preset's base URL if needed. Generate once and check whether it honors OpenAI `response_format`; the preset sends `Text` and relies on the prompt plus the fenced-JSON parser, so switch to `json_schema` if it works.
@@ -48,6 +55,14 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 ### NVIDIA NIM, DeepSeek, and Z.ai presets
 - **Item:** create a provider from each preset with a real key (NVIDIA's is free at build.nvidia.com), test, and generate once. Confirm: NVIDIA's `GET {base}/models` answers in the OpenAI shape and whether it honors `response_format` (the preset sends `Text`); DeepSeek's `json_object` mode returns parseable drafts; Z.ai's `GET {base}/models` exists (the preset sets `lists_models: false`) and its `json_object` mode works. Fix the base URL, structured-output mode, or listing flag in `presets.rs` and its table test for any that differ.
 - **Why an agent cannot:** needs a key for each service.
+- **DeepSeek resolved 2026-12-21:** with `deepseek-flash`, listing, the test, a draft for two accounts, and random
+  mode all worked, so its `json_object` mode returns parseable drafts.
+- **NVIDIA mostly resolved 2026-12-21:** `GET {base}/models` answers in the OpenAI shape (32 models), and
+  `nvidia/nemotron-3.5-lightning-30b-a3b` wrote a draft for two accounts in 26s with the preset's `Text` mode.
+  Hosted models vary: `minimaxai/minimax-m3.1-flash` and `z-ai/glm-5.3-flash` gave no answer in 120s (`timeout`),
+  and `google/gemma-3-12b-it` is listed but answered `model_not_found`. Whether it honors `response_format` was not
+  tried; `Text` works, so nothing waits on it.
+- **Z.ai (still open):** no key.
 
 ### vLLM with images
 - **Item:** serve a vision model with vLLM and generate once with an image attached, to confirm it takes the `image_url` data-URL parts. Images are off by default in the preset until confirmed.
