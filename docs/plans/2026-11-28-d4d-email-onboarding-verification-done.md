@@ -3,11 +3,9 @@
 Checks only a person can do, because they need the Zitadel passwords, a signed-in browser, Papercut's
 UI, or the dev stack running. Each entry says why an agent cannot do it and when it is due.
 
-Still open from earlier slices, and waiting for you: the D4a file
-`2026-11-27-d4a-workspace-accounts-verification-done.md`, the D4b file
-`2026-11-28-d4b-compose-publish-verification-done.md`, the D4c file `2026-11-28-d4c-ai-verification-done.md`, and the
-consolidated file `2026-11-27-consolidated-verification.md` (its "A campaign through Papercut" entry is
-entry 2 below).
+Every entry here passed by 2026-12-21, as did the D4a, D4b and D4c files (all `-done`). Still open elsewhere:
+the consolidated file `2026-11-27-consolidated-verification.md` (its Papercut entry was entry 2 below; the rest
+waits for G1 or D6) and the AI provider checks in `2026-11-30-ai-providers-verification-deferred.md`.
 
 ## Before merging: regenerate the Dart client
 
@@ -89,7 +87,11 @@ entry 2 below).
   `d4b.spec.ts` then passed 6 of 6. Also fixed: a catch-all route shows "There is no page here" with a way
   home; roles and statuses read "Admin", "Active", and so on; a grant that ended while the tab reloaded shows
   the "access ended" notice. Two same-name owners are now told apart by the owner's
-  email (`2026-12-20-workspace-owner-disambiguation-done.md`, done 2026-12-21). Still open here: `d4c.spec.ts` (needs an AI key).
+  email (`2026-12-20-workspace-owner-disambiguation-done.md`, done 2026-12-21).
+- **Resolved 2026-12-21:** the maintainer ran `d4c.spec.ts` with a funded OpenAI key
+  (`POSTIT_E2E_AI_PRESET=OpenAI`, `POSTIT_E2E_AI_MODEL=gpt-6-luna`): 3 of 3 passed (provider and its test, a
+  draft for two accounts with one variant edited, a dry run and a live publish, and random mode). Every spec of
+  D4 has now passed.
 
 ## 2. A campaign through Papercut, checked in its UI (from the web composer)
 

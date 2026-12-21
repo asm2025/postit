@@ -1,6 +1,6 @@
 # Telling apart two workspaces whose owners share a name
 
-Found in the 2026-12-20 verification run (`2026-11-28-d4d-email-onboarding-verification.md`, entry 1):
+Found in the 2026-12-20 verification run (`2026-11-28-d4d-email-onboarding-verification-done.md`, entry 1):
 a delegate who holds grants from two owners with the same display name sees two identical entries in the
 sidebar's workspace switcher ("Fresh E2E's workspace · Publish"), and the banner, the "Open …'s workspace"
 buttons on the delegations page, and the composer's "That post is in …'s workspace" read the same for both.

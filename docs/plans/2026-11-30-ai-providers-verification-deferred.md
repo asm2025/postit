@@ -18,6 +18,9 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 - **2026-12-20 (still open):** the maintainer ran `e2e/d4c.spec.ts` with a new key and `POSTIT_E2E_AI_MODEL=gpt-6-luna`
   (`gpt-5-mini` is deprecated). The provider was added and its test ran; generate answered 429 "You have no
   credits remaining", which now shows as `no_credit` instead of `rate_limited`. Waits for credit on the key.
+- **Resolved 2026-12-21:** with credit on the key, `d4c.spec.ts` passed 3 of 3 with `gpt-6-luna`: the test route
+  answered, and generate (a draft for two accounts, then random mode) worked, so OpenAI takes the drafter's
+  request (`max_completion_tokens`, no `temperature`, the answer schema).
 
 ### Anthropic key: request shape, paging, schema, temperature
 - **Item:** create a provider from the `anthropic` preset with a real key, test it, and generate once. Confirm: the pinned `anthropic-version` `2026-10-21` (`ANTHROPIC_VERSION` in `backend/crates/drafter/src/anthropic.rs`) is current; `output_config.format` with a `json_schema` is accepted with no beta header, and the drafter's answer schema (`output_schema` in `backend/crates/drafter/src/prompt.rs`) is not refused with a 400 (`ai_provider_failed` with `bad_request`); `GET /v1/models` pages with `after_id`, `has_more`, `last_id` (`GET /ai/providers/{id}/models` lists every model); a configured `options.temperature` still succeeds, since the drafter never sends it to Anthropic. Change the one constant if the version moved.

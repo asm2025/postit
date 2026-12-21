@@ -285,7 +285,7 @@ Picks up `docs/plans/2026-10-30-c1-c2-contacts-email-agent-deferred.md`, "Client
 ### Task 11: The D4 exit spec, live check, docs, and wrap-up
 
 **Files:**
-- Create: `web/e2e/d4d.spec.ts`, `web/e2e/d4.spec.ts`, `docs/plans/2026-11-28-d4d-email-onboarding-verification.md`
+- Create: `web/e2e/d4d.spec.ts`, `web/e2e/d4.spec.ts`, `docs/plans/2026-11-28-d4d-email-onboarding-verification-done.md`
 - Modify: `CLAUDE.md` ("Project state": D4 built; the D4 line moves from "D4b onward" to D5), `docs/contracts/03. publishing roadmap.md` ("As built (D4d)" note and an "As built (D4)" summary; the REST surface gains `POST /accounts/{id}/email-preview` and `GET /contacts/{id}/lists` with their access levels, and `GET /contacts` notes `q`; the "Sending an email campaign" flow says the composer's audience picker writes `options.lists` and `options.tags`), `docs/configuration.md` (already updated in Task 1; check it lists `rate_limit.email_previews`), `web/CLAUDE.md` (the email editor's sandboxed preview rule and that it inherits the app's CSP, one line)
 
 **Interfaces:**
@@ -310,4 +310,4 @@ Task reports are in `.superpowers/sdd/2026-11-28-d4d-email-onboarding/`. The rea
 - **Task 8:** preview and test send are hidden from `view` delegates; a test send is the owner's alone (it goes to the owner's verified address). `EmailPreviewDto` also carries the `preheader`, filled with the sample merge values, and the editor's inbox line shows it rather than the draft's raw text. A preview refused because the account is disconnected answers 422 `validation_failed` with `reason: "account_disconnected"`, and the editor names that cause instead of the generic hint. Each block field that holds the email's own words carries the document's `lang` and `dir`; the block's controls follow the app's direction.
 - **Task 9:** a connect flow started from the wizard returns to `/setup` through a `sessionStorage` return path (allow-listed to `/setup`), which is cleared on any page outside the connect flows, so an abandoned flow cannot hijack a later one.
 - **Task 10:** the sidebar keeps "Notifications" at the end, which the plan's nav list omits.
-- **Task 11:** the two exit specs are written and parse (`playwright test --list`) but were not run; `d4.spec.ts` needs a user that has never signed in (`POSTIT_E2E_FRESH_EMAIL`, `POSTIT_E2E_FRESH_PASSWORD`). The live CSP check is a human item in `2026-11-28-d4d-email-onboarding-verification.md`.
+- **Task 11:** the two exit specs are written and parse (`playwright test --list`) but were not run; `d4.spec.ts` needs a user that has never signed in (`POSTIT_E2E_FRESH_EMAIL`, `POSTIT_E2E_FRESH_PASSWORD`). The live CSP check is a human item in `2026-11-28-d4d-email-onboarding-verification-done.md`.
