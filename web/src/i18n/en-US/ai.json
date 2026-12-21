@@ -6,6 +6,7 @@
     "rate_limited": "The provider is limiting requests. Wait a little and try again.",
     "rate_limited_wait_one": "The provider is limiting requests. Try again in {{count}} second.",
     "rate_limited_wait_other": "The provider is limiting requests. Try again in {{count}} seconds.",
+    "no_credit": "The provider's account has no credit left. Add credit with the provider, or choose another provider.",
     "bad_request": "The provider could not accept this request. Try another model, or shorten the prompt.",
     "unavailable": "The provider is not available right now. Try again in a few minutes.",
     "timeout": "The provider took too long to answer. Try again, or choose a faster model.",

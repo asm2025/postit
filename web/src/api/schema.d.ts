@@ -2893,7 +2893,7 @@ export interface components {
          *     echo the request.
          * @enum {string}
          */
-        AiFailureReasonDto: "key_rejected" | "model_not_found" | "rate_limited" | "bad_request" | "unavailable" | "timeout" | "address_refused" | "invalid_response" | "invalid_output";
+        AiFailureReasonDto: "key_rejected" | "model_not_found" | "rate_limited" | "no_credit" | "bad_request" | "unavailable" | "timeout" | "address_refused" | "invalid_response" | "invalid_output";
         /** @description One generation in the owner's spend history. */
         AiGenerationDto: {
             /**

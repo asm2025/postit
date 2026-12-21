@@ -40,7 +40,9 @@ test('the owner adds a provider from a preset and sees its test result', async (
 
   // The first test ran once after create and its result is on the provider's page.
   await expect(owner).toHaveURL(/\/ai\/[0-9a-f-]+$/)
-  await expect(owner.getByRole('status').filter({ hasText: /answered|refused|limiting|not available|does not know/ })).toBeVisible({
+  await expect(
+    owner.getByRole('status').filter({ hasText: /answered|refused|limiting|not available|does not know|no credit/ }),
+  ).toBeVisible({
     timeout: 60_000,
   })
   // The key is never shown again.

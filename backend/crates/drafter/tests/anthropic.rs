@@ -285,7 +285,8 @@ async fn error_body_maps_like_openai() {
     )
     .await;
     let err = provider(&server).chat(&text_request()).await.unwrap_err();
-    assert_eq!(err.reason, FailureReason::BadRequest);
+    // A billing refusal is its own class, not a bad request: no change to the request helps.
+    assert_eq!(err.reason, FailureReason::NoCredit);
     assert_eq!(
         err.provider_message.as_deref(),
         Some("Your credit balance is too low to access the Anthropic API.")

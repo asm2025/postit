@@ -7,6 +7,8 @@ passed or been skipped, so the defects stay tracked after the file is renamed. E
 1. **nginx proxy timeout shorter than the AI timeout.** `docker/shared/nginx/app.conf` was raised to
    `proxy_read_timeout 630s` on 2026-11-29 (D4b); recheck that it stays above `ai.request_timeout` (120s) and
    close this entry if so. Trigger: the next change to `app.conf` or the AI timeout.
+   **Resolved 2026-12-21:** `app.conf` has `proxy_read_timeout 630s`, above `ai.request_timeout = "120s"` in
+   `backend/config/default.toml`.
 2. **A stray `",` in an Ollama draft.** A `qwen3.5:4b` answer ended the post text with `",`: a fragment of the
    JSON answer passed the drafter's parser. Trigger: the next drafter change (parser hardening).
 3. **"Provider default" with no default model.** The Model picker offers it when the provider has none, and
@@ -16,6 +18,11 @@ passed or been skipped, so the defects stay tracked after the file is renamed. E
 5. **A billing refusal reads as a bad request.** Anthropic with no credit answered `502 bad_request`; the panel says
    "The provider could not accept this request. Try another model, or shorten the prompt." Map the provider's
    billing errors to their own message. Trigger: the next drafter error-mapping change.
+   **Resolved 2026-12-21:** OpenAI's no-credit 429 ("You have no credits remaining", read as "limiting
+   requests") hit it too. A new reason `no_credit` (`FailureReason::NoCredit`, `AiFailureReasonDto::NoCredit`)
+   covers a 402 and any 4xx whose body says the credit or quota ran out (`NO_CREDIT_MARKERS` in
+   `backend/crates/drafter/src/send.rs`); the panel and the provider page say "The provider's account has no
+   credit left. Add credit with the provider, or choose another provider."
 6. **The rate-limit message does not count down.** "Try again in 1 second." stays as written and never clears.
    Trigger: the next AI panel change.
 7. **The drawer's description is read twice.** One `sr-only` copy (the dialog's `aria-describedby`) plus the

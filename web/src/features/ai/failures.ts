@@ -9,6 +9,7 @@ const REASONS: Record<AiFailureReason, true> = {
   key_rejected: true,
   model_not_found: true,
   rate_limited: true,
+  no_credit: true,
   bad_request: true,
   unavailable: true,
   timeout: true,

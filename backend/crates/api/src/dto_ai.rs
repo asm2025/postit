@@ -54,6 +54,8 @@ pub enum AiFailureReasonDto {
     ModelNotFound,
     /// The provider is rate limiting the key.
     RateLimited,
+    /// The account behind the key has no credit or quota left.
+    NoCredit,
     /// The provider rejected the request.
     BadRequest,
     /// The provider is down or unreachable.
@@ -74,6 +76,7 @@ impl From<FailureReason> for AiFailureReasonDto {
             FailureReason::KeyRejected => Self::KeyRejected,
             FailureReason::ModelNotFound => Self::ModelNotFound,
             FailureReason::RateLimited => Self::RateLimited,
+            FailureReason::NoCredit => Self::NoCredit,
             FailureReason::BadRequest => Self::BadRequest,
             FailureReason::Unavailable => Self::Unavailable,
             FailureReason::Timeout => Self::Timeout,

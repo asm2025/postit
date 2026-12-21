@@ -15,11 +15,14 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 ### OpenAI key through the test route
 - **Item:** create a provider from the `openai` preset with a funded key, call `POST /ai/providers/{id}/test`, and generate once. Confirms OpenAI takes `max_completion_tokens` and no `temperature`. History: on 2026-11-21 a free-tier key authenticated and `GET /ai/providers/{id}/models` listed models, but generate answered 502 `ai_provider_failed` with `rate_limited` (no credit; the drafter maps every 429 to `rate_limited`).
 - **Why an agent cannot:** needs a funded OpenAI key.
+- **2026-12-20 (still open):** the maintainer ran `e2e/d4c.spec.ts` with a new key and `POSTIT_E2E_AI_MODEL=gpt-6-luna`
+  (`gpt-5-mini` is deprecated). The provider was added and its test ran; generate answered 429 "You have no
+  credits remaining", which now shows as `no_credit` instead of `rate_limited`. Waits for credit on the key.
 
 ### Anthropic key: request shape, paging, schema, temperature
 - **Item:** create a provider from the `anthropic` preset with a real key, test it, and generate once. Confirm: the pinned `anthropic-version` `2026-10-21` (`ANTHROPIC_VERSION` in `backend/crates/drafter/src/anthropic.rs`) is current; `output_config.format` with a `json_schema` is accepted with no beta header, and the drafter's answer schema (`output_schema` in `backend/crates/drafter/src/prompt.rs`) is not refused with a 400 (`ai_provider_failed` with `bad_request`); `GET /v1/models` pages with `after_id`, `has_more`, `last_id` (`GET /ai/providers/{id}/models` lists every model); a configured `options.temperature` still succeeds, since the drafter never sends it to Anthropic. Change the one constant if the version moved.
 - **Why an agent cannot:** needs a paid Anthropic key.
-- **2026-11-29 (still open):** a key with no credit answered `502` `ai_provider_failed` with `bad_request`, so the schema itself is still unconfirmed; the panel's text for `bad_request` ("Try another model, or shorten the prompt.") misleads for a billing refusal.
+- **2026-11-29 (still open):** a key with no credit answered `502` `ai_provider_failed` with `bad_request`, so the schema itself is still unconfirmed; the panel's text for `bad_request` ("Try another model, or shorten the prompt.") misleads for a billing refusal. Since 2026-12-21 that refusal is `no_credit`, with its own message.
 
 ### Gemini accepts the structured-output schema
 - **Item:** confirm Gemini's OpenAI-compatible endpoint accepts the drafter's answer schema (a refusal shows as `ai_provider_failed` with `bad_request`; fix by simplifying the schema or setting that preset to `json_object`). The live test `live_gemini_post_mode` passed on 2026-11-20 with `gemini-flash-lite-latest`, so this is likely already confirmed; tick it off if a generate with a schema-bearing request has worked.

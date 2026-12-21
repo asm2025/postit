@@ -16,6 +16,9 @@ pub enum FailureReason {
     ModelNotFound,
     /// The provider is rate limiting the key (429).
     RateLimited,
+    /// The account behind the key has no credit or quota left (402, or a 4xx whose body says
+    /// so): waiting will not help, adding credit will.
+    NoCredit,
     /// The provider rejected the request (other 4xx).
     BadRequest,
     /// The provider is down or unreachable (5xx, connection refused).
@@ -38,6 +41,7 @@ impl FailureReason {
             Self::KeyRejected => "key_rejected",
             Self::ModelNotFound => "model_not_found",
             Self::RateLimited => "rate_limited",
+            Self::NoCredit => "no_credit",
             Self::BadRequest => "bad_request",
             Self::Unavailable => "unavailable",
             Self::Timeout => "timeout",
@@ -124,6 +128,7 @@ mod tests {
             (FailureReason::KeyRejected, "key_rejected"),
             (FailureReason::ModelNotFound, "model_not_found"),
             (FailureReason::RateLimited, "rate_limited"),
+            (FailureReason::NoCredit, "no_credit"),
             (FailureReason::BadRequest, "bad_request"),
             (FailureReason::Unavailable, "unavailable"),
             (FailureReason::Timeout, "timeout"),

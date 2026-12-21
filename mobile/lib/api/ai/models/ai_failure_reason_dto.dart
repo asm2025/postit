@@ -4,6 +4,7 @@ enum AiFailureReasonDtoValue {
   keyRejected("key_rejected"),
   modelNotFound("model_not_found"),
   rateLimited("rate_limited"),
+  noCredit("no_credit"),
   badRequest("bad_request"),
   unavailable("unavailable"),
   timeout("timeout"),
@@ -25,6 +26,9 @@ sealed class AiFailureReasonDto {
   );
   static const rateLimited = AiFailureReasonDtoKnown(
     AiFailureReasonDtoValue.rateLimited,
+  );
+  static const noCredit = AiFailureReasonDtoKnown(
+    AiFailureReasonDtoValue.noCredit,
   );
   static const badRequest = AiFailureReasonDtoKnown(
     AiFailureReasonDtoValue.badRequest,

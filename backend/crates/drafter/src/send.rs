@@ -151,7 +151,7 @@ fn map_error(err: &HttpError, deadline: Instant) -> LlmError {
             retry_after,
             body_excerpt,
         } => LlmError {
-            reason: status_reason(*status),
+            reason: status_reason(*status, body_excerpt.as_deref()),
             retry_after: *retry_after,
             provider_message: body_excerpt.as_deref().and_then(provider_message),
         },
@@ -246,9 +246,32 @@ fn tidy(text: &str) -> Option<String> {
     Some(cut)
 }
 
-/// The reason a non-success status gives.
-fn status_reason(status: u16) -> FailureReason {
+/// What providers write when the account behind the key has no credit or quota left, in
+/// lowercase: the `insufficient_quota` 429 of `OpenAI` ("You have no credits remaining",
+/// "exceeded your current quota"), the 400 of Anthropic ("Your credit balance is too low"),
+/// and the "insufficient balance" / "insufficient credits" 402 of `DeepSeek` and `OpenRouter`.
+const NO_CREDIT_MARKERS: [&str; 6] = [
+    "insufficient_quota",
+    "exceeded your current quota",
+    "no credits remaining",
+    "credit balance is too low",
+    "insufficient balance",
+    "insufficient credits",
+];
+
+/// The reason a non-success status gives, with its (redacted) error body when there was one:
+/// a body that says the credit ran out makes a 4xx [`FailureReason::NoCredit`], since waiting
+/// (a 429) or changing the request (a 400) would not help.
+fn status_reason(status: u16, body: Option<&str>) -> FailureReason {
+    let no_credit = || {
+        body.is_some_and(|b| {
+            let lower = b.to_lowercase();
+            NO_CREDIT_MARKERS.iter().any(|m| lower.contains(m))
+        })
+    };
     match status {
+        402 => FailureReason::NoCredit,
+        400..=499 if no_credit() => FailureReason::NoCredit,
         401 | 403 => FailureReason::KeyRejected,
         404 => FailureReason::ModelNotFound,
         429 => FailureReason::RateLimited,
@@ -477,13 +500,36 @@ mod tests {
 
     #[test]
     fn status_reasons() {
-        assert_eq!(status_reason(401), FailureReason::KeyRejected);
-        assert_eq!(status_reason(403), FailureReason::KeyRejected);
-        assert_eq!(status_reason(404), FailureReason::ModelNotFound);
-        assert_eq!(status_reason(429), FailureReason::RateLimited);
-        assert_eq!(status_reason(400), FailureReason::BadRequest);
-        assert_eq!(status_reason(413), FailureReason::BadRequest);
-        assert_eq!(status_reason(503), FailureReason::Unavailable);
-        assert_eq!(status_reason(302), FailureReason::InvalidResponse);
+        assert_eq!(status_reason(401, None), FailureReason::KeyRejected);
+        assert_eq!(status_reason(403, None), FailureReason::KeyRejected);
+        assert_eq!(status_reason(404, None), FailureReason::ModelNotFound);
+        assert_eq!(status_reason(429, None), FailureReason::RateLimited);
+        assert_eq!(status_reason(400, None), FailureReason::BadRequest);
+        assert_eq!(status_reason(413, None), FailureReason::BadRequest);
+        assert_eq!(status_reason(503, None), FailureReason::Unavailable);
+        assert_eq!(status_reason(302, None), FailureReason::InvalidResponse);
+        assert_eq!(status_reason(402, None), FailureReason::NoCredit);
+    }
+
+    #[test]
+    fn a_body_saying_the_credit_ran_out_is_no_credit() {
+        // OpenAI, 2026-12-20, a key with no credit.
+        let openai = r#"{"error":{"message":"You have no credits remaining. Add credits to continue using the API.","type":"insufficient_quota","code":"insufficient_quota"}}"#;
+        assert_eq!(status_reason(429, Some(openai)), FailureReason::NoCredit);
+        let anthropic = r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}"#;
+        assert_eq!(status_reason(400, Some(anthropic)), FailureReason::NoCredit);
+        assert_eq!(
+            status_reason(402, Some(r#"{"error":{"message":"Insufficient Balance"}}"#)),
+            FailureReason::NoCredit
+        );
+        // A real rate limit, or another refusal, keeps its class.
+        let busy = r#"{"error":{"message":"Rate limit reached for requests","type":"requests"}}"#;
+        assert_eq!(status_reason(429, Some(busy)), FailureReason::RateLimited);
+        assert_eq!(
+            status_reason(400, Some(r#"{"error":"bad schema"}"#)),
+            FailureReason::BadRequest
+        );
+        // A 5xx is the provider's trouble, whatever it says.
+        assert_eq!(status_reason(500, Some(openai)), FailureReason::Unavailable);
     }
 }

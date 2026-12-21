@@ -26166,6 +26166,7 @@
           "key_rejected",
           "model_not_found",
           "rate_limited",
+          "no_credit",
           "bad_request",
           "unavailable",
           "timeout",

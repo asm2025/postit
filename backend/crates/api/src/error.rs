@@ -129,7 +129,7 @@ pub enum ErrorCode {
     /// 500: unexpected failure.
     Internal,
     /// 502: the AI provider failed; `detail` holds the reason (`key_rejected`,
-    /// `model_not_found`, `rate_limited`, `bad_request`, `unavailable`, `timeout`,
+    /// `model_not_found`, `rate_limited`, `no_credit`, `bad_request`, `unavailable`, `timeout`,
     /// `address_refused`, `invalid_response`, or `invalid_output`).
     AiProviderFailed,
     /// 503: a dependency is not ready.
