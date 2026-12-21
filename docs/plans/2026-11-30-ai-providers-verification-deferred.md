@@ -33,6 +33,10 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
   the real service: that the answer schema is accepted, that a configured `temperature` is harmless, and paging past
   one page. The version header is accepted (the listing sends it). If a user reports `bad_request` from Anthropic,
   start with the schema.
+  Compared with Anthropic's docs the same day, instead of a paid call: `output_config.format` with `json_schema`
+  needs no beta header, their sample sends the same `2026-10-21` version, and the answer schema uses only plain
+  objects, arrays, strings, and an `enum`, with `additionalProperties: false`. Their `schema_enforcement_failed` stop
+  reason (models after Claude 5.5) reads as an unusable answer here and goes to the one repair.
 
 ### Gemini accepts the structured-output schema
 - **Item:** confirm Gemini's OpenAI-compatible endpoint accepts the drafter's answer schema (a refusal shows as `ai_provider_failed` with `bad_request`; fix by simplifying the schema or setting that preset to `json_object`). The live test `live_gemini_post_mode` passed on 2026-11-20 with `gemini-flash-lite-latest`, so this is likely already confirmed; tick it off if a generate with a schema-bearing request has worked.
@@ -46,7 +50,8 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 - **2026-12-21 (still open):** listing worked (138 models); test and generate answer `no_credit` ("You have no
   remaining credits to use the LLM apis.").
 - **Closed 2026-12-21 without the check:** the maintainer will not buy credit for this account. Never confirmed: a
-  generate, and images. The preset keeps `images_by_default` off.
+  generate, and images. The preset keeps `images_by_default` off. Their
+  docs describe the same `response_format` (`json_schema` with a name and a schema) the preset sends.
 
 ### Moonshot (Kimi) model listing
 - **Item:** call `GET {base}/models` with a real key. The preset sets `lists_models: false`; if it answers in the OpenAI shape, turn listing on in `presets.rs`.
@@ -56,6 +61,9 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 - **Resolved 2026-12-21 (the listing):** `GET {base}/models` answers in the OpenAI shape (`kimi-k3`,
   `kimi-k3.1-pro`), so the preset now lists models. Generate was never confirmed, and the maintainer will not buy
   credit for this account. The listing says both models take images; `images_by_default` stays off, untried.
+  Their docs say both models take `response_format` `json_schema` with a name and a schema, as the preset sends.
+  One thing to watch: these models always reason, at the highest effort by default, and reasoning may count toward
+  the drafter's 8,192-token limit, so a long draft could be cut off (`invalid_output`).
 
 ### llama.cpp server
 - **Item:** confirm which port a current `llama-server` listens on by default (the README says 9931; Docker images often use 8080) and fix the preset's base URL if needed. Generate once and check whether it honors OpenAI `response_format`; the preset sends `Text` and relies on the prompt plus the fenced-JSON parser, so switch to `json_schema` if it works.
