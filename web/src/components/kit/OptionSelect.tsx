@@ -17,6 +17,8 @@ interface Props {
   onChange: (value: string) => void
   /** Shown first and selected for an empty value: "Any status". */
   anyLabel?: string
+  /** Shown while nothing is chosen, for a choice the user must make. */
+  placeholder?: string
   'aria-label'?: string
   disabled?: boolean
   /**
@@ -42,6 +44,7 @@ export function OptionSelect({
   options,
   onChange,
   anyLabel,
+  placeholder,
   'aria-label': ariaLabel,
   disabled,
   fill = false,
@@ -51,14 +54,14 @@ export function OptionSelect({
   const title = fill ? (label ?? (value ? undefined : anyLabel)) : undefined
   return (
     <Select
-      value={value || (anyLabel ? ANY : undefined)}
+      value={value || (anyLabel ? ANY : '')}
       disabled={disabled}
       onValueChange={(v) => {
         onChange(v === ANY ? '' : v)
       }}
     >
       <SelectTrigger className={fill ? FILL_TRIGGER : 'min-w-40'} aria-label={ariaLabel} title={title}>
-        <SelectValue>{selected ? (selected.short ?? selected.label) : undefined}</SelectValue>
+        <SelectValue placeholder={placeholder}>{selected ? (selected.short ?? selected.label) : undefined}</SelectValue>
       </SelectTrigger>
       <SelectContent className={fill ? FILL_CONTENT : undefined}>
         {anyLabel && (

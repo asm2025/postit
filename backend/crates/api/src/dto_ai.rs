@@ -232,6 +232,8 @@ pub struct AiOwnerProviderDto {
     pub has_key: bool,
     /// The configured models.
     pub models: Vec<AiModelDto>,
+    /// Whether the service has a model listing; without one, only the configured models are known.
+    pub lists_models: bool,
     /// The model used when a request names none.
     pub default_model: Option<String>,
     /// Whether it is the owner's default provider.
@@ -252,6 +254,8 @@ pub struct AiDelegateProviderDto {
     pub name: String,
     /// The configured models.
     pub models: Vec<AiModelDto>,
+    /// Whether the service has a model listing; without one, only the configured models are known.
+    pub lists_models: bool,
     /// The model used when a request names none.
     pub default_model: Option<String>,
     /// Whether it is the owner's default provider.
@@ -282,6 +286,7 @@ impl From<ProviderView> for AiProviderDto {
                 header_names,
                 has_key,
                 models: list,
+                lists_models,
                 default_model,
                 is_default,
             } => Self::Owner(AiOwnerProviderDto {
@@ -294,6 +299,7 @@ impl From<ProviderView> for AiProviderDto {
                 header_names,
                 has_key,
                 models: models(list),
+                lists_models,
                 default_model,
                 is_default,
             }),
@@ -302,6 +308,7 @@ impl From<ProviderView> for AiProviderDto {
                 preset,
                 name,
                 models: list,
+                lists_models,
                 default_model,
                 is_default,
             } => Self::Delegate(AiDelegateProviderDto {
@@ -310,6 +317,7 @@ impl From<ProviderView> for AiProviderDto {
                 preset,
                 name,
                 models: models(list),
+                lists_models,
                 default_model,
                 is_default,
             }),

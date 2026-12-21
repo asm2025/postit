@@ -41,16 +41,23 @@ export function providerMessageOf(error: unknown): string | undefined {
   return error instanceof ApiError && error.code === 'ai_provider_failed' ? error.providerMessage : undefined
 }
 
+/** The seconds a rate-limited answer asks the user to wait, the provider's or ours, when it says. */
+export function waitOf(error: unknown): number | undefined {
+  if (!(error instanceof ApiError)) return undefined
+  return error.code === 'rate_limited' || problemReason(error) === 'rate_limited' ? error.retryAfter : undefined
+}
+
 /**
  * The sentence for any error an AI call can end with: a provider failure by its reason, our own
- * rate limit with the wait, a request timeout, and the generic message for the rest.
+ * rate limit with the wait, a request timeout, and the generic message for the rest. `left` is how
+ * many seconds of the wait remain; without it, the whole wait is named.
  */
-export function aiErrorText(error: unknown): string {
+export function aiErrorText(error: unknown, left = waitOf(error)): string {
   const reason = problemReason(error)
-  if (reason !== null) return failureText(reason, { retryAfter: (error as ApiError).retryAfter })
+  if (reason !== null) return failureText(reason, { retryAfter: left })
   if (error instanceof ApiError) {
-    if (error.code === 'rate_limited' && error.retryAfter !== undefined) {
-      return i18next.t('limit.wait', { ns: 'ai', count: Math.ceil(error.retryAfter) })
+    if (error.code === 'rate_limited' && left !== undefined) {
+      return i18next.t('limit.wait', { ns: 'ai', count: Math.ceil(left) })
     }
     if (error.code === 'request_timeout') return i18next.t('requestTimeout', { ns: 'ai' })
   }

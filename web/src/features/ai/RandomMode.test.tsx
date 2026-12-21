@@ -109,6 +109,9 @@ describe('RandomMode', () => {
     const panel = within(await screen.findByRole('region', { name: 'Write with AI' }))
     expect(await panel.findByRole('button', { name: 'Undo AI draft' })).toBeInTheDocument()
     expect(panel.getByText('The draft is filled in. Read each account’s text before you publish.')).toBeInTheDocument()
+    // So does what was asked for, to change and write again.
+    expect(panel.getByLabelText('What should the posts be about?')).toHaveValue(calls.generate[0].prompt as string)
+    expect(panel.queryByText('Describe what the post should say.')).toBeNull()
   })
 
   it('the draft it makes can be saved like any other', async () => {

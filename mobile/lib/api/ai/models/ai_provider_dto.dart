@@ -49,6 +49,9 @@ class AiDelegateProviderDto implements AiProviderDto {
     /// Whether it is the owner's default provider.
     required this.isDefault,
 
+    /// Whether the service has a model listing; without one, only the configured models are known.
+    required this.listsModels,
+
     /// The configured models.
     required this.models,
 
@@ -82,6 +85,10 @@ class AiDelegateProviderDto implements AiProviderDto {
   @JsonKey(name: "is_default", required: true, disallowNullValue: true)
   final bool isDefault;
 
+  /// Whether the service has a model listing; without one, only the configured models are known.
+  @JsonKey(name: "lists_models", required: true, disallowNullValue: true)
+  final bool listsModels;
+
   /// The configured models.
   @JsonKey(required: true, disallowNullValue: true)
   final List<AiModelDto> models;
@@ -98,6 +105,7 @@ class AiDelegateProviderDto implements AiProviderDto {
     "default_model",
     "id",
     "is_default",
+    "lists_models",
     "models",
     "name",
     "preset",
@@ -159,6 +167,9 @@ class AiOwnerProviderDto implements AiProviderDto {
     /// Whether it is the owner's default provider.
     required this.isDefault,
 
+    /// Whether the service has a model listing; without one, only the configured models are known.
+    required this.listsModels,
+
     /// The configured models.
     required this.models,
 
@@ -207,6 +218,10 @@ class AiOwnerProviderDto implements AiProviderDto {
   @JsonKey(name: "is_default", required: true, disallowNullValue: true)
   final bool isDefault;
 
+  /// Whether the service has a model listing; without one, only the configured models are known.
+  @JsonKey(name: "lists_models", required: true, disallowNullValue: true)
+  final bool listsModels;
+
   /// The configured models.
   @JsonKey(required: true, disallowNullValue: true)
   final List<AiModelDto> models;
@@ -235,6 +250,7 @@ class AiOwnerProviderDto implements AiProviderDto {
     "header_names",
     "id",
     "is_default",
+    "lists_models",
     "models",
     "name",
     "preset",

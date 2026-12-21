@@ -20,6 +20,7 @@ export type RequestProblem =
   | { kind: 'tooManyMedia' }
   | { kind: 'linkInvalid' }
   | { kind: 'noProvider' }
+  | { kind: 'noModel' }
 
 /** The first rule a request would break, or null. The server's `422` stays the authority. */
 export function requestProblem(input: {
@@ -28,6 +29,8 @@ export function requestProblem(input: {
   mediaIds: readonly string[]
   link: string | null
   providerId: string | null
+  /** The chosen model, or the provider's default; empty when there is neither. */
+  model: string
 }): RequestProblem | null {
   const length = charCount(input.prompt)
   if (input.prompt.trim() === '') return { kind: 'promptRequired' }
@@ -43,6 +46,7 @@ export function requestProblem(input: {
     }
   }
   if (input.providerId === null) return { kind: 'noProvider' }
+  if (input.model === '') return { kind: 'noModel' }
   return null
 }
 

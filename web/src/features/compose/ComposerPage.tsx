@@ -74,7 +74,7 @@ function Composer() {
   const randomMode = aiOn && params.get('mode') === 'ai'
   const hasProvider = providers.isSuccess && providers.data.length > 0
   const [switching, setSwitching] = useState(false)
-  const [fromRandom, setFromRandom] = useState<Generation | null>(null)
+  const [fromRandom, setFromRandom] = useState<{ result: Generation; prompt: string } | null>(null)
   const setMode = (mode: 'write' | 'ai') => {
     const next = new URLSearchParams(params)
     if (mode === 'ai') {
@@ -272,8 +272,8 @@ function Composer() {
           onBack={() => {
             setMode('write')
           }}
-          onDone={(result) => {
-            setFromRandom(result)
+          onDone={(result, prompt) => {
+            setFromRandom({ result, prompt })
             setMode('write')
           }}
         />
@@ -282,9 +282,10 @@ function Composer() {
           <TargetPicker readOnly={!canEdit} />
           {aiOn && (
             <AiPanel
-              key={fromRandom?.generation_id ?? 'panel'}
+              key={fromRandom?.result.generation_id ?? 'panel'}
               onFix={onFix}
-              initialResult={fromRandom}
+              initialResult={fromRandom?.result}
+              initialPrompt={fromRandom?.prompt}
               initiallyOpen={fromRandom !== null}
             />
           )}

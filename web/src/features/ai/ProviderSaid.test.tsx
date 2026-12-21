@@ -1,6 +1,29 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { ApiError } from '@/api/errors'
+import { ClockProvider, type Clock } from '@/lib/clock'
 import { AiErrorText } from './ProviderSaid'
+
+/** A clock the test moves by hand. */
+function handClock() {
+  let now = 1_000_000
+  const ticks = new Set<() => void>()
+  const clock: Clock = {
+    now: () => now,
+    subscribe(fn) {
+      ticks.add(fn)
+      return () => ticks.delete(fn)
+    },
+  }
+  const pass = (seconds: number) => {
+    act(() => {
+      now += seconds * 1000
+      ticks.forEach((fn) => {
+        fn()
+      })
+    })
+  }
+  return { clock, pass }
+}
 
 describe('AiErrorText', () => {
   it('adds the provider message under the reason sentence', () => {
@@ -29,6 +52,24 @@ describe('AiErrorText', () => {
     const error = ApiError.from(429, { code: 'rate_limited', provider_message: 'not ours' })
     render(<AiErrorText error={error} />)
     expect(screen.queryByText('not ours', { exact: false })).toBeNull()
+  })
+
+  it('a wait counts down, is announced once, and goes when it is over', () => {
+    const { clock, pass } = handClock()
+    const show = (error: ApiError) => (
+      <ClockProvider clock={clock}>
+        <AiErrorText error={error} />
+      </ClockProvider>
+    )
+    const { rerender, container } = render(show(new ApiError(429, 'rate_limited', undefined, 30)))
+    pass(12)
+    expect(screen.getByText('You are using AI faster than allowed. Try again in 18 seconds.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Try again in 30 seconds.')
+    pass(18)
+    expect(container).toBeEmptyDOMElement()
+    // A second refusal starts its own wait.
+    rerender(show(new ApiError(429, 'rate_limited', undefined, 10)))
+    expect(screen.getByRole('alert')).toHaveTextContent('Try again in 10 seconds.')
   })
 
   it('renders nothing without an error', () => {

@@ -394,16 +394,18 @@ function Detail({ provider }: { provider: AiOwnerProvider }) {
         ) : (
           <>
             <ModelList list={{ models: provider.models }} />
-            <Button
-              variant="outline"
-              className="self-start"
-              disabled={live.isFetching}
-              onClick={() => {
-                setShowAll(true)
-              }}
-            >
-              {live.isFetching ? t('ai:provider.loadingModels') : t('ai:provider.showModels')}
-            </Button>
+            {provider.lists_models && (
+              <Button
+                variant="outline"
+                className="self-start"
+                disabled={live.isFetching}
+                onClick={() => {
+                  setShowAll(true)
+                }}
+              >
+                {live.isFetching ? t('ai:provider.loadingModels') : t('ai:provider.showModels')}
+              </Button>
+            )}
             <AiErrorText error={live.error} />
           </>
         )}

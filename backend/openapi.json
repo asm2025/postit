@@ -26091,6 +26091,7 @@
           "preset",
           "name",
           "models",
+          "lists_models",
           "is_default"
         ],
         "properties": {
@@ -26109,6 +26110,10 @@
           "is_default": {
             "type": "boolean",
             "description": "Whether it is the owner's default provider."
+          },
+          "lists_models": {
+            "type": "boolean",
+            "description": "Whether the service has a model listing; without one, only the configured models are known."
           },
           "models": {
             "type": "array",
@@ -26458,6 +26463,7 @@
           "header_names",
           "has_key",
           "models",
+          "lists_models",
           "is_default"
         ],
         "properties": {
@@ -26495,6 +26501,10 @@
           "is_default": {
             "type": "boolean",
             "description": "Whether it is the owner's default provider."
+          },
+          "lists_models": {
+            "type": "boolean",
+            "description": "Whether the service has a model listing; without one, only the configured models are known."
           },
           "models": {
             "type": "array",

@@ -22,7 +22,13 @@ import { PROMPT_MAX, charCount, requestProblem, useAiGenerate } from './useAiGen
  * written it. It never asks before replacing: an empty draft has nothing to lose, and a draft with text
  * was confirmed once when the person switched here.
  */
-export function RandomMode({ onDone, onBack }: { onDone: (result: Generation) => void; onBack: () => void }) {
+export function RandomMode({
+  onDone,
+  onBack,
+}: {
+  onDone: (result: Generation, prompt: string) => void
+  onBack: () => void
+}) {
   const { t } = useTranslation(['ai', 'compose', 'common'])
   const { number } = useFormat()
   const composer = useComposer()
@@ -50,6 +56,7 @@ export function RandomMode({ onDone, onBack }: { onDone: (result: Generation) =>
     mediaIds,
     link: state.base.link,
     providerId: provider?.id ?? null,
+    model: provider?.default_model ?? '',
   })
   const required =
     (providers.isSuccess && list.length === 0) ||
@@ -73,7 +80,7 @@ export function RandomMode({ onDone, onBack }: { onDone: (result: Generation) =>
     // Targets taken off the post while the draft was written get nothing.
     const still = sent.filter((target) => composer.current().targets.includes(target))
     dispatch({ type: 'applyDraft', draft: result.draft, generationId: result.generation_id, sent: still })
-    onDone(result)
+    onDone(result, prompt)
   }
 
   return (
@@ -169,7 +176,11 @@ export function RandomMode({ onDone, onBack }: { onDone: (result: Generation) =>
               {ai.pending ? t('ai:panel.generating') : t('ai:panel.generate')}
             </Button>
             {problem !== null && !ai.pending && (
-              <p className="text-xs text-muted-foreground">{problemText(problem, number)}</p>
+              <p className="text-xs text-muted-foreground">
+                {problem.kind === 'noModel' && provider
+                  ? t('ai:panel.problem.noDefaultModel', { name: provider.name })
+                  : problemText(problem, number)}
+              </p>
             )}
           </div>
           <AiErrorText error={ai.error} />

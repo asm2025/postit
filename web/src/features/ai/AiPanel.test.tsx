@@ -338,14 +338,18 @@ describe('AiPanel', () => {
     setup({ answer: problemBody(502, 'ai_provider_failed', 'rate_limited', { 'Retry-After': '12' }) })
     const { user, ai } = await open()
     await write(user, ai, 'Spring sale')
-    expect(await ai.findByText('The provider is limiting requests. Try again in 12 seconds.')).toBeInTheDocument()
+    expect(await ai.findByRole('alert')).toHaveTextContent(
+      'The provider is limiting requests. Try again in 12 seconds.',
+    )
   })
 
   it('our own rate limit shows the wait', async () => {
     setup({ answer: problemBody(429, 'rate_limited', undefined, { 'Retry-After': '30' }) })
     const { user, ai } = await open()
     await write(user, ai, 'Spring sale')
-    expect(await ai.findByText('You are using AI faster than allowed. Try again in 30 seconds.')).toBeInTheDocument()
+    expect(await ai.findByRole('alert')).toHaveTextContent(
+      'You are using AI faster than allowed. Try again in 30 seconds.',
+    )
   })
 
   it('request timeout shows its sentence', async () => {
@@ -455,6 +459,64 @@ describe('AiPanel', () => {
     })
     await user.click(await ai.findByRole('combobox', { name: 'Model' }))
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toContain('live-only')
+  })
+
+  it('a provider with no models of its own lists the service’s at once, and a model must be chosen', async () => {
+    const { calls } = setup({
+      providers: [aiOwnerProviderFixture({ id: 'prov-1', name: 'Router', default_model: null, models: [] })],
+    })
+    const { user, ai } = await open()
+    await user.type(ai.getByLabelText('What should the posts be about?'), 'Spring sale')
+    expect(await ai.findByText('Choose a model.')).toBeInTheDocument()
+    expect(calls.models).toBe(1)
+    expect(ai.getByRole('button', { name: 'Write the posts' })).toBeDisabled()
+    expect(ai.queryByRole('button', { name: 'Show all models' })).toBeNull()
+    await user.click(ai.getByRole('combobox', { name: 'Model' }))
+    expect(screen.queryByRole('option', { name: 'Provider default' })).toBeNull()
+    await user.click(await screen.findByRole('option', { name: 'live-only' }))
+    await user.click(ai.getByRole('button', { name: 'Write the posts' }))
+    await waitFor(() => {
+      expect(calls.generate[0]).toMatchObject({ model: 'live-only' })
+    })
+  })
+
+  it('a service without a listing offers no button to show all models', async () => {
+    setup({ providers: [aiOwnerProviderFixture({ id: 'prov-1', lists_models: false })] })
+    const { ai } = await open()
+    expect(await ai.findByRole('combobox', { name: 'Model' })).toBeInTheDocument()
+    expect(ai.queryByRole('button', { name: 'Show all models' })).toBeNull()
+  })
+
+  it('with no default, no models and no listing it says who can fix it', async () => {
+    const { calls } = setup({
+      providers: [
+        aiOwnerProviderFixture({ id: 'prov-1', name: 'Plain', default_model: null, models: [], lists_models: false }),
+      ],
+    })
+    const { user, ai } = await open()
+    await user.type(ai.getByLabelText('What should the posts be about?'), 'Spring sale')
+    expect(
+      await ai.findByText('Plain has no default model. The owner can set one under AI providers.'),
+    ).toBeInTheDocument()
+    expect(calls.models).toBe(0)
+  })
+
+  it('the drawer on a narrow screen says what the panel does once', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    })
+    try {
+      setup()
+      const user = userEvent.setup()
+      renderRouted(routes, { route: '/compose/new' })
+      await user.click(await screen.findByRole('button', { name: 'Write with AI' }))
+      const drawer = await screen.findByRole('dialog', { name: 'Write with AI' })
+      expect(within(drawer).getAllByText(/^Describe the post\. AI writes/)).toHaveLength(1)
+      expect(drawer).toHaveAccessibleDescription(/^Describe the post\. AI writes/)
+    } finally {
+      Reflect.deleteProperty(window, 'matchMedia')
+    }
   })
 
   it('images warning when the model ignores images', async () => {

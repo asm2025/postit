@@ -2864,6 +2864,8 @@ export interface components {
             id: string;
             /** @description Whether it is the owner's default provider. */
             is_default: boolean;
+            /** @description Whether the service has a model listing; without one, only the configured models are known. */
+            lists_models: boolean;
             /** @description The configured models. */
             models: components["schemas"]["AiModelDto"][];
             /** @description Display name. */
@@ -3037,6 +3039,8 @@ export interface components {
             id: string;
             /** @description Whether it is the owner's default provider. */
             is_default: boolean;
+            /** @description Whether the service has a model listing; without one, only the configured models are known. */
+            lists_models: boolean;
             /** @description The configured models. */
             models: components["schemas"]["AiModelDto"][];
             /** @description Display name. */

@@ -31,11 +31,14 @@ import { PROMPT_MAX, charCount, requestProblem, useAiGenerate } from './useAiGen
 export function AiPanel({
   onFix,
   initialResult = null,
+  initialPrompt = '',
   initiallyOpen = false,
 }: {
   onFix: (target: string | null, violation: Violation) => void
   /** A generation that was just applied elsewhere (random mode), to show with its undo. */
   initialResult?: Generation | null
+  /** What that generation was asked for, so the user can change it and write again. */
+  initialPrompt?: string
   initiallyOpen?: boolean
 }) {
   const { t } = useTranslation(['ai', 'common'])
@@ -50,7 +53,7 @@ export function AiPanel({
   const ids = useId()
 
   const [open, setOpen] = useState(initiallyOpen)
-  const [prompt, setPrompt] = useState('')
+  const [prompt, setPrompt] = useState(initialPrompt)
   const [excluded, setExcluded] = useState<string[]>([])
   const [language, setLanguage] = useState('')
   const [mediaOff, setMediaOff] = useState<string[]>([])
@@ -63,7 +66,10 @@ export function AiPanel({
 
   const list: AiProvider[] = providers.data ?? []
   const provider = list.find((p) => p.id === providerChoice) ?? list.find((p) => p.is_default) ?? list.at(0) ?? null
-  const live = useAiModels(provider?.id, { enabled: showAll !== null && showAll === provider?.id })
+  // With no configured model there is nothing to pick from, so the service's own list is read at once.
+  const listing =
+    provider !== null && provider.lists_models && (showAll === provider.id || (open && provider.models.length === 0))
+  const live = useAiModels(provider?.id, { enabled: listing })
   const models: AiModel[] = live.data?.models ?? provider?.models ?? []
   const model = provider ? (modelChoice[provider.id] ?? provider.default_model ?? '') : ''
 
@@ -84,7 +90,15 @@ export function AiPanel({
     mediaIds,
     link: state.base.link,
     providerId: provider?.id ?? null,
+    model,
   })
+  const nothingToPick = models.length === 0 && !live.isFetching
+  const problemLine =
+    problem === null
+      ? null
+      : problem.kind === 'noModel' && nothingToPick && provider
+        ? t('ai:panel.problem.noDefaultModel', { name: provider.name })
+        : problemText(problem, number)
   const required =
     (providers.isSuccess && list.length === 0) ||
     (ai.error instanceof ApiError && ai.error.code === 'ai_provider_required')
@@ -134,7 +148,6 @@ export function AiPanel({
 
   const body: ReactNode = (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">{t('ai:panel.intro')}</p>
       {required ? (
         <ProviderRequired own={access.own} />
       ) : (
@@ -234,13 +247,14 @@ export function AiPanel({
                 <OptionSelect
                   aria-label={t('ai:panel.model')}
                   value={model}
-                  anyLabel={t('ai:panel.modelDefault')}
+                  anyLabel={provider.default_model ? t('ai:panel.modelDefault') : undefined}
+                  placeholder={t('ai:panel.modelChoose')}
                   options={modelOptions(models)}
                   onChange={(id) => {
                     setModelChoice({ ...modelChoice, [provider.id]: id })
                   }}
                 />
-                {showAll !== provider.id && (
+                {provider.lists_models && !listing && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -272,12 +286,7 @@ export function AiPanel({
             <Button className="self-start" disabled={problem !== null || ai.pending} onClick={() => void run()}>
               {ai.pending ? t('ai:panel.generating') : t('ai:panel.generate')}
             </Button>
-            {problem !== null && !ai.pending && prompt !== '' && (
-              <p className="text-xs text-muted-foreground">{problemText(problem, number)}</p>
-            )}
-            {problem?.kind === 'promptRequired' && prompt === '' && (
-              <p className="text-xs text-muted-foreground">{problemText(problem, number)}</p>
-            )}
+            {problemLine !== null && !ai.pending && <p className="text-xs text-muted-foreground">{problemLine}</p>}
           </div>
           {ai.error != null && (refused ? <ViolationText violations={refused} /> : <AiErrorText error={ai.error} />)}
         </>
@@ -360,12 +369,15 @@ export function AiPanel({
       </div>
       {open &&
         (desktop ? (
-          <div className="rounded-xl border p-4">{body}</div>
+          <div className="flex flex-col gap-4 rounded-xl border p-4">
+            <p className="text-sm text-muted-foreground">{t('ai:panel.intro')}</p>
+            {body}
+          </div>
         ) : (
           <Sheet open onOpenChange={setOpen}>
             <SheetContent side="inline-end" className="w-full overflow-y-auto p-4 sm:max-w-md">
               <SheetTitle>{t('ai:panel.title')}</SheetTitle>
-              <SheetDescription className="sr-only">{t('ai:panel.intro')}</SheetDescription>
+              <SheetDescription>{t('ai:panel.intro')}</SheetDescription>
               {body}
             </SheetContent>
           </Sheet>

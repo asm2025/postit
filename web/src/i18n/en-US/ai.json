@@ -191,6 +191,7 @@
     "showAllModels": "Show all models",
     "loadingModels": "Loading models…",
     "modelDefault": "Provider default",
+    "modelChoose": "Choose a model",
     "generate": "Write the posts",
     "generating": "Writing…",
     "problem": {
@@ -200,7 +201,9 @@
       "tooManyTargets": "Choose at most {{max}} accounts.",
       "tooManyMedia": "Choose at most {{max}} files.",
       "linkInvalid": "The link on the post is not a valid address.",
-      "noProvider": "Choose a provider."
+      "noProvider": "Choose a provider.",
+      "noModel": "Choose a model.",
+      "noDefaultModel": "{{name}} has no default model. The owner can set one under AI providers."
     },
     "required": {
       "owner": "Connect an AI provider",

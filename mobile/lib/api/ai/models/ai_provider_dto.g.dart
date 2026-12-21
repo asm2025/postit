@@ -11,13 +11,28 @@ AiDelegateProviderDto _$AiDelegateProviderDtoFromJson(
 ) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'is_default', 'models', 'name', 'preset'],
-    disallowNullValues: const ['id', 'is_default', 'models', 'name', 'preset'],
+    requiredKeys: const [
+      'id',
+      'is_default',
+      'lists_models',
+      'models',
+      'name',
+      'preset',
+    ],
+    disallowNullValues: const [
+      'id',
+      'is_default',
+      'lists_models',
+      'models',
+      'name',
+      'preset',
+    ],
   );
   return AiDelegateProviderDto(
     defaultModel: json['default_model'] as String?,
     id: json['id'] as String,
     isDefault: json['is_default'] as bool,
+    listsModels: json['lists_models'] as bool,
     models: (json['models'] as List<dynamic>)
         .map((e) => AiModelDto.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -38,6 +53,7 @@ Map<String, dynamic> _$AiDelegateProviderDtoToJson(
   'default_model': ?instance.defaultModel,
   'id': instance.id,
   'is_default': instance.isDefault,
+  'lists_models': instance.listsModels,
   'models': instance.models.map((e) => e.toJson()).toList(),
   'name': instance.name,
   'preset': instance.preset,
@@ -51,6 +67,7 @@ AiOwnerProviderDto _$AiOwnerProviderDtoFromJson(Map<String, dynamic> json) {
       'header_names',
       'id',
       'is_default',
+      'lists_models',
       'models',
       'name',
       'preset',
@@ -61,6 +78,7 @@ AiOwnerProviderDto _$AiOwnerProviderDtoFromJson(Map<String, dynamic> json) {
       'header_names',
       'id',
       'is_default',
+      'lists_models',
       'models',
       'name',
       'preset',
@@ -76,6 +94,7 @@ AiOwnerProviderDto _$AiOwnerProviderDtoFromJson(Map<String, dynamic> json) {
         .toList(),
     id: json['id'] as String,
     isDefault: json['is_default'] as bool,
+    listsModels: json['lists_models'] as bool,
     models: (json['models'] as List<dynamic>)
         .map((e) => AiModelDto.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -99,6 +118,7 @@ Map<String, dynamic> _$AiOwnerProviderDtoToJson(AiOwnerProviderDto instance) =>
       'header_names': instance.headerNames,
       'id': instance.id,
       'is_default': instance.isDefault,
+      'lists_models': instance.listsModels,
       'models': instance.models.map((e) => e.toJson()).toList(),
       'name': instance.name,
       'preset': instance.preset,

@@ -92,6 +92,23 @@ impl Parsed {
     }
 }
 
+/// Cuts a scrap of the answer's own JSON off the end of a text. A small model sometimes escapes
+/// the closing quote and goes on, so the text ends in `",` or `"}]`. Only an unpaired quote
+/// followed by nothing but JSON punctuation is cut: a sentence that ends in a real quotation has
+/// both its quotes.
+fn cut_json_tail(text: &mut String) {
+    let Some(at) = text.rfind('"') else { return };
+    let tail = &text[at + 1..];
+    let scrap = tail.contains([',', '}', ']'])
+        && tail
+            .chars()
+            .all(|c| c.is_whitespace() || matches!(c, ',' | '}' | ']'));
+    if scrap && text.matches('"').count() % 2 == 1 {
+        text.truncate(at);
+        text.truncate(text.trim_end().len());
+    }
+}
+
 /// Cleans hashtag words: a leading `#` removed, blanks dropped, case-insensitive duplicates
 /// removed (the first spelling wins).
 fn normalize_tags(tags: Vec<String>) -> Vec<String> {
@@ -133,6 +150,12 @@ pub fn parse(text: &str, targets: &[TargetBrief]) -> Result<Parsed, ParseError> 
             continue;
         }
         variant.tags = normalize_tags(std::mem::take(&mut variant.tags));
+        cut_json_tail(&mut variant.text);
+        if let Some(email) = &mut variant.email {
+            cut_json_tail(&mut email.subject);
+            cut_json_tail(&mut email.preheader);
+            email.paragraphs.iter_mut().for_each(cut_json_tail);
+        }
         if !brief.is_email {
             variant.email = None;
         }
@@ -283,6 +306,37 @@ mod tests {
 
     fn id(n: u128) -> AccountId {
         AccountId::from_uuid(Uuid::from_u128(n))
+    }
+
+    #[test]
+    fn a_scrap_of_json_at_the_end_is_cut() {
+        let cut = |s: &str| {
+            let mut text = s.to_owned();
+            cut_json_tail(&mut text);
+            text
+        };
+        assert_eq!(cut("Fresh bread at eight.\","), "Fresh bread at eight.");
+        assert_eq!(cut("Fresh bread. \"}]\n}"), "Fresh bread.");
+        assert_eq!(cut("We say \"fresh\" daily.\","), "We say \"fresh\" daily.");
+        // Text of its own is kept: paired quotes, no quote, an inch mark, and a lone quote.
+        for kept in [
+            "They call it \"the best\",",
+            "Bread, rolls,",
+            "A 12\" loaf, sliced",
+            "A loaf of 12\"",
+            "",
+        ] {
+            assert_eq!(cut(kept), kept);
+        }
+    }
+
+    #[test]
+    fn a_parsed_variant_has_no_json_scrap() {
+        let answer = serde_json::json!({"variants": [
+            {"target": id(1).to_string(), "text": "Hello.\",", "tags": []},
+        ]});
+        let parsed = parse(&answer.to_string(), &[brief(1, false)]).unwrap();
+        assert_eq!(parsed.variants[&id(1)].text, "Hello.");
     }
 
     fn brief(n: u128, is_email: bool) -> TargetBrief {

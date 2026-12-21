@@ -169,6 +169,8 @@ pub enum ProviderView {
         has_key: bool,
         /// The configured models.
         models: Vec<ModelView>,
+        /// Whether the service has a model listing to ask.
+        lists_models: bool,
         /// The model used when a request names none.
         default_model: Option<String>,
         /// Whether it is the owner's default.
@@ -184,6 +186,8 @@ pub enum ProviderView {
         name: String,
         /// The configured models.
         models: Vec<ModelView>,
+        /// Whether the service has a model listing to ask.
+        lists_models: bool,
         /// The model used when a request names none.
         default_model: Option<String>,
         /// Whether it is the owner's default.
@@ -446,6 +450,7 @@ impl Loaded {
         let preset = self.row.provider_key.clone();
         let name = self.name();
         let models = self.config_models();
+        let lists_models = self.lists_models();
         let default_model = self.config.default_model.clone();
         let is_default = self.row.is_default;
         match scope.access {
@@ -458,6 +463,7 @@ impl Loaded {
                 header_names: self.config.options.headers.clone(),
                 has_key: self.row.secret.is_some(),
                 models,
+                lists_models,
                 default_model,
                 is_default,
             },
@@ -466,6 +472,7 @@ impl Loaded {
                 preset,
                 name,
                 models,
+                lists_models,
                 default_model,
                 is_default,
             },
