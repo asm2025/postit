@@ -129,7 +129,6 @@ static PRESETS: [Preset; 14] = [
         name: "Moonshot (Kimi)",
         base_url: "https://api.moonshot.ai/v1",
         guide_url: "https://platform.kimi.ai/console/api-keys",
-        lists_models: false,
         ..BASE
     },
     Preset {
@@ -380,6 +379,7 @@ mod tests {
         }
         assert!(!preset("minimax").unwrap().lists_models);
         assert!(!preset("zai").unwrap().lists_models);
+        assert!(preset("moonshot").unwrap().lists_models);
         assert!(preset("deepseek").unwrap().lists_models);
         assert!(preset("gemini").unwrap().lists_models);
         assert!(preset("openai").unwrap().subscription_note);

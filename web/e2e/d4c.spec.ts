@@ -67,7 +67,7 @@ test('the owner adds a provider from a preset and sees its test result', async (
       .getByRole('status')
       .filter({ hasText: /answered|refused|limiting|not available|does not know|no credit|too long/ }),
   ).toBeVisible()
-  // The full list replaces the button. A preset whose service has no listing (Moonshot) adds no models to it.
+  // The full list replaces the button. A preset whose service has no listing (MiniMax) adds no models to it.
   await owner.getByRole('button', { name: 'Show all models' }).click()
   await expect(owner.getByRole('button', { name: /Show all models|Loading models/ })).toHaveCount(0, {
     timeout: 60_000,

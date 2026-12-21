@@ -29,6 +29,10 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 - **2026-12-21 (still open):** a new key authenticated and "Show all models" listed the live models, but the
   account has no credit: test and generate answer `no_credit`. Schema, temperature and paging past one page are
   still unconfirmed.
+- **Closed 2026-12-21 without the check:** the maintainer will not buy credit for this account. Never confirmed against
+  the real service: that the answer schema is accepted, that a configured `temperature` is harmless, and paging past
+  one page. The version header is accepted (the listing sends it). If a user reports `bad_request` from Anthropic,
+  start with the schema.
 
 ### Gemini accepts the structured-output schema
 - **Item:** confirm Gemini's OpenAI-compatible endpoint accepts the drafter's answer schema (a refusal shows as `ai_provider_failed` with `bad_request`; fix by simplifying the schema or setting that preset to `json_object`). The live test `live_gemini_post_mode` passed on 2026-11-20 with `gemini-flash-lite-latest`, so this is likely already confirmed; tick it off if a generate with a schema-bearing request has worked.
@@ -41,12 +45,17 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 - **2026-11-29 (still open):** from the composer's AI panel, "Show all models" listed about 140 models (the curated list is empty: the picker shows only "Provider default" until then), and a generate with `route-llm` answered `rate_limited` twice, 20s apart, as on 2026-11-22.
 - **2026-12-21 (still open):** listing worked (138 models); test and generate answer `no_credit` ("You have no
   remaining credits to use the LLM apis.").
+- **Closed 2026-12-21 without the check:** the maintainer will not buy credit for this account. Never confirmed: a
+  generate, and images. The preset keeps `images_by_default` off.
 
 ### Moonshot (Kimi) model listing
 - **Item:** call `GET {base}/models` with a real key. The preset sets `lists_models: false`; if it answers in the OpenAI shape, turn listing on in `presets.rs`.
 - **Why an agent cannot:** needs a Moonshot key.
 - **2026-12-21 (still open):** with a key and `kimi-k3`, the test answered `no_credit` (the account is suspended for
-  insufficient balance), so generate is unconfirmed too. The answer of `GET {base}/models` is not recorded yet.
+  insufficient balance), so generate is unconfirmed too.
+- **Resolved 2026-12-21 (the listing):** `GET {base}/models` answers in the OpenAI shape (`kimi-k3`,
+  `kimi-k3.1-pro`), so the preset now lists models. Generate was never confirmed, and the maintainer will not buy
+  credit for this account. The listing says both models take images; `images_by_default` stays off, untried.
 
 ### llama.cpp server
 - **Item:** confirm which port a current `llama-server` listens on by default (the README says 9931; Docker images often use 8080) and fix the preset's base URL if needed. Generate once and check whether it honors OpenAI `response_format`; the preset sends `Text` and relies on the prompt plus the fenced-JSON parser, so switch to `json_schema` if it works.

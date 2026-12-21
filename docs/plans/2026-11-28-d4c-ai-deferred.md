@@ -30,6 +30,6 @@ passed or been skipped, so the defects stay tracked after the file is renamed. E
 8. **An empty brief after random mode.** Back in the composer, the panel's brief is empty and says "Describe what
    the post should say." under a draft that is already filled. Trigger: the next AI panel change.
 9. **"Show all models" adds nothing where the service has no listing.** For a preset with `lists_models: false`
-   (Moonshot, MiniMax, Z.ai) the provider page and the AI panel still offer the button, and pressing it only removes
+   (MiniMax, Z.ai) the provider page and the AI panel still offer the button, and pressing it only removes
    it. Tell the web client whether the provider lists models and hide the button, or say that the service has no
    list. Found 2026-12-21. Trigger: the next AI panel or provider page change.
