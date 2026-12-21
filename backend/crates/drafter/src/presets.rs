@@ -171,7 +171,6 @@ static PRESETS: [Preset; 14] = [
         base_url: "http://localhost:9931/v1",
         local: true,
         guide_url: "https://github.com/ggml-org/llama.cpp/tree/master/tools/server",
-        structured_output: StructuredOutput::Text,
         ..BASE
     },
     Preset {
@@ -314,7 +313,7 @@ mod tests {
                 Oai,
                 "http://localhost:9931/v1",
                 true,
-                Text,
+                JsonSchema,
                 MaxTokens,
             ),
             (

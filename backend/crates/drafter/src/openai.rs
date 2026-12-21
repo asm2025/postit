@@ -259,8 +259,9 @@ fn parse_completion(body: &[u8], output: &OutputMode) -> Result<ChatResponse, Ll
     } else {
         match choice.get("finish_reason").and_then(Value::as_str) {
             Some("stop") => Finish::Stop,
-            Some("length") => Finish::Length,
-            Some("content_filter") => Finish::Refused,
+            // The second name of each pair is Z.ai's.
+            Some("length" | "model_context_window_exceeded") => Finish::Length,
+            Some("content_filter" | "sensitive") => Finish::Refused,
             _ => Finish::Other,
         }
     };

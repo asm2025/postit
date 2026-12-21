@@ -457,6 +457,21 @@ async fn content_filter_and_refusal_are_refused() {
     assert_eq!(response.finish, Finish::Refused);
 }
 
+#[tokio::test]
+async fn zai_finish_reasons_are_understood() {
+    for (reason, finish) in [
+        ("sensitive", Finish::Refused),
+        ("model_context_window_exceeded", Finish::Length),
+    ] {
+        let server = MockServer::start().await;
+        let body = json!({"choices": [{"message": {"content": ""}, "finish_reason": reason}]});
+        let response = chat_with(&server, ResponseTemplate::new(200).set_body_json(body))
+            .await
+            .unwrap();
+        assert_eq!(response.finish, finish, "{reason}");
+    }
+}
+
 /// A protocol answer with nothing usable in it (empty `choices`, a choice without `message`)
 /// is an empty answer, with its usage, for the drafter to repair; it is not a protocol error.
 #[tokio::test]
