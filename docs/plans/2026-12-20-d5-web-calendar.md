@@ -54,7 +54,8 @@
 - `backend/crates/data/src/publishing/jobs.rs`: `CalendarJob.version` and the query selects `j.version`.
 - `backend/crates/api/src/preconditions.rs`: `ETag::tag`, the one owner of the `"v{n}"` text.
 - `backend/crates/api/src/dto_publishing.rs`: `CalendarItemDto.etag`.
-- `backend/crates/api/tests/publishing.rs`: the etag tests.
+- `backend/crates/data/src/publishing/deliveries.rs`, `DeliveryDto`: how many times a delivery was tried and when last (Task 7).
+- `backend/crates/api/tests/publishing.rs`: the etag tests and the tries test.
 - `backend/openapi.json`, `web/src/api/schema.d.ts`, `mobile/lib/api/`: regenerated.
 - `backend/.sqlx/`: refreshed with `./db.sh prepare`.
 
@@ -71,6 +72,7 @@
   - `dnd.tsx`: dnd-kit context, draggable, droppable, and announcements;
   - tests beside each file.
 - `web/src/i18n/en-US/calendar.json` (new), registered in `web/src/i18n/index.ts` and `i18next.d.ts`.
+- `web/src/features/queue/DeliveryRow.tsx`, `web/src/i18n/en-US/queue.json`: the tries line (Task 7).
 - `web/src/routes.tsx`, `web/src/components/Shell.tsx`: route and nav item.
 - `web/e2e/d5.spec.ts` (new).
 
@@ -316,7 +318,7 @@ type MoveResult =
   - `week start follows the locale`: with `firstDayOfWeek` stubbed to return 1, the month grid's first header is Monday and its first cell is `2026-11-30`.
   - `the item's link keeps its role`: each item exposes a `link` named `"{time}, {text}, {status}"`, and its actions button is not inside the link.
   - `nothing renders until preferences load`: while preferences are pending, there is no grid in the DOM.
-  - In both directions, `month grid uses logical classes only`: no element in the calendar carries a `left-`, `right-`, `ml-`, `mr-`, `pl-`, `pr-`, `border-l`, or `border-r` class (a regex over every `className`). jsdom does no layout, so the mirroring itself is checked by Task 7's screenshots.
+  - In both directions, `month grid uses logical classes only`: no element in the calendar carries a `left-`, `right-`, `ml-`, `mr-`, `pl-`, `pr-`, `border-l`, or `border-r` class (a regex over every `className`). jsdom does no layout, so the mirroring itself is checked by Task 8's screenshots.
 - [ ] **Step 2: Run them and see them fail.** Run `pnpm exec vitest run src/features/calendar/CalendarPage.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement the views, page, i18n, route, and nav.** Weekday headers come from `Intl.DateTimeFormat(tag, { weekday: 'short', timeZone: 'UTC' })` over `startOfDay(ymd, 'UTC')`. Day numbers come from the same formatter with `day: 'numeric'`. The month grid is CSS grid, 7 columns, with logical properties only.
 - [ ] **Step 4: Run the new and touched tests.** Run `pnpm exec vitest run src/features/calendar src/components/Shell.test.tsx src/routes.test.tsx src/i18n src/components/kit/kitGuard.test.ts src/backLinkGuard.test.ts`. Expected: PASS.
@@ -382,7 +384,30 @@ type MoveResult =
 - [ ] **Step 5: Run the web checks.** In PowerShell from `web/`, run `pnpm typecheck; pnpm lint; pnpm format:check; pnpm build`. Expected: clean.
 - [ ] **Step 6: Commit** `feat(web): drag to reschedule on the calendar`.
 
-### Task 7: E2E, docs, and the human checks
+### Task 7: The job page shows that a retry ran
+
+Picked up from `2026-11-28-d4b-compose-publish-deferred.md`, entry 1: the calendar opens the job page from each post, and after **Try again** on a failed delivery that page looks unchanged. `attempt_count` cannot show it: it is the retry budget, reset by a manual retry.
+
+**Files:**
+- Modify: `backend/crates/data/src/publishing/deliveries.rs` (the `Delivery` row type and every query that reads it)
+- Modify: `backend/crates/api/src/dto_publishing.rs` (`DeliveryDto` and `DeliveryDto::new`)
+- Modify: `web/src/features/queue/DeliveryRow.tsx`, `web/src/i18n/en-US/queue.json`, and the delivery fixture in `web/src/test/`
+- Test: `backend/crates/api/tests/publishing.rs`, the `DeliveryRow` tests in `web/src/features/queue/`
+
+**Interfaces:**
+- Produces: `DeliveryDto.tries: i64`, the number of `delivery_attempts` rows, and `DeliveryDto.last_tried_at: Option<DateTime<Utc>>`, their latest `started_at`. Retention (`purge_delivery_attempts`) removes old attempts, so `tries` counts the attempts still kept; the doc comment says so.
+
+- [ ] **Step 1: Write the failing API test** `a_retried_delivery_counts_its_tries`: publish to the mock so that the delivery fails, and assert `tries == 1` and a `last_tried_at`. Retry it, let the worker run, and assert `tries == 2` and a later `last_tried_at`. A delivery that has not run yet has `tries == 0` and `last_tried_at == null`.
+- [ ] **Step 2: Run it and see it fail.** Run `cargo test -p postit-api --test publishing a_retried_delivery`. Expected: FAIL, because `tries` is null.
+- [ ] **Step 3: Implement the backend.** Read both values with one subquery over `delivery_attempts` for the delivery, in every query that builds the row type. Refresh the cache with `./db.sh prepare`.
+- [ ] **Step 4: Run it and see it pass,** then run `cargo test -p postit-api --test publishing`. Expected: PASS.
+- [ ] **Step 5: Regenerate the clients** with `cargo xtask openapi`, then `cargo xtask openapi --check`.
+- [ ] **Step 6: Write the failing web test, then the line.** When `tries > 1`, `DeliveryRow` shows "Tried {{count}} times, last {{time}}", with the time in the row's zone (its `at` helper). With `tries` of 0 or 1 it shows nothing. Run `pnpm exec vitest run src/features/queue src/i18n`. Expected: PASS.
+- [ ] **Step 7: Close the deferred entry.** Mark entry 1 resolved in `docs/plans/2026-11-28-d4b-compose-publish-deferred.md`, and `git mv` the file to `2026-11-28-d4b-compose-publish-deferred-done.md`: it is the only entry.
+- [ ] **Step 8: Gates.** Run `cargo fmt --check` and `cargo clippy --workspace --all-targets --all-features -- -D warnings`; from `web/`, `pnpm typecheck; pnpm lint; pnpm format:check`. Expected: clean.
+- [ ] **Step 9: Commit** `feat(queue): the job page shows how often a delivery was tried`.
+
+### Task 8: E2E, docs, and the human checks
 
 **Files:**
 - Create: `web/e2e/d5.spec.ts`, reusing `web/e2e/support.ts` steps
@@ -395,6 +420,7 @@ type MoveResult =
 - [ ] **Step 3: Write the "As built (D5)" note.** Cover:
   - the phase-start check result: custom views with `@dnd-kit/core`, and why FullCalendar and react-big-calendar were not used;
   - `CalendarItemDto.etag`;
+  - `DeliveryDto.tries` and `last_tried_at` on the job page (from D4b's deferred file);
   - the preference-zone rule;
   - drag changes the day only and **Move to…** changes the time;
   - the whole-job access rule;

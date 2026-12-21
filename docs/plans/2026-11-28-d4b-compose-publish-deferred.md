@@ -17,4 +17,5 @@ what picks it up.
 - **Do:** add `tries` (count of `delivery_attempts`) and `last_tried_at` (`max(started_at)`) to the delivery row
   type and `DeliveryDto`, with an API test after a retry; `cargo xtask openapi`; in
   `web/src/features/queue/DeliveryRow.tsx` show "Tried {{count}} times, last {{time}}" when `tries > 1`.
+- **Planned 2026-12-21:** Task 7 of `2026-12-20-d5-web-calendar.md`, which closes this entry.
 - **Trigger:** D5 (the calendar opens the job page from each post) or the next plan that touches the job page.
