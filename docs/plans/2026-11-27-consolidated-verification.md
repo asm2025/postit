@@ -45,5 +45,5 @@ Origins: D1 = `2026-10-29-d1-publishing-engine-notifications-verification-done.m
 
 ## AI drafter providers (D2)
 
-Moved on 2026-11-30 to `2026-11-30-ai-providers-verification-deferred.md`: they wait for provider
+Moved on 2026-11-30 to `2026-11-30-ai-providers-verification-deferred-done.md`: they wait for provider
 keys and no longer keep this file open.

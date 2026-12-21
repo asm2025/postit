@@ -1,5 +1,9 @@
 # AI provider checks (human, deferred)
 
+**All closed 2026-12-21.** Checked with real keys: OpenAI, Gemini, DeepSeek, and NVIDIA. Compared with published docs
+or source instead, on the maintainer's decision not to pay only to prove they work: a generate with Anthropic,
+RouteLLM, and Moonshot, and everything for Z.ai, llama.cpp, and vLLM. No real draft from those six has been seen.
+
 Moved on 2026-11-30 from `2026-11-27-consolidated-verification.md` ("AI drafter providers (D2)") and
 item 2 of `2026-11-28-d4c-ai-verification-done.md`, because they wait for keys, subscriptions, or hardware
 the maintainer does not have yet, and should not keep those files open. Each can be done from the UI:
@@ -68,6 +72,10 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
 ### llama.cpp server
 - **Item:** confirm which port a current `llama-server` listens on by default (the README says 9931; Docker images often use 8080) and fix the preset's base URL if needed. Generate once and check whether it honors OpenAI `response_format`; the preset sends `Text` and relies on the prompt plus the fenced-JSON parser, so switch to `json_schema` if it works.
 - **Why an agent cannot:** needs a model downloaded and served on real hardware.
+- **Closed 2026-12-21 from its source, without a run:** the default port is 9931 (`common/common.h`), as the preset
+  has. `tools/server/server-common.cpp` reads `response_format` `json_schema` with the schema nested as the drafter
+  sends it, so the preset now sends the schema instead of `Text`. `max_tokens`, `GET /v1/models`, and data-URL images
+  are supported too. Docker images are usually run on port 8080: the user edits the address.
 
 ### NVIDIA NIM, DeepSeek, and Z.ai presets
 - **Item:** create a provider from each preset with a real key (NVIDIA's is free at build.nvidia.com), test, and generate once. Confirm: NVIDIA's `GET {base}/models` answers in the OpenAI shape and whether it honors `response_format` (the preset sends `Text`); DeepSeek's `json_object` mode returns parseable drafts; Z.ai's `GET {base}/models` exists (the preset sets `lists_models: false`) and its `json_object` mode works. Fix the base URL, structured-output mode, or listing flag in `presets.rs` and its table test for any that differ.
@@ -79,8 +87,15 @@ All need a key, a subscription, or hardware, and send real requests. Trigger for
   Hosted models vary: `minimaxai/minimax-m3.1-flash` and `z-ai/glm-5.3-flash` gave no answer in 120s (`timeout`),
   and `google/gemma-3-12b-it` is listed but answered `model_not_found`. Whether it honors `response_format` was not
   tried; `Text` works, so nothing waits on it.
-- **Z.ai (still open):** no key.
+- **Z.ai closed 2026-12-21 from its docs, without a key:** the address, the bearer key, `max_tokens`, and `json_object`
+  match what the preset sends (`json_object` is documented for GLM-5.3 and later). Its finish reasons `sensitive` and
+  `model_context_window_exceeded` are now read as a refusal and a cut-off answer. Its no-balance error (429, code 1113)
+  already reads as `no_credit`. The docs have no model listing, so `lists_models` stays off and the user types the
+  model's name on the provider's page.
 
 ### vLLM with images
 - **Item:** serve a vision model with vLLM and generate once with an image attached, to confirm it takes the `image_url` data-URL parts. Images are off by default in the preset until confirmed.
 - **Why an agent cannot:** needs a GPU host serving a vision model.
+- **Closed 2026-12-21 from its docs, without a run:** the chat API takes the `image_url` parts and the `json_schema`
+  `response_format` the drafter sends. Images stay off by default, because vLLM also serves text-only models; the
+  user turns them on per model (`modalities.input`).

@@ -7,7 +7,7 @@ it is due.
 Still open from earlier slices, and waiting for you: the D4a file
 `2026-11-27-d4a-workspace-accounts-verification-done.md` and the D4b file
 `2026-11-28-d4b-compose-publish-verification-done.md`. The provider checks (entry 2 below) moved to
-`2026-11-30-ai-providers-verification-deferred.md`.
+`2026-11-30-ai-providers-verification-deferred-done.md`.
 
 ## 1. Run the D4c end-to-end spec
 
@@ -32,7 +32,7 @@ Still open from earlier slices, and waiting for you: the D4a file
 
 ## 2. The D2 provider checks, now from the AI providers screen
 
-- **Moved 2026-11-30** to `2026-11-30-ai-providers-verification-deferred.md`: they wait for provider
+- **Moved 2026-11-30** to `2026-11-30-ai-providers-verification-deferred-done.md`: they wait for provider
   keys and no longer block this file.
 
 ## 3. Walk the AI screens as people use them

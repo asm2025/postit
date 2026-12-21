@@ -5,7 +5,7 @@ UI, or the dev stack running. Each entry says why an agent cannot do it and when
 
 Every entry here passed by 2026-12-21, as did the D4a, D4b and D4c files (all `-done`). Still open elsewhere:
 the consolidated file `2026-11-27-consolidated-verification.md` (its Papercut entry was entry 2 below; the rest
-waits for G1 or D6) and the AI provider checks in `2026-11-30-ai-providers-verification-deferred.md`.
+waits for G1 or D6) and the AI provider checks in `2026-11-30-ai-providers-verification-deferred-done.md`.
 
 ## Before merging: regenerate the Dart client
 
