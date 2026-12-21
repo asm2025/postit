@@ -1,4 +1,4 @@
-import { expect, test, type Browser } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { connectMock, offerPlatforms, OWNER, ownerPassword, signedIn as signedInAs } from './support.ts'
 
 test.skip(
@@ -24,6 +24,14 @@ const providerModel = () => process.env.POSTIT_E2E_AI_MODEL ?? ''
 
 const signedIn = (browser: Browser) => signedInAs(browser, OWNER, ownerPassword())
 
+/** Writes with the provider this run added, when the owner has more than one. */
+async function pickProvider(scope: Locator, page: Page) {
+  const picker = scope.getByRole('combobox', { name: 'Provider' })
+  if ((await picker.count()) === 0) return
+  await picker.click()
+  await page.getByRole('option', { name: presetName(), exact: true }).click()
+}
+
 test('the owner adds a provider from a preset and sees its test result', async ({ browser }) => {
   const owner = await signedIn(browser)
   // Only the credential mock: this spec never connects through OAuth, and dev builds register no Mock OAuth.
@@ -45,6 +53,15 @@ test('the owner adds a provider from a preset and sees its test result', async (
   ).toBeVisible({
     timeout: 60_000,
   })
+  // Where the service lists models, the provider page reads them all (a preset with no listing has no button).
+  const showAll = owner.getByRole('button', { name: 'Show all models' })
+  if (await showAll.isVisible()) {
+    await showAll.click()
+    const listed = owner.getByText('From the provider')
+    await expect(listed.first()).toBeVisible({ timeout: 60_000 })
+    const names = await owner.getByRole('listitem').filter({ hasText: 'From the provider' }).allInnerTexts()
+    console.log(`${presetName()} lists ${String(names.length)} models:`, names.map((n) => n.split('\n')[0]).join(', '))
+  }
   // The key is never shown again.
   await expect(owner.getByText(providerKey())).toHaveCount(0)
   await expect(owner.getByLabel('Replace the key')).toHaveValue('')
@@ -60,6 +77,7 @@ test('the owner drafts for two accounts, edits one variant, dry-runs, and publis
   await owner.getByRole('button', { name: 'Write with AI' }).click()
   const panel = owner.getByRole('region', { name: 'Write with AI' })
   await panel.getByLabel('What should the posts be about?').fill('A short post about fresh bread at eight, e2e run.')
+  await pickProvider(panel, owner)
   await panel.getByRole('button', { name: 'Write the posts' }).click()
   await expect(panel.getByText(/The draft is filled in/)).toBeVisible({ timeout: 120_000 })
   await expect(owner.locator('#post-text')).not.toHaveValue('')
@@ -98,6 +116,7 @@ test('random mode makes a draft that is saved', async ({ browser }) => {
   await expect(owner).toHaveURL(/mode=ai/)
   await owner.getByRole('checkbox', { name: FIRST }).check()
   await owner.getByLabel('What should the posts be about?').fill('Surprise me with a post about our bakery, e2e run.')
+  await pickProvider(owner.locator('main'), owner)
   await owner.getByRole('button', { name: 'Write the posts' }).click()
 
   // It lands in the editor, where it is edited and saved like any other draft.
