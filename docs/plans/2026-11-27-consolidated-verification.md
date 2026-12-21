@@ -1,8 +1,8 @@
-# Consolidated human verification (open items from D1, C1/C2, D2)
+# Consolidated human verification (open items from D0c, D1, C1/C2, D2)
 
 Checks only a person can do, moved here on 2026-11-27 from three older verification files so the open items live in one place. Each entry names its origin, why an agent cannot do it, and its trigger. Mark an entry resolved with the date and result; when every entry is resolved, `git mv` this file to `2026-11-27-consolidated-verification-done.md`.
 
-Origins: D1 = `2026-10-29-d1-publishing-engine-notifications-verification-done.md`, C1/C2 = `2026-10-30-c1-c2-contacts-email-agent-verification-done.md`, D2 = `2026-11-06-d2-drafter-verification-done.md`. Each origin file holds the full history of its entries.
+Origins: D1 = `2026-10-29-d1-publishing-engine-notifications-verification-done.md`, C1/C2 = `2026-10-30-c1-c2-contacts-email-agent-verification-done.md`, D2 = `2026-11-06-d2-drafter-verification-done.md`, D0c = `2026-10-24-d0c-branded-identity-emails-deferred-done.md` (moved here on 2026-12-22). Each origin file holds the full history of its entries.
 
 ## Email and push (D1, C1/C2)
 
@@ -17,6 +17,11 @@ Origins: D1 = `2026-10-29-d1-publishing-engine-notifications-verification-done.m
 - **Item:** with a real SMTP provider, confirm a critical notice sends one alert email about two minutes later (several notices of one job coalesced into one email), the daily comment digest arrives at 08:00 in the user's time zone, and both render correctly in common mail clients. (The development alert email for a failed delivery was already received on 2026-11-08.)
 - **Why an agent cannot:** needs a real provider account, credentials, and real mailboxes.
 - **Trigger:** plan 03 G1, with the identity-mail checks.
+
+### Sign-up and set-password forms (D0c)
+- **Item:** sign up a new user in the browser, open the verification email and confirm it, then reset the password from the emailed link and sign in with the new one. The emails themselves were checked in D0c; the forms the links open were not.
+- **Why an agent cannot:** it means typing new passwords and creating an account by hand.
+- **Trigger:** plan 03 G1, with the identity-email checklist in `docs/deployment.md`; or any time on the development stack.
 
 ### Rendering in real mail clients (C1/C2)
 - **Item:** send a campaign (every block type, a long text block, an image with a link) to Gmail (web and Android), Outlook (web and desktop), and Apple Mail (macOS and iOS), at desktop and phone widths. Confirm the layout holds, Gmail does not clip it (HTML under 100 KiB), the plain-text part reads well, and the message avoids spam with SPF, DKIM, and DMARC set (check the `dns-check` findings for the sending domain).

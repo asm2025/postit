@@ -1,5 +1,8 @@
 # D0c deferred items
 
+**Moved 2026-12-22.** The one entry below is a check only a person can do, so it does not belong in a deferred file. It
+now lives in `2026-11-27-consolidated-verification.md` ("Sign-up and set-password forms"). Nothing here is open.
+
 ## Browser sign-up and set-password forms not exercised by an agent
 
 - **Issue:** the sign-up and set-password forms on `https://postit.local:44315`, reached from the branded identity emails, were not exercised in a browser by an agent. The test users were created through the Zitadel API instead (see `.superpowers/sdd/2026-10-24-d0c-branded-identity-emails/live-report.md`).
