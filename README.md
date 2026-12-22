@@ -1,4 +1,19 @@
-# postit
+<div align="center">
+
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/postit-f-dark.svg">
+    <img src="assets/postit-f.svg" alt="postit" width="360">
+  </picture>
+</h1>
+
+**Write once, publish everywhere you already are.**<br>Self-hosted marketing for small teams on a small budget: posts, AI drafts and email campaigns in one place.
+
+![Rust](https://img.shields.io/badge/Rust-API_%2B_worker-e0679f?style=flat-square&logo=rust&logoColor=white&labelColor=1d1a1c) ![React](https://img.shields.io/badge/React-web-e0679f?style=flat-square&logo=react&logoColor=white&labelColor=1d1a1c) ![Flutter](https://img.shields.io/badge/Flutter-mobile-e0679f?style=flat-square&logo=flutter&logoColor=white&labelColor=1d1a1c) [![License: MIT](https://img.shields.io/badge/License-MIT-e0679f?style=flat-square&labelColor=1d1a1c)](LICENSE)
+
+[Getting started](#getting-started) 路 [Deployment](docs/deployment.md) 路 [Configuration](docs/configuration.md) 路 [Security](docs/security.md) 路 [Troubleshooting](#troubleshooting)
+
+</div>
 
 ## Overview
 
@@ -18,8 +33,17 @@ It is **not** a CLI. The contracts in `docs/contracts/` are the specification 鈥
 
 Plan 02 is built: the server (`postit`: API, worker, identity, jobs, mail), the Zitadel
 development stack, the React web app with the admin job console, hardening (P10) and the
-Flutter mobile app (P11). From plan 03, the core agent contract and models and localization
-(D0: English, with layouts ready for right-to-left languages) are built; publishing to platforms is not yet.
+Flutter mobile app (P11). From plan 03, these are built too:
+
+- the publishing engine: publish now or scheduled, with a queue and history;
+- the email and Telegram agents, the only two platforms that publish so far;
+- AI drafting with the user's own provider keys;
+- delegation, and English localization with layouts ready for right-to-left languages;
+- the web publishing UI: accounts, media, composer, campaigns, contacts and the email editor.
+
+Not built yet: the other platforms, recurring posts, the comment inbox, analytics, the web
+calendar and the mobile publishing screens.
+
 Follow [Getting started](#getting-started) to run it.
 
 What lives where:
@@ -475,12 +499,12 @@ The React client lives in `web/` (Vite, TypeScript, Tailwind, shadcn/ui; see `we
 The Flutter client lives in `mobile/` (Android verified; iOS scaffolded, see below). It signs in through the same IdP as the web app with its own native OIDC client, and covers Home, Profile, and user management for admins.
 
 - Prerequisites: Flutter 3.50.1, the Android SDK with `ANDROID_HOME` and `ANDROID_USER_HOME` set, Java 21, and a **Google APIs** (not Google Play) AVD.
-- Recommended AVD: the `system-images;android-35;google_apis;x86_64` image (not a `ps16k` 16 KB page image, and not above API 35, where the emulator logs "Guest Angle is still unstable") on a `pixel_8` device, with `hw.ramSize=6144`, `hw.cpu.ncore=8`, `hw.gpu.mode=host` and `disk.dataPartition.size=10G` in its `config.ini`. `./app/tool/android-dev.ps1 create <avd>` makes exactly that (installing the image when missing); `help` lists its options. On the maintainer's machine (dual Xeon E5-2697 v4, WHPX) it started the debug app in about 11 s, against 42 to 45 s on an API 37.2 `ps16k` AVD. The first boot after creating or wiping an AVD takes several minutes; later starts restore the quick-boot snapshot in seconds, `-writable-system` included. Debug builds start slower than profile or release builds, but only debug development builds trust the dev CA.
+- Recommended AVD: the `system-images;android-35;google_apis;x86_64` image (not a `ps16k` 16 KB page image, and not above API 35, where the emulator logs "Guest Angle is still unstable") on a `pixel_8` device, with `hw.ramSize=6144`, `hw.cpu.ncore=8`, `hw.gpu.mode=host` and `disk.dataPartition.size=10G` in its `config.ini`. `./mobile/tool/android-dev.ps1 create <avd>` makes exactly that (installing the image when missing); `help` lists its options. On the maintainer's machine (dual Xeon E5-2697 v4, WHPX) it started the debug app in about 11 s, against 42 to 45 s on an API 37.2 `ps16k` AVD. The first boot after creating or wiping an AVD takes several minutes; later starts restore the quick-boot snapshot in seconds, `-writable-system` included. Debug builds start slower than profile or release builds, but only debug development builds trust the dev CA.
 - Steps:
     1. `./cert.ps1` (the dev certificate authority).
     2. `./compose.ps1 up`, then `cargo xtask zitadel-bootstrap` from `backend/` (again after every [reset](#resetting-the-development-stack)).
     3. `cargo run` from `backend/`, or `./compose.ps1 build development -App` and `./compose.ps1 up -App`.
-    4. `./app/tool/android-dev.ps1 create <avd>` and `./app/tool/android-dev.ps1 prepare <avd>` once, then `./app/tool/android-dev.ps1 start <avd>` each session (`./app/tool/android-dev.sh` on Linux and macOS). `list` shows the AVDs.
+    4. `./mobile/tool/android-dev.ps1 create <avd>` and `./mobile/tool/android-dev.ps1 prepare <avd>` once, then `./mobile/tool/android-dev.ps1 start <avd>` each session (`./mobile/tool/android-dev.sh` on Linux and macOS). `list` shows the AVDs.
     5. From `mobile/`, after `flutter pub get`: `flutter run --flavor development --dart-define-from-file=config/development.json` runs it attached, with hot reload and logs. To install the latest build so it stays on the emulator, build and install the APK instead:
 
         ```powershell
