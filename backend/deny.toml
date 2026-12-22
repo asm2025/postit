@@ -11,6 +11,13 @@ ignore = [
 	# to parse the template config; no TOML from outside the repository reaches it, and askama
 	# 0.16.1 is the latest release. Drop this once askama moves off it.
 	"RUSTSEC-2026-0374",
+	# `chrono`, `chrono-tz` and `humantime` are unmaintained (no fixed release, and no known
+	# vulnerability). `chrono` is the date type of the sqlx, cron and utoipa integrations and
+	# of most workspace crates, so leaving it is a migration of its own (to `jiff` or `time`).
+	# A vulnerability in any of them gets its own advisory ID and still fails this check.
+	"RUSTSEC-2026-0543",
+	"RUSTSEC-2026-0555",
+	"RUSTSEC-2026-0542",
 ]
 
 [licenses]
