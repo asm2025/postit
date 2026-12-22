@@ -5,7 +5,8 @@ import { Loading } from './StatusScreens'
 
 /**
  * The provider has already processed the response; this page only routes, and replaces the
- * URL so the code, state or IdP error never stays in it. It never retries on its own.
+ * URL so the code, state or IdP error never stays in it. It never retries on its own: the
+ * session stays `loading` while SessionProvider restarts a sign-in this tab has no state for.
  */
 export function CallbackPage() {
   const { status } = useSession()

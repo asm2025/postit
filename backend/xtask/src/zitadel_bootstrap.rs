@@ -3,7 +3,8 @@
 //! `postit-android` and `postit-ios` native applications, and the `member@postit.com`
 //! user, sets the login policy (registration from `ZITADEL_ALLOW_REGISTRATION`, default
 //! allowed; a forced second factor from `ZITADEL_FORCE_MFA`, default off in development
-//! and on in qa and production, per `POSTIT_ENV`), then writes the generated client ids
+//! and on in qa and production, per `POSTIT_ENV`; the web client's root as the default
+//! redirect), then writes the generated client ids
 //! and audiences into `config/local.toml`.
 //! Mobile tokens carry the project ID in `aud`, so the audiences need no mobile entry. Every step is idempotent, so re-running after `compose down`
 //! and back `up` is safe. Machine-user auth uses the JWT profile (RFC 7523) against the
@@ -415,8 +416,10 @@ fn bool_setting(name: &str, value: Option<&str>, default: bool) -> Result<bool> 
 
 const LOGIN_POLICY_PATH: &str = "/management/v1/policies/login";
 
-/// The org's login policy with registration set and a second factor either forced on every
-/// sign-in (`force_mfa`) or never forced or prompted for. The
+/// The org's login policy with registration set, a second factor either forced on every
+/// sign-in (`force_mfa`) or never forced or prompted for, and the web client as the default
+/// redirect: where Zitadel sends a person whose sign-in it cannot continue, such as one who
+/// opened an emailed link in another browser. Unset, that is Zitadel's own console. The
 /// org starts on the instance default (`isDefault`), which is replaced by a custom policy
 /// (POST) once; later runs update that custom policy (PUT). Zitadel omits false fields,
 /// so a missing `isDefault` means custom.
@@ -432,6 +435,10 @@ fn login_policy_request(
             fields.remove(read_only);
         }
         fields.insert("allowRegister".into(), json!(allow_register));
+        fields.insert(
+            "defaultRedirectUri".into(),
+            json!(WEB_POST_LOGOUT_REDIRECT_URIS[0]),
+        );
         fields.insert("forceMfa".into(), json!(force_mfa));
         // Forced for every sign-in, not only username and password ones.
         fields.insert("forceMfaLocalOnly".into(), json!(false));
@@ -1285,6 +1292,24 @@ mod tests {
         assert_eq!(method, reqwest::Method::PUT);
         assert_eq!(path, "/management/v1/policies/login");
         assert_eq!(body["allowRegister"], json!(true));
+    }
+
+    #[test]
+    fn login_policy_request_returns_people_to_the_web_client() {
+        let root = "https://postit.local:44315/";
+        // A new policy, a policy without the field, and one with another address.
+        for current in [
+            json!({ "policy": { "isDefault": true, "passwordCheckLifetime": "864000s" } }),
+            json!({ "policy": { "passwordCheckLifetime": "864000s" } }),
+            json!({ "policy": { "passwordCheckLifetime": "864000s",
+                "defaultRedirectUri": "https://old.test/" } }),
+        ] {
+            let (_, _, body) = login_policy_request(&current, true, false);
+            assert_eq!(body["defaultRedirectUri"], json!(root));
+            assert_eq!(body["passwordCheckLifetime"], json!("864000s"));
+        }
+        // The root, never the callback: the person arrives without a sign-in response.
+        assert!(WEB_REDIRECT_URIS[0].starts_with(root));
     }
 
     #[test]

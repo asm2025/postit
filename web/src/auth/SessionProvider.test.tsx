@@ -188,3 +188,94 @@ it('a session lost while signed in shows the expired notice and makes no automat
   expect(await screen.findByText(/signedOut\|Your session expired/)).toBeInTheDocument()
   expect(um.signinRedirect).not.toHaveBeenCalled()
 })
+
+describe('a callback in a tab that never started the sign-in (an emailed link opened in a new tab)', () => {
+  const RECOVER_KEY = 'postit.callbackRecoveryAttempted'
+  const LOST = new Error('No matching state found in storage')
+
+  beforeEach(() => {
+    sessionStorage.clear()
+    window.history.replaceState({}, '', '/auth/callback?code=c&state=s')
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    sessionStorage.clear()
+    window.history.replaceState({}, '', '/')
+  })
+
+  function callbackManager(callback: () => Promise<unknown>) {
+    return { ...fakeManager(), signinCallback: vi.fn(callback) }
+  }
+  const failing = (error: Error) => callbackManager(() => Promise.reject(error))
+  const show = (um: object) =>
+    render(
+      <StrictMode>
+        <SessionProvider userManager={um as never} expired={false}>
+          <Probe />
+        </SessionProvider>
+      </StrictMode>,
+    )
+
+  it('starts one fresh ordinary sign-in and stays loading, even under StrictMode', async () => {
+    sessionStorage.setItem('postit.returnTo', '/queue')
+    localStorage.setItem('postit.loginHint', 'member@postit.com')
+    const um = failing(LOST)
+    show(um)
+    await vi.waitFor(() => {
+      expect(um.signinRedirect).toHaveBeenCalled()
+    })
+    await act(() => Promise.resolve())
+    expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+    // No prompt=none and no login_hint: without a session at the IdP, the person gets its login page.
+    expect(um.signinRedirect).toHaveBeenCalledWith({ extraQueryParams: { ui_locales: 'en-US' } })
+    expect(screen.getByText('loading|')).toBeInTheDocument()
+    expect(sessionStorage.getItem(RECOVER_KEY)).toBe('1')
+    expect(sessionStorage.getItem('postit.returnTo')).toBe('/')
+  })
+
+  it('shows the notice the second time in the same tab, so it cannot loop', async () => {
+    sessionStorage.setItem(RECOVER_KEY, '1')
+    const um = failing(LOST)
+    show(um)
+    expect(await screen.findByText(/signedOut\|Sign-in could not be completed/)).toBeInTheDocument()
+    expect(um.signinRedirect).not.toHaveBeenCalled()
+  })
+
+  it('shows the notice when the fresh sign-in cannot start', async () => {
+    const um = failing(LOST)
+    um.signinRedirect.mockRejectedValue(new Error('offline'))
+    show(um)
+    expect(await screen.findByText(/signedOut\|Sign-in could not be completed/)).toBeInTheDocument()
+    expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+  })
+
+  it('never redirects when storage is blocked', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const um = failing(LOST)
+    show(um)
+    expect(await screen.findByText(/signedOut\|Sign-in could not be completed/)).toBeInTheDocument()
+    expect(um.signinRedirect).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an IdP refusal', Object.assign(new Error('access_denied'), { error: 'access_denied' }), /Sign-in was|denied/i],
+    ['another state error', new Error('State does not match'), /Sign-in could not be completed/],
+  ])('does not redirect on %s', async (_, error, notice) => {
+    const um = failing(error)
+    show(um)
+    expect(await screen.findByText(/^signedOut\|./)).toHaveTextContent(notice)
+    expect(um.signinRedirect).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(RECOVER_KEY)).toBeNull()
+  })
+
+  it('a completed sign-in allows a later recovery in the same tab', async () => {
+    sessionStorage.setItem(RECOVER_KEY, '1')
+    show({ ...fakeManager({ signedIn: true }), signinCallback: vi.fn(() => Promise.resolve(undefined)) })
+    expect(await screen.findByText('signedIn|')).toBeInTheDocument()
+    await vi.waitFor(() => {
+      expect(sessionStorage.getItem(RECOVER_KEY)).toBeNull()
+    })
+  })
+})

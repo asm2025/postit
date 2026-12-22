@@ -5,6 +5,9 @@ import { AuthProvider, useAuth } from 'react-oidc-context'
 import { currentLocale } from '@/i18n'
 import {
   authErrorMessage,
+  CALLBACK_RECOVERY_KEY,
+  claimCallbackRecovery,
+  isMissingStateError,
   isSilentRestoreError,
   LOGIN_HINT_KEY,
   RESTORE_KEY,
@@ -78,6 +81,7 @@ function Adapter({ userManager, expired, children }: Props) {
     if (auth.isAuthenticated) {
       try {
         sessionStorage.removeItem(RESTORE_KEY)
+        sessionStorage.removeItem(CALLBACK_RECOVERY_KEY)
         if (loginName) localStorage.setItem(LOGIN_HINT_KEY, loginName)
       } catch {
         /* ignore */
@@ -89,14 +93,36 @@ function Adapter({ userManager, expired, children }: Props) {
   // react-oidc-context 3.x tags errors with `source`; check the installed version.
   const callbackError =
     auth.error && (auth.error as { source?: string }).source === 'signinCallback' ? auth.error : null
+  const innerError = callbackError ? ((callbackError as { innerError?: unknown }).innerError ?? callbackError) : null
+
+  // The sign-in state is per tab (sessionStorage), so a sign-in that ends in another tab cannot
+  // be completed here. Start a fresh one instead, once per tab: the IdP's session completes it,
+  // or the IdP asks for a login. The response this tab did not ask for is never redeemed.
+  const missingState = isMissingStateError(innerError)
+  const recoveryStarted = useRef(false)
+  const [canRecover, setCanRecover] = useState(true)
+  const recovering = missingState && canRecover
+  useEffect(() => {
+    if (!missingState || recoveryStarted.current) return
+    recoveryStarted.current = true
+    const restart = async () => {
+      if (!claimCallbackRecovery()) return false
+      await userManager.signinRedirect({ extraQueryParams: { ui_locales: currentLocale() } })
+      return true
+    }
+    void restart()
+      .catch(() => false)
+      .then((started) => {
+        if (!started) setCanRecover(false)
+      })
+  }, [missingState, userManager])
 
   const session = useMemo<Session>(() => {
     const status = auth.isAuthenticated
       ? 'signedIn'
-      : auth.isLoading || (restoring && !onCallback && !wasSignedIn)
+      : auth.isLoading || recovering || (restoring && !onCallback && !wasSignedIn)
         ? 'loading'
         : 'signedOut'
-    const innerError = callbackError ? ((callbackError as { innerError?: unknown }).innerError ?? callbackError) : null
     const shown = innerError && !isSilentRestoreError(innerError) ? innerError : null
     const notice = status !== 'signedOut' ? null : shown ? authErrorMessage(shown) : expired ? expiredText : null
     return {
@@ -129,7 +155,8 @@ function Adapter({ userManager, expired, children }: Props) {
     restoring,
     wasSignedIn,
     onCallback,
-    callbackError,
+    innerError,
+    recovering,
     expired,
     userManager,
     // expiredText also changes with the screen language, which re-renders the IdP error notice
