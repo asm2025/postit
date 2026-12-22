@@ -537,6 +537,10 @@ async fn oversized_body_is_invalid_response() {
 /// A body sent in chunks with no `Content-Length` is cut at 4 MiB as it streams in.
 #[tokio::test]
 async fn oversized_chunked_body_is_invalid_response() {
+    // Far more than the 4 MiB cap plus what the loopback socket buffers can hold (several MiB on
+    // Linux), so the server can finish sending only if the client reads past the cap.
+    const CHUNK: usize = 64 * 1024;
+    const CHUNKS: usize = 1024;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = Url::parse(&format!("http://{}/v1", listener.local_addr().unwrap())).unwrap();
     let sent = Arc::new(AtomicUsize::new(0));
@@ -551,9 +555,9 @@ async fn oversized_chunked_body_is_invalid_response() {
         if socket.write_all(head.as_bytes()).await.is_err() {
             return;
         }
-        let chunk = vec![b'a'; 64 * 1024];
-        // 6 MiB in 64 KiB chunks; the client hangs up once it is past the cap.
-        for _ in 0..96 {
+        let chunk = vec![b'a'; CHUNK];
+        // The client hangs up once it is past the cap.
+        for _ in 0..CHUNKS {
             let frame = format!("{:x}\r\n", chunk.len());
             if socket.write_all(frame.as_bytes()).await.is_err()
                 || socket.write_all(&chunk).await.is_err()
@@ -569,7 +573,7 @@ async fn oversized_chunked_body_is_invalid_response() {
     let err = provider.chat(&text_request()).await.unwrap_err();
     assert_eq!(err.reason, FailureReason::InvalidResponse);
     assert!(
-        sent.load(Ordering::SeqCst) < 6 * 1024 * 1024,
+        sent.load(Ordering::SeqCst) < CHUNK * CHUNKS,
         "the read stopped before the end"
     );
 }

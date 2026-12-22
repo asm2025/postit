@@ -46,6 +46,7 @@ x-smoke-environment: &smoke-environment
     POSTIT__CORS__ALLOWED_ORIGINS: '["http://127.0.0.1:8082"]'
     POSTIT__IDENTITY_MAIL__ENABLED: "false"
     POSTIT__MEDIA__SIGNING_KEY: ci-only-media-signing-key-0123456789abcdef
+    POSTIT__EMAIL__SIGNING_KEY: ci-only-email-signing-key-0123456789abcdef
     POSTIT__VAULT__KEYS__1: ci-only-vault-key-0123456789abcdef0123456789
 
 services:
