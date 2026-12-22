@@ -1,11 +1,11 @@
-<div align="center">
-
-<h1>
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/postit-f-dark.svg">
     <img src="assets/postit-f.svg" alt="postit" width="360">
   </picture>
 </h1>
+
+<div align="center">
 
 **Write once, publish everywhere you already are.**<br>Self-hosted marketing for small teams on a small budget: posts, AI drafts and email campaigns in one place.
 
