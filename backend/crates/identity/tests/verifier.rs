@@ -182,7 +182,8 @@ fn rejects_an_hmac_token_signed_with_the_rsa_public_key_bytes() {
     let hmac_token = jsonwebtoken::encode(
         &header,
         &claims(3600, -10),
-        &jsonwebtoken::EncodingKey::from_secret(&public_key_bytes),
+        &jsonwebtoken::EncodingKey::from_secret(&public_key_bytes)
+            .unwrap_or_else(|e| unreachable!("hmac key: {e}")),
     )
     .unwrap_or_else(|e| unreachable!("encode hmac token: {e}"));
 
@@ -235,7 +236,7 @@ fn key_rotation_old_kid_still_valid_until_dropped_new_kid_valid_once_present() {
 
 #[test]
 fn rejects_a_token_with_alg_none_in_the_header() {
-    // Review Focus: algorithm confusion via `alg: none`. `jsonwebtoken` 9.3.1's
+    // Review Focus: algorithm confusion via `alg: none`. `jsonwebtoken`'s
     // `Algorithm` enum has no `None` variant, so a header claiming `alg: none` cannot be
     // minted through the crate's own API — it has to be hand-built to prove the wire-level
     // behavior a future `jsonwebtoken` upgrade or refactor could silently change.
@@ -368,4 +369,23 @@ fn token_without_aud_is_refused() {
     }
     let token = keys.mint(&c, Algorithm::RS256);
     assert!(verifier().verify(&token, &keys.jwks()).is_err());
+}
+
+#[test]
+fn rejects_a_token_whose_nbf_is_not_a_number() {
+    // GHSA-h395-gr6q-cpjc: jsonwebtoken before 10.3 skipped the `nbf` check when the claim had
+    // the wrong type, so a token not valid until later was accepted.
+    let keys = Keys::generate();
+    let nbf = (Utc::now().timestamp() + 3600).to_string();
+    let token = keys.mint(
+        &claims_with(&serde_json::json!({ "nbf": nbf })),
+        Algorithm::RS256,
+    );
+
+    let result = verifier().verify(&token, &keys.jwks());
+
+    assert!(
+        matches!(result, Err(VerifyError::Malformed)),
+        "got {result:?}"
+    );
 }

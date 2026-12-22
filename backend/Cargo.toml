@@ -110,7 +110,8 @@ humantime = "2"
 image = { version = "0", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 imagesize = "0"
 infer = "0"
-jsonwebtoken = "9"
+# `rust_crypto` keeps the build free of a C toolchain and shares `p256` and `rsa` with us.
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 mime = "0"
 mrml = { version = "6", default-features = false, features = ["parse", "render"] }
@@ -120,7 +121,7 @@ p256 = { version = "0.14", features = ["ecdsa", "getrandom", "pkcs8"] }
 rand = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
 reqwest = { version = "0", default-features = false, features = ["rustls-tls-native-roots", "json", "gzip", "multipart", "stream"] }
-rsa = "0.9"
+rsa = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_norway = "0.9"

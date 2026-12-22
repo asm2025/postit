@@ -13,8 +13,7 @@ use p256::ecdsa::SigningKey as EcSigningKey;
 use p256::elliptic_curve::Generate;
 use p256::elliptic_curve::pkcs8::EncodePrivateKey;
 use p256::pkcs8::LineEnding as EcLineEnding;
-use rand_core::OsRng;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey as RsaPrivateKey;
 use rsa::pkcs1::EncodeRsaPrivateKey;
 use rsa::pkcs8::LineEnding as RsaLineEnding;
 use rsa::traits::PublicKeyParts;
@@ -42,7 +41,7 @@ impl Keys {
         let rsa_kid = format!("test-rsa-{instance}");
         let ec_kid = format!("test-ec-{instance}");
 
-        let rsa_private = RsaPrivateKey::new(&mut OsRng, 2048)
+        let rsa_private = RsaPrivateKey::new(&mut rand::rng(), 2048)
             .unwrap_or_else(|err| unreachable!("generating rsa test key: {err}"));
         let rsa_pem = rsa_private
             .to_pkcs1_pem(RsaLineEnding::LF)
@@ -58,8 +57,8 @@ impl Keys {
             },
             algorithm: AlgorithmParameters::RSA(RSAKeyParameters {
                 key_type: RSAKeyType::RSA,
-                n: URL_SAFE_NO_PAD.encode(rsa_private.n().to_bytes_be()),
-                e: URL_SAFE_NO_PAD.encode(rsa_private.e().to_bytes_be()),
+                n: URL_SAFE_NO_PAD.encode(rsa_private.n().to_be_bytes_trimmed_vartime()),
+                e: URL_SAFE_NO_PAD.encode(rsa_private.e().to_be_bytes_trimmed_vartime()),
             }),
         };
 
