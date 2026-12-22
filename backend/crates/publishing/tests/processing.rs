@@ -193,7 +193,7 @@ async fn poll_backs_off_to_fifteen_minutes(pool: PgPool) {
 
     let mut waits = Vec::new();
     for k in 0..7 {
-        let before = Utc::now();
+        let before = micros(Utc::now());
         poll(&fx, dispatch, k).await;
         let polls = queued(&pool, "poll_delivery_status").await;
         let (payload, run_at) = polls.last().unwrap().clone();
@@ -673,7 +673,7 @@ async fn duplicate_reconcile_job_does_not_fork_the_chain(pool: PgPool) {
     let dispatch = unknown(&fx, JobSpec::outcome("outcome_unknown_lost")).await;
     fx.script.fail_reconcile(true);
     let calls = fx.script.remote_calls();
-    let before = Utc::now();
+    let before = micros(Utc::now());
 
     tokio::join!(reconcile(&fx, dispatch, 0), reconcile(&fx, dispatch, 0));
 
@@ -800,7 +800,7 @@ async fn retry_after_sets_the_successor_time(pool: PgPool) {
         .set_retry_after(Some(std::time::Duration::from_secs(3600)));
 
     let polled = processing(&fx).await;
-    let before = Utc::now();
+    let before = micros(Utc::now());
     poll(&fx, polled, 0).await;
     let (payload, run_at) = queued(&pool, "poll_delivery_status")
         .await
@@ -819,7 +819,7 @@ async fn retry_after_sets_the_successor_time(pool: PgPool) {
     );
 
     let reconciled = unknown(&fx, JobSpec::outcome("outcome_unknown_lost")).await;
-    let before = Utc::now();
+    let before = micros(Utc::now());
     reconcile(&fx, reconciled, 0).await;
     let (payload, run_at) = queued(&pool, "reconcile_delivery")
         .await

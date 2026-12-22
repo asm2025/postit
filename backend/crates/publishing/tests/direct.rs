@@ -550,7 +550,7 @@ async fn start_sets_retain_until_for_document_images(pool: PgPool) {
     let used = common::upload(&fx.env, "used.png").await;
     let unused = common::upload(&fx.env, "unused.png").await;
     assert_eq!(retain_until(&pool, used).await, None);
-    let before = Utc::now();
+    let before = micros(Utc::now());
     let dispatch = direct_job_with(&fx, &[fx.account], false, vec![image_block(used)]).await[0];
     run(&fx.service, dispatch).await;
     let after = Utc::now();
@@ -1483,7 +1483,7 @@ async fn soft_failure_waits_before_the_next_batch(pool: PgPool) {
     // The backoff is jittered: over five campaigns at least one waits more than a second.
     for _ in 0..5 {
         let dispatch = start(&fx).await;
-        let before = Utc::now();
+        let before = micros(Utc::now());
         run_batch(&fx.service, batch_job(dispatch)).await.unwrap();
         let after = Utc::now();
         let jobs = batch_jobs(&pool, dispatch.delivery).await;
