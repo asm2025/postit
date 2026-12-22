@@ -45,15 +45,17 @@ Web client commands live in `web/AGENTS.md`; app commands live in `mobile/AGENTS
 Docker lives under `docker/`. Never type the compose `-f` chain by hand. The operator scripts
 at the repo root, each a `.sh`/`.ps1` twin with one job (the VigilixMambo convention), are
 `compose` (the stack), `db` (`psql`, `backup`, `restore`, `drop`, and `prepare`, which refreshes
-the sqlx offline caches on a scratch database), `vault` (`unpack`, `pack`, `check`), `doctor`
+the sqlx offline caches on a scratch database), `vault` (`init`, `unpack`, `pack`, `check`), `doctor`
 (machine and vault checks, read-only), `cert`, and `js` (the web client's pnpm packages and gate); `docs/scripts.md` indexes them and the
 `scripts` skill has the commands, naming, and hostnames. Their shared code is
 `scripts/lib/common.{sh,ps1}`; `bash tests/scripts/run.sh` tests both halves of every script.
 
 **Vault.** Per-environment secrets are packed into committed `!ref/vault.7z`; extract with
-`./vault.sh unpack` (password out of band) to get `!ref/vault/<environment>/`.
-`!ref/vault/` itself is git-ignored except for `.gitkeep` — never commit the extracted
-files in the clear. Layout: one folder per environment, **one `KEY=value` file per project**
+`./vault.sh unpack` (password out of band) to get `!ref/vault/<environment>/`, or, without the
+password, create new secrets with `./vault.sh init development --force` (`init` fills missing
+files and keys and never changes an existing value; a new required secret is added to it in
+both halves). `!ref/vault/` itself is git-ignored — never commit the extracted files in the
+clear. Layout: one folder per environment, **one `KEY=value` file per project**
 (`postgres.env`, `postit.env`, and `zitadel.env` in development only), holding **secrets
 only** — usernames, passwords, keys, client secrets. URLs and all other settings are config
 and stay with the project (`backend/config/<environment>.toml`, the compose files);

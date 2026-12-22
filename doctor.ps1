@@ -150,7 +150,7 @@ function Test-Vault {
     }
     foreach ($f in (Get-VaultFiles $environment)) {
         if (-not (Test-Path -LiteralPath "$vault/$f" -PathType Leaf)) {
-            Fail "missing !ref/vault/$environment/$f" "./vault.ps1 unpack (README: 'Environment files and secrets')"
+            Fail "missing !ref/vault/$environment/$f" "./vault.ps1 unpack, or ./vault.ps1 init $environment -Force without the password (README: 'Environment files and secrets')"
         }
     }
     if (-not $script:vaultProblems) {

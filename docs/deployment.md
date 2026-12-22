@@ -63,7 +63,7 @@ For a host that does not use the Compose files, [`deploy/env/qa.env.example`](..
 
 ### Single host with Compose
 
-1. Provide the secrets. Extract `!ref/vault.7z` with `./vault.sh unpack` (the password comes from the maintainer), or create `!ref/vault/<env>/postgres.env` and `!ref/vault/<env>/postit.env` yourself with the keys `./doctor.sh check <env>` checks. The README's [Environment files and secrets](../README.md#environment-files-and-secrets) section describes the layout.
+1. Provide the secrets. Extract `!ref/vault.7z` with `./vault.sh unpack` (the password comes from the maintainer), or create secrets of your own with `./vault.sh init <env> --force`, then set the host in `DATABASE_URL` and the SMTP login if your relay needs one. The README's [Environment files and secrets](../README.md#environment-files-and-secrets) section describes the layout.
 2. Copy `docker/.env.example` to `docker/.env` and fill in the values. Production requires six of them (see [Production Compose variables](configuration.md#production-compose-variables)).
 3. Set `POSTIT_IMAGE` in `docker/.env` to the image tag you are deploying.
 4. `./doctor.sh check <env>` lists anything still missing, one row per finding with its fix. It prints no values.

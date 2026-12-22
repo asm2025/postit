@@ -114,7 +114,7 @@ function Test-Preflight {
     if ($missing.Count -gt 0) {
         [Console]::Error.WriteLine("compose: $environment needs these vault files, and they are missing:")
         $missing | ForEach-Object { [Console]::Error.WriteLine("  $_") }
-        Stop-Script "run ./vault.ps1 unpack first (README: 'Environment files and secrets')"
+        Stop-Script "run ./vault.ps1 unpack first, or ./vault.ps1 init $environment -Force without the password (README: 'Environment files and secrets')"
     }
 }
 

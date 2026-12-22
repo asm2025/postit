@@ -20,7 +20,7 @@ Each prints its help with `help`:
 | --------- | ------------------------------------- | ----------------------------------------------- |
 | `compose` | the stack, one environment at a time  | `up`, `down`, `restart`, `ps`, `logs`, `config`, `build` |
 | `db`      | the postit database                   | `psql`, `backup`, `restore`, `drop`, `prepare`  |
-| `vault`   | `!ref/vault.7z`                       | `unpack`, `pack`, `check`                       |
+| `vault`   | `!ref/vault.7z`                       | `init`, `unpack`, `pack`, `check`               |
 | `doctor`  | is this machine / vault ready         | `check [environment]` (the default)             |
 | `cert`    | the dev TLS certificate               | `setup` (the default), `gen`, `trust`           |
 | `js`      | the web client's pnpm packages (`web/`) | `install`, `update`, `self-update`, `build`, `check`, `clean`, `list`, `audit`, `outdated` (`-c` frozen lockfile, `-l` cross majors) |
@@ -34,6 +34,7 @@ Each prints its help with `help`:
 ./db.sh restore <environment> <file>     # restore a dump; the server must be stopped
 ./db.sh drop development                 # empty the postit database (not zitadel's)
 ./db.sh prepare                          # refresh every .sqlx cache on a scratch database
+./vault.sh init [environment] [--force]  # write missing vault files and keys; never changes a value
 ./vault.sh check                         # which vault files differ from the archive
 ```
 

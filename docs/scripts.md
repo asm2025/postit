@@ -17,7 +17,8 @@ for `./compose.sh`, and so on.
 In this order, on a new machine:
 
 1. `./vault.sh unpack` — extract `!ref/vault.7z` into `!ref/vault/` (7-Zip asks for the
-   password, which comes from the maintainer).
+   password, which comes from the maintainer). Without the password, create secrets of your own:
+   `./vault.sh init development --force`.
 2. `./cert.sh` — generate the development certificate and trust its CA. Then add
    `127.0.0.1 postit.local` to the hosts file (`C:\Windows\System32\drivers\etc\hosts` on
    Windows, `/etc/hosts` elsewhere; it needs an administrator).
@@ -36,7 +37,7 @@ detail, and what follows them (running the server, the web app, and the mobile a
 | -------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
 | `compose.sh` / `.ps1` | The Docker Compose stack of one environment: the base file plus exactly one environment file, always | `up`, `down`, `restart`, `ps`, `logs`, `config`, `build` |
 | `db.sh` / `.ps1`      | The postit database                                                 | `psql`, `backup`, `restore`, `drop`, `prepare`                 |
-| `vault.sh` / `.ps1`   | The encrypted vault archive, `!ref/vault.7z`                        | `unpack`, `pack`, `check`                                      |
+| `vault.sh` / `.ps1`   | The vault, `!ref/vault/`, and its encrypted archive, `!ref/vault.7z` | `init`, `unpack`, `pack`, `check`                             |
 | `doctor.sh` / `.ps1`  | Is this machine ready, and is an environment's vault complete; read-only | `check [environment]` (the default)                     |
 | `cert.sh` / `.ps1`    | The development TLS certificate for `https://postit.local`          | `setup` (the default), `gen`, `trust`                          |
 | `js.sh` / `.ps1`      | The web client's pnpm packages and quality gate (`web/`)            | `install`, `update`, `self-update`, `build`, `check`, `clean`, `list`, `audit`, `outdated` |
@@ -94,10 +95,19 @@ a scratch database, `postit_prepare`, from the current migration, so a developme
 that lags the migration cannot leak into the cache, and drops it afterward, also on
 failure. It needs `sqlx-cli` 0.9.0 (`doctor` prints the install command).
 
+**Create or complete a vault.** `./vault.sh init [environment]` writes every missing file and
+key with new random values and never changes one that is there; `development` is the default.
+It needs no password and no 7-Zip. When `!ref/vault.7z` exists and the environment is not
+unpacked it refuses, because packing new values would replace the shared secrets: unpack
+first, or pass `--force` to have secrets of your own. The README's
+[Vault without the password](../README.md#vault-without-the-password) has the whole story,
+your own archive included.
+
 **Re-pack the vault after an edit.** `./vault.sh check` lists the files that differ from the
 archive, by name; `./vault.sh pack` re-packs every environment, production included, and
 replaces `!ref/vault.7z` only when 7-Zip succeeds. It asks for the password once and first
-checks that it opens the current archive, so a typo cannot re-key the vault;
+checks that it opens the current archive, so a typo cannot re-key the vault. It
+refuses to drop a file that only the archive holds, unless `--force`;
 `./vault.sh pack --new-password` changes the password on purpose (asked twice). Commit the
 archive.
 

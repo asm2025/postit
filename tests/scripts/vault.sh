@@ -161,6 +161,43 @@ test_pack_includes_production() {
     check "production/postgres.env is packed" test -f "$work/out/vault/production/postgres.env"
 }
 
+# A fresh clone that ran `init --force` holds one environment: packing it with the shared
+# password must not drop the others.
+test_pack_refuses_to_drop_files_only_in_the_archive() {
+    setup_vault
+    pack_directly
+    local before
+    before="$(sha "$archive")"
+    rm -rf "$vault/qa" "$vault/production/postgres.env"
+    printf '%s\n' "$password" | twin vault pack
+    check "exit 1" is "$code" 1
+    err_has "would drop them"
+    err_has "  qa/postit.env"
+    err_has "  qa/postgres.env"
+    err_has "  production/postgres.env"
+    check "files on disk and folders are not listed ($err)" is "$(printf '%s\n' "$err" | grep -c '^  ')" 3
+    if [ "$ps_ran" = 1 ]; then check "same for PowerShell ($ps_err)" is "$(printf '%s\n' "$ps_err" | grep -c '^  ')" 3; fi
+    check "the archive is byte-for-byte unchanged" is "$(sha "$archive")" "$before"
+}
+
+test_pack_force_drops_them() {
+    setup_vault
+    twin_setup() {
+        write_vault "$vault" qa
+        rm -f "$archive"
+        pack_directly
+        rm -rf "$vault/qa"
+    }
+    twin_after() {
+        rm -rf "$work/out"
+        extract "$work/out"
+        check "$1: qa is gone" test ! -e "$work/out/vault/qa"
+        check "$1: development is kept" test -f "$work/out/vault/development/postit.env"
+    }
+    printf '%s\n' "$password" | twin vault pack --force
+    check "exit 0 ($err $ps_err)" is "$code" 0
+}
+
 # A mistyped password must not re-key the archive.
 test_pack_with_a_wrong_password_keeps_the_archive() {
     setup_vault

@@ -125,7 +125,7 @@ preflight() {
     if [ ${#missing[@]} -gt 0 ]; then
         echo "compose: $environment needs these vault files, and they are missing:" >&2
         printf '  %s\n' "${missing[@]}" >&2
-        die "run ./vault.sh unpack first (README: 'Environment files and secrets')"
+        die "run ./vault.sh unpack first, or ./vault.sh init $environment --force without the password (README: 'Environment files and secrets')"
     fi
 }
 

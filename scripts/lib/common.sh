@@ -34,12 +34,12 @@ parse_environment() {
 }
 
 # KEY's value in a dotenv file, read as data (a vault file is never sourced): the last
-# matching line, a trailing CR dropped, one pair of surrounding single or double quotes
-# removed, matching postit-config and Compose. Empty when the file or key is missing.
+# matching line, a leading BOM and a trailing CR dropped, one pair of surrounding single or
+# double quotes removed, matching postit-config and Compose. Empty when the file or key is missing.
 env_value() {
     local file="$1" key="$2" line value
     [ -f "$file" ] || return 0
-    line="$(grep -E "^[[:space:]]*${key}=" "$file" | tail -n 1 || true)"
+    line="$(grep -E "^("$'\xef\xbb\xbf'")?[[:space:]]*${key}=" "$file" | tail -n 1 || true)"
     [ -n "$line" ] || return 0
     value="${line#*=}"
     value="${value%$'\r'}"

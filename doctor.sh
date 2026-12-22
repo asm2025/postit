@@ -160,7 +160,7 @@ check_vault() {
         problems=1
     }
     for f in $(vault_files "$environment"); do
-        [ -f "$dir/$f" ] || vfail "missing !ref/vault/$environment/$f" "./vault.sh unpack (README: 'Environment files and secrets')"
+        [ -f "$dir/$f" ] || vfail "missing !ref/vault/$environment/$f" "./vault.sh unpack, or ./vault.sh init $environment --force without the password (README: 'Environment files and secrets')"
     done
     if [ "$problems" = 0 ]; then
         local pg="$dir/postgres.env" app="$dir/postit.env"
