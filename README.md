@@ -17,50 +17,56 @@
 
 ## Overview
 
-postit is a marketing tool for non-technical users on a small budget, self-hosted by a team
-or run as one hosted deployment: a Rust REST API and background worker with a React web
-client and a Flutter mobile client (Android, iOS). Users sign in through an OIDC provider
-(Zitadel in development), connect their own accounts (email, Telegram, Slack, Discord,
-Bluesky, Mastodon, TikTok, X, YouTube, LinkedIn, Facebook, Instagram, Threads), write or
-AI-draft posts, publish them now, scheduled or recurring, send email campaigns to consented
-contacts, reply to comments and see analytics, in English. Owners can delegate
-scoped access to other users.
+> **postit is under development.** This section describes the intended product; some platforms
+> and features are not available.
 
-Documentation: [deployment guide](docs/deployment.md), [configuration reference](docs/configuration.md) and [security](docs/security.md).
+postit is a marketing tool for people with little technical experience and a small budget: one
+place to publish to their own social accounts and to email their own contact lists. A team can
+host it for itself, or an operator can run one deployment for many independent users; both use
+the same image.
 
-It is **not** a CLI. The contracts in `docs/contracts/` are the specification — read
-`01. vision and architecture.md`.
+- **Server:** a Rust REST API and background worker on PostgreSQL, shipped as one Docker image.
+- **Clients:** a React web app, which includes the admin screens, and a Flutter mobile app for
+  Android and iOS. The interface is in English. There is no desktop app and no end-user CLI.
+- **Sign-in:** any OpenID Connect provider that issues JWT access tokens (Zitadel in
+  development). postit stores no passwords, and an admin approves each new user.
+- **Private workspaces:** each user's accounts, posts and contacts are their own. An owner can
+  give another user scoped access: view, edit or publish.
+- **Platforms:** email, Telegram, Slack, Discord, Bluesky, Mastodon, TikTok, X, YouTube,
+  LinkedIn, Facebook, Instagram and Threads. Each is an agent compiled into the server, so
+  what a deployment offers depends on its build and on what its operator enables.
+- **Publishing:** posts go out now, on a schedule or on a repeating schedule, with comment
+  replies and analytics. Email campaigns go only to contacts with recorded consent.
+- **AI drafting:** optional, with each user's own provider key.
 
-Plan 02 is built: the server (`postit`: API, worker, identity, jobs, mail), the Zitadel
-development stack, the React web app with the admin job console, hardening (P10) and the
-Flutter mobile app (P11). From plan 03, these are built too:
+The rules behind the product:
 
-- the publishing engine: publish now or scheduled, with a queue and history;
-- the email and Telegram agents, the only two platforms that publish so far;
-- AI drafting with the user's own provider keys;
-- delegation, and English localization with layouts ready for right-to-left languages;
-- the web publishing UI: accounts, media, composer, campaigns, contacts and the email editor.
+- **Real accounts only.** Users connect accounts they own or manage; postit never creates
+  accounts or evades bot detection.
+- **Official APIs only.** No platform passwords and no browser automation.
+- **AI drafts, people approve.** A person confirms every live publish.
 
-Not built yet: the other platforms, recurring posts, the comment inbox, analytics, the web
-calendar and the mobile publishing screens.
-
-Follow [Getting started](#getting-started) to run it.
+Documentation: [deployment guide](docs/deployment.md),
+[configuration reference](docs/configuration.md), [security](docs/security.md) and
+[operator scripts](docs/scripts.md). The product and engineering specifications are in
+`docs/contracts/`.
 
 What lives where:
 
 | Path                         | What it is                                                                                                     |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `backend/`                   | Cargo workspace (`backend/crates/*`, package names `postit-*`), `backend/config/*.toml` settings layers, `xtask`, `openapi.json` |
-| `web/`                       | React web client (Vite, TypeScript; from plan 02 P7)                                                           |
-| `mobile/`                    | Flutter mobile client, Android and iOS only (from plan 02 P11)                                                 |
+| `web/`                       | React web client (Vite, TypeScript)                                                                             |
+| `mobile/`                    | Flutter mobile client, Android and iOS only                                                                    |
 | `docker/`                    | Compose files, `server.Dockerfile`, and the dev-only nginx, Postgres init and Zitadel configuration            |
 | `deploy/env/`                | Environment-variable reference per environment, for deployments that are not this compose                      |
 | `!ref/vault.7z`              | Encrypted per-environment secrets, committed; extracted to `!ref/vault/` (git-ignored)                         |
 | `compose.ps1` / `.sh`        | The Docker Compose stack, one environment at a time — see [docs/scripts.md](docs/scripts.md)                    |
 | `db.ps1` / `.sh`             | The postit database: `psql`, `backup`, `restore`, `drop`, `prepare` (the sqlx cache)                           |
-| `vault.ps1` / `.sh`          | The encrypted vault archive: `unpack`, `pack`, `check`                                                         |
+| `vault.ps1` / `.sh`          | The encrypted vault archive: `init`, `unpack`, `pack`, `check`                                                   |
 | `doctor.ps1` / `.sh`         | Is this machine ready, and is an environment's vault complete                                                  |
 | `cert.ps1` / `.sh`           | Development TLS certificate: `setup`, `gen`, `trust`                                                           |
+| `js.ps1` / `.sh`             | The web client's pnpm packages and quality gate                                                                |
 | `scripts/lib/`               | What the root scripts share; `tests/scripts/` tests every script's Bash and PowerShell halves                  |
 
 ## Prerequisites
@@ -73,13 +79,17 @@ What lives where:
   it ships with Git for Windows (`C:\Program Files\Git\usr\bin\openssl.exe`), which
   `cert.ps1` finds by itself when `openssl` is not on `PATH`.
 - 7-Zip, to extract the vault. Every environment needs it, development included: the
-  Postgres password and the other secrets are in the vault, never in the repository.
+  Postgres password and the other real secrets are in the vault, never in the clear in the
+  repository.
 - A local SMTP tool listening on `localhost:25` (for example Papercut). Development mail,
   including the approval emails and Zitadel's own, goes there; nothing is bundled.
+- Node 26 and pnpm, for the web app and `cargo xtask openapi` (see [Web app](#web-app)).
+- Flutter and the Android SDK, only for the mobile app (see [Mobile app](#mobile-app)).
 - `psql`, only for `db drop` with `ADMIN_DATABASE_URL` (a database outside this stack).
 - `sqlx-cli`, only for `db prepare` (see [Database](#database)).
 
-`./doctor.ps1` (`./doctor.sh`) checks all of this, and the steps below, in one go.
+`./doctor.ps1` (`./doctor.sh`) checks the tools and the steps below in one go; it does
+not check the SMTP tool.
 
 ### Hosts file configuration
 
@@ -107,6 +117,9 @@ that name, so it has to resolve.
     unless `--force` (`-Force`). It finds 7-Zip on `PATH` or in `C:\Program Files\7-Zip`;
     without 7-Zip installed at all, open `!ref/vault.7z` in the 7-Zip GUI and extract into
     `!ref/`. What the files hold: [Environment files and secrets](#environment-files-and-secrets).
+
+    No password? Create your own development secrets instead: see
+    [Vault without the password](#vault-without-the-password).
 
 2. **Generate and trust the development certificate (first time only).**
 
@@ -198,6 +211,10 @@ that name, so it has to resolve.
     through `POSTIT_SECRETS_FILE`, and the Zitadel client ID and audience from `local.toml`
     (step 4). Migrations run at startup.
 
+    To try publishing without a real account, use `cargo dev` instead: it compiles in scripted
+    mock platforms (see [Mock agent](docs/configuration.md#mock-agent)). The development
+    Docker image includes them too, and production refuses to start with them.
+
 7. **Check that it works.**
 
     ```powershell
@@ -212,8 +229,8 @@ that name, so it has to resolve.
     Sign out of Zitadel (or use a private window), authorize as `member@postit.com` and
     `GET /api/v1/me` returns `status: pending`; every other route returns 403
     `account_pending`. The admin gets a `user_pending_approval` mail in your SMTP tool.
-    Approve the member with `PATCH /api/v1/users/{id}` and `{"status":"active"}`; allow up
-    to `auth.principal_cache_ttl` (60 s) for the change to show.
+    Approve the member with `PATCH /api/v1/users/{id}` and `{"status":"active"}`; the
+    change usually shows at once, and within `auth.principal_cache_ttl` (5 minutes) at most.
 
 8. **Or run the server and web app in containers**, instead of `cargo run` and `pnpm dev`.
    The `app` compose profile adds `postit-server` behind `postit-nginx-app`: the API on
@@ -233,8 +250,9 @@ that name, so it has to resolve.
 ## Resetting the development stack
 
 `compose down --volumes`, then `compose up`, wipes the database, Zitadel's instance
-included; `down --volumes` asks you to type the environment name first. Afterward, every
-step that depends on that instance has to run again:
+included, and the uploaded media of a containerized server; `down --volumes` asks you to type
+the environment name first. Afterward, every step that depends on that instance has to run
+again:
 
 ```powershell
 .\compose.ps1 down -Volumes             # type "development" to confirm
@@ -250,11 +268,11 @@ To empty only the postit database and keep Zitadel's, use `db drop development` 
 
 Sign in again everywhere (browser and app): old sessions belong to the wiped instance.
 
-Until the first production deployment the schema is one migration file,
-`backend/crates/data/migrations/0001_InitialSchema.sql`, edited in place. After pulling a change to
-it, an existing development database refuses to start with `migration 1 was previously
-applied but has been modified`; `doctor` reports it as a `migration` row. Reset with
-`db drop development` (or as above).
+Before the first production deployment, schema changes edit one migration file in place,
+`backend/crates/data/migrations/0001_InitialSchema.sql`. After pulling a change
+to it, the server refuses to start on an existing development database with `migration 1 was
+previously applied but has been modified`; `doctor` reports it as a `migration` row. Reset
+with `db drop development` (or as above).
 
 ## Development accounts
 
@@ -272,10 +290,11 @@ Seeded into Zitadel. Every value here is fixed, insecure and development-only.
 Zitadel instance inside the database volume, so `compose down --volumes` deletes it along
 with the volume.
 
-Every other development secret — the Postgres password, the Zitadel master key, the audit
-pseudonym key — is random and lives in `!ref/vault/development/`, exactly like qa's and
-production's. The two account passwords above are the exception: test fixtures, published
-here on purpose.
+The other development secrets, such as the Postgres password, the Zitadel master key and the
+audit pseudonym key, are random and live in `!ref/vault/development/`, like qa's and
+production's. The exceptions are published on purpose: the two account passwords above, and
+the vault, media and email signing keys in `backend/config/development.toml`, which qa and
+production refuse.
 
 ## Multi-environment usage
 
@@ -301,10 +320,11 @@ postit-api`), and anything after it — service names, or compose flags such as
 `--tail=100` — is passed through to `docker compose`.
 
 > **One host runs one environment.** All three environments are the same Compose project
-> (`name: postit`) with the same container names and the same named volume
-> `postit_postit-pgdata`. They cannot run side by side, and switching between them on one
-> machine reuses the previous environment's **database**. Run `compose down <environment>
-> --volumes`, then `compose up <environment>`, when switching.
+> (`name: postit`) with the same container names and the same named volumes,
+> `postit_postit-pgdata` and `postit_postit-media`. They cannot run side by
+> side, and switching between them on one machine reuses the previous environment's
+> **database and media**. When switching, run `compose down <environment> --volumes`, then
+> `compose up <environment>`.
 
 ### Hostnames
 
@@ -326,8 +346,8 @@ Where each value is owned:
 - **Development** — `backend/config/development.toml` and the compose file; the host is
   always `postit.local`.
 
-`auth.*` is the operator's OIDC provider and is **not** in any compose file: plan 02 has
-qa and production run or subscribe to one rather than bundle it. The provider must issue
+`auth.*` is the operator's OIDC provider and is **not** bundled in the qa and production
+compose files: the operator runs or subscribes to one. The provider must issue
 JWT access tokens with postit's audience and allow a PKCE public client with postit's
 redirect URIs.
 
@@ -340,27 +360,32 @@ environment and **one file per project**, holding that project's secrets and not
 ```text
 !ref/vault/
     development/
-        postgres.env      POSTGRES_USER, POSTGRES_PASSWORD
-        postit.env        POSTIT__DATABASE__USERNAME / __PASSWORD, POSTIT__AUDIT__PSEUDONYM_KEY
+        postgres.env      POSTGRES_USER, POSTGRES_PASSWORD, DATABASE_URL (for sqlx tooling and tests)
+        postit.env        POSTIT__DATABASE__USERNAME / __PASSWORD, POSTIT__AUDIT__PSEUDONYM_KEY,
+                          POSTIT__PUSH__VAPID_PRIVATE_KEY, POSTIT__IDENTITY_MAIL__SIGNING_KEY,
+                          POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET
         zitadel.env       ZITADEL_MASTERKEY, ZITADEL_DATABASE_POSTGRES_{ADMIN,USER}_{USERNAME,PASSWORD}
     qa/
         postgres.env
-        postit.env        ...plus POSTIT__VAULT__KEYS__1, POSTIT__MEDIA__SIGNING_KEY, POSTIT__EMAIL__SIGNING_KEY
-                          (each at least 32 bytes; the two signing keys and POSTIT__AUDIT__PSEUDONYM_KEY must be distinct), and POSTIT__MAIL__SMTP__USERNAME /
-                          __PASSWORD, once the relay exists
+        postit.env        the database, audit and push keys above, plus POSTIT__VAULT__KEYS__1,
+                          POSTIT__MEDIA__SIGNING_KEY, POSTIT__EMAIL__SIGNING_KEY (each at least
+                          32 bytes; the two signing keys and POSTIT__AUDIT__PSEUDONYM_KEY must be
+                          distinct), and POSTIT__MAIL__SMTP__USERNAME / __PASSWORD when the relay
+                          needs a login
     production/
         postgres.env
         postit.env
 ```
 
-`!ref/vault/` is git-ignored except for the `.gitkeep` in each folder — never commit the
-extracted files in the clear.
+`!ref/vault/` is git-ignored — never commit the extracted files in the clear. `vault unpack`
+and `vault init` create its folders.
 
 **Secrets only.** Usernames, passwords, keys and client secrets go in the vault; URLs,
 hostnames, ports and every other setting are config and stay with their project —
 `backend/config/<environment>.toml` for postit, the compose files for the containers. That is
 why `database.url` is `postgres://postit-postgres:5432/postit` in `qa.toml` and carries no
-credentials: the config loader refuses a `database.url` that does.
+credentials: the config loader refuses a `database.url` that does. The one exception is
+`DATABASE_URL` in `postgres.env`, which sqlx tooling and the database tests read.
 
 **How each file is read.** Every file is `KEY=value` lines named after the variables its
 project already understands, so nothing translates them:
@@ -403,9 +428,46 @@ reaches nobody else:
 `pack` encrypts the file names as well (`-mhe=on`), packs every environment, production
 included, and replaces the archive only when 7-Zip succeeds. It asks for the password once,
 without echoing it, and refuses one that does not open the current archive, so a typo cannot
-re-key the vault; `pack --new-password` (`-NewPassword`) changes it on purpose. Every committed version of the archive stays
-decryptable with the password it was made with, forever — **rotating a leaked secret means
-rotating the secret itself**, not re-packing or changing the archive password.
+re-key the vault; `pack --new-password` (`-NewPassword`) changes it on purpose. It also refuses to
+drop files that only the archive holds, such as an environment you never unpacked, unless
+`--force` (`-Force`). Every committed version of the archive stays decryptable
+with the password it was made with, forever — **rotating a leaked secret means rotating the
+secret itself**, not re-packing or changing the archive password.
+
+### Vault without the password
+
+The archive's password is shared only with the maintainer's team. In your own clone or fork,
+create a development vault instead of extracting one:
+
+```bash
+./vault.sh init development --force     # .\vault.ps1 init development -Force on Windows
+```
+
+It writes `!ref/vault/development/` with new random secrets and needs neither a password nor
+7-Zip. `--force` is needed because the repository already contains an archive; it says you
+want secrets of your own instead of the shared ones. `init` never changes a value that is
+already there: it only fills missing files and keys, so it is also the fix when a new version
+needs a key your vault lacks.
+
+Then continue with step 2 of [Getting started](#getting-started). The bootstrap in step 4 adds
+the last secret, the identity mail signing key. If a development database already exists, it
+keeps its old password: [reset the stack](#resetting-the-development-stack).
+
+To deploy your own qa or production, run `init qa --force` or `init production --force` as
+well. Then replace the host placeholder in that environment's `DATABASE_URL`, and add the SMTP
+login if your relay needs one.
+
+To keep your secrets in an archive of your own, pack them under a new password:
+
+```bash
+./vault.sh pack --new-password     # .\vault.ps1 pack -NewPassword on Windows
+```
+
+It asks for the new password twice, without needing the old one, and **replaces**
+`!ref/vault.7z` with exactly what is in `!ref/vault/`; the original stays in git history.
+With `--new-password` there is no check for files that only the old archive holds, because it
+cannot be opened. Commit the archive to your fork only, never in a pull request to this repository, and share
+the password out of band. From then on `vault unpack`, `check` and `pack` use your password.
 
 ### Compose file layering
 
@@ -417,7 +479,7 @@ environment.
 
 ```text
 docker/
-    docker-compose.yml               base: postit-postgres, postit-net, postit-pgdata
+    docker-compose.yml               base: postit-postgres, postit-net, the two volumes
     docker-compose.development.yml   + ports, Zitadel, nginx front doors
     docker-compose.qa.yml            + postit-api, postit-worker
     docker-compose.production.yml    + the same, with production hostnames
@@ -439,10 +501,11 @@ Conventions, all deliberate:
 - **Every service is `postit-`-prefixed and `container_name` equals the service name**, so
   `docker logs postit-zitadel`, `docker exec postit-postgres …` and the nginx upstreams work
   without knowing the compose file chain.
-- **One explicit network, `postit-net`, and one named volume, `postit-pgdata`.**
+- **One explicit network, `postit-net`, and two named volumes:** `postit-pgdata` for the
+  database and `postit-media` for uploaded media.
 - **Relative paths resolve against `docker/`**, the directory of the first `-f` file,
   wherever the command runs from. The image build is the exception on purpose: its context
-  is `..`, the repository root, because the image needs `backend/` and, from P7, `web/`.
+  is `..`, the repository root, because the image needs `backend/` and `web/`.
 - **The base file is never run alone.** It holds no credentials: each environment file
   adds `env_file: ../!ref/vault/<environment>/<project>.env` for its own vault folder, and
   no compose file contains a secret value.
@@ -459,7 +522,7 @@ docker build -f docker/server.Dockerfile -t postit-server:local .
 `rust:1-slim-trixie` (latest stable), runs on `debian:trixie-slim` as the unprivileged `postit` user,
 and ships `backend/config/{default,qa,production}.toml` at `/app/config/` — `local.toml`
 never enters the build context (`.dockerignore`, which also excludes `!ref/`), and secrets
-arrive only at run time, from the vault's `postit.env`. Plan 02 promotes **the same image** from qa to production; production pins it
+arrive only at run time, from the vault's `postit.env`. **The same image** is promoted from qa to production; production pins it
 with `POSTIT_IMAGE` in `docker/.env` instead of building.
 
 ### Reverse proxy (qa, production)
@@ -487,19 +550,19 @@ is development-only. Security headers, trusted proxies and cloud load balancers 
 
 The React client lives in `web/` (Vite, TypeScript, Tailwind, shadcn/ui; see `web/README.md`).
 
-- Prerequisites: Node 24 (`web/.nvmrc`). Run `pnpm install` in `web/` before `cargo xtask openapi`, which now also needs Node (and so does `cargo xtask openapi --check`).
+- Prerequisites: Node 26 (`web/.nvmrc`) and pnpm, never npm. Run `pnpm install` in `web/` before `cargo xtask openapi`, which needs Node, with or without `--check`.
 - `pnpm dev` in `web/` serves `https://postit.local:44315` with the dev certificate (`cert.ps1` / `cert.sh` first).
-- `cargo xtask openapi` regenerates `backend/openapi.json` and `web/src/api/schema.d.ts`; never edit the latter by hand.
+- `cargo xtask openapi` regenerates `backend/openapi.json`, `web/src/api/schema.d.ts` and the mobile client in `mobile/lib/api/`; never edit them by hand. The mobile part needs Flutter; `--skip-dart` skips it.
 - The Docker image includes the web build; `./compose.ps1 up development -App` serves it on 44315 behind `postit-nginx-app`.
 - Tokens live in memory only. A reload restores the session with one top-level `prompt=none` redirect to the IdP (at most once per tab), and renewal uses the rotating refresh token; the app never uses an iframe. See [docs/security.md](docs/security.md).
 - Playwright smoke (opt-in): `POSTIT_E2E=1 POSTIT_ADMIN_PASSWORD=... POSTIT_MEMBER_PASSWORD=... pnpm e2e` in `web/`. The member test needs `member@postit.com` to be pending, so run it on a freshly reset stack.
 
-## Mobile app (Android)
+## Mobile app
 
-The Flutter client lives in `mobile/` (Android verified; iOS scaffolded, see below). It signs in through the same IdP as the web app with its own native OIDC client, and covers Home, Profile, and user management for admins.
+The Flutter client lives in `mobile/` and runs on Android and iOS. It signs in through the same IdP as the web app, with a native OIDC client per platform. Of the admin screens it has only user management; the rest are in the web app.
 
 - Prerequisites: Flutter 3.50.1, the Android SDK with `ANDROID_HOME` and `ANDROID_USER_HOME` set, Java 21, and a **Google APIs** (not Google Play) AVD.
-- Recommended AVD: the `system-images;android-35;google_apis;x86_64` image (not a `ps16k` 16 KB page image, and not above API 35, where the emulator logs "Guest Angle is still unstable") on a `pixel_8` device, with `hw.ramSize=6144`, `hw.cpu.ncore=8`, `hw.gpu.mode=host` and `disk.dataPartition.size=10G` in its `config.ini`. `./mobile/tool/android-dev.ps1 create <avd>` makes exactly that (installing the image when missing); `help` lists its options. On the maintainer's machine (dual Xeon E5-2697 v4, WHPX) it started the debug app in about 11 s, against 42 to 45 s on an API 37.2 `ps16k` AVD. The first boot after creating or wiping an AVD takes several minutes; later starts restore the quick-boot snapshot in seconds, `-writable-system` included. Debug builds start slower than profile or release builds, but only debug development builds trust the dev CA.
+- Recommended AVD: the `system-images;android-35;google_apis;x86_64` image (not a `ps16k` 16 KB page image, and not above API 35, where the emulator logs "Guest Angle is still unstable") on a `pixel_8` device, with `hw.ramSize=6144`, `hw.cpu.ncore=8`, `hw.gpu.mode=host` and `disk.dataPartition.size=10G` in its `config.ini`. `./mobile/tool/android-dev.ps1 create <avd>` makes exactly that (installing the image when missing); `help` lists its options. The first boot after creating or wiping an AVD takes several minutes; later starts restore the quick-boot snapshot in seconds, `-writable-system` included. Debug builds start slower than profile or release builds, but only debug development builds trust the dev CA.
 - Steps:
     1. `./cert.ps1` (the dev certificate authority).
     2. `./compose.ps1 up`, then `cargo xtask zitadel-bootstrap` from `backend/` (again after every [reset](#resetting-the-development-stack)).
@@ -512,12 +575,12 @@ The Flutter client lives in `mobile/` (Android verified; iOS scaffolded, see bel
         adb install -r build/app/outputs/flutter-apk/app-development-debug.apk
         ```
 
-- Distribution: there is no store or sideload release yet (plan 03 G2). Only debug `development` builds trust the dev CA, so the emulator path above is the way to run the latest version today.
-- Flavors and app IDs: `development` (`io.github.asm2025.postit.dev`, scheme `postit-dev`), `qa` (`io.github.asm2025.postit.qa`, `postit-qa`), and `production` (`io.github.asm2025.postit`, `postit`). The test users and passwords are the ones under [Development accounts](#development-accounts). A `qa` build talks to `https://api.qa.postit.com`, so until a qa deployment exists it opens on "Can't reach postit". That is expected.
+- Only debug `development` builds trust the dev CA, so use one against the local stack.
+- Flavors and app IDs: `development` (`io.github.asm2025.postit.dev`, scheme `postit-dev`), `qa` (`io.github.asm2025.postit.qa`, `postit-qa`), and `production` (`io.github.asm2025.postit`, `postit`). The test users and passwords are the ones under [Development accounts](#development-accounts). A `qa` build talks to `https://api.qa.postit.com`, so without a qa deployment there it opens on "Can't reach postit".
 - Physical devices: for USB, run `adb reverse tcp:44300 tcp:44300` and `adb reverse tcp:44310 tcp:44310`, and make `postit.local` resolve to the dev machine (a hosts entry only works on rooted devices; a LAN DNS record works otherwise). Install the dev CA through Settings > Security > Encryption & credentials > Install a certificate > CA certificate.
 - Opt-in smoke test: `flutter test integration_test/smoke_test.dart --flavor development --dart-define-from-file=config/development.json` from `mobile/`, with the dev stack running and the AVD started. Sign in by hand in Chrome within two minutes. The dev bootstrap turns off Zitadel's second-factor prompts, so the password is enough.
 - Generated client: `cargo xtask openapi` also writes `mobile/lib/api/` and needs Flutter and `flutter pub get` in `mobile/`. `--skip-dart` skips it on a machine without Flutter; `--check` and CI never skip it.
-- iOS (unverified). On a Mac:
+- iOS builds need a Mac, and CI does not cover them:
     1. Run `pod install` in `mobile/ios`.
     2. In Xcode, duplicate the Debug and Release configurations as `Debug-development`/`Release-development`, `-qa` and `-production`, each based on its flavor xcconfig in `mobile/ios/Flutter/`.
     3. Create the schemes `development`, `qa` and `production`.
@@ -531,10 +594,11 @@ The Flutter client lives in `mobile/` (Android verified; iOS scaffolded, see bel
   Linux-native filesystem inside the Docker Desktop VM. A Windows host bind-mount would
   route every I/O through the gRPC-FUSE/9p layer, a documented cause of slow
   Postgres-in-Docker on Windows.
-- The image is `postgres:18`, matching plan 01 and CI. The volume mounts at
+- The image is `postgres:18`, the version CI tests against. The volume mounts at
   `/var/lib/postgresql` — not `.../data` — because postgres 18 keeps its data in
   `/var/lib/postgresql/18/docker`.
-- `compose down` preserves the data. **`compose down --volumes` destroys it**, after you type
+- `compose down` preserves the data. **`compose down --volumes` destroys it**, and the uploaded media in
+  `postit_postit-media`, after you type
   the environment name; production also requires `--force` / `-Force`. Back it up with
   `db backup` (see [Backups](docs/deployment.md#backups)).
 - In development the same server also holds Zitadel's own `zitadel` database, created on
@@ -578,8 +642,8 @@ cargo install sqlx-cli --version 0.9.0 --no-default-features --features rustls,p
 ./db.sh prepare
 ```
 
-Authoring new migration files waits for the first production deployment (plan 03 G1): until
-then the schema is the one `0001_InitialSchema.sql`, edited in place, and `db migrate` arrives with G1.
+Before the first production deployment, change the schema by editing `0001_InitialSchema.sql` in
+place; from then on, every change is a new migration file.
 
 For an interactive shell on the running stack's database, `db psql <environment>`.
 
@@ -592,32 +656,34 @@ Development ports sit in 44300–44399, except Postgres, which uses its default 
 | 44300 | Zitadel (issuer, login UI, console)                                 | `postit-nginx-infra`                             | —                              |
 | 44310 | API: `/api/v1/*`, `/docs`, `/api/openapi.json`, `/health`, `/ready` | `cargo run`, or `postit-nginx-app`               | —                              |
 | 44311 | Worker: `/health`, `/ready`                                         | same                                             | —                              |
+| 44312 | Zitadel's email webhook (`identity_mail`), plain HTTP                | `cargo run`, or `postit-server`                  | —                              |
 | 44315 | React web app                                                       | `pnpm dev`, or `postit-nginx-app`               | —                              |
 | 5432  | Postgres, for SQLx tooling and `cargo sqlx prepare`                 | `postit-postgres`                                | not published                  |
 | 8080  | API, plain HTTP                                                     | —                                                | `postit-api`, `127.0.0.1` only |
 | 8082  | Web app, plain HTTP                                                 | —                                                | `postit-api`, `127.0.0.1` only |
 
-**Nothing plaintext is published in development**: nginx terminates TLS for
-Zitadel, and a natively run server terminates its own TLS with the same certificate. The
-only exception is Postgres, which tooling reaches directly. SMTP is not bundled — point
-`backend/config/development.toml` at your own local SMTP tool (e.g. Papercut,
-`localhost:25`).
+In development nginx terminates TLS for Zitadel, and a natively run server terminates its own
+TLS with the same certificate. Two ports are not HTTPS: Postgres, which tooling reaches
+directly, and the email webhook on 44312, which Zitadel calls with signed requests. SMTP is
+not bundled — point `backend/config/development.toml` at your own local SMTP tool (e.g.
+Papercut, `localhost:25`).
 
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `main` and `stage` and on pull requests:
 
 - **`server (linux)`** — `cargo fmt --check`, `cargo clippy … -D warnings`,
-  `cargo check`, `cargo test --workspace`.
+  `cargo check` (also without agents), the sqlx offline cache, `cargo deny check` and
+  `cargo test --workspace`.
 - **`server (windows)`** — `cargo check` and `cargo clippy` with `SQLX_OFFLINE=true`.
-- **`web`** — install, typecheck, lint, format check, test and build of `web/`.
+- **`web`** — install, dependency audit, typecheck, lint, format check, test and build of `web/`.
 - **`app`** — `flutter pub get`, `dart format` check, `flutter analyze`, `flutter test` and
   qa and production debug APK builds of `mobile/`, checked to carry no dev trust configuration.
 - **`contract`** — `cargo xtask openapi --check`, then an oasdiff breaking-change check
   against the newest `v*` tag (skipped with a notice when there is none).
 - **`docker`** — runs the operator script tests (`tests/scripts/run.sh`, Bash and PowerShell
   halves), then builds the image and runs it as separate api and worker containers against
-  Postgres and a stub issuer, probing `/health`, `/ready` and `/config.json`.
+  Postgres and a stub issuer, probing `/health`, `/ready` and `/config.json`, and builds the production variant.
 
 The server jobs run from `backend/`. CI never touches the vault and never publishes live.
 
@@ -627,6 +693,7 @@ The server jobs run from `backend/`. CI never touches the vault and never publis
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | Is this machine ready?                     | `doctor.ps1` / `./doctor.sh`                                                                                          |
 | Extract the vault                          | `vault.ps1 unpack` / `./vault.sh unpack`                                                                              |
+| Create a development vault without the password | `vault.ps1 init development -Force` / `./vault.sh init development --force`                                      |
 | Re-pack the vault after an edit            | `vault.ps1 pack` / `./vault.sh pack`                                                                                  |
 | Generate and trust the dev certificate     | `cert.ps1` / `./cert.sh`                                                                                              |
 | Start (development infrastructure)         | `compose.ps1 up` / `./compose.sh up`                                                                                  |
@@ -648,6 +715,8 @@ The server jobs run from `backend/`. CI never touches the vault and never publis
 | Refresh the sqlx offline cache             | `db.ps1 prepare`                                                                                                      |
 | Everything else                            | `<script>.ps1 help`, and [docs/scripts.md](docs/scripts.md)                                                           |
 | Run the server (API and worker)            | `cargo run` (from `backend/`)                                                                                          |
+| Run the server with the mock platforms     | `cargo dev` (from `backend/`)                                                                                          |
+| Check the web client                       | `js.ps1 check` / `./js.sh check`                                                                                      |
 | Build                                      | `cargo build` (from `backend/`)                                                                                        |
 | Quality gates                              | `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace` |
 
@@ -682,9 +751,6 @@ database, Zitadel's data included),
 then re-run `cargo xtask zitadel-bootstrap`. To confirm first, connect inside the
 container over its network address (not `127.0.0.1`, which the image trusts) with the vault
 password; it fails the same way.
-
-**`cargo run` says it could not determine which binary to run.** You are on a checkout from
-before `default-run` was set; use `cargo run --bin postit`.
 
 **Signing in through Swagger UI ends on `{"code":5,"message":"Not Found"}` at
 `/ui/v2/login/login`.** Zitadel v4 sends sign-in to a separate `zitadel-login` app that this
@@ -726,15 +792,6 @@ unix:///var/run/docker.sock`.** `bash` on a Windows `PATH` is usually WSL's, whi
 Docker socket of its own unless Docker Desktop's WSL integration is on. Use the `.ps1`
 scripts, or run the `.sh` ones from Git Bash — where they pass Windows paths (`D:/…`) to
 `docker.exe` themselves.
-
-**Upgrading a checkout from before the `postit-` rename.** The old stack's containers
-(`postit-postgres-1`, `postit-zitadel-1`, …) belong to the same `postit` project, so compose
-reports them as orphans: `compose down --remove-orphans` removes them. The old volume,
-`postit_postgres-data`, is left alone and is also a Postgres 16 data directory, which
-postgres 18 cannot open — the new stack starts on a fresh `postit_postit-pgdata` instead.
-Delete `docker/zitadel/machinekey/`, run `compose up`, re-run
-`cargo xtask zitadel-bootstrap`, and remove the old volume with
-`docker volume rm postit_postgres-data` once nothing in it is needed.
 
 **Port conflicts.** Everything in development is in 44300–44399 (Postgres on its default 5432). If one
 is taken, `docker compose` reports `port is already allocated` on `up`; `docker ps` shows the
