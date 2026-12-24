@@ -20,8 +20,9 @@ due. The trigger is the D4 batched verification run, so these join it.
 - **Why an agent cannot do it:** it needs the Zitadel passwords and a signed-in browser, and a person must
   look at the two screenshots and accept them as the visual baseline. The spec was typechecked
   (`pnpm exec tsc --noEmit -p tsconfig.node.json`) but not run by the agent.
-- **Run on 2026-12-24:** all four tests passed on the rebuilt dev stack, run by an agent with the dev password.
-  Still open: a person looks at the two screenshots and accepts them as the baseline.
+- **Resolved on 2026-12-24:** all four tests passed on the rebuilt dev stack, run by an agent with the dev
+  password. The maintainer accepted both screenshots for now, noting that the look is too basic. They are the
+  baseline, in `web/e2e/d5.spec.ts-snapshots/` (taken on Windows; Playwright keeps one set per system).
 - **Trigger:** the D4 batched verification run.
 
 ## 2. Drag by mouse and touch in Chrome and Firefox
