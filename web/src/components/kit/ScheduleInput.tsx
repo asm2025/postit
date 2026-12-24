@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { components } from '@/api/schema'
 import { Input } from '@/components/ui/input'
+import { dateIn, zoneOffsetMs } from '@/lib/zone'
 
 export type ScheduleInputWire = components['schemas']['ScheduleInput']
 
@@ -26,27 +27,6 @@ export function resolveAmbiguous(local: string, offset: string): ScheduleValue {
   return { instant: `${withSeconds(local)}${offset}` }
 }
 
-/** How far `zone` is ahead of UTC at `utcMs`, in ms; 0 for a zone the engine does not know. */
-function zoneOffsetMs(zone: string, utcMs: number): number {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }).formatToParts(new Date(utcMs))
-    const n = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
-    const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'))
-    return asUtc - Math.floor(utcMs / 1000) * 1000
-  } catch {
-    return 0
-  }
-}
-
 /**
  * The moment a value stands for, in epoch ms, or null when it is not a complete time. A wall-clock time that
  * does not exist or happens twice gets the offset in force before the change; the server says what is wrong with it.
@@ -63,22 +43,6 @@ export function scheduleInstant(value: ScheduleValue | null): number | null {
   const asUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), seconds)
   // The offset at the wall-clock time read as UTC is close enough to find the real one.
   return asUtc - zoneOffsetMs(value.zone, asUtc - zoneOffsetMs(value.zone, asUtc))
-}
-
-/** `YYYY-MM-DD` of an epoch-ms instant as the wall clock in `zone` shows it. */
-function dateIn(ms: number, zone: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: zone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(new Date(ms))
-    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
-    return `${part('year')}-${part('month')}-${part('day')}`
-  } catch {
-    return new Date(ms).toISOString().slice(0, 10)
-  }
 }
 
 /** The wall-clock text of a value, `YYYY-MM-DDTHH:MM:SS`. */
