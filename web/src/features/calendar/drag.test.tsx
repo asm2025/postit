@@ -641,6 +641,40 @@ describe.each(['ltr', 'rtl'] as const)('calendar drag (%s)', (dir) => {
     expect(await screen.findByText('2 held by the platform kept their old time.')).toBeInTheDocument()
   })
 
+  it('a move the platform refused says only that, returns the item, and the next move sends the new tag', async () => {
+    const api = backend([itemFixture()])
+    api.onPatch(() => {
+      // The server puts the old time back, under a new version.
+      api.setItems([itemFixture({ etag: '"v9"' })])
+      return HttpResponse.json({ moved: [], failed: ['d1'] })
+    })
+    const { container } = renderCalendar('/calendar')
+    await screen.findByRole('link', { name: /Spring sale starts/ })
+    layoutGrid(container)
+    const day = () =>
+      document.querySelector('[data-calendar-item="j1"]')?.closest('[data-day]')?.getAttribute('data-day')
+    const home = day()
+    const user = userEvent.setup()
+    const gets = api.calendarGets
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(forward)
+    await user.keyboard(' ')
+    expect(await screen.findByText('1 held by the platform kept their old time.')).toBeInTheDocument()
+    expect(screen.queryByText(/^Moved to /)).toBeNull()
+    await waitFor(() => {
+      expect(api.calendarGets).toBeGreaterThan(gets)
+      expect(day()).toBe(home)
+    })
+
+    api.onPatch(() => HttpResponse.json({ moved: ['d1'], failed: [] }))
+    layoutGrid(container)
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(forward)
+    await user.keyboard(' ')
+    await screen.findByText(/^Moved to /)
+    expect(api.patches[1]?.ifMatch).toBe('"v9"')
+  })
+
   it('past days are not drop targets', async () => {
     const api = backend([itemFixture({ scheduled_at: '2026-12-20T05:00:00Z' })])
     const { container } = renderCalendar('/calendar')

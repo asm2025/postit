@@ -157,10 +157,12 @@ export function mockPostsServer(
           id: 'j1',
           post_id: String(params.id),
           post_version: post?.version ?? 1,
-          scheduled_at: '2036-06-01T09:30:00Z',
+          // A job to publish now is due at the moment it was made.
+          scheduled_at: body.at ? '2036-06-01T09:30:00Z' : '2030-01-01T00:00:00Z',
           native_schedule: body.native_schedule === true,
           dry_run: dry,
-          status: body.at ? 'scheduled' : dry ? 'published' : 'publishing',
+          // A platform that holds the post takes the upload at once, so the job starts out publishing.
+          status: body.at && body.native_schedule !== true ? 'scheduled' : dry ? 'published' : 'publishing',
           version: 1,
           created_at: '2030-01-01T00:00:00Z',
           text_head: '',

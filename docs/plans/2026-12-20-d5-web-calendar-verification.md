@@ -89,3 +89,9 @@ due. The trigger is the D4 batched verification run, so these join it.
   the refused move, the job's due time and its place on the calendar are February 10 although the platform
   publishes it on January 7. Still open: the repeat on a real platform with native scheduling, once one is
   connected.
+- **Both findings fixed 2026-12-24, checked on Mock in Chromium on the rebuilt image:**
+  - After scheduling with the hold switch on, the composer says "Scheduled for Dec 29, 2026, 8:00 PM."
+  - When every platform refuses the new time, the job gets its old time back. **Move to…** February 10 showed only "1
+    held by the platform kept their old time."; the post stayed on December 29 on the calendar, and the due time and
+    the delivery both still said December 29. A drag to December 31 right after it moved all three. When only some
+    deliveries move, the job keeps the new time, as before.

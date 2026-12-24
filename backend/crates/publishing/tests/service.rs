@@ -611,6 +611,121 @@ async fn reschedule_moves_pending_and_native_uploads(pool: PgPool) {
     assert_eq!(audits(&pool, "publish_job_rescheduled").await, 1);
 }
 
+/// The job's time as stored.
+async fn scheduled_at(pool: &PgPool, job: PublishJobId) -> DateTime<Utc> {
+    sqlx::query_scalar("SELECT scheduled_at FROM publish_jobs WHERE id = $1")
+        .bind(job.as_uuid())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The details of every reschedule audited, oldest first.
+async fn reschedule_audits(pool: &PgPool) -> Vec<Value> {
+    sqlx::query_scalar(
+        "SELECT details FROM audit_events WHERE kind = 'publish_job_rescheduled' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn reschedule_refused_by_every_platform_restores_the_time(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let post = new_post(&pool, fx.env.owner, "hello").await;
+    let at = micros(Utc::now() + chrono::Duration::hours(1));
+    let created = publish(
+        &fx,
+        &fx.env.scope,
+        post,
+        PublishInput {
+            at: Some(at),
+            native_schedule: true,
+            ..live(&[fx.account], PostVersion(1))
+        },
+    )
+    .await
+    .unwrap();
+    let native = created.deliveries[0];
+    run(&fx.service, native).await;
+
+    // The mock platform takes times up to 30 days ahead.
+    let too_far = micros(at + chrono::Duration::days(40));
+    let before = job_version(&pool, created.job).await;
+    let refused = fx
+        .service
+        .reschedule(&fx.env.scope, created.job, too_far, before, ctx())
+        .await
+        .unwrap();
+
+    assert_eq!(refused.moved, [] as [postit_core::DeliveryId; 0]);
+    assert_eq!(refused.failed, vec![native.delivery]);
+    assert_eq!(scheduled_at(&pool, created.job).await, at);
+    assert_eq!(remote_publish_at(&pool, native.delivery).await, Some(at));
+    assert_eq!(job_status(&pool, created.job).await, JobStatus::Scheduled);
+    let current = job_version(&pool, created.job).await;
+    assert!(current > before, "the tag changes with the restore");
+    let details = reschedule_audits(&pool).await;
+    assert_eq!(details.len(), 2);
+    assert_eq!(details[1]["restored"], json!(true));
+    assert_eq!(details[1]["refused"], json!(1));
+
+    // The new version moves the job again.
+    let later = micros(at + chrono::Duration::hours(2));
+    let moved = fx
+        .service
+        .reschedule(&fx.env.scope, created.job, later, current, ctx())
+        .await
+        .unwrap();
+    assert_eq!(moved.moved, vec![native.delivery]);
+    assert_eq!(scheduled_at(&pool, created.job).await, later);
+    assert_eq!(remote_publish_at(&pool, native.delivery).await, Some(later));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn reschedule_refused_by_one_platform_keeps_the_new_time(pool: PgPool) {
+    let (fx, other, _) = with_mock2(&pool).await;
+    let post = new_post(&pool, fx.env.owner, "hello").await;
+    let at = micros(Utc::now() + chrono::Duration::hours(1));
+    let created = publish(
+        &fx,
+        &fx.env.scope,
+        post,
+        PublishInput {
+            at: Some(at),
+            native_schedule: true,
+            ..live(&[fx.account, other], PostVersion(1))
+        },
+    )
+    .await
+    .unwrap();
+    let find = |native: bool| {
+        created
+            .deliveries
+            .iter()
+            .copied()
+            .find(|d| (d.run_at < at) == native)
+            .unwrap()
+    };
+    let (native, pending) = (find(true), find(false));
+    run(&fx.service, native).await;
+
+    let too_far = micros(at + chrono::Duration::days(40));
+    let current = job_version(&pool, created.job).await;
+    let outcome = fx
+        .service
+        .reschedule(&fx.env.scope, created.job, too_far, current, ctx())
+        .await
+        .unwrap();
+
+    assert_eq!(outcome.moved, vec![pending.delivery]);
+    assert_eq!(outcome.failed, vec![native.delivery]);
+    assert_eq!(scheduled_at(&pool, created.job).await, too_far);
+    assert_eq!(remote_publish_at(&pool, native.delivery).await, Some(at));
+    assert_eq!(reschedule_audits(&pool).await.len(), 1);
+}
+
 #[sqlx::test(migrations = "../data/migrations")]
 async fn reschedule_refused_while_in_flight(pool: PgPool) {
     let fx = fixture(&pool).await;

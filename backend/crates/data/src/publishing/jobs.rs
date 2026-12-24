@@ -760,6 +760,43 @@ impl JobRepo {
         })
     }
 
+    /// Puts `scheduled_at` back after a reschedule that moved nothing, only while the job is
+    /// still at `version`, the one that reschedule wrote. `false`, changing nothing, when
+    /// another write landed since. Bumps the version like every job write.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::NotFound`] when the job is missing or none of its deliveries are in the
+    /// limit, and [`DataError::AccountNotInScope`] when only some are.
+    pub async fn restore_schedule(
+        conn: &mut PgConnection,
+        scope: &OwnerScope,
+        id: PublishJobId,
+        version: i64,
+        scheduled_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DataError> {
+        scope.require(Capability::Publish)?;
+        lock_visible_job(conn, scope, id).await?;
+        let restored = sqlx::query!(
+            "UPDATE publish_jobs SET scheduled_at = $3, updated_at = $4, updated_by = $5
+             WHERE id = $1 AND version::bigint = $2",
+            id.as_uuid(),
+            version,
+            scheduled_at,
+            now,
+            scope.actor.as_uuid(),
+        )
+        .execute(&mut *conn)
+        .await?
+        .rows_affected()
+            == 1;
+        if restored {
+            touch_job(conn, id, now).await?;
+        }
+        Ok(restored)
+    }
+
     /// The content the job froze. A system read for the worker, which holds no scope.
     ///
     /// # Errors

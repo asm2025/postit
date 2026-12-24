@@ -335,6 +335,41 @@ async fn reschedule_hands_native_uploads_to_the_agent(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn restore_schedule_only_at_the_version_the_caller_wrote(pool: PgPool) {
+    let f = fixture(&pool, 1, 1).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let old = JobRepo::get(&mut conn, &f.who.owner, f.job)
+        .await
+        .unwrap()
+        .scheduled_at;
+    let when = later();
+    JobRepo::reschedule_pending(&mut conn, &f.who.owner, f.job, when, Utc::now())
+        .await
+        .unwrap();
+    let written = JobRepo::get(&mut conn, &f.who.owner, f.job)
+        .await
+        .unwrap()
+        .version;
+
+    // Another write landed since: it stays.
+    let restored =
+        JobRepo::restore_schedule(&mut conn, &f.who.owner, f.job, written - 1, old, Utc::now())
+            .await
+            .unwrap();
+    assert!(!restored);
+    let job = JobRepo::get(&mut conn, &f.who.owner, f.job).await.unwrap();
+    assert_eq!((job.scheduled_at, job.version), (when, written));
+
+    let restored =
+        JobRepo::restore_schedule(&mut conn, &f.who.owner, f.job, written, old, Utc::now())
+            .await
+            .unwrap();
+    assert!(restored);
+    let job = JobRepo::get(&mut conn, &f.who.owner, f.job).await.unwrap();
+    assert_eq!((job.scheduled_at, job.version), (old, written + 1));
+}
+
+#[sqlx::test]
 async fn resolve_dead_letter_to_published(pool: PgPool) {
     let f = fixture(&pool, 1, 1).await;
     let id = f.deliveries[0].delivery;

@@ -177,6 +177,8 @@ export function CalendarPage() {
         t('calendar:moved', { day: dayLabel(target, localeTag) }),
         ...(result.held > 0 ? [t('queue:reschedule.held', { count: result.held })] : []),
       )
+    } else if (result.kind === 'held') {
+      addLines(post, t('queue:reschedule.held', { count: result.held }))
     } else if (result.kind === 'started') {
       addLines(post, t('calendar:started'))
     } else if (result.kind === 'changed') {

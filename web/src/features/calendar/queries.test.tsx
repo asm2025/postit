@@ -456,6 +456,16 @@ describe('calendar queries', () => {
     expect(result).toEqual({ kind: 'moved', held: 2 })
   })
 
+  it('a move every platform refused is held, not moved', async () => {
+    const item = itemFixture()
+    calendarApi([item])
+    patchApi(() => HttpResponse.json({ moved: [], failed: ['d1'] }))
+    const { handle } = setup([R1])
+    await loaded(handle)
+    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    expect(result).toEqual({ kind: 'held', held: 1 })
+  })
+
   it('ignores unknown kinds', async () => {
     const item = itemFixture()
     const occurrence = { ...itemFixture({ job_id: 'o1' }), kind: 'occurrence' } as unknown as CalendarItem

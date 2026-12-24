@@ -272,7 +272,8 @@ impl PublishingService {
     /// `pending` deliveries get the new time and the next generation, and are enqueued again;
     /// then each natively scheduled upload is moved through its agent, one at a time. An upload
     /// the agent does not move, or one that changed meanwhile, is listed in `failed`; the
-    /// others keep their new time.
+    /// others keep their new time. When nothing moved at all, the job gets its old time back,
+    /// unless another write changed it meanwhile.
     ///
     /// # Errors
     ///
@@ -349,7 +350,52 @@ impl PublishingService {
                 outcome.failed.push(delivery.id);
             }
         }
+        if outcome.moved.is_empty() && !outcome.failed.is_empty() {
+            self.restore_schedule(scope, &current, after, outcome.failed.len(), audit)
+                .await?;
+        }
         Ok(outcome)
+    }
+
+    /// Puts `job`, as read before a reschedule that every platform refused, back at its old
+    /// time, while it is still at the `written` version. The reschedule is already audited, so
+    /// the restore adds its own event, marked `restored`, with how many uploads were `refused`.
+    async fn restore_schedule(
+        &self,
+        scope: &OwnerScope,
+        job: &PublishJob,
+        written: i64,
+        refused: usize,
+        audit: AuditContext,
+    ) -> Result<(), PublishingError> {
+        let deps = &self.deps;
+        let mut tx = deps.pool.begin().await?;
+        let restored = JobRepo::restore_schedule(
+            &mut tx,
+            scope,
+            job.id,
+            written,
+            job.scheduled_at,
+            deps.clock.now(),
+        )
+        .await?;
+        if !restored {
+            return Ok(());
+        }
+        self.audit(
+            &mut tx,
+            AuditEventKind::PublishJobRescheduled,
+            scope,
+            audit,
+            &[
+                ("job_id", json!(job.id.to_string())),
+                ("restored", json!(true)),
+                ("refused", json!(refused)),
+            ],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Cancels every delivery of `job` that has not ended (see [`CancelReport`]); the whole

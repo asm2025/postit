@@ -206,6 +206,25 @@ describe('PublishDialog', () => {
     expect(await screen.findByText(/Scheduled for/)).toBeInTheDocument()
   })
 
+  it('a post the platform holds until its time says when it goes out, not that it is going out now', async () => {
+    const { s, user } = setup({ timezone: 'Europe/Paris' })
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('radio', { name: 'Later' }))
+    await user.type(within(dialog).getByLabelText('Date'), '2036-06-01')
+    await user.type(within(dialog).getByLabelText('Time'), '09:30')
+    await user.click(await within(dialog).findByRole('switch', { name: /hold/i }))
+    await ready(dialog)
+    await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Schedule it' })).toBeEnabled()
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Schedule it' }))
+
+    expect(await screen.findByText(/Scheduled for/)).toBeInTheDocument()
+    expect(screen.queryByText(/Publishing now/)).toBeNull()
+    expect(s.calls.publishes[0]?.body).toMatchObject({ native_schedule: true })
+  })
+
   it('an ambiguous time asks for the offset and resends an instant', async () => {
     const { s, user } = setup({
       timezone: 'Europe/Paris',

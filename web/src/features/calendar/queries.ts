@@ -20,6 +20,8 @@ export function calendarKey(key: WsKey, from: string, to: string) {
 /** What a move did, as the calendar shows it: it never throws to the caller. */
 export type MoveResult =
   | { kind: 'moved'; held: number }
+  /** Nothing moved: every platform holding the post refused, and the server kept the old time. */
+  | { kind: 'held'; held: number }
   | { kind: 'started' }
   | { kind: 'changed' }
   | { kind: 'pickTime'; violations: Violation[] }
@@ -97,7 +99,8 @@ export function useMoveCalendarItem() {
             body: { at },
           }),
         )
-        return { kind: 'moved', held: outcome.failed.length }
+        const held = outcome.failed.length
+        return { kind: outcome.moved.length === 0 && held > 0 ? 'held' : 'moved', held }
       } catch (e) {
         if (e instanceof ApiError) {
           const violations = e.violations as Violation[]

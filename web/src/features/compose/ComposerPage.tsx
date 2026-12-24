@@ -58,6 +58,16 @@ function SaveProblem({ error, postId }: { error: unknown; postId: string | null 
   return <ErrorText error={messageFor(error)} />
 }
 
+/** A "publish now" job is due when it was made; the slack covers the server and database clocks differing a little. */
+const DUE_NOW_SLACK_MS = 60_000
+
+/**
+ * Whether the job goes out later. The status alone cannot say: a platform that holds the post until its time takes
+ * the upload at once, so such a job starts out `publishing`. Both times are the server's, never this device's.
+ */
+const isForLater = (job: PublishJob) =>
+  job.status === 'scheduled' || Date.parse(job.scheduled_at) - Date.parse(job.created_at) > DUE_NOW_SLACK_MS
+
 function Composer() {
   const { t } = useTranslation(['compose', 'common', 'publish'])
   const navigate = useNavigate()
@@ -246,7 +256,7 @@ function Composer() {
         <p role="status" className="rounded-xl border border-line bg-raised px-4 py-2 text-sm">
           {notice.dry_run
             ? t('publish:outcome.dry')
-            : notice.status === 'scheduled'
+            : isForLater(notice)
               ? t('publish:outcome.scheduled', {
                   time: zone
                     ? date(notice.scheduled_at, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone })
