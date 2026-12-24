@@ -6,7 +6,7 @@
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use http_body_util::BodyExt as _;
-use postit_api::testkit::{ADMIN_SUB, TEST_EMAIL_SIGNING_KEY, TestApp};
+use postit_api::testkit::{ADMIN_SUB, TEST_EMAIL_HASH_KEY, TestApp};
 use postit_core::UserId;
 use postit_data::OwnerScope;
 use postit_data::contacts::{SuppressionReason, SuppressionRepo};
@@ -105,7 +105,7 @@ async fn contacts_leak(pool: PgPool) {
     SuppressionRepo::add(
         &mut conn,
         &OwnerScope::own(owner_id),
-        TEST_EMAIL_SIGNING_KEY,
+        TEST_EMAIL_HASH_KEY,
         "secret.ada@example.com",
         SuppressionReason::Bounced,
     )

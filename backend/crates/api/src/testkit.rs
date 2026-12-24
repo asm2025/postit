@@ -45,8 +45,11 @@ struct PushOptions {
     allow_private: bool,
 }
 
-/// The `email.signing_key` the test app's contact service hashes addresses with.
+/// The `email.signing_key` the test app signs email links with.
 pub const TEST_EMAIL_SIGNING_KEY: &[u8] = b"test-email-signing-key-0123456789abcdef";
+
+/// The `email.hash_key` the test app's contact service and email links hash addresses with.
+pub const TEST_EMAIL_HASH_KEY: &[u8] = b"test-email-hash-key-0123456789abcdef012";
 
 /// The base the test app's signed email links are built under.
 pub const TEST_EMAIL_LINK_BASE: &str = "https://api.postit.test/";
@@ -123,7 +126,7 @@ fn contact_service(
             clock: Arc::clone(clock),
             ids: Arc::clone(ids),
             queue: jobs.clone(),
-            signing_key: secrecy::SecretSlice::from(TEST_EMAIL_SIGNING_KEY.to_vec()),
+            hash_key: secrecy::SecretSlice::from(TEST_EMAIL_HASH_KEY.to_vec()),
             settings: postit_config::ContactsSettings {
                 csv_max_bytes: u64::try_from(settings.contacts_csv_max_bytes).unwrap_or(u64::MAX),
                 csv_max_rows: 200_000,
@@ -417,7 +420,12 @@ impl TestApp {
             email_links: url::Url::parse(TEST_EMAIL_LINK_BASE)
                 .ok()
                 .and_then(|base| {
-                    crate::email_links::EmailLinks::new(TEST_EMAIL_SIGNING_KEY, base).ok()
+                    crate::email_links::EmailLinks::new(
+                        TEST_EMAIL_SIGNING_KEY,
+                        TEST_EMAIL_HASH_KEY,
+                        base,
+                    )
+                    .ok()
                 })
                 .unwrap_or_else(|| unreachable!("the test link base is an https URL")),
             #[cfg(feature = "ai")]

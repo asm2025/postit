@@ -45,7 +45,11 @@ storage_root = "../.data/media"
 signing_key = "insecure-dev-only-media-signing-key"
 
 [email]
+# email.signing_key signs unsubscribe, tracking and image links; it may be rotated, at the cost
+# of links in mail already sent. email.hash_key keys every stored address hash and never changes
+# for the life of the database.
 signing_key = "insecure-dev-only-email-signing-key"
+hash_key = "insecure-dev-only-email-hash-key-01"
 # Papercut on localhost, without TLS.
 allow_private_hosts = true
 

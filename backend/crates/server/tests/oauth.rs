@@ -61,6 +61,7 @@ storage_root = '{media}'
 signing_key = "oauth-media-signing-key-0123456789"
 [email]
 signing_key = "oauth-email-signing-key-0123456789"
+hash_key = "oauth-email-hash-key-0123456789abcdef"
 [platforms.{OAUTH}]
 client_id = "{CLIENT_ID}"
 client_secret = "{CLIENT_SECRET}"

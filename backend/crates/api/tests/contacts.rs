@@ -6,7 +6,7 @@ use std::time::Duration;
 use axum::body::{Body, Bytes};
 use axum::http::{Method, Request, StatusCode, header};
 use futures::StreamExt as _;
-use postit_api::testkit::{ADMIN_SUB, TEST_EMAIL_SIGNING_KEY, TestApp, TestResponse};
+use postit_api::testkit::{ADMIN_SUB, TEST_EMAIL_HASH_KEY, TestApp, TestResponse};
 use postit_core::{ContactImportId, ContactImportRejectionCode, UserId};
 use postit_data::contacts::{
     ContactImportRepo, ImportRejection, SuppressionReason, SuppressionRepo,
@@ -176,7 +176,7 @@ async fn suppress(pool: &PgPool, owner: UserId, email: &str, reason: Suppression
     SuppressionRepo::add(
         &mut conn,
         &OwnerScope::own(owner),
-        TEST_EMAIL_SIGNING_KEY,
+        TEST_EMAIL_HASH_KEY,
         email,
         reason,
     )

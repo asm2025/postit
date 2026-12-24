@@ -7,7 +7,10 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use postit_api::testkit::{TEST_EMAIL_SIGNING_KEY, TestApp, TestResponse};
+use postit_api::email_links::EmailLinks;
+use postit_api::testkit::{
+    TEST_EMAIL_HASH_KEY, TEST_EMAIL_LINK_BASE, TEST_EMAIL_SIGNING_KEY, TestApp, TestResponse,
+};
 use postit_contacts::NewContactInput;
 use postit_core::{
     DirectRecipient, DirectSendId, EmailLanguage, LinkSignerSource as _, TEST_SEND_ID, UserId,
@@ -74,7 +77,7 @@ async fn seed_send(pool: &PgPool, owner: UserId) -> DirectSendId {
     .bind(id)
     .bind(owner.as_uuid())
     .bind(Uuid::now_v7())
-    .bind(email_hash(TEST_EMAIL_SIGNING_KEY, ADDRESS).to_vec())
+    .bind(email_hash(TEST_EMAIL_HASH_KEY, ADDRESS).to_vec())
     .execute(&mut *conn)
     .await
     .unwrap();
@@ -161,7 +164,7 @@ fn header_str<'a>(res: &'a TestResponse, name: &str) -> &'a str {
 async fn suppression(pool: &PgPool, owner: UserId) -> Option<String> {
     sqlx::query_scalar("SELECT reason FROM suppressions WHERE owner_id = $1 AND email_hash = $2")
         .bind(owner.as_uuid())
-        .bind(email_hash(TEST_EMAIL_SIGNING_KEY, ADDRESS).to_vec())
+        .bind(email_hash(TEST_EMAIL_HASH_KEY, ADDRESS).to_vec())
         .fetch_optional(pool)
         .await
         .unwrap()
@@ -206,6 +209,40 @@ async fn get_changes_nothing(pool: PgPool) {
     assert_eq!(suppression(&pool, owner).await, None);
     assert_eq!(contact_status(&pool, contact).await, "subscribed");
     assert_eq!(events(&pool, send, "unsubscribed").await, 0);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn unsubscribe_survives_a_new_signing_key(pool: PgPool) {
+    let mut app = TestApp::start(pool.clone()).await;
+    let owner = owner(&pool).await;
+    let contact = add_contact(&app, owner).await;
+    let send = seed_send(&pool, owner).await;
+    let links = EmailLinks::new(
+        b"rebuilt-email-signing-key-0123456789",
+        TEST_EMAIL_HASH_KEY,
+        Url::parse(TEST_EMAIL_LINK_BASE).unwrap(),
+    )
+    .unwrap();
+    // The server restarted with the new signing key and the same hash key.
+    app.state.email_links = links.clone();
+    app.router = postit_api::api_router(app.state.clone());
+    let path = local(
+        &links
+            .for_owner(owner)
+            .unsubscribe_url(&recipient(send), EmailLanguage::EnUs),
+    );
+    let res = post(&app, &path).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(contact_status(&pool, contact).await, "unsubscribed");
+    let suppressions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM suppressions WHERE owner_id = $1 AND email_hash = $2",
+    )
+    .bind(owner.as_uuid())
+    .bind(email_hash(TEST_EMAIL_HASH_KEY, ADDRESS).to_vec())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(suppressions, 1);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

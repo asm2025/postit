@@ -35,6 +35,7 @@ const SECRET_KEYS: &[&str] = &[
     "password",
     "pseudonym_key",
     "signing_key",
+    "hash_key",
     "vapid_private_key",
 ];
 

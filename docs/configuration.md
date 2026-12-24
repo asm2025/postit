@@ -81,6 +81,7 @@ The `qa` and `production` environments refuse to start unless all of the followi
 | At least one vault master key is set, and it is not a development key. | `POSTIT__VAULT__KEYS__1` |
 | The media signing key is set, and it is not a development key. | `POSTIT__MEDIA__SIGNING_KEY` |
 | The email signing key is set, and it is not a development key. | `POSTIT__EMAIL__SIGNING_KEY` |
+| The email hash key is set, at least 32 bytes, not a development key, and different from the media signing key, email signing key, and audit pseudonym key. | `POSTIT__EMAIL__HASH_KEY` |
 | When push is enabled, the VAPID private key and a `mailto:` or `https://` subject are set. This applies in every environment. Push is off by default in qa and production until the G1 checklist generates their keys. | `POSTIT__PUSH__ENABLED`, `POSTIT__PUSH__VAPID_PRIVATE_KEY`, `POSTIT__PUSH__VAPID_SUBJECT` |
 
 Production has one further rule that depends on the database. At startup it must find at least one active admin, or else a bootstrap rule that will create one: `POSTIT__AUTH__BOOTSTRAP__ADMIN_EMAIL` or `POSTIT__AUTH__BOOTSTRAP__ADMIN_SUBJECT`, never both. Without either, production refuses to start.
@@ -353,7 +354,8 @@ The contact CSV import (`POST /contacts/import`). The request reads the file as 
 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
-| `POSTIT__EMAIL__SIGNING_KEY` | required outside development | yes | HMAC key signing unsubscribe, tracking and image links, and keying the stored address hashes: never change it on a database that holds contacts (see [deployment](deployment.md#vault-keys-backup-and-rotation)). At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
+| `POSTIT__EMAIL__SIGNING_KEY` | required outside development | yes | HMAC key signing unsubscribe, tracking and image links. May be rotated; links in mail already sent then stop working. At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY`, `POSTIT__EMAIL__HASH_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
+| `POSTIT__EMAIL__HASH_KEY` | required outside development | yes | HMAC key keying every stored address hash; never change it on a database that holds contacts (see [deployment](deployment.md#vault-keys-backup-and-rotation)). At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY`, `POSTIT__EMAIL__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
 | `POSTIT__EMAIL__BATCH_SIZE` | `50` | no | Recipients per send batch. |
 | `POSTIT__EMAIL__IMAGE_URL_TTL` | `365days` | no | How long a signed email image URL stays valid. An image a campaign embeds cannot be deleted (`media_in_use`) until this long after the last batch that mailed it, so images keep loading when recipients open mail late. |
 | `POSTIT__EMAIL__TRACKING_BASE_URL` | unset | no | Externally visible base URL for tracking and unsubscribe links; unset uses `POSTIT__SERVER__PUBLIC_URL`. Must be `http` or `https` (the server refuses to start otherwise); its query and fragment are dropped. |

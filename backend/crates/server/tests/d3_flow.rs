@@ -67,6 +67,7 @@ storage_root = '{media}'
 signing_key = "d3-media-signing-key-0123456789abc"
 [email]
 signing_key = "d3-email-signing-key-0123456789abc"
+hash_key = "d3-email-hash-key-0123456789abcdef"
 allow_private_hosts = true
 command_timeout = "5s"
 [ai]

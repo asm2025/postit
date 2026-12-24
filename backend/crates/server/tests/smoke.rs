@@ -72,6 +72,7 @@ signing_key = "smoke-media-signing-key-0123456789"
 
 [email]
 signing_key = "smoke-email-signing-key-0123456789"
+hash_key = "smoke-email-hash-key-0123456789abcdef"
 {extra}
 "#,
         issuer = issuer_url.trim_end_matches('/'),

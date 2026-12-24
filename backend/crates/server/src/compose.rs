@@ -87,25 +87,36 @@ pub fn refuse_mock_in_production(environment: Environment) -> anyhow::Result<()>
     Ok(())
 }
 
-/// The signer of unsubscribe and tracking links, keyed by `email.signing_key` and rooted at
-/// `email.tracking_base_url` (or `server.public_url`).
+/// The signer of unsubscribe and tracking links, signed by `email.signing_key`, hashing
+/// addresses under `email.hash_key`, and rooted at `email.tracking_base_url` (or
+/// `server.public_url`).
 ///
 /// # Errors
 ///
-/// Fails naming `email.signing_key` when it is unset, and naming the base URL when it is not
-/// `http` or `https`.
+/// Fails naming `email.signing_key` or `email.hash_key` when unset, and naming the base URL
+/// when it is not `http` or `https`.
 pub fn email_links(settings: &Settings) -> anyhow::Result<postit_api::email_links::EmailLinks> {
-    let key = settings
+    let signing_key = settings
         .email
         .signing_key
         .as_ref()
         .context("email.signing_key is required (set POSTIT__EMAIL__SIGNING_KEY)")?;
+    let hash_key = settings
+        .email
+        .hash_key
+        .as_ref()
+        .context("email.hash_key is required (set POSTIT__EMAIL__HASH_KEY)")?;
     let base = settings
         .email
         .tracking_base_url
         .clone()
         .unwrap_or_else(|| settings.server.public_url.clone());
-    postit_api::email_links::EmailLinks::new(key.expose().as_bytes(), base).context(
+    postit_api::email_links::EmailLinks::new(
+        signing_key.expose().as_bytes(),
+        hash_key.expose().as_bytes(),
+        base,
+    )
+    .context(
         "email.tracking_base_url (or server.public_url when it is unset) must be an http or \
          https URL",
     )
@@ -662,11 +673,11 @@ pub struct PublishingParts<'a> {
 }
 
 /// The contact service, built once and shared by the API and worker roles. Address hashes use
-/// `email.signing_key`.
+/// `email.hash_key`.
 ///
 /// # Errors
 ///
-/// Fails naming `email.signing_key` when it is unset.
+/// Fails naming `email.hash_key` when it is unset.
 pub fn contacts(
     settings: &Settings,
     pool: &PgPool,
@@ -676,16 +687,16 @@ pub fn contacts(
 ) -> anyhow::Result<postit_contacts::ContactService> {
     let key = settings
         .email
-        .signing_key
+        .hash_key
         .as_ref()
-        .context("email.signing_key is required (set POSTIT__EMAIL__SIGNING_KEY)")?;
+        .context("email.hash_key is required (set POSTIT__EMAIL__HASH_KEY)")?;
     Ok(postit_contacts::ContactService::new(
         postit_contacts::ContactsDeps {
             pool: pool.clone(),
             clock: Arc::clone(clock),
             ids: Arc::clone(ids),
             queue: jobs.clone(),
-            signing_key: secrecy::SecretSlice::from(key.expose().as_bytes().to_vec()),
+            hash_key: secrecy::SecretSlice::from(key.expose().as_bytes().to_vec()),
             settings: settings.contacts.clone(),
         },
     ))

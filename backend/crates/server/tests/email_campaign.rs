@@ -18,8 +18,8 @@ mod campaign;
 use campaign::*;
 use chrono::{DateTime, Duration, Utc};
 use postit_agent_email::testkit::{Received, Script};
-use postit_config::Environment;
-use postit_contacts::{ContactPatch, SettableStatus};
+use postit_config::{Environment, RedactedSecret};
+use postit_contacts::{ColumnMap, ContactImportJob, ContactPatch, ImportOptions, SettableStatus};
 use postit_data::contacts::{SuppressionReason, SuppressionRepo};
 use postit_http::testkit::leak::find_leak;
 use postit_publishing::DirectSendBatch;
@@ -103,7 +103,7 @@ async fn suppressed_contact_is_skipped(pool: PgPool) {
         SuppressionRepo::add(
             &mut conn,
             &fx.scope,
-            &fx.signing_key(),
+            &fx.hash_key(),
             "ben@reader.example",
             SuppressionReason::Manual,
         )
@@ -192,6 +192,72 @@ async fn unsubscribe_link_from_the_sent_mail_works(pool: PgPool) {
     fx.drain(second).await;
     assert_eq!(fx.counts(second).await["audience"], json!(0));
     assert_eq!(fx.sink.received().len(), 1, "nothing more was sent");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn import_keeps_an_unsubscribe_after_a_new_signing_key(pool: PgPool) {
+    let fx = fixture(&pool, Options::default()).await;
+    let ana = fx.contact("ana@reader.example", Some("Ana")).await;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        SuppressionRepo::add(
+            &mut conn,
+            &fx.scope,
+            &fx.hash_key(),
+            "ana@reader.example",
+            SuppressionReason::Unsubscribed,
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(fx.contact_status(ana).await, "unsubscribed");
+    fx.contacts.delete(&fx.scope, ana).await.unwrap();
+
+    let mut settings = fx.settings.clone();
+    settings.email.signing_key = Some(RedactedSecret::from(
+        "rotated-email-signing-key-0123456789".to_owned(),
+    ));
+    let ids = postit_server::compose::system_ids();
+    let clock = postit_server::compose::system_clock();
+    let contacts =
+        postit_server::compose::contacts(&settings, &pool, &ids, &clock, &fx.jobs).unwrap();
+    let options = ImportOptions {
+        attest_consent: true,
+        list_id: None,
+        columns: ColumnMap {
+            email: "email".to_owned(),
+            consent_source: "consent".to_owned(),
+            consent_at: None,
+            first_name: None,
+            last_name: None,
+            tags: None,
+            locale: None,
+            fields: Default::default(),
+        },
+    };
+    let started = contacts
+        .start_import(
+            &fx.scope,
+            options,
+            b"email,consent\nana@reader.example,signup form\n".as_slice(),
+        )
+        .await
+        .unwrap();
+    contacts
+        .run_import(ContactImportJob {
+            import: started.id.as_uuid(),
+            owner: fx.owner.as_uuid(),
+        })
+        .await
+        .unwrap();
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM contacts WHERE owner_id = $1 AND email = $2")
+            .bind(fx.owner.as_uuid())
+            .bind("ana@reader.example")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(status, "unsubscribed");
 }
 
 /// The sink refuses: an unknown mailbox (bounce), a full mailbox (soft, every try), and a

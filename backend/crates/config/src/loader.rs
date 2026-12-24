@@ -1426,6 +1426,7 @@ admin_subject = \"sub-1\"
                 ("POSTIT__VAULT__KEYS__1", KEY_A),
                 ("POSTIT__MEDIA__SIGNING_KEY", KEY_B),
                 ("POSTIT__EMAIL__SIGNING_KEY", KEY_C),
+                ("POSTIT__EMAIL__HASH_KEY", KEY_D),
             ]
             .map(|(k, v)| (k.to_string(), v.to_string())),
         );
@@ -1457,6 +1458,7 @@ admin_subject = \"sub-1\"
     const KEY_A: &str = "0123456789abcdef0123456789abcdef";
     const KEY_B: &str = "fedcba9876543210fedcba9876543210";
     const KEY_C: &str = "abcdef0123456789abcdef0123456789";
+    const KEY_D: &str = "11112222333344445555666677778888";
 
     fn vault_err(vars: &[(&str, &str)]) -> String {
         match env_load(vars) {
@@ -1474,6 +1476,7 @@ admin_subject = \"sub-1\"
             ("POSTIT__VAULT__KEYS__1", KEY_A),
             ("POSTIT__MEDIA__SIGNING_KEY", KEY_B),
             ("POSTIT__EMAIL__SIGNING_KEY", KEY_C),
+            ("POSTIT__EMAIL__HASH_KEY", KEY_D),
         ]
         .iter()
         .filter(|(k, _)| !drop.contains(k))
@@ -1590,6 +1593,7 @@ admin_subject = \"sub-1\"
         for (var, name) in [
             ("POSTIT__MEDIA__SIGNING_KEY", "media.signing_key"),
             ("POSTIT__EMAIL__SIGNING_KEY", "email.signing_key"),
+            ("POSTIT__EMAIL__HASH_KEY", "email.hash_key"),
         ] {
             let msg = vault_err(&[(var, short)]);
             assert!(msg.contains(var) && msg.contains(name), "{var}: {msg}");
@@ -1607,6 +1611,7 @@ admin_subject = \"sub-1\"
             ("POSTIT__VAULT__KEYS__1", "vault.keys.1"),
             ("POSTIT__MEDIA__SIGNING_KEY", "media.signing_key"),
             ("POSTIT__EMAIL__SIGNING_KEY", "email.signing_key"),
+            ("POSTIT__EMAIL__HASH_KEY", "email.hash_key"),
         ] {
             let msg = qa_err(&[var], &[]);
             assert!(msg.contains(name) && msg.contains(var), "{var}: {msg}");
@@ -1619,6 +1624,7 @@ admin_subject = \"sub-1\"
         assert!(settings.vault.keys.is_empty());
         assert!(settings.media.signing_key.is_none());
         assert!(settings.email.signing_key.is_none());
+        assert!(settings.email.hash_key.is_none());
     }
 
     #[test]
@@ -1633,6 +1639,92 @@ admin_subject = \"sub-1\"
     fn signing_keys_must_differ() {
         assert!(qa_load(&[], &[("POSTIT__EMAIL__SIGNING_KEY", KEY_B)]).is_err());
         assert!(qa_load(&[], &[("POSTIT__AUDIT__PSEUDONYM_KEY", KEY_B)]).is_err());
+    }
+
+    #[test]
+    fn email_hash_key_required_outside_development() {
+        let msg = qa_err(&["POSTIT__EMAIL__HASH_KEY"], &[]);
+        assert!(
+            msg.contains("email.hash_key") && msg.contains("POSTIT__EMAIL__HASH_KEY"),
+            "{msg}"
+        );
+        assert!(qa_load(&[], &[]).is_ok());
+    }
+
+    #[test]
+    fn email_hash_key_too_short_rejected() {
+        let short = "0123456789abcdef0123456789abcde";
+        assert_eq!(short.len(), 31);
+        let msg = qa_err(&[], &[("POSTIT__EMAIL__HASH_KEY", short)]);
+        assert!(
+            msg.contains("email.hash_key") && msg.contains("POSTIT__EMAIL__HASH_KEY"),
+            "{msg}"
+        );
+        assert!(msg.contains("32"), "{msg}");
+        assert!(!msg.contains(short), "{msg}");
+    }
+
+    #[test]
+    fn email_hash_key_refuses_the_development_value() {
+        let dev = "insecure-dev-only-email-hash-key-01";
+        assert!(DEVELOPMENT_KEYS.contains(&dev));
+        let msg = qa_err(&[], &[("POSTIT__EMAIL__HASH_KEY", dev)]);
+        assert!(msg.contains("email.hash_key"), "{msg}");
+        assert!(msg.contains("development key"), "{msg}");
+        assert!(!msg.contains(dev), "{msg}");
+    }
+
+    #[test]
+    fn email_hash_key_must_differ_from_other_keys() {
+        for (var, name) in [
+            ("POSTIT__MEDIA__SIGNING_KEY", "media.signing_key"),
+            ("POSTIT__EMAIL__SIGNING_KEY", "email.signing_key"),
+            ("POSTIT__AUDIT__PSEUDONYM_KEY", "audit.pseudonym_key"),
+        ] {
+            let msg = qa_err(&[], &[(var, KEY_D)]);
+            assert!(msg.contains("email.hash_key"), "{name}: {msg}");
+            assert!(msg.contains(name), "{name}: {msg}");
+            assert!(msg.contains("different keys"), "{name}: {msg}");
+            assert!(!msg.contains(KEY_D), "{name}: {msg}");
+        }
+    }
+
+    #[test]
+    fn mistyped_email_hash_key_is_not_echoed() {
+        let secret = "hash-secret-not-to-echo-0123456789";
+        let msg = qa_err(
+            &[],
+            &[("POSTIT__EMAIL__HASH_KEY", &format!("[{secret}, other]"))],
+        );
+        assert!(msg.contains("email.hash_key"), "{msg}");
+        assert!(!msg.contains(secret), "{msg}");
+    }
+
+    #[test]
+    fn development_loads_with_the_shipped_email_hash_key() {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config"));
+        let vars = [
+            ("POSTIT__DATABASE__USERNAME", "unused"),
+            ("POSTIT__DATABASE__PASSWORD", "unused"),
+            ("POSTIT__AUDIT__PSEUDONYM_KEY", "development-pseudonym-key"),
+            (
+                "POSTIT__IDENTITY_MAIL__SIGNING_KEY",
+                "identity-mail-test-key-0123456789",
+            ),
+            (
+                "POSTIT__PUSH__VAPID_PRIVATE_KEY",
+                "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+            ),
+        ];
+        let settings = ok_settings(load_with(
+            Environment::Development,
+            dir,
+            vars.into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())),
+        ));
+        assert_eq!(
+            settings.email.hash_key.as_ref().map(|k| k.expose()),
+            Some("insecure-dev-only-email-hash-key-01")
+        );
     }
 
     #[test]

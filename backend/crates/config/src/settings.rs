@@ -517,6 +517,7 @@ pub const DEVELOPMENT_KEYS: &[&str] = &[
     "insecure-dev-only-vault-key-00001",
     "insecure-dev-only-media-signing-key",
     "insecure-dev-only-email-signing-key",
+    "insecure-dev-only-email-hash-key-01",
 ];
 
 /// Shortest vault master key accepted, in bytes.
@@ -649,8 +650,13 @@ pub struct MediaSettings {
 #[serde(deny_unknown_fields)]
 pub struct EmailSettings {
     /// HMAC key signing unsubscribe, tracking and image links. Required outside development.
+    /// It may be rotated, at the cost of links in mail already sent.
     #[serde(default)]
     pub signing_key: Option<RedactedSecret>,
+    /// HMAC key keying every stored address hash. Required outside development, and it never
+    /// changes for the life of a database.
+    #[serde(default)]
+    pub hash_key: Option<RedactedSecret>,
     /// Recipients per send batch.
     pub batch_size: u32,
     /// How long a signed email image URL stays valid.
@@ -815,13 +821,14 @@ impl Settings {
     /// `server.web.enabled` has no `server.web.root`, `server.web.bind` is not a socket address,
     /// `server.web.content_security_policy` spans more than one line, a `vault.keys` version is
     /// not a canonical positive integer (at most `i32::MAX`), or its key is under 32 bytes or has
-    /// leading or trailing whitespace, `media.signing_key` or `email.signing_key` is under 32
-    /// bytes, `push.enabled` lacks
+    /// leading or trailing whitespace, `media.signing_key`, `email.signing_key` or
+    /// `email.hash_key` is under 32 bytes, `push.enabled` lacks
     /// `push.vapid_private_key` or `push.vapid_subject`, `media.signing_key`,
-    /// `email.signing_key` and `audit.pseudonym_key` are not three different values,
-    /// `media.single_request_max`, `media.chunk_max`, `media.fit_concurrency` or
+    /// `email.signing_key`, `email.hash_key` and `audit.pseudonym_key` are not four different
+    /// values, `media.single_request_max`, `media.chunk_max`, `media.fit_concurrency` or
     /// `email.batch_size` is zero, or outside development there is no `vault.keys` entry, no
-    /// `media.signing_key` or no `email.signing_key`, or a vault key or signing key equals one of
+    /// `media.signing_key`, no `email.signing_key` or no `email.hash_key`, or a vault key or
+    /// signing key equals one of
     /// [`DEVELOPMENT_KEYS`]; or `identity_mail.enabled` lacks a socket-address
     /// `identity_mail.bind` or an `identity_mail.signing_key`, `identity_mail.signature_tolerance`
     /// is outside 1 s to 1 h, or `identity_mail.max_body_bytes` is outside 1024 to 1 048 576.
@@ -1004,9 +1011,11 @@ impl Settings {
 
         let media_key = self.media.signing_key.as_ref().map(RedactedSecret::expose);
         let email_key = self.email.signing_key.as_ref().map(RedactedSecret::expose);
+        let hash_key = self.email.hash_key.as_ref().map(RedactedSecret::expose);
         for (name, var, key) in [
             ("media.signing_key", "POSTIT__MEDIA__SIGNING_KEY", media_key),
             ("email.signing_key", "POSTIT__EMAIL__SIGNING_KEY", email_key),
+            ("email.hash_key", "POSTIT__EMAIL__HASH_KEY", hash_key),
         ] {
             if key.is_some_and(|k| k.len() < VAULT_KEY_MIN_BYTES) {
                 return Err(ConfigError::Validation(format!(
@@ -1034,6 +1043,14 @@ impl Settings {
                 "audit.pseudonym_key",
                 pseudonym_key,
             ),
+            ("media.signing_key", media_key, "email.hash_key", hash_key),
+            ("email.signing_key", email_key, "email.hash_key", hash_key),
+            (
+                "audit.pseudonym_key",
+                pseudonym_key,
+                "email.hash_key",
+                hash_key,
+            ),
         ] {
             if a.is_some() && a == b {
                 return Err(ConfigError::Validation(format!(
@@ -1051,6 +1068,7 @@ impl Settings {
             for (name, var, key) in [
                 ("media.signing_key", "POSTIT__MEDIA__SIGNING_KEY", media_key),
                 ("email.signing_key", "POSTIT__EMAIL__SIGNING_KEY", email_key),
+                ("email.hash_key", "POSTIT__EMAIL__HASH_KEY", hash_key),
             ] {
                 if key.is_none_or(|k| k.trim().is_empty()) {
                     return Err(ConfigError::Validation(format!(
@@ -1064,6 +1082,7 @@ impl Settings {
             let signing_keys = [
                 ("media.signing_key", media_key),
                 ("email.signing_key", email_key),
+                ("email.hash_key", hash_key),
             ]
             .into_iter()
             .filter_map(|(name, key)| Some((name.to_owned(), key?)));

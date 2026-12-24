@@ -70,6 +70,7 @@ storage_root = '{media}'
 signing_key = "dev-oauth-media-signing-key-01234"
 [email]
 signing_key = "dev-oauth-email-signing-key-01234"
+hash_key = "dev-oauth-email-hash-key-0123456789"
 {platform}"#,
         media = dir.path().display()
     );
