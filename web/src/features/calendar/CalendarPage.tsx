@@ -222,7 +222,7 @@ export function CalendarPage() {
     : ''
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div data-testid="calendar" className="flex flex-1 flex-col gap-6">
       <PageHeader title={t('calendar:title')}>
         <CalendarToolbar
           view={view}
