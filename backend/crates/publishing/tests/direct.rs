@@ -1156,6 +1156,237 @@ async fn rejected_credentials_stop_the_campaign_without_using_the_cap(pool: PgPo
     assert_eq!(batch_jobs(&pool, dispatch.delivery).await.len(), 2);
 }
 
+/// Turns the runtime live-publishing switch on or off.
+async fn set_live(fx: &Fx, live: bool) {
+    let mut conn = fx.env.pool.acquire().await.unwrap();
+    AppSettingsRepo::set_live_publishing(&mut conn, live, fx.owner())
+        .await
+        .unwrap();
+}
+
+/// A five-contact campaign with batches of two, after its first batch went out.
+async fn first_batch_sent(fx: &Fx) -> Dispatch {
+    for n in 0..5 {
+        contact(fx, &format!("c{n}@example.com"), "subscribed").await;
+    }
+    let dispatch = start(fx).await;
+    run_batch(&fx.service, batch_job(dispatch)).await.unwrap();
+    dispatch
+}
+
+/// Runs the queued batch while the campaign is blocked and asserts it claimed nothing.
+async fn blocked_batch_claims_nothing(fx: &Fx, dispatch: Dispatch) {
+    run_batch(&fx.service, batch_job(dispatch)).await.unwrap();
+    let pool = &fx.env.pool;
+    assert_eq!(fx.script.sends().len(), 2);
+    assert_eq!(common::account_units(pool, fx.account).await, 2);
+    assert_eq!(
+        batch_jobs(pool, dispatch.delivery).await.len(),
+        2,
+        "no new batch job"
+    );
+    assert_eq!(
+        state(pool, dispatch.delivery).await,
+        DeliveryState::Processing
+    );
+    let queued: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM direct_sends WHERE delivery_id = $1 AND state = 'queued'",
+    )
+    .bind(dispatch.delivery.as_uuid())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let leased: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM direct_sends WHERE delivery_id = $1 AND state = 'queued' \
+         AND (lease_expires_at IS NOT NULL OR batch IS NOT NULL)",
+    )
+    .bind(dispatch.delivery.as_uuid())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!((queued, leased), (3, 0), "three rows queued with no lease");
+}
+
+/// Ages the delivery as the `quiet` closure in
+/// `rejected_credentials_stop_the_campaign_without_using_the_cap` does.
+async fn age(pool: &PgPool, delivery: DeliveryId) {
+    sqlx::query(
+        "UPDATE deliveries SET updated_at = now() - interval '10 minutes', \
+         next_attempt_at = now() - interval '10 minutes' WHERE id = $1",
+    )
+    .bind(delivery.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Asserts the campaign finished: five sends, five different addresses, `Published`.
+async fn finished_once_each(fx: &Fx, dispatch: Dispatch) {
+    let pool = &fx.env.pool;
+    drain(&fx.service, pool, dispatch).await;
+    let mut sent: Vec<String> = fx
+        .script
+        .sends()
+        .into_iter()
+        .map(|send| send.address)
+        .collect();
+    let total = sent.len();
+    sent.sort_unstable();
+    sent.dedup();
+    assert_eq!(total, 5);
+    assert_eq!(sent.len(), 5, "each recipient once");
+    assert_eq!(
+        state(pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn live_switch_off_stops_the_campaign(pool: PgPool) {
+    let fx = fixture(&pool, 2, 10, "UTC", "s3cret-token-value").await;
+    let dispatch = first_batch_sent(&fx).await;
+    set_live(&fx, false).await;
+    blocked_batch_claims_nothing(&fx, dispatch).await;
+
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 0);
+    assert_eq!(batch_jobs(&pool, dispatch.delivery).await.len(), 2);
+
+    set_live(&fx, true).await;
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 1);
+    finished_once_each(&fx, dispatch).await;
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn disabled_owner_stops_the_campaign(pool: PgPool) {
+    let fx = fixture(&pool, 2, 10, "UTC", "s3cret-token-value").await;
+    let dispatch = first_batch_sent(&fx).await;
+    sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
+        .bind(fx.owner().as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    blocked_batch_claims_nothing(&fx, dispatch).await;
+
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 0);
+    assert_eq!(batch_jobs(&pool, dispatch.delivery).await.len(), 2);
+
+    sqlx::query("UPDATE users SET status = 'active' WHERE id = $1")
+        .bind(fx.owner().as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 1);
+    finished_once_each(&fx, dispatch).await;
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn disabled_platform_stops_the_campaign(pool: PgPool) {
+    let fx = fixture(&pool, 2, 10, "UTC", "s3cret-token-value").await;
+    let dispatch = first_batch_sent(&fx).await;
+    PlatformRepo::set_enabled(&pool, &mock_direct(), false)
+        .await
+        .unwrap();
+    blocked_batch_claims_nothing(&fx, dispatch).await;
+
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 0);
+    assert_eq!(batch_jobs(&pool, dispatch.delivery).await.len(), 2);
+
+    PlatformRepo::set_enabled(&pool, &mock_direct(), true)
+        .await
+        .unwrap();
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 1);
+    finished_once_each(&fx, dispatch).await;
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn two_causes_must_both_clear(pool: PgPool) {
+    let fx = fixture(&pool, 2, 10, "UTC", "s3cret-token-value").await;
+    let dispatch = first_batch_sent(&fx).await;
+    set_live(&fx, false).await;
+    sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
+        .bind(fx.owner().as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    blocked_batch_claims_nothing(&fx, dispatch).await;
+
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 0);
+
+    // Only the owner is active again: the switch is still off.
+    sqlx::query("UPDATE users SET status = 'active' WHERE id = $1")
+        .bind(fx.owner().as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 0);
+    assert_eq!(batch_jobs(&pool, dispatch.delivery).await.len(), 2);
+
+    set_live(&fx, true).await;
+    age(&pool, dispatch.delivery).await;
+    assert_eq!(run_sweep(&fx.service).await.unwrap().orphaned_direct, 1);
+    finished_once_each(&fx, dispatch).await;
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn switch_off_while_waiting_for_the_cap(pool: PgPool) {
+    let fx = fixture(&pool, 50, 3, "UTC", "s3cret-token-value").await;
+    for n in 0..5 {
+        contact(&fx, &format!("c{n}@example.com"), "subscribed").await;
+    }
+    let dispatch = start(&fx).await;
+    // Sends three, then the next batch reaches the cap and waits for local midnight.
+    run_batch(&fx.service, batch_job(dispatch)).await.unwrap();
+    run_batch(&fx.service, batch_job(dispatch)).await.unwrap();
+    assert_eq!(fx.script.sends().len(), 3);
+    assert_eq!(common::account_units(&pool, fx.account).await, 3);
+
+    let midnight = Utc::now()
+        .date_naive()
+        .succ_opt()
+        .unwrap()
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc();
+    let tomorrow = fx.service_at(
+        50,
+        Arc::new(TestClock::new(midnight + chrono::Duration::seconds(1))),
+    );
+    set_live(&fx, false).await;
+    let jobs = batch_jobs(&pool, dispatch.delivery).await;
+    run_batch(&tomorrow, batch_job(dispatch)).await.unwrap();
+    assert_eq!(fx.script.sends().len(), 3);
+    assert_eq!(
+        common::account_units(&pool, fx.account).await,
+        3,
+        "no unit of the new day is spent"
+    );
+    assert_eq!(
+        batch_jobs(&pool, dispatch.delivery).await.len(),
+        jobs.len(),
+        "no new batch job"
+    );
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Processing
+    );
+
+    set_live(&fx, true).await;
+    drain(&tomorrow, &pool, dispatch).await;
+    assert_eq!(fx.script.sends().len(), 5);
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+}
+
 #[sqlx::test(migrations = "../data/migrations")]
 async fn permanent_batch_error_is_bounded_by_tries(pool: PgPool) {
     let fx = plain(&pool).await;
@@ -1422,7 +1653,7 @@ fn two_stopped() -> Value {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
-async fn batch_whose_platform_is_gone_fails_the_campaign(pool: PgPool) {
+async fn batch_whose_platform_is_gone_waits(pool: PgPool) {
     let fx = plain(&pool).await;
     contact(&fx, "a@example.com", "subscribed").await;
     contact(&fx, "b@example.com", "subscribed").await;
@@ -1436,16 +1667,23 @@ async fn batch_whose_platform_is_gone_fails_the_campaign(pool: PgPool) {
     );
     let service = build_service(&fx.env, accounts, 50, Arc::new(SystemClock));
     run_batch(&service, batch_job(dispatch)).await.unwrap();
-    let (state_, code, stored, jobs, failed) = failed_campaign(&fx, dispatch).await;
-    assert_eq!(state_, DeliveryState::Failed);
-    assert_eq!(code, json!("platform_unavailable"));
     assert_eq!(
-        stored,
-        two_stopped(),
-        "the queued rows are stopped and counted"
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Processing
     );
-    assert_eq!(jobs, 1, "no next batch");
-    assert_eq!(failed, 1);
+    assert_eq!(
+        rows(&pool, dispatch.delivery).await,
+        vec![
+            ("a@example.com".to_owned(), "queued".to_owned(), 0),
+            ("b@example.com".to_owned(), "queued".to_owned(), 0),
+        ]
+    );
+    assert_eq!(batch_jobs(&pool, dispatch.delivery).await.len(), 1);
+    assert_eq!(
+        count_kind(&notices(&pool, fx.owner()).await, "delivery_failed"),
+        0,
+        "no failure notice"
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

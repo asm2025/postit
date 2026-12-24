@@ -326,6 +326,13 @@ async fn orphaned_direct_detected(pool: PgPool) {
     let (owner, deliveries) = fixture(&pool, 2).await;
     let (orphan, healthy) = (deliveries[0], deliveries[1]);
     let now = Utc::now();
+    sqlx::query(
+        "INSERT INTO app_settings (key, value) VALUES ('publishing.live', 'true'::jsonb) \
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     for id in [orphan, healthy] {
         sqlx::query(
             "UPDATE deliveries SET operation = 'direct', state = 'processing' WHERE id = $1",
@@ -358,7 +365,7 @@ async fn orphaned_direct_detected(pool: PgPool) {
     }
 
     let mut conn = pool.acquire().await.unwrap();
-    let found = Sweep::orphaned_direct(&mut conn, now, GRACE, 100)
+    let found = Sweep::orphaned_direct(&mut conn, now, GRACE, &platforms(&["mastodon"]), 100)
         .await
         .unwrap();
     assert_eq!(
@@ -372,9 +379,13 @@ async fn orphaned_direct_detected(pool: PgPool) {
     );
 }
 
-/// The deliveries `orphaned_direct` lists at `now`.
-async fn orphans(conn: &mut sqlx::PgConnection, now: DateTime<Utc>) -> Vec<DeliveryId> {
-    Sweep::orphaned_direct(conn, now, GRACE, 100)
+/// The deliveries `orphaned_direct` lists at `now` with `compiled` as the compiled platforms.
+async fn orphans_with(
+    conn: &mut sqlx::PgConnection,
+    now: DateTime<Utc>,
+    compiled: &[PlatformId],
+) -> Vec<DeliveryId> {
+    Sweep::orphaned_direct(conn, now, GRACE, compiled, 100)
         .await
         .unwrap()
         .into_iter()
@@ -382,10 +393,22 @@ async fn orphans(conn: &mut sqlx::PgConnection, now: DateTime<Utc>) -> Vec<Deliv
         .collect()
 }
 
+/// The deliveries `orphaned_direct` lists at `now` with `mastodon` compiled in.
+async fn orphans(conn: &mut sqlx::PgConnection, now: DateTime<Utc>) -> Vec<DeliveryId> {
+    orphans_with(conn, now, &platforms(&["mastodon"])).await
+}
+
 /// A `processing` direct delivery with one queued row and no lease, last touched `idle` minutes ago.
 async fn orphan(pool: &PgPool, idle: i64) -> DeliveryId {
     let (owner, deliveries) = fixture(pool, 1).await;
     let id = deliveries[0];
+    sqlx::query(
+        "INSERT INTO app_settings (key, value) VALUES ('publishing.live', 'true'::jsonb) \
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
     sqlx::query(
         "UPDATE deliveries SET operation = 'direct', state = 'processing', updated_at = $2 \n         WHERE id = $1",
     )
@@ -813,6 +836,84 @@ async fn native_scheduled_count_for_account_counts_only_that_account(pool: PgPoo
         .await
         .unwrap();
     assert_eq!(count, 1);
+}
+
+#[sqlx::test]
+async fn orphaned_direct_skips_blocked_campaigns(pool: PgPool) {
+    let mut conn = pool.acquire().await.unwrap();
+    let now = Utc::now();
+    let id = orphan(&pool, 10).await;
+    let age = || async {
+        sqlx::query("UPDATE deliveries SET updated_at = $2 WHERE id = $1")
+            .bind(id.as_uuid())
+            .bind(ago(10))
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    let owner = owner_of(&pool, id).await;
+
+    sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
+        .bind(owner.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(orphans(&mut conn, now).await.is_empty(), "owner disabled");
+    sqlx::query("UPDATE users SET status = 'active' WHERE id = $1")
+        .bind(owner.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(orphans(&mut conn, now).await, vec![id]);
+
+    age().await;
+    sqlx::query("UPDATE platforms SET enabled = FALSE WHERE id = 'mastodon'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        orphans(&mut conn, now).await.is_empty(),
+        "platform disabled"
+    );
+    sqlx::query("UPDATE platforms SET enabled = TRUE WHERE id = 'mastodon'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(orphans(&mut conn, now).await, vec![id]);
+
+    age().await;
+    assert!(
+        orphans_with(&mut conn, now, &[]).await.is_empty(),
+        "platform not compiled in"
+    );
+    assert_eq!(orphans(&mut conn, now).await, vec![id]);
+
+    age().await;
+    sqlx::query("UPDATE app_settings SET value = 'false'::jsonb WHERE key = 'publishing.live'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(orphans(&mut conn, now).await.is_empty(), "live switch off");
+    sqlx::query("UPDATE app_settings SET value = 'true'::jsonb WHERE key = 'publishing.live'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(orphans(&mut conn, now).await, vec![id]);
+
+    age().await;
+    sqlx::query("DELETE FROM app_settings WHERE key = 'publishing.live'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        orphans(&mut conn, now).await.is_empty(),
+        "no publishing.live row"
+    );
+    sqlx::query("INSERT INTO app_settings (key, value) VALUES ('publishing.live', 'true'::jsonb)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(orphans(&mut conn, now).await, vec![id]);
 }
 
 #[sqlx::test]

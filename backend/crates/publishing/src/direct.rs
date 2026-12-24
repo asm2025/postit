@@ -223,13 +223,14 @@ fn retained_until(now: DateTime<Utc>, ttl: Duration) -> DateTime<Utc> {
 /// Runs one `direct_send_batch` job.
 ///
 /// It leaves the delivery alone unless it is a live direct delivery still `processing` under
-/// the job's generation, and exits without claiming while the account is not `active` (the
-/// sweep queues the batch again once it is). Otherwise it leases up to `email.batch_size`
-/// queued rows within the owner's daily cap for the owner's local day, sends them in one call
-/// with the batch lease renewed in the background, and records each result in one
-/// transaction that also publishes the delivery when nothing is left queued, or queues the
-/// next batch. When the cap is used up the delivery waits, still `processing`, until the next
-/// local midnight.
+/// the job's generation. It exits without claiming while the owner is not `active`, the
+/// account is not `active`, the platform is not compiled in or was switched off, or the live
+/// publishing switch is off (the sweep queues the batch again once every cause is gone).
+/// Otherwise it leases up to `email.batch_size` queued rows within the owner's daily cap for
+/// the owner's local day, sends them in one call with the batch lease renewed in the
+/// background, and records each result in one transaction that also publishes the delivery
+/// when nothing is left queued, or queues the next batch. When the cap is used up the
+/// delivery waits, still `processing`, until the next local midnight.
 ///
 /// A soft failure (a temporary bounce or a retryable failure) is sent again by a later batch
 /// up to twice; the third ends the row `failed`. A whole-batch failure leaves the rows leased
@@ -258,6 +259,12 @@ pub async fn run_batch(service: &PublishingService, job: DirectSendBatch) -> Res
         return Ok(());
     }
     let now = deps.clock.now();
+    let Some(checked) = worker::pre_send_checks(service, &claimed).await? else {
+        return Blocked::Wait.settle(service, &claimed).await;
+    };
+    if checked.park.is_some() {
+        return Blocked::Wait.settle(service, &claimed).await;
+    }
     let sender = match Sender::bind(service, &claimed).await? {
         Ok(sender) => sender,
         Err(blocked) => return blocked.settle(service, &claimed).await,

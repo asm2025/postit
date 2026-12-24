@@ -106,7 +106,9 @@ pub(crate) async fn prepare(
         return Ok(None);
     };
 
-    let checked = pre_send_checks(service, &claimed).await?;
+    let Some(checked) = pre_send_checks(service, &claimed).await? else {
+        return Err(data(DataError::NotFound));
+    };
     if let Some(reason) = checked.park {
         park(service, &claimed, reason, None, None, now).await?;
         return Ok(None);
@@ -191,28 +193,32 @@ pub(crate) fn unbound(error: AccountError) -> Unbound {
 }
 
 /// What the pre-send checks found.
-struct Checked {
+pub(crate) struct Checked {
     /// Why the delivery must wait, if it must.
-    park: Option<ParkReason>,
+    pub(crate) park: Option<ParkReason>,
     /// The platform's availability.
     available: Availability,
     /// The account's grant.
     grant: Option<GrantId>,
 }
 
-async fn pre_send_checks(
+pub(crate) async fn pre_send_checks(
     service: &PublishingService,
     claimed: &ClaimedDelivery,
-) -> Result<Checked, JobError> {
+) -> Result<Option<Checked>, JobError> {
     let account = {
         let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
-        AccountRepo::get(
+        match AccountRepo::get(
             &mut conn,
             &OwnerScope::own(claimed.owner_id),
             claimed.account_id,
         )
         .await
-        .map_err(data)?
+        {
+            Ok(account) => account,
+            Err(DataError::NotFound) => return Ok(None),
+            Err(other) => return Err(data(other)),
+        }
     };
     let available = availability(service, &account.platform).await?;
     let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
@@ -225,11 +231,11 @@ async fn pre_send_checks(
     let park = checks::park_reason(&mut conn, claimed, live_switch, available)
         .await
         .map_err(data)?;
-    Ok(Checked {
+    Ok(Some(Checked {
         park,
         available,
         grant: account.grant_id,
-    })
+    }))
 }
 
 /// Reserves the quota the delivery's operation spends. `None` when a bucket is used up: the
