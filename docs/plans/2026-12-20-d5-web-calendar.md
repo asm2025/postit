@@ -57,7 +57,7 @@
 - `backend/crates/data/src/publishing/deliveries.rs`, `DeliveryDto`: how many times a delivery was tried and when last (Task 7).
 - `backend/crates/api/tests/publishing.rs`: the etag tests and the tries test.
 - `backend/openapi.json`, `web/src/api/schema.d.ts`, `mobile/lib/api/`: regenerated.
-- `backend/.sqlx/`: refreshed with `./db.sh prepare`.
+- `backend/crates/data/.sqlx/`: refreshed with `./db.sh prepare`.
 
 **Web:**
 - `web/src/lib/zone.ts` (new): wall-clock math in a named zone. Its private helpers move here from `ScheduleInput.tsx`.

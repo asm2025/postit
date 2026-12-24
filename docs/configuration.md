@@ -210,12 +210,12 @@ Token-bucket limits applied by the API. Every rate and burst must be at least 1.
 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
-| `POSTIT__RATE_LIMIT__UNAUTHENTICATED__RATE_PER_MINUTE` | `60` | no | Sustained refill rate, in requests per minute, per client IP. On the email links (`/public/u/`, `/public/t/`) a valid token is never refused: this bucket only decides whether a click or open records its event, and a bad token is charged to its IP. |
-| `POSTIT__RATE_LIMIT__UNAUTHENTICATED__BURST` | `20` | no | Bucket capacity, the largest burst allowed, per client IP. |
+| `POSTIT__RATE_LIMIT__UNAUTHENTICATED__RATE_PER_MINUTE` | `240` | no | Sustained refill rate, in requests per minute, per client IP. On the email links (`/public/u/`, `/public/t/`) a valid token is never refused: this bucket only decides whether a click or open records its event, and a bad token is charged to its IP. |
+| `POSTIT__RATE_LIMIT__UNAUTHENTICATED__BURST` | `60` | no | Bucket capacity, the largest burst allowed, per client IP. |
 | `POSTIT__RATE_LIMIT__PROVISIONING__RATE_PER_MINUTE` | `10` | no | Sustained refill rate, in requests per minute, for first-sign-in provisioning, keyed by client IP. |
 | `POSTIT__RATE_LIMIT__PROVISIONING__BURST` | `5` | no | Bucket capacity for first-sign-in provisioning requests. |
-| `POSTIT__RATE_LIMIT__AUTHENTICATED__RATE_PER_MINUTE` | `300` | no | Sustained refill rate, in requests per minute, per authenticated user. |
-| `POSTIT__RATE_LIMIT__AUTHENTICATED__BURST` | `60` | no | Bucket capacity per authenticated user. |
+| `POSTIT__RATE_LIMIT__AUTHENTICATED__RATE_PER_MINUTE` | `1800` | no | Sustained refill rate, in requests per minute, per authenticated user. |
+| `POSTIT__RATE_LIMIT__AUTHENTICATED__BURST` | `600` | no | Bucket capacity per authenticated user. |
 | `POSTIT__RATE_LIMIT__CREDENTIAL_CHECKS__RATE_PER_MINUTE` | `500` | no | Sustained refill rate, in requests per minute, per user, for requests that check a pasted credential against a platform: `POST /accounts/credentials/{platform}` and the CSV import (one charge per request). |
 | `POSTIT__RATE_LIMIT__CREDENTIAL_CHECKS__BURST` | `50` | no | Bucket capacity for those requests. |
 | `POSTIT__RATE_LIMIT__LOOKUP__RATE_PER_MINUTE` | `10` | no | Sustained refill rate, in requests per minute, per user, for the delegate-by-email lookup (`GET /users/lookup`). |
@@ -226,10 +226,10 @@ Token-bucket limits applied by the API. Every rate and burst must be at least 1.
 | `POSTIT__RATE_LIMIT__EMAIL_CHECKS__BURST` | `5` | no | Bucket capacity for those requests. |
 | `POSTIT__RATE_LIMIT__UPLOADS__RATE_PER_MINUTE` | `30` | no | Sustained refill rate, in requests per minute, per user, for starting an upload: `POST /media` and `POST /media/uploads`. The chunk `PUT`s of a resumable upload are not charged, so one upload is one charge. |
 | `POSTIT__RATE_LIMIT__UPLOADS__BURST` | `10` | no | Bucket capacity for those requests. |
-| `POSTIT__RATE_LIMIT__PUBLISH_ACTIONS__RATE_PER_MINUTE` | `60` | no | Sustained refill rate, in requests per minute, per user, for publishing actions: publish, both validate routes, reschedule, cancel, retry, and resolve (one charge per request). |
-| `POSTIT__RATE_LIMIT__PUBLISH_ACTIONS__BURST` | `20` | no | Bucket capacity for those requests. |
-| `POSTIT__RATE_LIMIT__EMAIL_PREVIEWS__RATE_PER_MINUTE` | `60` | no | Sustained refill rate, in requests per minute, per user, for email previews: `POST /accounts/{id}/email-preview` (one charge per request). Apart from the publishing actions so editing an email does not spend the bucket Publish, Retry, and Cancel need. |
-| `POSTIT__RATE_LIMIT__EMAIL_PREVIEWS__BURST` | `20` | no | Bucket capacity for those requests. |
+| `POSTIT__RATE_LIMIT__PUBLISH_ACTIONS__RATE_PER_MINUTE` | `240` | no | Sustained refill rate, in requests per minute, per user, for publishing actions: publish, both validate routes, reschedule, cancel, retry, and resolve (one charge per request). |
+| `POSTIT__RATE_LIMIT__PUBLISH_ACTIONS__BURST` | `60` | no | Bucket capacity for those requests. |
+| `POSTIT__RATE_LIMIT__EMAIL_PREVIEWS__RATE_PER_MINUTE` | `240` | no | Sustained refill rate, in requests per minute, per user, for email previews: `POST /accounts/{id}/email-preview` (one charge per request). Apart from the publishing actions so editing an email does not spend the bucket Publish, Retry, and Cancel need. |
+| `POSTIT__RATE_LIMIT__EMAIL_PREVIEWS__BURST` | `60` | no | Bucket capacity for those requests. |
 | `POSTIT__RATE_LIMIT__AI_REQUESTS__RATE_PER_MINUTE` | `20` | no | Sustained refill rate, in requests per minute, per user, for AI calls: `POST /ai/generate`, `POST /ai/providers/{id}/test`, and `GET /ai/providers/{id}/models` (one charge per request). They cost the user money and take seconds each. |
 | `POSTIT__RATE_LIMIT__AI_REQUESTS__BURST` | `5` | no | Bucket capacity for those requests. |
 
@@ -353,7 +353,7 @@ The contact CSV import (`POST /contacts/import`). The request reads the file as 
 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
-| `POSTIT__EMAIL__SIGNING_KEY` | required outside development | yes | HMAC key signing unsubscribe, tracking and image links. At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
+| `POSTIT__EMAIL__SIGNING_KEY` | required outside development | yes | HMAC key signing unsubscribe, tracking and image links, and keying the stored address hashes: never change it on a database that holds contacts (see [deployment](deployment.md#vault-keys-backup-and-rotation)). At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
 | `POSTIT__EMAIL__BATCH_SIZE` | `50` | no | Recipients per send batch. |
 | `POSTIT__EMAIL__IMAGE_URL_TTL` | `365days` | no | How long a signed email image URL stays valid. An image a campaign embeds cannot be deleted (`media_in_use`) until this long after the last batch that mailed it, so images keep loading when recipients open mail late. |
 | `POSTIT__EMAIL__TRACKING_BASE_URL` | unset | no | Externally visible base URL for tracking and unsubscribe links; unset uses `POSTIT__SERVER__PUBLIC_URL`. Must be `http` or `https` (the server refuses to start otherwise); its query and fragment are dropped. |
