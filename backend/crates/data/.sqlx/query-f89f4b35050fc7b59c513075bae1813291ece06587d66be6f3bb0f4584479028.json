@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.id, d.job_id, d.post_id, d.account_id, d.operation, d.state,\n                    d.parked_reason, d.dispatch_gen, d.attempt_count, d.next_attempt_at,\n                    d.remote_id, d.remote_url, d.remote_publish_at, d.last_error,\n                    d.cancel_requested_at, d.direct_counts, d.created_at, d.updated_at, d.created_by\n             FROM deliveries d\n             JOIN publish_jobs j ON j.id = d.job_id\n             WHERE d.owner_id = $1 AND ($2::uuid IS NULL OR d.account_id = $2)\n               AND j.native_schedule AND d.state = 'processing'\n               AND d.remote_id IS NOT NULL AND d.remote_publish_at > $3\n             ORDER BY d.id",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    created_at, updated_at, created_by,\n                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",\n                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at\n             FROM deliveries\n             WHERE owner_id = $1 AND id = $2\n               AND ($3::uuid[] IS NULL OR account_id = ANY($3))",
   "describe": {
     "columns": [
       {
@@ -211,13 +211,25 @@
             "name": "created_by"
           }
         }
+      },
+      {
+        "ordinal": 19,
+        "name": "tries!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "last_tried_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
         "Uuid",
-        "Timestamptz"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -239,8 +251,10 @@
       true,
       false,
       false,
-      true
+      true,
+      null,
+      null
     ]
   },
-  "hash": "fa3dae15853c6f6ffc9c2522f68d7db3cc5d2f52c63f54f952c48348365a5702"
+  "hash": "f89f4b35050fc7b59c513075bae1813291ece06587d66be6f3bb0f4584479028"
 }

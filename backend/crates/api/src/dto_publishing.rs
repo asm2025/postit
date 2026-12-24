@@ -136,6 +136,10 @@ pub struct DeliveryDto {
     pub parked_reason: Option<ParkReason>,
     /// Attempts counted so far.
     pub attempt_count: i32,
+    /// How many delivery attempts are kept; retention removes old attempts, so this counts the kept ones.
+    pub tries: i64,
+    /// When the latest kept attempt started.
+    pub last_tried_at: Option<DateTime<Utc>>,
     /// When it is next due.
     pub next_attempt_at: Option<DateTime<Utc>>,
     /// The platform's ID for the post.
@@ -175,6 +179,8 @@ impl DeliveryDto {
             state: delivery.state.into(),
             parked_reason,
             attempt_count: delivery.attempt_count,
+            tries: delivery.tries,
+            last_tried_at: delivery.last_tried_at,
             next_attempt_at: delivery.next_attempt_at,
             remote_id: delivery.remote_id,
             remote_url: delivery.remote_url,

@@ -28200,7 +28200,8 @@
           "account_id",
           "operation",
           "state",
-          "attempt_count"
+          "attempt_count",
+          "tries"
         ],
         "properties": {
           "account_id": {
@@ -28252,6 +28253,14 @@
                 "type": "null"
               }
             ]
+          },
+          "last_tried_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest kept attempt started."
           },
           "next_attempt_at": {
             "type": [
@@ -28306,6 +28315,11 @@
           "state": {
             "$ref": "#/components/schemas/DeliveryStateDto",
             "description": "Where it is."
+          },
+          "tries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many delivery attempts are kept; retention removes old attempts, so this counts the kept ones."
           }
         }
       },

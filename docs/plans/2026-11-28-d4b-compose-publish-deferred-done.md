@@ -3,6 +3,8 @@
 Work found while verifying D4b that does not fit the verification branch. Each entry says why it waits and
 what picks it up.
 
+**Resolved in D5 (Task 7):** `DeliveryDto.tries` and `last_tried_at` are read from `delivery_attempts`, and `DeliveryRow` shows "Tried {{count}} times, last {{time}}" when `tries > 1`.
+
 ## 1. The job page cannot show that a retry ran
 
 - **Issue:** after "Try again" on a failed delivery, the retry runs (the 2026-12-20 recheck found two rows in

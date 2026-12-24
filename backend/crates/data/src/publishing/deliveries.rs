@@ -209,6 +209,10 @@ pub struct Delivery {
     pub updated_at: DateTime<Utc>,
     /// Who created the job it belongs to.
     pub created_by: Option<UserId>,
+    /// How many delivery attempts are kept; retention removes old attempts, so this counts the kept ones.
+    pub tries: i64,
+    /// When the latest kept attempt started.
+    pub last_tried_at: Option<DateTime<Utc>>,
 }
 
 struct DeliveryRow {
@@ -231,6 +235,8 @@ struct DeliveryRow {
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     created_by: Option<Uuid>,
+    tries: i64,
+    last_tried_at: Option<DateTime<Utc>>,
 }
 
 impl TryFrom<DeliveryRow> for Delivery {
@@ -257,6 +263,8 @@ impl TryFrom<DeliveryRow> for Delivery {
             created_at: row.created_at,
             updated_at: row.updated_at,
             created_by: row.created_by.map(UserId::from_uuid),
+            tries: row.tries,
+            last_tried_at: row.last_tried_at,
         })
     }
 }
@@ -718,7 +726,9 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by
+                    created_at, updated_at, created_by,
+                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
+                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
              FROM deliveries
              WHERE owner_id = $1 AND id = $2
                AND ($3::uuid[] IS NULL OR account_id = ANY($3))",
@@ -749,7 +759,9 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by
+                    created_at, updated_at, created_by,
+                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
+                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
              FROM deliveries
              WHERE owner_id = $1 AND job_id = $2
                AND ($3::uuid[] IS NULL OR account_id = ANY($3))
@@ -878,7 +890,9 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by
+                    created_at, updated_at, created_by,
+                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
+                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
              FROM deliveries
              WHERE account_id = $1
                AND (state IN ('pending', 'parked')
@@ -911,7 +925,9 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by
+                    created_at, updated_at, created_by,
+                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
+                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
              FROM deliveries
              WHERE owner_id = $1
                AND (state IN ('pending', 'claimed', 'parked', 'processing')
@@ -943,7 +959,9 @@ impl DeliveryRepo {
             "SELECT d.id, d.job_id, d.post_id, d.account_id, d.operation, d.state,
                     d.parked_reason, d.dispatch_gen, d.attempt_count, d.next_attempt_at,
                     d.remote_id, d.remote_url, d.remote_publish_at, d.last_error,
-                    d.cancel_requested_at, d.direct_counts, d.created_at, d.updated_at, d.created_by
+                    d.cancel_requested_at, d.direct_counts, d.created_at, d.updated_at, d.created_by,
+                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = d.id) AS \"tries!\",
+                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = d.id) AS last_tried_at
              FROM deliveries d
              JOIN publish_jobs j ON j.id = d.job_id
              WHERE d.owner_id = $1 AND ($2::uuid IS NULL OR d.account_id = $2)
@@ -1315,7 +1333,9 @@ async fn lock_one(
         "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                 dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                created_at, updated_at, created_by
+                created_at, updated_at, created_by,
+                (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
+                (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
              FROM deliveries
          WHERE owner_id = $1 AND id = $2
            AND ($3::uuid[] IS NULL OR account_id = ANY($3))
@@ -1340,7 +1360,9 @@ pub(crate) async fn lock_job_deliveries(
         "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                 dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                created_at, updated_at, created_by
+                created_at, updated_at, created_by,
+                (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
+                (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
              FROM deliveries
          WHERE job_id = $1
          ORDER BY id

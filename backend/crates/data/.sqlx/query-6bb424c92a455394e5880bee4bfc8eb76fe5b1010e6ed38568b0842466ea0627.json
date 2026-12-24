@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    created_at, updated_at, created_by\n             FROM deliveries\n             WHERE account_id = $1\n               AND (state IN ('pending', 'parked')\n                    OR (state = 'processing' AND operation = 'direct'))\n             ORDER BY id\n             FOR UPDATE",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    created_at, updated_at, created_by,\n                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",\n                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at\n             FROM deliveries\n             WHERE account_id = $1\n               AND (state IN ('pending', 'parked')\n                    OR (state = 'processing' AND operation = 'direct'))\n             ORDER BY id\n             FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -211,6 +211,18 @@
             "name": "created_by"
           }
         }
+      },
+      {
+        "ordinal": 19,
+        "name": "tries!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "last_tried_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -237,8 +249,10 @@
       true,
       false,
       false,
-      true
+      true,
+      null,
+      null
     ]
   },
-  "hash": "12c9664d19f8a03a231b64a88f5eeb7aa35532cef3d8609f1ee3677842d341b7"
+  "hash": "6bb424c92a455394e5880bee4bfc8eb76fe5b1010e6ed38568b0842466ea0627"
 }

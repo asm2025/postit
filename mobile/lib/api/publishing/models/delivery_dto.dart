@@ -35,6 +35,9 @@ class DeliveryDto {
     required this.jobId,
     this.lastError,
 
+    /// When the latest kept attempt started.
+    this.lastTriedAt,
+
     /// When it is next due.
     this.nextAttemptAt,
 
@@ -56,6 +59,9 @@ class DeliveryDto {
 
     /// Where it is.
     required this.state,
+
+    /// How many delivery attempts are kept; retention removes old attempts, so this counts the kept ones.
+    required this.tries,
     this.additionalProperties = const {},
   });
 
@@ -93,6 +99,15 @@ class DeliveryDto {
 
   @JsonKey(name: "last_error", includeIfNull: false)
   final LastErrorDto? lastError;
+
+  /// When the latest kept attempt started.
+  @JsonKey(
+    name: "last_tried_at",
+    includeIfNull: false,
+    fromJson: DeliveryDto._read_lastTriedAt,
+    toJson: DeliveryDto._write_lastTriedAt,
+  )
+  final DateTime? lastTriedAt;
 
   /// When it is next due.
   @JsonKey(
@@ -150,6 +165,15 @@ class DeliveryDto {
   )
   final DeliveryStateDto state;
 
+  /// How many delivery attempts are kept; retention removes old attempts, so this counts the kept ones.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: DeliveryDto._read_tries,
+    toJson: DeliveryDto._write_tries,
+  )
+  final int tries;
+
   static const _knownKeys = <String>{
     "account_id",
     "attempt_count",
@@ -158,6 +182,7 @@ class DeliveryDto {
     "id",
     "job_id",
     "last_error",
+    "last_tried_at",
     "next_attempt_at",
     "operation",
     "parked_reason",
@@ -166,6 +191,7 @@ class DeliveryDto {
     "remote_publish_at",
     "remote_url",
     "state",
+    "tries",
   };
 
   @JsonKey(
@@ -178,6 +204,12 @@ class DeliveryDto {
   static int _read_attemptCount(Object? value) => _readJsonInteger(value);
 
   static Object? _write_attemptCount(int value) => value;
+
+  static DateTime? _read_lastTriedAt(Object? value) =>
+      value == null ? null : DateTime.parse(value as String).toUtc();
+
+  static Object? _write_lastTriedAt(DateTime? value) =>
+      value?.toUtc().toIso8601String();
 
   static DateTime? _read_nextAttemptAt(Object? value) =>
       value == null ? null : DateTime.parse(value as String).toUtc();
@@ -205,6 +237,10 @@ class DeliveryDto {
       DeliveryStateDto.fromJson(value);
 
   static Object? _write_state(DeliveryStateDto value) => value.toJson();
+
+  static int _read_tries(Object? value) => _readJsonInteger(value);
+
+  static Object? _write_tries(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

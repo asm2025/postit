@@ -17,6 +17,7 @@ DeliveryDto _$DeliveryDtoFromJson(Map<String, dynamic> json) {
       'operation',
       'post_id',
       'state',
+      'tries',
     ],
     disallowNullValues: const [
       'account_id',
@@ -26,6 +27,7 @@ DeliveryDto _$DeliveryDtoFromJson(Map<String, dynamic> json) {
       'operation',
       'post_id',
       'state',
+      'tries',
     ],
   );
   return DeliveryDto(
@@ -40,6 +42,7 @@ DeliveryDto _$DeliveryDtoFromJson(Map<String, dynamic> json) {
     lastError: json['last_error'] == null
         ? null
         : LastErrorDto.fromJson(json['last_error'] as Map<String, dynamic>),
+    lastTriedAt: DeliveryDto._read_lastTriedAt(json['last_tried_at']),
     nextAttemptAt: DeliveryDto._read_nextAttemptAt(json['next_attempt_at']),
     operation: DeliveryDto._read_operation(json['operation']),
     parkedReason: DeliveryDto._read_parkedReason(json['parked_reason']),
@@ -50,6 +53,7 @@ DeliveryDto _$DeliveryDtoFromJson(Map<String, dynamic> json) {
     ),
     remoteUrl: json['remote_url'] as String?,
     state: DeliveryDto._read_state(json['state']),
+    tries: DeliveryDto._read_tries(json['tries']),
     additionalProperties:
         DeliveryDto._extras(json, 'additionalProperties') == null
         ? const {}
@@ -69,6 +73,7 @@ Map<String, dynamic> _$DeliveryDtoToJson(
   'id': instance.id,
   'job_id': instance.jobId,
   'last_error': ?instance.lastError?.toJson(),
+  'last_tried_at': ?DeliveryDto._write_lastTriedAt(instance.lastTriedAt),
   'next_attempt_at': ?DeliveryDto._write_nextAttemptAt(instance.nextAttemptAt),
   'operation': ?DeliveryDto._write_operation(instance.operation),
   'parked_reason': ?DeliveryDto._write_parkedReason(instance.parkedReason),
@@ -79,4 +84,5 @@ Map<String, dynamic> _$DeliveryDtoToJson(
   ),
   'remote_url': ?instance.remoteUrl,
   'state': ?DeliveryDto._write_state(instance.state),
+  'tries': ?DeliveryDto._write_tries(instance.tries),
 };

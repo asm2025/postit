@@ -963,6 +963,60 @@ async fn calendar_access(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn a_retried_delivery_counts_its_tries(pool: PgPool) {
+    let w = world(pool).await;
+    let pending = scheduled_at(&w, &[w.a], "2036-06-01T12:00:00Z").await;
+    assert_eq!(pending.body["deliveries"][0]["tries"], 0);
+    assert!(pending.body["deliveries"][0]["last_tried_at"].is_null());
+
+    let (post, tag) = w.post_to("hello", &[w.a]).await;
+    let put = w
+        .call_with(
+            Who::Owner,
+            Method::PUT,
+            &format!("/api/v1/posts/{post}/overrides/{}", w.a),
+            Some(json!({"patch": {}, "options": {"outcome": "permanent_failure"}})),
+            &[("if-match", &tag)],
+        )
+        .await;
+    assert_eq!(put.status, 200, "{:?}", put.body);
+    let res = publish(&w, Who::Owner, &post, &etag(&put), live(&[w.a])).await;
+    assert_eq!(res.status, 201, "{:?}", res.body);
+    assert!(w.app.drain_publishing().await >= 1);
+    let id = res.body["id"].as_str().unwrap().to_owned();
+    let first = job(&w, Who::Owner, &id).await;
+    let delivery = delivery_ids(&first.body).remove(0);
+    assert_eq!(first.body["deliveries"][0]["state"], "failed");
+    assert_eq!(first.body["deliveries"][0]["tries"], 1, "{:?}", first.body);
+    let first_at = first.body["deliveries"][0]["last_tried_at"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let retry = w
+        .call(
+            Who::Owner,
+            Method::POST,
+            &format!("/api/v1/deliveries/{delivery}/retry"),
+            Some(json!({"confirm": true})),
+        )
+        .await;
+    assert_eq!(retry.status, 200, "{:?}", retry.body);
+    assert!(w.app.drain_publishing().await >= 1);
+    let second = job(&w, Who::Owner, &id).await;
+    assert_eq!(
+        second.body["deliveries"][0]["tries"], 2,
+        "{:?}",
+        second.body
+    );
+    let second_at = second.body["deliveries"][0]["last_tried_at"]
+        .as_str()
+        .unwrap();
+    assert!(second_at > first_at.as_str(), "{first_at} then {second_at}");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn empty_or_repeated_targets_are_violations_in_publish_and_validate(pool: PgPool) {
     let w = world(pool).await;
     let (post, tag) = w.post_to("hello", &[w.a]).await;

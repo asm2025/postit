@@ -74,6 +74,11 @@ export function DeliveryRow({
       {delivery.next_attempt_at && !finished && (
         <p className="text-xs text-muted-foreground">{t('delivery.next', { time: at(delivery.next_attempt_at) })}</p>
       )}
+      {delivery.tries > 1 && delivery.last_tried_at && (
+        <p className="text-xs text-muted-foreground">
+          {t('delivery.tried', { count: delivery.tries, time: at(delivery.last_tried_at) })}
+        </p>
+      )}
       {delivery.remote_publish_at && (
         <p className="text-xs text-muted-foreground">
           {t('delivery.nativeAt', { time: at(delivery.remote_publish_at) })}

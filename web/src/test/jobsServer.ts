@@ -17,6 +17,8 @@ export function deliveryFixture(over: Partial<Delivery> = {}): Delivery {
     operation: 'publish',
     state: 'pending',
     attempt_count: 0,
+    tries: 0,
+    last_tried_at: null,
     ...over,
   }
 }

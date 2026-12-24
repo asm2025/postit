@@ -100,6 +100,7 @@
     "error": "Last error: {{class}}",
     "errorCode": "Last error: {{class}} ({{code}})",
     "next": "Next try {{time}}",
+    "tried": "Tried {{count}} times, last {{time}}",
     "nativeAt": "The platform publishes it {{time}}",
     "direct": "{{sent}} of {{audience}} sent, {{failed}} failed, {{bounced}} bounced, {{skipped}} skipped"
   },

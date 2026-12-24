@@ -3832,6 +3832,11 @@ export interface components {
             last_error?: components["schemas"]["LastErrorDto"] | null;
             /**
              * Format: date-time
+             * @description When the latest kept attempt started.
+             */
+            last_tried_at?: string | null;
+            /**
+             * Format: date-time
              * @description When it is next due.
              */
             next_attempt_at?: string | null;
@@ -3854,6 +3859,11 @@ export interface components {
             remote_url?: string | null;
             /** @description Where it is. */
             state: components["schemas"]["DeliveryStateDto"];
+            /**
+             * Format: int64
+             * @description How many delivery attempts are kept; retention removes old attempts, so this counts the kept ones.
+             */
+            tries: number;
         };
         /**
          * Format: uuid
