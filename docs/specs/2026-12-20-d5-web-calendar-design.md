@@ -50,7 +50,7 @@ The user chose 1. The roadmap section gets an "As built (D5)" note recording thi
 ### Time zone
 
 - The calendar works in the **preference zone** (`GET /me/preferences`, `timezone`). The job page does the same. Day boundaries, labels, and drop times all use it. The page header names the zone. A link to Profile lets the user change it.
-- While preferences load, nothing renders, so the grid never flashes in another zone. Without a preferences row, the server's default (`UTC`) applies.
+- While preferences load, nothing renders, so the grid never flashes in another zone. If they fail to load, the page shows an error with a retry. Without a preferences row, the server's default (`UTC`) applies.
 - A range request sends `from` and `to` as the UTC instants of local midnight in that zone, which makes DST days 23 or 25 hours long.
 
 ### Ranges and fetching
@@ -78,19 +78,19 @@ Drag and **Move to…** appear only on a `scheduled` item, and only when the cal
 
 ### Drag and drop
 
-- A drop target is a day cell (month) or a day column (week). A day before today in the zone is not a target. Neither is today, when the item's time of day has already passed there; that cutoff is the instant the move would send, resolved in the zone, so a DST change that day cannot shift it.
+- A drop target is a day cell (month) or a day column (week). With a pointer it is the day under the pointer, never a neighbor that the dragged item overlaps. A day before today in the zone is not a target. Neither is today, when the item's time of day has already passed there; that cutoff is the instant the move would send, resolved in the zone, so a DST change that day cannot shift it.
 - The new time is the target day at the item's own wall-clock time in the zone. It is sent as `at: { local, zone }`, so the server resolves daylight saving time, with `If-Match: item.etag`.
 - **Optimistic move:** the item shows on the new day at once, marked as pending. The pending position is drawn from the move mutations in flight, not written into the query cache. So a refetch during the move cannot pull it back, two moves at once cannot undo each other, and every cached range that shows either day agrees. A failed move ends its mutation, and the item is back where the server has it, with nothing to restore.
 - How each answer is handled:
   - **200:** refetch, and keep the item pending until the refetch lands, so it never flashes back to the old day. If `failed` is not empty, show the job page's message (`queue:reschedule.held`, count): natively scheduled uploads that kept their old time.
   - **409 `not_reschedulable`:** roll back and explain that the post already started or was canceled.
-  - **412:** roll back, refetch, and say it changed elsewhere and to try again.
+  - **412:** roll back, refetch, and say it changed or started going out in the meantime. A post that starts during the drag usually answers 412, not 409, because the worker's claim bumps the job's version.
   - **422 with `schedule_time_ambiguous` or `schedule_time_nonexistent`:** roll back and open **Move to…** on that day, showing the job page's ambiguity choice.
-  - **Other 422s and 403 `account_not_in_scope`:** roll back and show the message.
-  - **Network error:** roll back and show the message.
+  - **Other 422s and 403 `account_not_in_scope`:** roll back and show the violations, or the message when there are none.
+  - **Network error, or a browser that is offline:** roll back at once and show the message. The move is never queued for later.
 - Every message shows as a line in a `role="status"` region, as on the job page. The web client has no toasts.
 - Each drop reads its own result from the promise of `mutateAsync`. Callbacks passed to `mutate` fire only for the latest call on the hook, so with two drops in flight the first one's message would be lost.
-- dnd-kit's keyboard sensor gives keyboard drag from the handle: space lifts and drops, escape cancels, and enter does not lift. Its default step is 25 px, so a custom coordinate getter moves the item a whole day: left and right go to the next droppable day in that direction (mirrored in right-to-left), and up and down move a week in the month view and do nothing in the week view. Screen-reader announcements are written with i18n.
+- dnd-kit's keyboard sensor gives keyboard drag from the handle: space lifts and drops, escape and tab cancel, and enter does not lift. Its default step is 25 px, so a custom coordinate getter moves the item a whole day: left and right go to the next droppable day in that direction (mirrored in right-to-left), and up and down move a week in the month view and do nothing in the week view. Screen-reader announcements are written with i18n.
 
 ### Move to…
 
@@ -117,7 +117,7 @@ A **Calendar** nav item goes after Queue, with the lucide `CalendarDays` icon. T
   - Two moves at once, where the first fails: the second stays, and each reports its own result.
   - A past day refuses the drop.
   - Keyboard drag.
-- **Screenshots:** Playwright `toHaveScreenshot` of the month view in left-to-right and right-to-left, in the opt-in E2E spec. The repo has no DOM-snapshot practice, and jsdom does no layout, so a component test checks only that the views use logical classes.
+- **Screenshots:** Playwright `toHaveScreenshot` of the month view in left-to-right and right-to-left, in the opt-in E2E spec, over fixed data and a fixed date. The repo has no DOM-snapshot practice, and jsdom does no layout, so a component test checks only that the views use logical classes.
 - **Backend:** API tests for the `etag` field (accepted, `412` after a change) in `backend/crates/api/tests/publishing.rs`.
 - **E2E:** `web/e2e/d5.spec.ts` (opt-in, like D4's) schedules a post, sees it on the calendar, drags it a day, and sees the job page's new time. Its human run goes in the plan's `-verification.md`.
 
