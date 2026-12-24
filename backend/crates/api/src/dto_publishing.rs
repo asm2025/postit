@@ -432,6 +432,8 @@ pub struct CalendarItemDto {
     pub text_head: String,
     /// The accounts it goes to that the caller can see.
     pub account_ids: Vec<Uuid>,
+    /// The job's entity tag; send it as If-Match to reschedule from the calendar.
+    pub etag: String,
 }
 
 impl From<CalendarJob> for CalendarItemDto {
@@ -446,6 +448,7 @@ impl From<CalendarJob> for CalendarItemDto {
             campaign_color: job.campaign_color,
             text_head: cut_text_head(&job.text_head),
             account_ids: job.account_ids.into_iter().map(|a| a.as_uuid()).collect(),
+            etag: crate::preconditions::ETag(job.version).tag(),
         }
     }
 }

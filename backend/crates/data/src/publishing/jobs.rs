@@ -238,6 +238,8 @@ pub struct CalendarJob {
     pub text_head: String,
     /// The accounts it goes to that the caller's limit reaches.
     pub account_ids: Vec<AccountId>,
+    /// The job's version, for its `If-Match` tag.
+    pub version: i64,
 }
 
 /// Whether a job is still going to run.
@@ -406,7 +408,7 @@ impl JobRepo {
         scope.require(Capability::View)?;
         let accounts = scope.account_filter();
         let rows = sqlx::query!(
-            r#"SELECT j.id, j.post_id, j.scheduled_at, j.status, p.campaign_id,
+            r#"SELECT j.id, j.post_id, j.scheduled_at, j.status, j.version, p.campaign_id,
                       c.color AS "color?",
                       split_part(p.text, E'
 ', 1) AS "text_head!",
@@ -445,6 +447,7 @@ impl JobRepo {
                         .into_iter()
                         .map(AccountId::from_uuid)
                         .collect(),
+                    version: i64::from(row.version),
                 })
             })
             .collect()

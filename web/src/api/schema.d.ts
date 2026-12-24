@@ -3245,6 +3245,8 @@ export interface components {
              * @description The post's campaign.
              */
             campaign_id?: string | null;
+            /** @description The job's entity tag; send it as If-Match to reschedule from the calendar. */
+            etag: string;
             /**
              * Format: uuid
              * @description The job.

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT j.id, j.post_id, j.scheduled_at, j.status, p.campaign_id,\n                      c.color AS \"color?\",\n                      split_part(p.text, E'\n', 1) AS \"text_head!\",\n                      ARRAY(SELECT d.account_id FROM deliveries d\n                            WHERE d.job_id = j.id\n                              AND ($4::uuid[] IS NULL OR d.account_id = ANY($4))\n                            ORDER BY d.account_id) AS \"account_ids!\"\n               FROM publish_jobs j\n               JOIN posts p ON p.owner_id = j.owner_id AND p.id = j.post_id\n               LEFT JOIN campaigns c ON c.owner_id = p.owner_id AND c.id = p.campaign_id\n               WHERE j.owner_id = $1 AND NOT j.dry_run\n                 AND j.scheduled_at >= $2 AND j.scheduled_at < $3\n                 AND EXISTS (SELECT 1 FROM deliveries d\n                             WHERE d.job_id = j.id\n                               AND ($4::uuid[] IS NULL OR d.account_id = ANY($4)))\n               ORDER BY j.scheduled_at, j.id",
+  "query": "SELECT j.id, j.post_id, j.scheduled_at, j.status, j.version, p.campaign_id,\n                      c.color AS \"color?\",\n                      split_part(p.text, E'\n', 1) AS \"text_head!\",\n                      ARRAY(SELECT d.account_id FROM deliveries d\n                            WHERE d.job_id = j.id\n                              AND ($4::uuid[] IS NULL OR d.account_id = ANY($4))\n                            ORDER BY d.account_id) AS \"account_ids!\"\n               FROM publish_jobs j\n               JOIN posts p ON p.owner_id = j.owner_id AND p.id = j.post_id\n               LEFT JOIN campaigns c ON c.owner_id = p.owner_id AND c.id = p.campaign_id\n               WHERE j.owner_id = $1 AND NOT j.dry_run\n                 AND j.scheduled_at >= $2 AND j.scheduled_at < $3\n                 AND EXISTS (SELECT 1 FROM deliveries d\n                             WHERE d.job_id = j.id\n                               AND ($4::uuid[] IS NULL OR d.account_id = ANY($4)))\n               ORDER BY j.scheduled_at, j.id",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "publish_jobs",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "campaign_id",
         "type_info": "Uuid",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "color?",
         "type_info": "Text",
         "origin": {
@@ -70,13 +81,13 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "text_head!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "account_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
@@ -95,11 +106,12 @@
       false,
       false,
       false,
+      false,
       true,
       true,
       null,
       null
     ]
   },
-  "hash": "4b8f6ad0962037fffb939c4a65e2223c908a8a4fb8dbb9badcb1932bd33bff9e"
+  "hash": "e0c0eeb502226b0b48f4328fbbc61926278980183bfafc3deec8872634f720c6"
 }

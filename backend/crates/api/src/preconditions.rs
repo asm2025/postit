@@ -10,11 +10,16 @@ use crate::error::{ApiError, ErrorCode};
 pub struct ETag(pub i64);
 
 impl ETag {
+    /// The tag text with its quotes, `"v{n}"`, as `If-Match` accepts it.
+    #[must_use]
+    pub fn tag(self) -> String {
+        format!("\"v{}\"", self.0)
+    }
+
     /// The `ETag` header value, `"v{n}"`.
     #[must_use]
     pub fn header_value(self) -> HeaderValue {
-        HeaderValue::from_str(&format!("\"v{}\"", self.0))
-            .unwrap_or_else(|_| HeaderValue::from_static("\"v0\""))
+        HeaderValue::from_str(&self.tag()).unwrap_or_else(|_| HeaderValue::from_static("\"v0\""))
     }
 
     /// The `ETag` of a representation that can change while the version stays put (a post's
@@ -117,7 +122,7 @@ pub fn check_if_match(headers: &HeaderMap, current: ETag) -> Result<(), ApiError
     let Some(value) = headers.get(header::IF_MATCH) else {
         return Err(ApiError::new(ErrorCode::PreconditionRequired));
     };
-    let bare = format!("\"v{}\"", current.0);
+    let bare = current.tag();
     let prefix = format!("\"v{}-", current.0);
     let names_current = |tag: &str| tag == bare || (tag.starts_with(&prefix) && tag.ends_with('"'));
     let matches = value

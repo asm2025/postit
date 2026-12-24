@@ -871,6 +871,70 @@ async fn calendar_304_on_matching_etag_and_changes_after_reschedule(pool: PgPool
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn calendar_item_etag_reschedules_the_job(pool: PgPool) {
+    let w = world(pool).await;
+    let res = scheduled_at(&w, &[w.a], "2036-06-01T12:00:00Z").await;
+    let id = res.body["id"].as_str().unwrap().to_owned();
+    let cal = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &calendar_path(DAY_START, DAY_END),
+            None,
+        )
+        .await;
+    let item = &cal.body["items"][0];
+    assert_eq!(item["job_id"], res.body["id"]);
+    let tag = item["etag"].as_str().unwrap();
+    let moved = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/publish-jobs/{id}"),
+            Some(json!({"at": "2036-06-01T18:00:00Z"})),
+            &[("if-match", tag)],
+        )
+        .await;
+    assert_eq!(moved.status, 200, "{:?}", moved.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn calendar_item_etag_is_stale_after_a_change(pool: PgPool) {
+    let w = world(pool).await;
+    let res = scheduled_at(&w, &[w.a], "2036-06-01T12:00:00Z").await;
+    let id = res.body["id"].as_str().unwrap().to_owned();
+    let cal = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &calendar_path(DAY_START, DAY_END),
+            None,
+        )
+        .await;
+    let old = cal.body["items"][0]["etag"].as_str().unwrap().to_owned();
+    let moved = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/publish-jobs/{id}"),
+            Some(json!({"at": "2036-06-01T18:00:00Z"})),
+            &[("if-match", &etag(&res))],
+        )
+        .await;
+    assert_eq!(moved.status, 200, "{:?}", moved.body);
+    let stale = w
+        .call_with(
+            Who::Owner,
+            Method::PATCH,
+            &format!("/api/v1/publish-jobs/{id}"),
+            Some(json!({"at": "2036-06-01T20:00:00Z"})),
+            &[("if-match", &old)],
+        )
+        .await;
+    assert_problem(&stale, 412, "version_conflict");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn calendar_hides_jobs_outside_limit(pool: PgPool) {
     let w = world(pool).await;
     scheduled_at(&w, &[w.a], "2036-06-01T10:00:00Z").await;

@@ -24,6 +24,9 @@ class CalendarItemDto {
     /// The post's campaign.
     this.campaignId,
 
+    /// The job's entity tag; send it as If-Match to reschedule from the calendar.
+    required this.etag,
+
     /// The job.
     required this.jobId,
 
@@ -58,6 +61,10 @@ class CalendarItemDto {
   /// The post's campaign.
   @JsonKey(name: "campaign_id", includeIfNull: false)
   final String? campaignId;
+
+  /// The job's entity tag; send it as If-Match to reschedule from the calendar.
+  @JsonKey(required: true, disallowNullValue: true)
+  final String etag;
 
   /// The job.
   @JsonKey(name: "job_id", required: true, disallowNullValue: true)
@@ -103,6 +110,7 @@ class CalendarItemDto {
     "account_ids",
     "campaign_color",
     "campaign_id",
+    "etag",
     "job_id",
     "kind",
     "post_id",

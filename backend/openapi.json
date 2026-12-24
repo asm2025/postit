@@ -27018,7 +27018,8 @@
           "scheduled_at",
           "status",
           "text_head",
-          "account_ids"
+          "account_ids",
+          "etag"
         ],
         "properties": {
           "account_ids": {
@@ -27043,6 +27044,10 @@
             ],
             "format": "uuid",
             "description": "The post's campaign."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The job's entity tag; send it as If-Match to reschedule from the calendar."
           },
           "job_id": {
             "type": "string",
