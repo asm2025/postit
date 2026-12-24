@@ -17,9 +17,7 @@ function List() {
   return <p data-testid="names">{platforms.data?.map((p) => p.display_name).join(',') ?? 'loading'}</p>
 }
 
-it('usePlatformIcon returns an object URL and sends the bearer', async () => {
-  const create = vi.fn(() => 'blob:icon-1')
-  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }))
+it('usePlatformIcon returns a data URL, which the content security policy allows, and sends the bearer', async () => {
   const auth = vi.fn()
   server.use(
     http.get(`${API}/api/v1/platforms/p1/icon`, ({ request }) => {
@@ -30,10 +28,8 @@ it('usePlatformIcon returns an object URL and sends the bearer', async () => {
 
   renderApp(<Icon id="p1" />)
 
-  expect(await screen.findByText('blob:icon-1')).toBeInTheDocument()
+  expect(await screen.findByText('data:image/png;base64,iVBORw==')).toBeInTheDocument()
   expect(auth).toHaveBeenCalledWith('Bearer test-token')
-  expect(create).toHaveBeenCalledTimes(1)
-  vi.unstubAllGlobals()
 })
 
 it('usePlatforms lists them without act-as, even in a delegated workspace', async () => {

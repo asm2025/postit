@@ -80,7 +80,10 @@ test('a scheduled post can be dragged to the next day from the calendar', async 
   await owner.goto(`/calendar?date=${tomorrow}`)
   const item = owner.locator(`[data-day="${tomorrow}"]`).getByRole('link', { name: literal(POST) })
   await expect(item).toBeVisible()
-  const handle = item.locator('xpath=ancestor::*[@data-calendar-item][1]').getByRole('button', { name: /^Drag / })
+  const row = item.locator('xpath=ancestor::*[@data-calendar-item][1]')
+  // Drawn, not only present: an image the content security policy blocks keeps a width of 0.
+  await expect(row.locator('img')).not.toHaveJSProperty('naturalWidth', 0)
+  const handle = row.getByRole('button', { name: /^Drag / })
   await dragToDay(owner, handle, dayAfter)
 
   await expect(owner.getByText(/^Moved to /)).toBeVisible()

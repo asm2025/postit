@@ -1,5 +1,4 @@
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useApi } from '@/api/ApiContext'
 import { useCachedQuery } from '@/api/cachedQuery'
 import { unwrap } from '@/api/client'
@@ -34,24 +33,23 @@ export function usePlatform(id: string | undefined): Platform | undefined {
   return id === undefined ? undefined : platforms.data?.find((p) => p.platform === id)
 }
 
-// Object URLs are released when their query leaves the cache, once per client.
-const watched = new WeakSet<QueryClient>()
-
-function releaseOnRemoval(client: QueryClient) {
-  if (watched.has(client)) return
-  watched.add(client)
-  client.getQueryCache().subscribe((event) => {
-    const key = event.query.queryKey as readonly unknown[]
-    if (event.type === 'removed' && key[0] === 'platformIcon') {
-      const url = event.query.state.data as unknown
-      if (typeof url === 'string') URL.revokeObjectURL(url)
+function toDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      resolve(reader.result as string)
     }
+    reader.onerror = () => {
+      reject(reader.error ?? new Error('The icon could not be read.'))
+    }
+    reader.readAsDataURL(blob)
   })
 }
 
 /**
- * An object URL for the platform's icon. The icon route needs the bearer token, so an `<img>`
- * cannot load it by address; the PNG is fetched through the API client and kept for good.
+ * A `data:` URL for the platform's icon. The icon route needs the bearer token, so an `<img>`
+ * cannot load it by address; the PNG is fetched through the API client and kept for good. It is
+ * not an object URL: the content security policy's `img-src` allows `data:` but not `blob:`.
  */
 export function usePlatformIcon(id: string | undefined): string | undefined {
   const api = useApi()
@@ -63,12 +61,8 @@ export function usePlatformIcon(id: string | undefined): string | undefined {
       const blob = await unwrap(
         api.GET('/api/v1/platforms/{id}/icon', { params: { path: { id: id ?? '' } }, parseAs: 'blob' }),
       )
-      return URL.createObjectURL(blob)
+      return toDataUrl(blob)
     },
   })
-  const client = useQueryClient()
-  useEffect(() => {
-    releaseOnRemoval(client)
-  }, [client])
   return query.data
 }
