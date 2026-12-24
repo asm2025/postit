@@ -6,7 +6,7 @@ import { useCachedQuery } from '@/api/cachedQuery'
 import { unwrap, unwrapWithEtag } from '@/api/client'
 import type { components } from '@/api/schema'
 import { sleep, useClock } from '@/lib/clock'
-import { useWsKey } from '@/workspace/keys'
+import { useWsKey, type WsKey } from '@/workspace/keys'
 import { TERMINAL, type Delivery } from './deliveryStates'
 
 export type PublishJob = components['schemas']['PublishJobDto']
@@ -45,7 +45,6 @@ function visible(): Promise<void> {
   })
 }
 
-type WsKey = ReturnType<typeof useWsKey>
 const jobKey = (key: WsKey, id: string) => key('publishJobs', 'one', id)
 
 /**

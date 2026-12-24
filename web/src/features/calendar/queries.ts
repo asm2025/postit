@@ -1,0 +1,162 @@
+import { useMutation, useMutationState, useQueries, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { useApi } from '@/api/ApiContext'
+import { unwrap } from '@/api/client'
+import { ApiError, messageFor } from '@/api/errors'
+import type { components } from '@/api/schema'
+import { scheduleInstant } from '@/components/kit/ScheduleInput'
+import type { Violation } from '@/components/kit/ViolationList'
+import { useNow } from '@/lib/clock'
+import { moveToDay, type Ymd } from '@/lib/zone'
+import { useWsKey, type WsKey } from '@/workspace/keys'
+
+export type CalendarItem = components['schemas']['CalendarItemDto']
+
+/** The key of one calendar range, under `publishJobs` so every job write refreshes it. */
+export function calendarKey(key: WsKey, from: string, to: string) {
+  return key('publishJobs', 'calendar', from, to)
+}
+
+/** What a move did, as the calendar shows it: it never throws to the caller. */
+export type MoveResult =
+  | { kind: 'moved'; held: number }
+  | { kind: 'started' }
+  | { kind: 'changed' }
+  | { kind: 'pickTime'; violations: Violation[] }
+  | { kind: 'refused'; message: string; violations: Violation[] }
+  | { kind: 'offline'; message: string }
+
+/** The items of the requested ranges: known kinds only, merged by job, soonest first. */
+export function useCalendarRanges(ranges: { from: string; to: string }[]) {
+  const api = useApi()
+  const key = useWsKey()
+  const qc = useQueryClient()
+  const now = useNow(60_000)
+  const queries = useQueries({
+    queries: ranges.map((range) => ({
+      queryKey: calendarKey(key, range.from, range.to),
+      queryFn: () =>
+        unwrap(
+          api.GET('/api/v1/calendar', {
+            params: { query: { from: range.from, to: range.to } },
+          }),
+        ),
+      staleTime: 30_000,
+      refetchOnWindowFocus: true,
+    })),
+  })
+
+  // One refresh every 60 s on the clock, while the tab is visible. The first run is the mount itself.
+  const last = useRef(now)
+  useEffect(() => {
+    if (now === last.current || document.hidden) return
+    last.current = now
+    void qc.refetchQueries({ queryKey: key('publishJobs', 'calendar') })
+  }, [now, qc, key])
+
+  const byJob = new Map<string, CalendarItem>()
+  for (const query of queries) {
+    for (const item of query.data?.items ?? []) {
+      if (item.kind === 'job') byJob.set(item.job_id, item)
+    }
+  }
+  const items = [...byJob.values()].sort(
+    (a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at) || a.job_id.localeCompare(b.job_id),
+  )
+  return {
+    items,
+    isPending: queries.some((q) => q.isPending),
+    error: queries.find((q) => q.error)?.error ?? null,
+  }
+}
+
+type MoveVars = { item: CalendarItem; target: Ymd; zone: string }
+
+/** Moves a scheduled item to a target day at its wall time in the zone, as an overlay mutation. */
+export function useMoveCalendarItem() {
+  const api = useApi()
+  const key = useWsKey()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationKey: key('publishJobs', 'calendar', 'move'),
+    // Never queue the move while offline: it must fail at once and tell the user.
+    networkMode: 'always',
+    mutationFn: async ({ item, target, zone }: MoveVars): Promise<MoveResult> => {
+      const at = moveToDay(item.scheduled_at, zone, target)
+      try {
+        const outcome = await unwrap(
+          api.PATCH('/api/v1/publish-jobs/{id}', {
+            params: { path: { id: item.job_id } },
+            headers: { 'If-Match': item.etag },
+            body: { at },
+          }),
+        )
+        return { kind: 'moved', held: outcome.failed.length }
+      } catch (e) {
+        if (e instanceof ApiError) {
+          const violations = e.violations as Violation[]
+          if (e.status === 409 && e.code === 'not_reschedulable') return { kind: 'started' }
+          if (e.status === 412) return { kind: 'changed' }
+          if (
+            e.status === 422 &&
+            violations.some((v) => v.code === 'schedule_time_ambiguous' || v.code === 'schedule_time_nonexistent')
+          ) {
+            return { kind: 'pickTime', violations }
+          }
+          return { kind: 'refused', message: messageFor(e), violations }
+        }
+        return { kind: 'offline', message: messageFor(e) }
+      }
+    },
+    // Keep the mutation pending until the refetch lands, so a moved item never flashes back.
+    onSettled: () => qc.invalidateQueries({ queryKey: key('publishJobs') }),
+  })
+}
+
+/** The moves in flight, keyed by job: the optimistic positions drawn over every range. */
+export function usePendingMoves(): Map<string, { item: CalendarItem; scheduledAt: string }> {
+  const key = useWsKey()
+  const moves = useMutationState({
+    filters: { mutationKey: key('publishJobs', 'calendar', 'move'), status: 'pending' },
+    select: (mutation) => mutation.state.variables as MoveVars | undefined,
+  })
+  const pending = new Map<string, { item: CalendarItem; scheduledAt: string }>()
+  for (const vars of moves) {
+    if (!vars) continue
+    const ms = scheduleInstant(moveToDay(vars.item.scheduled_at, vars.zone, vars.target))
+    pending.set(vars.item.job_id, {
+      item: vars.item,
+      scheduledAt: ms === null ? vars.item.scheduled_at : new Date(ms).toISOString(),
+    })
+  }
+  return pending
+}
+
+/**
+ * One range's items with the pending moves drawn over them: a moving item is dropped from where it was and shown
+ * on its new day when that day falls in `[from, to)`. Every range draws the same overlay, so they agree.
+ */
+export function applyPending(
+  items: CalendarItem[],
+  pending: Map<string, { item: CalendarItem; scheduledAt: string }>,
+  from: string,
+  to: string,
+): { item: CalendarItem; pending: boolean }[] {
+  const fromMs = Date.parse(from)
+  const toMs = Date.parse(to)
+  const byJob = new Map<string, { item: CalendarItem; pending: boolean }>()
+  for (const item of items) {
+    if (pending.has(item.job_id)) continue
+    byJob.set(item.job_id, { item, pending: false })
+  }
+  for (const { item, scheduledAt } of pending.values()) {
+    const ms = Date.parse(scheduledAt)
+    if (ms >= fromMs && ms < toMs) {
+      byJob.set(item.job_id, { item: { ...item, scheduled_at: scheduledAt }, pending: true })
+    }
+  }
+  return [...byJob.values()].sort(
+    (a, b) =>
+      Date.parse(a.item.scheduled_at) - Date.parse(b.item.scheduled_at) || a.item.job_id.localeCompare(b.item.job_id),
+  )
+}

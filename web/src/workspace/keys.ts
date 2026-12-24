@@ -34,3 +34,6 @@ export function useWsKey(): (...parts: unknown[]) => readonly unknown[] {
   const { actAs } = useWorkspace()
   return useCallback((...parts: unknown[]) => wsKey(actAs, ...parts), [actAs])
 }
+
+/** The workspace-bound key builder a hook receives from [`useWsKey`]. */
+export type WsKey = ReturnType<typeof useWsKey>
