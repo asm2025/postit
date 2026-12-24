@@ -212,6 +212,18 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     expect(link.parentElement?.getAttribute('style') ?? '').toMatch(/#0091FF|rgb\(0, 145, 255\)/)
   })
 
+  it.each(['published', 'partial', 'failed', 'canceled'] as const)(
+    'a %s item is muted by its colors, never by fading its text',
+    async (status) => {
+      mockBackend([itemFixture({ status })])
+      renderCalendar()
+      const link = await screen.findByRole('link', { name: /Spring sale starts/ })
+      const row = link.closest('[data-calendar-item]')
+      expect(row).toHaveClass('bg-raised', 'text-muted-foreground')
+      expect(row?.className).not.toMatch(/opacity-/)
+    },
+  )
+
   it("today goes back to today's month", async () => {
     mockBackend([itemFixture({ scheduled_at: '2027-03-02T01:00:00Z' })])
     renderCalendar('/calendar?date=2027-03-01', true)

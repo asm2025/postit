@@ -26,6 +26,7 @@
   "moved": "Moved to {{day}}.",
   "started": "This post already started or was canceled, so it stayed where it was.",
   "changed": "This post changed or started going out in the meantime, so it stayed where it was.",
+  "passed": "That time has already passed, so this post stayed where it was.",
   "drag": {
     "handle": "Drag {{text}} to another day",
     "role": "draggable post",

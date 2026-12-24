@@ -399,6 +399,30 @@ describe('calendar queries', () => {
     expect(handle.pending?.size ?? 0).toBe(0)
   })
 
+  it.each([
+    ['a dead network', () => HttpResponse.error(), 'offline'],
+    ['a refusal', () => problem(409, 'not_reschedulable'), 'started'],
+  ])('%s rolls back at once, however long the refetch takes', async (_what, answer, kind) => {
+    const item = itemFixture()
+    const cal = calendarApi([item])
+    patchApi(answer)
+    const { handle } = setup([R1])
+    await loaded(handle)
+    const gate = deferred()
+    cal.setHold(gate.promise)
+    let result: MoveResult | null = null
+    void handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' }).then((r) => {
+      result = r
+    })
+    // The held refetch never lands before this.
+    await waitFor(() => {
+      expect(result).toMatchObject({ kind })
+      expect(handle.pending?.size).toBe(0)
+    })
+    expect(cal.calls.length).toBeGreaterThanOrEqual(2)
+    gate.resolve()
+  })
+
   it('applyPending keeps time order', () => {
     const a = itemFixture({ job_id: 'a', scheduled_at: '2026-12-20T09:00:00Z' })
     const b = itemFixture({ job_id: 'b', scheduled_at: '2026-12-19T12:00:00Z' })

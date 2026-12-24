@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -174,6 +175,22 @@ function layoutGrid(
   }
 }
 
+/** Gives the drag overlay, which jsdom does not lay out, the rect dnd-kit positions its wrapper at. */
+function stubOverlayRect() {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its own element below
+  const original = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const style = this.matches('[data-drag-overlay]') ? this.parentElement?.style : undefined
+    if (!style) return original.call(this)
+    const [x, y, width, height] = [style.left, style.top, style.width, style.height].map((v) => parseFloat(v) || 0)
+    const rect = { x, y, left: x, top: y, right: x + width, bottom: y + height, width, height, toJSON: () => rect }
+    return rect
+  }
+  return () => {
+    Element.prototype.getBoundingClientRect = original
+  }
+}
+
 async function startDrag(user: ReturnType<typeof userEvent.setup>, text: string) {
   const handle = screen.getByRole('button', { name: `Drag ${text} to another day` })
   act(() => {
@@ -247,14 +264,18 @@ describe.each(['ltr', 'rtl'] as const)('calendar drag (%s)', (dir) => {
   afterAll(() => {
     process.env.TZ = originalTz
   })
+  let restoreRect: () => void = () => undefined
   beforeEach(() => {
     document.documentElement.dir = dir
+    restoreRect = stubOverlayRect()
     ;(Element.prototype as unknown as { scrollIntoView?: () => void }).scrollIntoView = () => undefined
     ;(Element.prototype as unknown as { scrollTo?: () => void }).scrollTo = () => undefined
     ;(Element.prototype as unknown as { scrollBy?: () => void }).scrollBy = () => undefined
   })
   afterEach(() => {
     document.documentElement.dir = 'ltr'
+    restoreRect()
+    onlineManager.setOnline(true)
   })
 
   const forward = dir === 'rtl' ? '{ArrowLeft}' : '{ArrowRight}'
@@ -715,5 +736,146 @@ describe.each(['ltr', 'rtl'] as const)('calendar drag (%s)', (dir) => {
     await user.click(await screen.findByRole('menuitem', { name: 'Move to\u2026' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Change when this goes out')).toBeInTheDocument()
+  })
+
+  it('the dragged post is drawn outside the grid, so it cannot widen it', async () => {
+    backend([itemFixture()])
+    const { container } = renderCalendar('/calendar')
+    const link = await screen.findByRole('link', { name: /Spring sale starts/ })
+    layoutGrid(container)
+    const user = userEvent.setup()
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(forward)
+    const overlay = document.querySelector('[data-drag-overlay]')
+    expect(overlay).toHaveTextContent('Spring sale starts')
+    expect(overlay?.closest('.overflow-x-auto')).toBeNull()
+    expect(link.closest<HTMLElement>('[data-calendar-item]')?.style.transform).toBe('')
+    // One link and one handle: the copy that follows the pointer is not a second post.
+    expect(screen.getAllByRole('link', { name: /Spring sale starts/ })).toHaveLength(1)
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(document.querySelector('[data-drag-overlay]')).toBeNull()
+    })
+  })
+
+  it('Move to\u2026 while offline fails at once and can be closed', async () => {
+    const api = backend([itemFixture()])
+    api.onPatch(() => HttpResponse.error())
+    renderCalendar('/calendar')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Actions for Spring sale starts' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to\u2026' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Date'), '2026-12-23')
+    await user.type(within(dialog).getByLabelText('Time'), '10:00')
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    // Nothing waits for the network to come back.
+    const sent = api.patches.length
+    act(() => {
+      onlineManager.setOnline(true)
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(api.patches).toHaveLength(sent)
+  })
+
+  it('a drop whose time passed during the drag says so', async () => {
+    // 12:00:30 in Tokyo, 30 s after the clock's start.
+    const api = backend([itemFixture({ scheduled_at: '2026-12-21T03:00:30Z' })])
+    const clock = createTestClock(NOW)
+    const { container } = renderCalendar('/calendar', clock)
+    await screen.findByRole('link', { name: /Spring sale starts/ })
+    layoutGrid(container)
+    const user = userEvent.setup()
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(dir === 'rtl' ? '{ArrowRight}' : '{ArrowLeft}')
+    // Under the 60 s tick, so today's cell still accepts the drop.
+    act(() => {
+      clock.advance(45_000)
+    })
+    await user.keyboard(' ')
+    expect(await screen.findByText(/^That time has already passed/)).toBeInTheDocument()
+    expect(api.patches).toHaveLength(0)
+  })
+
+  it.each([
+    ['starts publishing', { status: 'publishing' as const }],
+    ['is moved by someone else', { scheduled_at: '2026-12-24T01:00:00Z' }],
+  ])('a drop of a post that %s during the drag says so', async (_what, change) => {
+    const item = itemFixture()
+    const api = backend([item])
+    api.onPatch(() => problem(412, 'version_conflict'))
+    const clock = createTestClock(NOW)
+    const { container } = renderCalendar('/calendar', clock)
+    await screen.findByRole('link', { name: /Spring sale starts/ })
+    layoutGrid(container)
+    const user = userEvent.setup()
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(forward)
+    api.setItems([{ ...item, ...change, etag: '"v2"' }])
+    const gets = api.calendarGets
+    act(() => {
+      clock.advance(60_000)
+    })
+    await waitFor(() => {
+      expect(api.calendarGets).toBeGreaterThan(gets)
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    await user.keyboard(' ')
+    expect(await screen.findByText(/^This post changed or started going out/)).toBeInTheDocument()
+    expect(api.patches.filter((p) => p.ifMatch === '"v2"')).toHaveLength(0)
+  })
+
+  it('a result names its post, and a later drop clears settled results', async () => {
+    const first = itemFixture({ job_id: 'j1', text_head: 'First' })
+    const second = itemFixture({ job_id: 'j2', scheduled_at: '2026-12-21T02:00:00Z', text_head: 'Second' })
+    const api = backend([first, second])
+    api.onPatch((call) =>
+      call.id === 'j1' ? problem(409, 'not_reschedulable') : HttpResponse.json({ moved: ['d1'], failed: [] }),
+    )
+    const { container } = renderCalendar('/calendar')
+    await screen.findByRole('link', { name: /First/ })
+    layoutGrid(container)
+    const user = userEvent.setup()
+    await startDrag(user, 'First')
+    await user.keyboard(forward)
+    await user.keyboard(' ')
+    const refused = await screen.findByText(/^This post already started/)
+    expect(refused.closest('li')).toHaveTextContent('First')
+
+    layoutGrid(container)
+    await startDrag(user, 'Second')
+    await user.keyboard(forward)
+    await user.keyboard(' ')
+    const moved = await screen.findByText(/^Moved to /)
+    expect(moved.closest('li')).toHaveTextContent('Second')
+    expect(screen.queryByText(/^This post already started/)).toBeNull()
+  })
+
+  it('going to another period clears the results', async () => {
+    const api = backend([itemFixture()])
+    api.onPatch(() => problem(409, 'not_reschedulable'))
+    const { container } = renderCalendar('/calendar')
+    await screen.findByRole('link', { name: /Spring sale starts/ })
+    layoutGrid(container)
+    const user = userEvent.setup()
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(forward)
+    await user.keyboard(' ')
+    await screen.findByText(/^This post already started/)
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.queryByText(/^This post already started/)).toBeNull()
   })
 })

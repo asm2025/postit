@@ -1,5 +1,6 @@
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   pointerWithin,
@@ -14,13 +15,14 @@ import {
 } from '@dnd-kit/core'
 import { GripVertical } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { scheduleInstant } from '@/components/kit/ScheduleInput'
 import { currentLocale } from '@/i18n'
 import { formatLocale } from '@/i18n/locales'
 import { dateIn, moveToDay, type Ymd } from '@/lib/zone'
-import { CalendarItemDragContext } from './CalendarItem'
+import { CalendarItemDragContext, CalendarItemPreview } from './CalendarItem'
 import type { CalendarItem } from './queries'
 import type { CalendarView } from './range'
 
@@ -129,7 +131,7 @@ export function CalendarDnd({ view, zone, todayYmd, nowMs, onDrop, children }: C
   )
   const tag = formatLocale(currentLocale())
   const textOf = (item: CalendarItem) => (item.text_head === '' ? t('queue:noText') : item.text_head)
-  const itemOf = (event: DragStartEvent | DragEndEvent) => event.active.data.current?.item as CalendarItem | undefined
+  const itemOf = (event: DragStartEvent) => event.active.data.current?.item as CalendarItem | undefined
   const targetOf = (event: DragEndEvent) => event.over?.data.current?.ymd as Ymd | undefined
 
   const state = useMemo<DayDndState>(() => ({ activeItem, zone, todayYmd, nowMs }), [activeItem, zone, todayYmd, nowMs])
@@ -160,16 +162,25 @@ export function CalendarDnd({ view, zone, todayYmd, nowMs, onDrop, children }: C
         setActiveItem(itemOf(event) ?? null)
       }}
       onDragEnd={(event) => {
-        const item = itemOf(event)
         const target = targetOf(event)
         setActiveItem(null)
-        if (item && target) onDrop(item, target)
+        // The item as it was picked up, with its tag: a change that a refetch brought in during the drag, or that took
+        // the row away, is then refused by the server instead of overwritten unseen.
+        if (activeItem && target) onDrop(activeItem, target)
       }}
       onDragCancel={() => {
         setActiveItem(null)
       }}
     >
       <DayDndContext.Provider value={state}>{children}</DayDndContext.Provider>
+      {/* Drawn over the page: inside the grid's scroll box the dragged row would widen the box, and auto-scroll would
+          then chase its end forever. */}
+      {createPortal(
+        <DragOverlay dropAnimation={null}>
+          {activeItem && <CalendarItemPreview item={activeItem} zone={zone} />}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   )
 }

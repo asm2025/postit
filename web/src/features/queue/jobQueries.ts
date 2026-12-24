@@ -114,6 +114,8 @@ export function useRescheduleJob(id: string) {
   const api = useApi()
   const refresh = useRefresh()
   return useMutation({
+    // Never queue a move while offline: the dialog stays open until the answer, and a late one would be a surprise.
+    networkMode: 'always',
     mutationFn: ({ etag, at }: { etag: string | null; at: ScheduleInputWire }) =>
       unwrap(
         api.PATCH('/api/v1/publish-jobs/{id}', {

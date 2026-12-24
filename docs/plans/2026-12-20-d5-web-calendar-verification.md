@@ -14,11 +14,14 @@ due. The trigger is the D4 batched verification run, so these join it.
   sees the "Moved to …" line and the item on its new day, opens it, and sees the job page name that day at
   10:00. The second test answers the calendar, preferences, accounts, platforms, and campaigns from fixed
   data, fixes the clock, opens December 2026, and writes `calendar-month-ltr.png` and
-  `calendar-month-rtl.png`. The spec changes the owner's saved time zone to the browser's and leaves behind
-  a mock account and a scheduled post.
+  `calendar-month-rtl.png`. The last two tests drag a fixed Friday post onto Saturday, the last
+  column, in each direction, over the same fixed data. The spec changes the owner's saved time zone to the
+  browser's and leaves behind a mock account and a scheduled post.
 - **Why an agent cannot do it:** it needs the Zitadel passwords and a signed-in browser, and a person must
   look at the two screenshots and accept them as the visual baseline. The spec was typechecked
   (`pnpm exec tsc --noEmit -p tsconfig.node.json`) but not run by the agent.
+- **Run on 2026-12-24:** all four tests passed on the rebuilt dev stack, run by an agent with the dev password.
+  Still open: a person looks at the two screenshots and accepts them as the baseline.
 - **Trigger:** the D4 batched verification run.
 
 ## 2. Drag by mouse and touch in Chrome and Firefox
@@ -45,11 +48,12 @@ due. The trigger is the D4 batched verification run, so these join it.
 
 ## 4. Move a natively scheduled job and see the held line
 
-- **Item:** with an account whose platform schedules uploads natively, schedule a post, move it from the
-  calendar (by drag or **Move to…**), and confirm the status line reports how many deliveries the platform
-  kept at their old time ("… held by the platform kept their old time."), and that the job page shows the
-  same held deliveries after the move.
-- **Why an agent cannot do it:** it needs a real account on a platform with native scheduling (the dev
-  mock agent does not hold uploads), a signed-in browser, and the live-publish confirmation the maintainer
-  gives in person.
+- **Item:** with a Mock account (it schedules natively, from 10 minutes to 30 days ahead), schedule a post for
+  tomorrow with the publish dialog's switch that lets the platform hold it, and wait until the job page says
+  the platform publishes it. Drag it to another day within the 30 days: only "Moved to …" shows, because
+  the platform took the new time. Then use **Move to…** to move it more than 30 days ahead: the platform
+  refuses, the status region says "1 held by the platform kept their old time.", and the job page still shows
+  the old time on that delivery. Repeat on a real platform with native scheduling once one is connected.
+- **Why an agent cannot do it:** it needs a signed-in browser with the mock platforms running, and the part on
+  a real platform needs a real account and the live-publish confirmation the maintainer gives in person.
 - **Trigger:** the D4 batched verification run.

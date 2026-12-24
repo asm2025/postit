@@ -54,8 +54,16 @@ function dayLabel(ymd: Ymd, localeTag: string): string {
   }).format(new Date(`${ymd}T00:00:00Z`))
 }
 
+/** What happened to one post, shown in the status region. */
+interface ResultLine {
+  post: string
+  body: ReactNode
+}
+
 interface MoveDialog {
   jobId: string
+  /** The post's text, for the result line. */
+  post: string
   initial?: ScheduleValue
   violations?: Violation[]
 }
@@ -73,7 +81,7 @@ export function CalendarPage() {
   const clock = useClock()
   const now = useNow(60_000)
   const move = useMoveCalendarItem()
-  const [lines, setLines] = useState<ReactNode[]>([])
+  const [lines, setLines] = useState<ResultLine[]>([])
   const [dialog, setDialog] = useState<MoveDialog | null>(null)
   const [etags, setEtags] = useState<Map<string, string>>(() => new Map())
 
@@ -119,7 +127,17 @@ export function CalendarPage() {
     )
   }
 
+  const postName = (item: CalendarItem) => (item.text_head === '' ? t('queue:noText') : item.text_head)
+  const addLines = (post: string, ...bodies: ReactNode[]) => {
+    setLines((prev) => [...prev, ...bodies.map((body) => ({ post, body }))])
+  }
+  /** Before a new move: the results of settled ones are old news, but those of moves still in flight belong together. */
+  const clearSettled = () => {
+    if (pending.size === 0) setLines([])
+  }
+
   const setParam = (name: string, value: string | undefined) => {
+    setLines([])
     const next = new URLSearchParams(params)
     if (value === undefined || value === '') next.delete(name)
     else next.set(name, value)
@@ -147,35 +165,37 @@ export function CalendarPage() {
   })
 
   const openMove = (item: CalendarItem) => {
-    setDialog({ jobId: item.job_id })
+    clearSettled()
+    setDialog({ jobId: item.job_id, post: postName(item) })
   }
 
   const applyResult = (item: CalendarItem, target: Ymd, result: MoveResult) => {
+    const post = postName(item)
     if (result.kind === 'moved') {
-      const day = dayLabel(target, localeTag)
-      setLines((prev) => [
-        ...prev,
-        t('calendar:moved', { day }),
+      addLines(
+        post,
+        t('calendar:moved', { day: dayLabel(target, localeTag) }),
         ...(result.held > 0 ? [t('queue:reschedule.held', { count: result.held })] : []),
-      ])
+      )
     } else if (result.kind === 'started') {
-      setLines((prev) => [...prev, t('calendar:started')])
+      addLines(post, t('calendar:started'))
     } else if (result.kind === 'changed') {
-      setLines((prev) => [...prev, t('calendar:changed')])
+      addLines(post, t('calendar:changed'))
     } else if (result.kind === 'refused') {
-      setLines((prev) => [
-        ...prev,
+      addLines(
+        post,
         result.violations.length > 0 ? (
           <ViolationList violations={result.violations} accounts={accounts.data ?? []} />
         ) : (
           result.message
         ),
-      ])
+      )
     } else if (result.kind === 'offline') {
-      setLines((prev) => [...prev, result.message])
+      addLines(post, result.message)
     } else {
       setDialog({
         jobId: item.job_id,
+        post,
         initial: moveToDay(item.scheduled_at, zone, target),
         violations: result.violations,
       })
@@ -183,8 +203,12 @@ export function CalendarPage() {
   }
 
   const drop = (item: CalendarItem, target: Ymd) => {
-    if (item.status !== 'scheduled' || !canMove) return
-    if (!canDropOn(item, target, todayYmd, zone, clock.now())) return
+    clearSettled()
+    // The cells accept by the page's minute tick; the time can pass between that and the drop.
+    if (!canDropOn(item, target, todayYmd, zone, clock.now())) {
+      addLines(postName(item), t('calendar:passed'))
+      return
+    }
     keepFocus(item.job_id)
     void move.mutateAsync({ item, target, zone }).then((result) => {
       applyResult(item, target, result)
@@ -242,13 +266,21 @@ export function CalendarPage() {
         />
       </PageHeader>
 
-      {lines.length > 0 && (
-        <ul role="status" className="rounded-xl border border-line bg-raised px-4 py-2 text-sm">
-          {lines.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-        </ul>
-      )}
+      {/* Always mounted: screen readers announce changes inside a live region, not a region that appears. */}
+      <div role="status" className={lines.length === 0 ? 'sr-only' : undefined}>
+        {lines.length > 0 && (
+          <ul className="rounded-xl border border-line bg-raised px-4 py-2 text-sm">
+            {lines.map((line, i) => (
+              <li key={i} className="flex flex-wrap gap-x-1.5">
+                <span className="font-medium">
+                  <bdi dir="auto">{line.post}</bdi>:
+                </span>{' '}
+                <div>{line.body}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {replaceOnError ? (
         <div className="flex flex-col items-start gap-2">
@@ -299,7 +331,7 @@ export function CalendarPage() {
         onMoved={(outcome) => {
           setDialog(null)
           if (outcome.failed.length > 0) {
-            setLines((prev) => [...prev, t('queue:reschedule.held', { count: outcome.failed.length })])
+            addLines(dialog?.post ?? '', t('queue:reschedule.held', { count: outcome.failed.length }))
           }
         }}
       />

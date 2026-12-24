@@ -1,5 +1,5 @@
 import { useDraggable, type DraggableAttributes, type DraggableSyntheticListeners } from '@dnd-kit/core'
-import { MoreHorizontal } from 'lucide-react'
+import { GripVertical, MoreHorizontal } from 'lucide-react'
 import { createContext, useId, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -20,7 +20,7 @@ export interface DayItem {
   pending: boolean
 }
 
-/* eslint-disable react-hooks/refs -- dnd-kit's useDraggable result mixes render values with its node ref; the row draws its transform and forwards listeners and attributes to the handle. */
+/* eslint-disable react-hooks/refs -- dnd-kit's useDraggable result mixes render values with its node ref; the row forwards listeners and attributes to the handle. */
 /** The items of a view, grouped by their day in `zone`. */
 export function groupByDay(items: DayItem[], zone: string): Map<Ymd, DayItem[]> {
   const out = new Map<Ymd, DayItem[]>()
@@ -33,7 +33,49 @@ export function groupByDay(items: DayItem[], zone: string): Map<Ymd, DayItem[]> 
   return out
 }
 
-const MUTED = new Set(['published', 'canceled', 'failed', 'partial'])
+const FINISHED = new Set(['published', 'canceled', 'failed', 'partial'])
+
+/** The colors of a row. A finished post is muted by its colors, not by opacity, which would fade its text too far. */
+function toneClass(item: CalendarItemDto): string {
+  return cn(
+    'border border-line border-s-4',
+    item.campaign_color ? 'bg-surface' : jobStatusTone(item.status),
+    FINISHED.has(item.status) && 'bg-raised text-muted-foreground',
+  )
+}
+
+function stripeStyle(item: CalendarItemDto): CSSProperties {
+  return item.campaign_color ? { borderInlineStartColor: item.campaign_color } : {}
+}
+
+function timeLabel(item: CalendarItemDto, zone: string): string {
+  return new Intl.DateTimeFormat(formatLocale(currentLocale()), {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: zone,
+  }).format(new Date(Date.parse(item.scheduled_at)))
+}
+
+/** The copy of a row that follows the pointer during a drag. It is a picture: the row itself keeps the controls. */
+export function CalendarItemPreview({ item, zone }: { item: CalendarItemDto; zone: string }) {
+  const { t } = useTranslation('queue')
+  return (
+    <div
+      data-drag-overlay=""
+      aria-hidden="true"
+      className={cn('flex h-full flex-col gap-0.5 rounded-lg px-2 py-1 text-sm shadow-lg', toneClass(item))}
+      style={stripeStyle(item)}
+    >
+      <span className="tabular-nums">{timeLabel(item, zone)}</span>
+      <bdi dir="auto" className="line-clamp-2 wrap-anywhere">
+        {item.text_head === '' ? t('noText') : item.text_head}
+      </bdi>
+      <span className="flex size-7 items-center justify-center">
+        <GripVertical className="size-4" />
+      </span>
+    </div>
+  )
+}
 
 interface RowDrag {
   attributes: DraggableAttributes
@@ -41,7 +83,6 @@ interface RowDrag {
   listeners: DraggableSyntheticListeners
   setActivatorNodeRef: (element: HTMLElement | null) => void
   setNodeRef: (element: HTMLElement | null) => void
-  transform: { x: number; y: number } | null
 }
 
 /** The drag activator API shared from a row to its handle, so only the handle starts a drag. */
@@ -66,18 +107,11 @@ interface Props {
 /** One post on the calendar: its time, text, status tone, and actions. */
 export function CalendarItem({ item, zone, pending = false, stacked = false, handle, onMove }: Props) {
   const { t } = useTranslation(['calendar', 'queue'])
-  const tag = formatLocale(currentLocale())
-  const time = new Intl.DateTimeFormat(tag, {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: zone,
-  }).format(new Date(Date.parse(item.scheduled_at)))
+  const time = timeLabel(item, zone)
   const text = item.text_head === '' ? t('queue:noText') : item.text_head
   const status = t(`queue:jobStatus.${item.status}`)
   const accounts = useAllAccounts({ includeDisconnected: true })
   const platforms = usePlatforms()
-  const muted = MUTED.has(item.status) || pending
-  const tone = item.campaign_color ? 'bg-surface' : jobStatusTone(item.status)
   const dragId = useId()
   const drag = useDraggable({
     id: `calendar-item-${dragId}`,
@@ -85,15 +119,6 @@ export function CalendarItem({ item, zone, pending = false, stacked = false, han
     disabled: !handle || pending,
     attributes: { roleDescription: t('calendar:drag.role') },
   }) as unknown as RowDrag
-  const style: CSSProperties = {
-    ...(item.campaign_color ? { borderInlineStartColor: item.campaign_color } : {}),
-    ...(drag.transform
-      ? {
-          transform: `translate3d(${String(drag.transform.x)}px, ${String(drag.transform.y)}px, 0)`,
-          zIndex: drag.isDragging ? 1 : undefined,
-        }
-      : {}),
-  }
   const dragApi: CalendarItemDragApi | null = handle
     ? {
         setActivatorNodeRef: drag.setActivatorNodeRef,
@@ -106,7 +131,7 @@ export function CalendarItem({ item, zone, pending = false, stacked = false, han
     <Link
       to={`/publish-jobs/${item.job_id}`}
       aria-label={t('calendar:item.label', { time, text, status })}
-      className={cn('flex min-w-0', stacked ? 'flex-col' : 'flex-1 items-center gap-1.5')}
+      className={cn('flex min-w-0 text-inherit hover:underline', stacked ? 'flex-col' : 'flex-1 items-center gap-1.5')}
     >
       <span className="shrink-0 tabular-nums">{time}</span>
       <bdi dir="auto" className={stacked ? 'line-clamp-2 wrap-anywhere' : 'truncate'}>
@@ -148,12 +173,13 @@ export function CalendarItem({ item, zone, pending = false, stacked = false, han
         data-calendar-item={item.job_id}
         aria-busy={pending || undefined}
         className={cn(
-          'flex rounded-lg border border-line border-s-4 px-2 py-1 text-sm',
+          'flex rounded-lg px-2 py-1 text-sm',
           stacked ? 'flex-col gap-0.5' : 'items-center gap-1.5',
-          tone,
-          muted && 'opacity-60',
+          toneClass(item),
+          pending && 'border-dashed',
+          drag.isDragging && 'opacity-50',
         )}
-        style={style}
+        style={stripeStyle(item)}
       >
         {stacked ? (
           <>

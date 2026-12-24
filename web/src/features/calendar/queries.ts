@@ -114,8 +114,12 @@ export function useMoveCalendarItem() {
         return { kind: 'offline', message: messageFor(e) }
       }
     },
-    // Keep the mutation pending until the refetch lands, so a moved item never flashes back.
-    onSettled: () => qc.invalidateQueries({ queryKey: key('publishJobs') }),
+    // A moved item stays pending until the refetch lands, so it never flashes back. Any other answer ends the move
+    // at once: waiting would hold a refused item on the wrong day for as long as the refetch fails and retries.
+    onSettled: async (result) => {
+      const refetched = qc.invalidateQueries({ queryKey: key('publishJobs') })
+      if (result?.kind === 'moved') await refetched
+    },
   })
 }
 

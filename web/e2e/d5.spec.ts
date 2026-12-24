@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { composePost, connectMock, literal, offerPlatforms, OWNER, ownerPassword, signedIn } from './support.ts'
 
 test.skip(!process.env.POSTIT_E2E, 'opt-in: needs the dev stack (cargo dev, for the mock platforms) and Zitadel')
@@ -9,6 +9,7 @@ test.describe.configure({ mode: 'serial' })
 
 const RUN = Date.now().toString(36)
 const ACCOUNT = `e2e-cal-${RUN}`
+const FRIDAY_JOB = '018f0000-0000-7000-8000-000000000003'
 const POST = `Calendar drag check, e2e run ${RUN}`
 
 function addDays(ymd: string, n: number): string {
@@ -16,7 +17,7 @@ function addDays(ymd: string, n: number): string {
 }
 
 /** Takes the browser's zone as the saved preference, so the dialog, the calendar, and the test agree. */
-async function useBrowserZone(page: import('@playwright/test').Page) {
+async function useBrowserZone(page: Page) {
   const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
   await page.goto('/profile')
   const picker = page.getByRole('combobox', { name: 'Time zone' })
@@ -32,6 +33,25 @@ async function useBrowserZone(page: import('@playwright/test').Page) {
     await expect(ask).toHaveCount(0)
   }
   return zone
+}
+
+/** Drags a post by its handle, with the mouse, onto a day of the same week. */
+async function dragToDay(page: Page, handle: Locator, ymd: string) {
+  const day = page.locator(`[data-day="${ymd}"]`)
+  // Near the window's edge the page scrolls during a drag, as it should, and another week comes under the pointer.
+  await day.evaluate((el) => {
+    const cell = el as unknown as { scrollIntoView: (options: { block: 'center' }) => void }
+    cell.scrollIntoView({ block: 'center' })
+  })
+  const from = await handle.boundingBox()
+  const target = await day.boundingBox()
+  if (!from || !target) throw new Error('calendar cells were not laid out')
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 })
+  // Long enough for the grid to scroll sideways, if the dragged post could widen it.
+  await page.waitForTimeout(500)
+  await page.mouse.up()
 }
 
 test('a scheduled post can be dragged to the next day from the calendar', async ({ browser }) => {
@@ -61,13 +81,7 @@ test('a scheduled post can be dragged to the next day from the calendar', async 
   const item = owner.locator(`[data-day="${tomorrow}"]`).getByRole('link', { name: literal(POST) })
   await expect(item).toBeVisible()
   const handle = item.locator('xpath=ancestor::*[@data-calendar-item][1]').getByRole('button', { name: /^Drag / })
-  const from = await handle.boundingBox()
-  const target = await owner.locator(`[data-day="${dayAfter}"]`).boundingBox()
-  if (!from || !target) throw new Error('calendar cells were not laid out')
-  await owner.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
-  await owner.mouse.down()
-  await owner.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 })
-  await owner.mouse.up()
+  await dragToDay(owner, handle, dayAfter)
 
   await expect(owner.getByText(/^Moved to /)).toBeVisible()
   const moved = owner.locator(`[data-day="${dayAfter}"]`).getByRole('link', { name: literal(POST) })
@@ -82,10 +96,10 @@ test('a scheduled post can be dragged to the next day from the calendar', async 
   await expect(due).toContainText('10:00 AM')
 })
 
-test('the month view matches its screenshots in both directions', async ({ browser }) => {
-  const owner = await signedIn(browser, OWNER, ownerPassword())
-  await owner.clock.setFixedTime(new Date('2026-12-20T03:00:00Z'))
-  await owner.route('**/api/v1/me/preferences', (route) =>
+/** Fixes the clock at December 20, 2026 and answers the calendar and what it reads from fixed data. */
+async function fixedDecember(page: Page) {
+  await page.clock.setFixedTime(new Date('2026-12-20T03:00:00Z'))
+  await page.route('**/api/v1/me/preferences', (route) =>
     route.fulfill({
       json: {
         locale: 'en-US',
@@ -99,7 +113,7 @@ test('the month view matches its screenshots in both directions', async ({ brows
       },
     }),
   )
-  await owner.route('**/api/v1/calendar*', (route) =>
+  await page.route('**/api/v1/calendar*', (route) =>
     route.fulfill({
       json: {
         items: [
@@ -127,11 +141,23 @@ test('the month view matches its screenshots in both directions', async ({ brows
             account_ids: ['018f0000-0000-7000-8000-0000000000a1'],
             etag: '"v1"',
           },
+          {
+            kind: 'job',
+            job_id: FRIDAY_JOB,
+            post_id: '018f0000-0000-7000-8000-000000000013',
+            scheduled_at: '2026-12-25T10:00:00Z',
+            status: 'scheduled',
+            campaign_id: null,
+            campaign_color: null,
+            text_head: 'Friday offer',
+            account_ids: ['018f0000-0000-7000-8000-0000000000a1'],
+            etag: '"v1"',
+          },
         ],
       },
     }),
   )
-  await owner.route('**/api/v1/accounts*', (route) =>
+  await page.route('**/api/v1/accounts*', (route) =>
     route.fulfill({
       json: {
         data: [
@@ -152,7 +178,7 @@ test('the month view matches its screenshots in both directions', async ({ brows
       },
     }),
   )
-  await owner.route('**/api/v1/platforms', (route) =>
+  await page.route('**/api/v1/platforms', (route) =>
     route.fulfill({
       json: [
         {
@@ -171,8 +197,8 @@ test('the month view matches its screenshots in both directions', async ({ brows
       ],
     }),
   )
-  await owner.route('**/api/v1/platforms/*/icon', (route) => route.fulfill({ status: 404 }))
-  await owner.route('**/api/v1/campaigns*', (route) =>
+  await page.route('**/api/v1/platforms/*/icon', (route) => route.fulfill({ status: 404 }))
+  await page.route('**/api/v1/campaigns*', (route) =>
     route.fulfill({
       json: {
         data: [
@@ -191,12 +217,24 @@ test('the month view matches its screenshots in both directions', async ({ brows
       },
     }),
   )
+}
+
+test('the month view matches its screenshots in both directions', async ({ browser }) => {
+  const owner = await signedIn(browser, OWNER, ownerPassword())
+  await fixedDecember(owner)
   await owner.goto('/calendar?view=month&date=2026-12-20')
   const calendar = owner.getByTestId('calendar')
   await expect(calendar.getByRole('link', { name: /Winter menu launch/ })).toBeVisible()
   // The badges, handle, and menu must leave the text room to be read.
   const text = await calendar.getByText('Winter menu launch').boundingBox()
   expect(text?.width ?? 0).toBeGreaterThan(60)
+  // A finished post is muted: its link takes the row's color, not the site's link color.
+  const finished = calendar.getByRole('link', { name: /Morning update/ })
+  const muted = await finished.locator('..').evaluate((el) => {
+    const dom = globalThis as unknown as { getComputedStyle: (el: unknown) => { color: string } }
+    return dom.getComputedStyle(el).color
+  })
+  await expect(finished).toHaveCSS('color', muted)
   for (const dir of ['ltr', 'rtl'] as const) {
     await owner.locator('html').evaluate((el, d) => {
       // The node tsconfig omits the DOM lib; Playwright passes the real <html> element.
@@ -206,3 +244,27 @@ test('the month view matches its screenshots in both directions', async ({ brows
     await expect(calendar).toHaveScreenshot(`calendar-month-${dir}.png`)
   }
 })
+
+// The dragged post once widened the grid's scroll box, so auto-scroll carried the last column away from the pointer.
+for (const dir of ['ltr', 'rtl'] as const) {
+  test(`a post can be dropped on the last column (${dir})`, async ({ browser }) => {
+    const owner = await signedIn(browser, OWNER, ownerPassword())
+    await fixedDecember(owner)
+    const moves: unknown[] = []
+    await owner.route(`**/api/v1/publish-jobs/${FRIDAY_JOB}`, (route) => {
+      moves.push(route.request().postDataJSON())
+      return route.fulfill({ json: { moved: ['d1'], failed: [] } })
+    })
+    await owner.goto('/calendar?view=month&date=2026-12-20')
+    const handle = owner.getByRole('button', { name: 'Drag Friday offer to another day' })
+    await expect(handle).toBeVisible()
+    await owner.locator('html').evaluate((el, d) => {
+      // The node tsconfig omits the DOM lib; Playwright passes the real <html> element.
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+      el.setAttribute('dir', d)
+    }, dir)
+    await dragToDay(owner, handle, '2026-12-26')
+    await expect(owner.getByText('Moved to Dec 26, 2026.')).toBeVisible()
+    expect(moves).toEqual([{ at: { local: '2026-12-26T10:00:00', zone: 'UTC' } }])
+  })
+}
