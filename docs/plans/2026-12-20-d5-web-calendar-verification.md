@@ -36,6 +36,24 @@ due. The trigger is the D4 batched verification run, so these join it.
 - **Why an agent cannot do it:** it needs a real browser with pointer and touch input and a person to judge
   the feel and the right-to-left mirroring; jsdom has no layout and the unit tests stub cell rects.
 - **Trigger:** the D4 batched verification run.
+- **Status 2026-12-24 (behavior passed, the feel is open):** an agent ran it with Playwright on the Docker stack
+  (the image holds the web client of `eb76b06c`), in Chromium 156 and Firefox 157, reading each saved time back
+  from the API. Passed in both browsers: a long drag down and back up the month grid, including one from the
+  first row to the last that had to auto-scroll; a drop on yesterday and on today after the post's time had
+  passed (no request sent, the post stayed); Escape mid-drag. Passed in Chromium with real touch events, at a
+  phone and a tablet size: dragging from the handle did not pan the page, and the post landed on the day under
+  the finger. Near an edge the grid scrolls by itself, by design, so the day under a still finger can change.
+  Passed in Chromium with `dir="rtl"`: two drags landed on the right days, and the columns, the color stripe,
+  and the row's controls were mirrored. The drag handle and **Move to…** were absent for a `view` delegate and for
+  a `publish` delegate limited to one account, and present for a whole-workspace `publish` delegate, whose drag
+  was saved. Still open for a person: how the drag feels, on a real touch device too, and whether the mirrored
+  view looks right.
+- **Defect found and fixed 2026-12-24:** every platform icon is a broken image in the served web client, on the
+  calendar and on the accounts page, in both browsers. `usePlatformIcon` (`web/src/features/platforms/queries.ts`)
+  shows the icon from a `blob:` URL, and the policy in `default_csp` (`backend/crates/server/src/web.rs`) allows
+  images only from `'self'`, `data:`, and the media origin.
+  Fixed: `usePlatformIcon` now returns a `data:` URL, and the policy is unchanged. On the rebuilt image the icons
+  draw on both pages in Chromium and Firefox, with no policy violation in the console.
 
 ## 3. Drag by keyboard with a screen reader
 
@@ -46,6 +64,11 @@ due. The trigger is the D4 batched verification run, so these join it.
 - **Why an agent cannot do it:** it needs Windows with NVDA and a person to listen to the announcements; the
   component tests assert the announcement text only in the DOM.
 - **Trigger:** the D4 batched verification run.
+- **Status 2026-12-24 (everything but listening passed):** an agent ran it with Playwright in Chromium and read the
+  live regions. In the month view, Space, right, down, Space gave "Picked up …", "Over Dec 30, 2026.", "Over
+  Jan 6, 2027.", "Dropped on Jan 6, 2027.", then "…: Moved to Jan 6, 2027."; the new time was saved and focus
+  stayed on the handle. Escape and Tab each gave "Move canceled.", sent no request, and left no drag running. In the
+  week view the up and down arrows did nothing. Still open for a person: hearing these with NVDA.
 
 ## 4. Move a natively scheduled job and see the held line
 
@@ -58,3 +81,11 @@ due. The trigger is the D4 batched verification run, so these join it.
 - **Why an agent cannot do it:** it needs a signed-in browser with the mock platforms running, and the part on
   a real platform needs a real account and the live-publish confirmation the maintainer gives in person.
 - **Trigger:** the D4 batched verification run.
+- **Status 2026-12-24 (passed on Mock, a real platform is open):** an agent ran it with Playwright in Chromium. With
+  the hold switch on, the job page said "The platform publishes it Dec 25, 2026, 8:00 PM". A drag to January 7
+  showed only "Moved to Jan 7, 2027." and the delivery took the new time. **Move to…** February 10 showed "1 held by
+  the platform kept their old time.", and the delivery still said January 7. Seen on the way, not fixed: after
+  scheduling with the switch on, the composer says "Publishing now." although the post goes out the next day; after
+  the refused move, the job's due time and its place on the calendar are February 10 although the platform
+  publishes it on January 7. Still open: the repeat on a real platform with native scheduling, once one is
+  connected.
