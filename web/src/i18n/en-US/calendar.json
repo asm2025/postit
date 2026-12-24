@@ -22,5 +22,17 @@
   "item": {
     "actions": "Actions for {{text}}",
     "label": "{{time}}, {{text}}, {{status}}"
+  },
+  "moved": "Moved to {{day}}.",
+  "started": "This post already started or was canceled, so it stayed where it was.",
+  "changed": "This post changed or started going out in the meantime, so it stayed where it was.",
+  "drag": {
+    "handle": "Drag {{text}} to another day",
+    "role": "draggable post",
+    "instructions": "Press space to pick up a post, use the arrow keys to move it by a day or a week, and press space again to drop it, or escape to cancel.",
+    "picked": "Picked up {{text}}.",
+    "over": "Over {{day}}.",
+    "dropped": "Dropped on {{day}}.",
+    "canceled": "Move canceled."
   }
 }
