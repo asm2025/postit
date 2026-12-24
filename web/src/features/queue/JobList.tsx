@@ -20,6 +20,7 @@ import { usePlatforms } from '@/features/platforms/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { useListParams } from '@/lib/listParams'
 import { usePublishJobs, STATUSES_OF, type JobPhase, type JobStatus, type PublishJobSummary } from './queries'
+import { jobStatusTone } from './statusTone'
 
 /** A filter's wall-clock time as an instant, read in the zone the list shows times in (the browser's without one). */
 function iso(local: string, zone: string | undefined): string | undefined {
@@ -107,7 +108,11 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
       col.display({
         id: 'status',
         header: t('queue:col.status'),
-        cell: ({ row: { original: j } }) => <Badge variant="outline">{t(`queue:jobStatus.${j.status}`)}</Badge>,
+        cell: ({ row: { original: j } }) => (
+          <Badge variant="outline" className={jobStatusTone(j.status)}>
+            {t(`queue:jobStatus.${j.status}`)}
+          </Badge>
+        ),
       }),
       col.display({
         id: 'campaign',
