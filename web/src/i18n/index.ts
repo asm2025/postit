@@ -7,6 +7,7 @@ import enAdmin from './en-US/admin.json'
 import enAgents from './en-US/agents.json'
 import enAudit from './en-US/audit.json'
 import enBrand from './en-US/brand.json'
+import enCalendar from './en-US/calendar.json'
 import enCampaigns from './en-US/campaigns.json'
 import enCommon from './en-US/common.json'
 import enCompose from './en-US/compose.json'
@@ -64,6 +65,7 @@ export async function initI18n(): Promise<void> {
             publish: enPublish,
             queue: enQueue,
             brand: enBrand,
+            calendar: enCalendar,
             campaigns: enCampaigns,
             contacts: enContacts,
             ai: enAi,
@@ -91,6 +93,7 @@ export async function initI18n(): Promise<void> {
           'publish',
           'queue',
           'brand',
+          'calendar',
           'campaigns',
           'contacts',
           'ai',

@@ -74,6 +74,7 @@ it.each(['member', 'admin'] as const)(
       ['Home', '/'],
       ['Compose', '/compose'],
       ['Queue', '/queue'],
+      ['Calendar', '/calendar'],
       ['History', '/history'],
       ['Media', '/media'],
       ['Campaigns', '/campaigns'],

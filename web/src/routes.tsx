@@ -29,6 +29,7 @@ import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import { PostTrail } from '@/features/compose/PostTrail'
 import { DraftsPage } from '@/features/compose/DraftsPage'
+import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { PublishJobPage } from '@/features/queue/PublishJobPage'
 import { PublishJobTrail } from '@/features/queue/JobTrail'
 import { HistoryPage } from '@/features/queue/HistoryPage'
@@ -59,6 +60,7 @@ export const TOP_LEVEL_PATHS: readonly string[] = [
   '/',
   '/compose',
   '/queue',
+  '/calendar',
   '/history',
   '/media',
   '/campaigns',
@@ -93,6 +95,7 @@ export const pageRoutes: RouteObject[] = [
   { path: 'accounts', element: <AccountsPage /> },
   { path: 'compose', element: <DraftsPage /> },
   { path: 'queue', element: <QueuePage /> },
+  { path: 'calendar', element: <CalendarPage /> },
   { path: 'history', element: <HistoryPage /> },
   { path: 'publish-jobs/:id', element: <PublishJobPage />, handle: { Trail: PublishJobTrail } satisfies TrailHandle },
   { path: 'compose/:postId', element: <ComposerRoute />, handle: { Trail: PostTrail } satisfies TrailHandle },

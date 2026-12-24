@@ -127,6 +127,7 @@
     "ai": "AI providers",
     "compose": "Compose",
     "queue": "Queue",
+    "calendar": "Calendar",
     "history": "History"
   },
   "theme": {

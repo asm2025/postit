@@ -1,6 +1,7 @@
 import {
   Bell,
   BookUser,
+  CalendarDays,
   Home,
   History,
   ImageIcon,
@@ -86,6 +87,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
       </NavItem>
       <NavItem to="/queue" Icon={ListTodo}>
         {t('shell.queue')}
+      </NavItem>
+      <NavItem to="/calendar" Icon={CalendarDays}>
+        {t('shell.calendar')}
       </NavItem>
       <NavItem to="/history" Icon={History}>
         {t('shell.history')}

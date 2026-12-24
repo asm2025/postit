@@ -57,7 +57,8 @@ export function useCalendarRanges(ranges: { from: string; to: string }[]) {
   const byJob = new Map<string, CalendarItem>()
   for (const query of queries) {
     for (const item of query.data?.items ?? []) {
-      if (item.kind === 'job') byJob.set(item.job_id, item)
+      const kind: string = item.kind
+      if (kind === 'job') byJob.set(item.job_id, item)
     }
   }
   const items = [...byJob.values()].sort(
@@ -70,7 +71,11 @@ export function useCalendarRanges(ranges: { from: string; to: string }[]) {
   }
 }
 
-type MoveVars = { item: CalendarItem; target: Ymd; zone: string }
+interface MoveVars {
+  item: CalendarItem
+  target: Ymd
+  zone: string
+}
 
 /** Moves a scheduled item to a target day at its wall time in the zone, as an overlay mutation. */
 export function useMoveCalendarItem() {

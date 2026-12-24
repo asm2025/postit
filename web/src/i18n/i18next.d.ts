@@ -5,6 +5,7 @@ import type ai from './en-US/ai.json'
 import type agents from './en-US/agents.json'
 import type audit from './en-US/audit.json'
 import type brand from './en-US/brand.json'
+import type calendar from './en-US/calendar.json'
 import type campaigns from './en-US/campaigns.json'
 import type common from './en-US/common.json'
 import type compose from './en-US/compose.json'
@@ -44,6 +45,7 @@ declare module 'i18next' {
       publish: typeof publish
       queue: typeof queue
       brand: typeof brand
+      calendar: typeof calendar
       campaigns: typeof campaigns
       contacts: typeof contacts
       ai: typeof ai

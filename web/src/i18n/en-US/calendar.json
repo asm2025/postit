@@ -1,0 +1,26 @@
+{
+  "title": "Calendar",
+  "view": {
+    "month": "Month",
+    "week": "Week",
+    "agenda": "Agenda"
+  },
+  "today": "Today",
+  "previous": "Previous",
+  "next": "Next",
+  "zone": "Times in {{zone}}",
+  "campaign": {
+    "all": "All campaigns",
+    "none": "No campaign"
+  },
+  "more": "+{{count}} more",
+  "showMore": "Show more",
+  "empty": "Nothing scheduled in these days.",
+  "move": {
+    "menu": "Move to…"
+  },
+  "item": {
+    "actions": "Actions for {{text}}",
+    "label": "{{time}}, {{text}}, {{status}}"
+  }
+}

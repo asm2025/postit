@@ -1,10 +1,12 @@
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { act, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import { http, HttpResponse } from 'msw'
 import { API } from '@/test/fixtures'
 import { createTestClock, type TestClock } from '@/test/clock'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
+import { wsKey, type WsKey } from '@/workspace/keys'
 import { agendaChunks, rangeOf } from './range'
 import {
   applyPending,
@@ -45,10 +47,7 @@ function deferred() {
 }
 
 const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
-  HttpResponse.json(
-    { code, status, ...extra },
-    { status, headers: { 'Content-Type': 'application/problem+json' } },
-  )
+  HttpResponse.json({ code, status, ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
 function calendarApi(initial: CalendarItem[]) {
   let items = initial
@@ -108,17 +107,28 @@ interface ProbeHandle {
   qc?: QueryClient
 }
 
-function Probe({ ranges, handle }: { ranges: { from: string; to: string }[]; handle: ProbeHandle }) {
-  handle.ranges = useCalendarRanges(ranges)
-  handle.move = useMoveCalendarItem()
-  handle.pending = usePendingMoves()
-  handle.qc = useQueryClient()
+function Probe({ ranges, onValue }: { ranges: { from: string; to: string }[]; onValue: (value: ProbeHandle) => void }) {
+  const value = useCalendarRanges(ranges)
+  const move = useMoveCalendarItem()
+  const pending = usePendingMoves()
+  const qc = useQueryClient()
+  useEffect(() => {
+    onValue({ ranges: value, move, pending, qc })
+  }, [onValue, value, move, pending, qc])
   return null
 }
 
 function setup(ranges: { from: string; to: string }[], clock: TestClock = createTestClock(START)) {
   const handle: ProbeHandle = {}
-  renderApp(<Probe ranges={ranges} handle={handle} />, { clock })
+  renderApp(
+    <Probe
+      ranges={ranges}
+      onValue={(value) => {
+        Object.assign(handle, value)
+      }}
+    />,
+    { clock },
+  )
   return { handle, clock }
 }
 
@@ -129,11 +139,10 @@ async function loaded(handle: ProbeHandle, count = 1) {
   })
 }
 
+const keyFn: WsKey = (...parts) => wsKey(null, ...parts)
+
 function cached(handle: ProbeHandle, range: { from: string; to: string }) {
-  const keyFn = (...parts: unknown[]) => ['ws', 'own', ...parts]
-  return handle.qc!.getQueryData<{ items: CalendarItem[] }>(
-    calendarKey(keyFn as unknown as Parameters<typeof calendarKey>[0], range.from, range.to) as string[],
-  )
+  return handle.qc!.getQueryData<{ items: CalendarItem[] }>(calendarKey(keyFn, range.from, range.to))
 }
 
 describe('calendar queries', () => {
@@ -426,7 +435,7 @@ describe('calendar queries', () => {
     await loaded(handle)
     expect(cal.calls).toHaveLength(1)
 
-    await act(async () => {
+    act(() => {
       clock.advance(60_000)
     })
     await waitFor(() => {
@@ -435,7 +444,7 @@ describe('calendar queries', () => {
 
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
     try {
-      await act(async () => {
+      act(() => {
         clock.advance(60_000)
       })
       expect(cal.calls).toHaveLength(2)
