@@ -110,6 +110,12 @@ async fn open_database(
         },
     )
     .await?;
+    let hash_key = settings
+        .email
+        .hash_key
+        .as_ref()
+        .context("email.hash_key is required (set POSTIT__EMAIL__HASH_KEY)")?;
+    postit_data::email_hash::check_startup(&pool, hash_key.expose().as_bytes()).await?;
     if role.runs_api() {
         let mut conn = pool.acquire().await.context("acquiring a connection")?;
         postit_data::app_settings::AppSettingsRepo::seed_defaults(

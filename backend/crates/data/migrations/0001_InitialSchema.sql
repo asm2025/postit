@@ -174,6 +174,13 @@ CREATE TABLE vault_state (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- One row: the HMAC-SHA256 of the fixed key-check label under email.hash_key at first start,
+-- so a changed key refuses to start.
+CREATE TABLE email_hash_state (
+    id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
+    key_check BYTEA NOT NULL
+);
+
 -- ---------------------------------------------------------------------------------------------
 -- Plan 03 owned content.
 --

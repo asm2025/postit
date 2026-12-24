@@ -8,9 +8,7 @@ use axum::http::{Method, Request, StatusCode, header};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use postit_api::email_links::EmailLinks;
-use postit_api::testkit::{
-    TEST_EMAIL_HASH_KEY, TEST_EMAIL_LINK_BASE, TEST_EMAIL_SIGNING_KEY, TestApp, TestResponse,
-};
+use postit_api::testkit::{TEST_EMAIL_HASH_KEY, TEST_EMAIL_LINK_BASE, TestApp, TestResponse};
 use postit_contacts::NewContactInput;
 use postit_core::{
     DirectRecipient, DirectSendId, EmailLanguage, LinkSignerSource as _, TEST_SEND_ID, UserId,
