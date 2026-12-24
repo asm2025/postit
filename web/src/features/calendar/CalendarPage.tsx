@@ -88,6 +88,7 @@ export function CalendarPage() {
 
   const stateKey = `${view}:${date}`
   const [agendaState, setAgendaState] = useState<{ key: string; count: number }>({ key: stateKey, count: 1 })
+  if (agendaState.key !== stateKey) setAgendaState({ key: stateKey, count: 1 })
   const agendaCount = agendaState.key === stateKey ? agendaState.count : 1
 
   const agendaDays = view === 'agenda' ? agendaChunks(date, agendaCount) : []
@@ -257,7 +258,9 @@ export function CalendarPage() {
       ) : (
         <>
           {cal.error != null && <ErrorText error={cal.error} />}
-          {visible.length === 0 && <p className="text-sm text-muted-foreground">{t('calendar:empty')}</p>}
+          {!cal.isPending && visible.length === 0 && (
+            <p className="text-sm text-muted-foreground">{t('calendar:empty')}</p>
+          )}
           <CalendarDnd view={view} zone={zone} todayYmd={todayYmd} nowMs={now} onDrop={drop}>
             {view === 'month' && (
               <MonthView days={days} items={visible} zone={zone} localeTag={localeTag} renderDay={renderDay} />

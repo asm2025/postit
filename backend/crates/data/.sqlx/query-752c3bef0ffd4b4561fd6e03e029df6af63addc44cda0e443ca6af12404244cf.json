@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    created_at, updated_at, created_by,\n                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",\n                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at\n             FROM deliveries\n             WHERE owner_id = $1 AND job_id = $2\n               AND ($3::uuid[] IS NULL OR account_id = ANY($3))\n             ORDER BY id",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE\n             WHERE account_id = $1\n               AND (state IN ('pending', 'parked')\n                    OR (state = 'processing' AND operation = 'direct'))\n             ORDER BY id\n             FOR UPDATE OF deliveries",
   "describe": {
     "columns": [
       {
@@ -227,9 +227,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -256,5 +254,5 @@
       null
     ]
   },
-  "hash": "6847dd67a1cfa5312dbdc0c03cd76d1a8b567d26b1e178d280deac738656d9b4"
+  "hash": "752c3bef0ffd4b4561fd6e03e029df6af63addc44cda0e443ca6af12404244cf"
 }

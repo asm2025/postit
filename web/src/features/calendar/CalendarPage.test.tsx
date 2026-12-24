@@ -358,6 +358,42 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     expect(await screen.findByRole('link', { name: /Spring sale starts/ })).toBeInTheDocument()
   })
 
+  it('Show more resets when leaving the agenda and coming back', async () => {
+    mockBackend([itemFixture({ scheduled_at: '2026-12-20T01:00:00Z' })])
+    renderCalendar('/calendar?view=agenda&date=2026-12-20')
+    await screen.findByRole('link', { name: /Spring sale starts/ })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Show more' }))
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-day]')).toHaveLength(60)
+    })
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-day]')).toHaveLength(42)
+    })
+    await user.click(screen.getByRole('button', { name: 'Agenda' }))
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-day]')).toHaveLength(30)
+    })
+  })
+
+  it('does not show the empty message while the calendar loads', async () => {
+    let release!: (r: Response) => void
+    const pending = new Promise<Response>((r) => {
+      release = r
+    })
+    mockBackend([])
+    server.use(http.get(`${API}/api/v1/calendar`, async () => await pending))
+    renderCalendar()
+    await screen.findByRole('heading', { name: 'Calendar' })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Nothing scheduled in these days.')).toBeNull()
+    release(HttpResponse.json({ items: [] }))
+    expect(await screen.findByText('Nothing scheduled in these days.')).toBeInTheDocument()
+  })
+
   it('month grid uses logical classes only', async () => {
     mockBackend([itemFixture({ campaign_id: 'c1', campaign_color: '#0091FF' })])
     const { container } = renderCalendar()

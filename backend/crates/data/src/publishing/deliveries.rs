@@ -727,9 +727,12 @@ impl DeliveryRepo {
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     created_at, updated_at, created_by,
-                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
-                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
+                    attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
+             ) attempts ON TRUE
              WHERE owner_id = $1 AND id = $2
                AND ($3::uuid[] IS NULL OR account_id = ANY($3))",
             scope.owner.as_uuid(),
@@ -760,9 +763,12 @@ impl DeliveryRepo {
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     created_at, updated_at, created_by,
-                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
-                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
+                    attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
+             ) attempts ON TRUE
              WHERE owner_id = $1 AND job_id = $2
                AND ($3::uuid[] IS NULL OR account_id = ANY($3))
              ORDER BY id",
@@ -891,14 +897,17 @@ impl DeliveryRepo {
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     created_at, updated_at, created_by,
-                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
-                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
+                    attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
+             ) attempts ON TRUE
              WHERE account_id = $1
                AND (state IN ('pending', 'parked')
                     OR (state = 'processing' AND operation = 'direct'))
              ORDER BY id
-             FOR UPDATE",
+             FOR UPDATE OF deliveries",
             account.as_uuid(),
         )
         .fetch_all(&mut *conn)
@@ -926,14 +935,17 @@ impl DeliveryRepo {
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     created_at, updated_at, created_by,
-                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
-                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
+                    attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
+             ) attempts ON TRUE
              WHERE owner_id = $1
                AND (state IN ('pending', 'claimed', 'parked', 'processing')
                     OR (state = 'in_flight' AND cancel_requested_at IS NULL))
              ORDER BY id
-             FOR UPDATE",
+             FOR UPDATE OF deliveries",
             owner.as_uuid(),
         )
         .fetch_all(&mut *conn)
@@ -960,9 +972,12 @@ impl DeliveryRepo {
                     d.parked_reason, d.dispatch_gen, d.attempt_count, d.next_attempt_at,
                     d.remote_id, d.remote_url, d.remote_publish_at, d.last_error,
                     d.cancel_requested_at, d.direct_counts, d.created_at, d.updated_at, d.created_by,
-                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = d.id) AS \"tries!\",
-                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = d.id) AS last_tried_at
+                    attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries d
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = d.id
+             ) attempts ON TRUE
              JOIN publish_jobs j ON j.id = d.job_id
              WHERE d.owner_id = $1 AND ($2::uuid IS NULL OR d.account_id = $2)
                AND j.native_schedule AND d.state = 'processing'
@@ -1334,12 +1349,15 @@ async fn lock_one(
                 dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
                 created_at, updated_at, created_by,
-                (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
-                (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
+                attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
+             ) attempts ON TRUE
          WHERE owner_id = $1 AND id = $2
            AND ($3::uuid[] IS NULL OR account_id = ANY($3))
-         FOR UPDATE",
+         FOR UPDATE OF deliveries",
         scope.owner.as_uuid(),
         id.as_uuid(),
         accounts.as_deref(),
@@ -1361,12 +1379,15 @@ pub(crate) async fn lock_job_deliveries(
                 dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
                 created_at, updated_at, created_by,
-                (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",
-                (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at
+                attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
+             ) attempts ON TRUE
          WHERE job_id = $1
          ORDER BY id
-         FOR UPDATE",
+         FOR UPDATE OF deliveries",
         job.as_uuid(),
     )
     .fetch_all(&mut *conn)

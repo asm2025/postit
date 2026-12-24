@@ -30,7 +30,9 @@ impl ETag {
     #[must_use]
     pub fn of_body(self, body: &[u8]) -> HeaderValue {
         let hex = sha256_hex(body);
-        HeaderValue::from_str(&format!("\"v{}-{}\"", self.0, &hex[..16]))
+        let tag = self.tag();
+        let open = tag.strip_suffix('"').unwrap_or(&tag);
+        HeaderValue::from_str(&format!("{open}-{}\"", &hex[..16]))
             .unwrap_or_else(|_| self.header_value())
     }
 }
@@ -161,6 +163,11 @@ mod tests {
         let mut map = HeaderMap::new();
         map.insert(header::IF_MATCH, HeaderValue::from_str(value).unwrap());
         map
+    }
+
+    #[test]
+    fn tag_is_the_version_in_quotes() {
+        assert_eq!(ETag(7).tag(), "\"v7\"");
     }
 
     #[test]

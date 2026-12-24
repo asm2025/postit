@@ -477,6 +477,36 @@ describe.each(['ltr', 'rtl'] as const)('calendar drag (%s)', (dir) => {
     expect(within(dialog).getByRole('button', { name: '+10:00' })).toBeInTheDocument()
   })
 
+  it('a nonexistent time opens Move to\u2026 on that day', async () => {
+    const api = backend([itemFixture()])
+    api.onPatch(() =>
+      problem(422, 'validation_failed', {
+        violations: [
+          {
+            code: 'schedule_time_nonexistent',
+            params: { local: '2026-12-22T10:00:00', zone: 'Asia/Tokyo' },
+          },
+        ],
+      }),
+    )
+    const { container } = renderCalendar('/calendar')
+    await screen.findByRole('link', { name: /Spring sale starts/ })
+    layoutGrid(container)
+    const user = userEvent.setup()
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(forward)
+    await user.keyboard(' ')
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Date')).toHaveValue('2026-12-22')
+    expect(await within(dialog).findByText(/doesn't exist in Asia\/Tokyo/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /^[+-]\d{2}:\d{2}$/ })).toBeNull()
+    await waitFor(() => {
+      const row = document.querySelector('[data-calendar-item="j1"]')
+      expect(row?.closest('[data-day]')).toHaveAttribute('data-day', TOMORROW)
+    })
+  })
+
   it('held deliveries are reported', async () => {
     const api = backend([itemFixture()])
     api.onPatch(() => HttpResponse.json({ moved: ['d1'], failed: ['d2', 'd3'] }))

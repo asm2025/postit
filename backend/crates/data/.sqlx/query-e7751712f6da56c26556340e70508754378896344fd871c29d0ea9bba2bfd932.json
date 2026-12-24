@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    created_at, updated_at, created_by,\n                    (SELECT count(*) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS \"tries!\",\n                    (SELECT max(a.started_at) FROM delivery_attempts a WHERE a.delivery_id = deliveries.id) AS last_tried_at\n             FROM deliveries\n             WHERE account_id = $1\n               AND (state IN ('pending', 'parked')\n                    OR (state = 'processing' AND operation = 'direct'))\n             ORDER BY id\n             FOR UPDATE",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE\n             WHERE owner_id = $1\n               AND (state IN ('pending', 'claimed', 'parked', 'processing')\n                    OR (state = 'in_flight' AND cancel_requested_at IS NULL))\n             ORDER BY id\n             FOR UPDATE OF deliveries",
   "describe": {
     "columns": [
       {
@@ -254,5 +254,5 @@
       null
     ]
   },
-  "hash": "6bb424c92a455394e5880bee4bfc8eb76fe5b1010e6ed38568b0842466ea0627"
+  "hash": "e7751712f6da56c26556340e70508754378896344fd871c29d0ea9bba2bfd932"
 }

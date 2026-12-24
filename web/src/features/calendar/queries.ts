@@ -87,8 +87,8 @@ export function useMoveCalendarItem() {
     // Never queue the move while offline: it must fail at once and tell the user.
     networkMode: 'always',
     mutationFn: async ({ item, target, zone }: MoveVars): Promise<MoveResult> => {
-      const at = moveToDay(item.scheduled_at, zone, target)
       try {
+        const at = moveToDay(item.scheduled_at, zone, target)
         const outcome = await unwrap(
           api.PATCH('/api/v1/publish-jobs/{id}', {
             params: { path: { id: item.job_id } },
