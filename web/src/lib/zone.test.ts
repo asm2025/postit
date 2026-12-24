@@ -1,4 +1,4 @@
-import { addDays, dateIn, moveToDay, startOfDay, timeIn, weekdayOf } from './zone'
+import { addDays, dateIn, isYmd, moveToDay, startOfDay, timeIn, weekdayOf } from './zone'
 
 describe('zone math', () => {
   const originalTz = process.env.TZ
@@ -38,6 +38,13 @@ describe('zone math', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
     expect(addDays('2027-01-01', -1)).toBe('2026-12-31')
     expect(addDays('2026-03-01', 1)).toBe('2026-03-02')
+  })
+
+  it('accepts only days that exist', () => {
+    expect(isYmd('2028-02-29')).toBe(true)
+    for (const raw of ['2026-02-29', '2026-13-01', '2026-99-99', '2026-00-10', '0000-01-01', '2026-1-1', '']) {
+      expect(isYmd(raw), raw).toBe(false)
+    }
   })
 
   it('returns the weekday with Sunday as 0', () => {

@@ -68,6 +68,7 @@ The user chose 1. The roadmap section gets an "As built (D5)" note recording thi
 
 - Each item shows the local time, `text_head` (in `<bdi dir="auto">`; empty shows the queue's "No text"), and the platform badges of its `account_ids` from the accounts query.
 - The color stripe is `campaign_color` when set, else a tone per `JobStatus`. Status tones come from one map shared with the queue badges. Hollow items are reserved for E1 occurrences.
+- In the month and week views an item is stacked: the time and up to two lines of text, then the handle, badges, and menu. One line does not fit a day cell. On a narrow screen the grid scrolls sideways.
 - Finished and failed jobs stay visible but muted.
 - A month cell shows at most 3 items, then a "+N more" control. That control opens a popover listing the day, with the same items and **Move to…** but no drag: the popover covers the cells a drag would drop on.
 - Every item holds a link to `/publish-jobs/:id`. Its accessible name is the time, the text, and the status. When the item can move, two buttons sit beside the link, never inside it: a drag handle and an actions menu with **Move to…**. Dragging starts from the handle only, so the link keeps its role and a click on it always opens the job.
@@ -90,11 +91,11 @@ Drag and **Move to…** appear only on a `scheduled` item, and only when the cal
   - **Network error, or a browser that is offline:** roll back at once and show the message. The move is never queued for later.
 - Every message shows as a line in a `role="status"` region, as on the job page. The web client has no toasts.
 - Each drop reads its own result from the promise of `mutateAsync`. Callbacks passed to `mutate` fire only for the latest call on the hook, so with two drops in flight the first one's message would be lost.
-- dnd-kit's keyboard sensor gives keyboard drag from the handle: space lifts and drops, escape and tab cancel, and enter does not lift. Its default step is 25 px, so a custom coordinate getter moves the item a whole day: left and right go to the next droppable day in that direction (mirrored in right-to-left), and up and down move a week in the month view and do nothing in the week view. Screen-reader announcements are written with i18n.
+- dnd-kit's keyboard sensor gives keyboard drag from the handle: space lifts and drops, escape and tab cancel, and enter does not lift. Its default step is 25 px, so a custom coordinate getter moves the item a whole day: left and right go to the next droppable day in that direction (mirrored in right-to-left), and up and down move a week in the month view and do nothing in the week view. Screen-reader announcements are written with i18n. After a drop, focus follows the item to its new day, and back if the move is refused; the handle stays focusable but disabled while the move is pending.
 
 ### Move to…
 
-The job page's reschedule form becomes one shared component, which both the job page and the calendar use. It holds `ScheduleInput` in the preference zone, the violations list, the ambiguity choice, and the `held` message. On the calendar it opens as a dialog, from an item's menu or from a failed drop.
+The job page's reschedule form becomes one shared component, which both the job page and the calendar use. It holds `ScheduleInput` in the preference zone, the violations list, the ambiguity choice, and the `held` message. On the calendar it opens as a dialog, from an item's menu or from a failed drop. It sends the tag it opened with, even when a background refetch brings a newer one, so another person's change answers `412` instead of being overwritten; only after that refusal does it take the newest tag. It cannot be closed while its request runs, because the answer shows in the form.
 
 ### Navigation
 

@@ -394,6 +394,13 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     expect(await screen.findByText('Nothing scheduled in these days.')).toBeInTheDocument()
   })
 
+  it('an impossible date in the link shows today instead', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-99-99')
+    expect(await screen.findByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Spring sale starts/ })).toBeInTheDocument()
+  })
+
   it('month grid uses logical classes only', async () => {
     mockBackend([itemFixture({ campaign_id: 'c1', campaign_color: '#0091FF' })])
     const { container } = renderCalendar()

@@ -132,9 +132,46 @@ test('the month view matches its screenshots in both directions', async ({ brows
     }),
   )
   await owner.route('**/api/v1/accounts*', (route) =>
-    route.fulfill({ json: { data: [], page: 1, page_size: 100, total: 0 } }),
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: '018f0000-0000-7000-8000-0000000000a1',
+            platform: 'mock',
+            display_name: 'Shop',
+            remote_account_id: 'remote-1',
+            status: 'active',
+            test_account: true,
+            created_at: '2026-11-01T10:00:00Z',
+            updated_at: '2026-11-01T10:00:00Z',
+          },
+        ],
+        page: 1,
+        page_size: 100,
+        total: 1,
+      },
+    }),
   )
-  await owner.route('**/api/v1/platforms', (route) => route.fulfill({ json: [] }))
+  await owner.route('**/api/v1/platforms', (route) =>
+    route.fulfill({
+      json: [
+        {
+          platform: 'mock',
+          display_name: 'Mock',
+          brand_color: '#336699',
+          kind: 'broadcast',
+          connect: { method: 'credentials', schema: { type: 'object', properties: {}, additionalProperties: false } },
+          guide: { steps: [], url: null },
+          capabilities: [],
+          config_schema_version: 1,
+          formats: [],
+          quota_buckets: [],
+          options_schema: { type: 'object', properties: {}, additionalProperties: false },
+        },
+      ],
+    }),
+  )
+  await owner.route('**/api/v1/platforms/*/icon', (route) => route.fulfill({ status: 404 }))
   await owner.route('**/api/v1/campaigns*', (route) =>
     route.fulfill({
       json: {
@@ -157,6 +194,9 @@ test('the month view matches its screenshots in both directions', async ({ brows
   await owner.goto('/calendar?view=month&date=2026-12-20')
   const calendar = owner.getByTestId('calendar')
   await expect(calendar.getByRole('link', { name: /Winter menu launch/ })).toBeVisible()
+  // The badges, handle, and menu must leave the text room to be read.
+  const text = await calendar.getByText('Winter menu launch').boundingBox()
+  expect(text?.width ?? 0).toBeGreaterThan(60)
   for (const dir of ['ltr', 'rtl'] as const) {
     await owner.locator('html').evaluate((el, d) => {
       // The node tsconfig omits the DOM lib; Playwright passes the real <html> element.

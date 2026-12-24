@@ -13,7 +13,7 @@ import {
   type KeyboardCoordinateGetter,
 } from '@dnd-kit/core'
 import { GripVertical } from 'lucide-react'
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { scheduleInstant } from '@/components/kit/ScheduleInput'
@@ -190,6 +190,39 @@ export function DroppableDay({ ymd, children }: { ymd: Ymd; children: ReactNode 
   )
 }
 
+/**
+ * Keeps keyboard focus on a dropped item. Its row remounts under the new day, and again under the old one when the
+ * move is refused, which would leave focus on the document body. Returns the function a drop calls with its job.
+ */
+export function useDropFocus(
+  pending: Map<string, { scheduledAt: string }>,
+  items: CalendarItem[],
+  zone: string,
+): (jobId: string) => void {
+  const kept = useRef<{ jobId: string; started: boolean } | null>(null)
+  // After every render: the row can remount on any of them until the move settles.
+  useEffect(() => {
+    const want = kept.current
+    if (!want) return
+    const moving = pending.get(want.jobId)
+    if (moving) want.started = true
+    const at = moving?.scheduledAt ?? items.find((i) => i.job_id === want.jobId)?.scheduled_at
+    const day = at === undefined ? null : dateIn(Date.parse(at), zone)
+    const cell = day === null ? null : document.querySelector<HTMLElement>(`[data-day="${day}"]`)
+    // A crowded day hides the item behind its "+N more" button.
+    const home =
+      cell?.querySelector<HTMLElement>(`[data-drag-handle="${CSS.escape(want.jobId)}"]`) ??
+      cell?.querySelector<HTMLElement>('[data-day-more]')
+    const lost = document.activeElement === null || document.activeElement === document.body
+    if (lost) home?.focus({ preventScroll: true })
+    else if (want.started && document.activeElement !== home) kept.current = null
+    if (want.started && !moving) kept.current = null
+  })
+  return useCallback((jobId: string) => {
+    kept.current = { jobId, started: false }
+  }, [])
+}
+
 /* eslint-disable react-hooks/refs -- the handle reads the activator API the row published for it. */
 /** The drag handle: the only part of a row that starts a drag or carries the button role. */
 export function DragHandle({ item }: { item: CalendarItem }) {
@@ -203,7 +236,8 @@ export function DragHandle({ item }: { item: CalendarItem }) {
       type="button"
       variant="ghost"
       size="icon-sm"
-      className="touch-none cursor-grab"
+      className="touch-none cursor-grab aria-disabled:cursor-default"
+      data-drag-handle={item.job_id}
       {...drag.listeners}
       {...drag.attributes}
       aria-label={t('calendar:drag.handle', { text })}

@@ -21,6 +21,7 @@ interface RescheduleDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   jobId: string
+  /** The job's newest tag. The dialog keeps the one it opened with until the server refuses it. */
   etag: string | null
   zone: string
   /** Shown under the title: the job's current time. */
@@ -34,27 +35,38 @@ interface RescheduleDialogProps {
 
 /** The job page's reschedule form: a time in the preference zone, the ambiguity choice, and the result. */
 export function RescheduleDialog(props: RescheduleDialogProps) {
+  const reschedule = useRescheduleJob(props.jobId)
+  // The answer shows in the form, which unmounts on close, so a running request keeps the dialog open.
+  const close = (open: boolean) => {
+    if (open || !reschedule.isPending) props.onOpenChange(open)
+  }
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      {props.open && <RescheduleDialogBody key={props.jobId} {...props} />}
+    <Dialog open={props.open} onOpenChange={close}>
+      {props.open && <RescheduleDialogBody key={props.jobId} {...props} reschedule={reschedule} />}
     </Dialog>
   )
 }
 
 function RescheduleDialogBody({
   onOpenChange,
-  jobId,
   etag,
   zone,
   currentLabel,
   initial,
   initialViolations,
   onMoved,
-}: RescheduleDialogProps) {
+  reschedule,
+}: RescheduleDialogProps & { reschedule: ReturnType<typeof useRescheduleJob> }) {
   const { t } = useTranslation(['queue', 'common'])
   const clock = useClock()
   const accounts = useAllAccounts({ includeDisconnected: true })
-  const reschedule = useRescheduleJob(jobId)
+  // Sending a tag that a background refetch brought in would overwrite another person's change without a conflict.
+  const [tag, setTag] = useState(etag)
+  const [refused, setRefused] = useState(false)
+  if (refused && etag !== null && etag !== tag) {
+    setTag(etag)
+    setRefused(false)
+  }
   const [at, setAt] = useState<ScheduleValue | null>(initial ?? null)
   const [problem, setProblem] = useState<{ violations?: Violation[]; message?: string } | null>(
     initialViolations && initialViolations.length > 0 ? { violations: initialViolations } : null,
@@ -63,13 +75,14 @@ function RescheduleDialogBody({
   const move = (value: ScheduleValue) => {
     setProblem(null)
     reschedule.mutate(
-      { etag, at: toScheduleInput(value) },
+      { etag: tag, at: toScheduleInput(value) },
       {
         onSuccess: (outcome) => {
           onOpenChange(false)
           onMoved(outcome)
         },
         onError: (e) => {
+          if (e instanceof ApiError && e.status === 412) setRefused(true)
           if (e instanceof ApiError && e.code === 'validation_failed' && e.violations.length > 0) {
             setProblem({ violations: e.violations as Violation[] })
           } else {
@@ -102,6 +115,7 @@ function RescheduleDialogBody({
                 key={offset}
                 size="sm"
                 variant="outline"
+                disabled={reschedule.isPending}
                 onClick={() => {
                   const picked = resolveAmbiguous(params.local, offset)
                   setAt(picked)
@@ -119,6 +133,7 @@ function RescheduleDialogBody({
       <DialogFooter>
         <Button
           variant="outline"
+          disabled={reschedule.isPending}
           onClick={() => {
             onOpenChange(false)
           }}

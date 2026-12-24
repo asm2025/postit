@@ -16,7 +16,7 @@ export function DayMore({ label, items, zone, canMove, onMove }: Props) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="w-fit">
+        <Button type="button" variant="ghost" size="xs" className="w-fit" data-day-more="">
           {label}
         </Button>
       </PopoverTrigger>

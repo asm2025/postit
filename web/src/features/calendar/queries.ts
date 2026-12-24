@@ -51,7 +51,8 @@ export function useCalendarRanges(ranges: { from: string; to: string }[]) {
   useEffect(() => {
     if (now === last.current || document.hidden) return
     last.current = now
-    void qc.refetchQueries({ queryKey: key('publishJobs', 'calendar') })
+    // Only the ranges on screen: refetching the others would also restart their expiry, so they would never leave.
+    void qc.refetchQueries({ queryKey: key('publishJobs', 'calendar'), type: 'active' })
   }, [now, qc, key])
 
   const byJob = new Map<string, CalendarItem>()

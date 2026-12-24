@@ -16,14 +16,14 @@ import { RescheduleDialog } from '@/features/queue/RescheduleDialog'
 import { currentLocale } from '@/i18n'
 import { formatLocale } from '@/i18n/locales'
 import { useClock, useNow } from '@/lib/clock'
-import { dateIn, moveToDay, type Ymd } from '@/lib/zone'
+import { dateIn, isYmd, moveToDay, type Ymd } from '@/lib/zone'
 import { useCanActOnJob } from '@/workspace/useJobActions'
 import { useWsKey } from '@/workspace/keys'
 import { AgendaView } from './AgendaView'
 import { CalendarItem as CalendarItemRow, type DayItem } from './CalendarItem'
 import { CalendarToolbar } from './CalendarToolbar'
 import { DayMore } from './DayMore'
-import { CalendarDnd, DragHandle, DroppableDay, canDropOn } from './dnd'
+import { CalendarDnd, DragHandle, DroppableDay, canDropOn, useDropFocus } from './dnd'
 import { MonthView } from './MonthView'
 import {
   applyPending,
@@ -42,7 +42,7 @@ function parseView(raw: string | null): CalendarView {
 }
 
 function parseDate(raw: string | null): Ymd | null {
-  return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null
+  return raw && isYmd(raw) ? raw : null
 }
 
 function dayLabel(ymd: Ymd, localeTag: string): string {
@@ -97,6 +97,7 @@ export function CalendarPage() {
 
   const cal = useCalendarRanges(ready ? ranges : [])
   const pending = usePendingMoves()
+  const keepFocus = useDropFocus(pending, cal.items, zone)
 
   // Remember each job's newest tag while it is loaded, so a dialog can still send one after a refetch drops it.
   const etagsStale = cal.items.some((item) => etags.get(item.job_id) !== item.etag)
@@ -134,7 +135,7 @@ export function CalendarPage() {
     setParam('campaign', value)
   }
   const retry = () => {
-    void qc.refetchQueries({ queryKey: key('publishJobs', 'calendar') })
+    void qc.refetchQueries({ queryKey: key('publishJobs', 'calendar'), type: 'active' })
   }
 
   const from = ranges[0]?.from ?? ''
@@ -184,6 +185,7 @@ export function CalendarPage() {
   const drop = (item: CalendarItem, target: Ymd) => {
     if (item.status !== 'scheduled' || !canMove) return
     if (!canDropOn(item, target, todayYmd, zone, clock.now())) return
+    keepFocus(item.job_id)
     void move.mutateAsync({ item, target, zone }).then((result) => {
       applyResult(item, target, result)
     })
@@ -330,7 +332,9 @@ function DayCell({ ymd, view, items, zone, localeTag, isToday, canMove, onMove }
       : new Intl.DateTimeFormat(localeTag, { day: 'numeric', timeZone: 'UTC' }).format(asDate)
   const shown = view === 'month' && items.length > 3 ? items.slice(0, 3) : items
   return (
-    <div className={cn('flex min-h-28 flex-col gap-1 rounded-lg border border-line p-2', isToday && 'border-pink')}>
+    <div
+      className={cn('flex min-h-28 flex-1 flex-col gap-1 rounded-lg border border-line p-2', isToday && 'border-pink')}
+    >
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
       {shown.map(({ item, pending }) => (
         <CalendarItemRow
@@ -338,11 +342,8 @@ function DayCell({ ymd, view, items, zone, localeTag, isToday, canMove, onMove }
           item={item}
           zone={zone}
           pending={pending}
-          handle={
-            canMove && item.status === 'scheduled' && !pending && view !== 'agenda' ? (
-              <DragHandle item={item} />
-            ) : undefined
-          }
+          stacked={view !== 'agenda'}
+          handle={canMove && item.status === 'scheduled' && view !== 'agenda' ? <DragHandle item={item} /> : undefined}
           onMove={
             canMove && item.status === 'scheduled'
               ? () => {

@@ -339,6 +339,106 @@ describe.each(['ltr', 'rtl'] as const)('calendar drag (%s)', (dir) => {
     expect(api.patches[1].ifMatch).toBe('"v2"')
   })
 
+  it('a change by someone else while Move to\u2026 is open is refused, not overwritten', async () => {
+    const item = itemFixture()
+    const api = backend([item])
+    api.onPatch(({ ifMatch }) =>
+      ifMatch === '"v2"' ? HttpResponse.json({ moved: ['d1'], failed: [] }) : problem(412, 'version_conflict'),
+    )
+    const clock = createTestClock(NOW)
+    renderCalendar('/calendar', clock)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Actions for Spring sale starts' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to\u2026' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Date'), '2026-12-23')
+    await user.type(within(dialog).getByLabelText('Time'), '10:00')
+
+    api.setItems([{ ...item, scheduled_at: '2026-12-22T05:00:00Z', etag: '"v2"' }])
+    act(() => {
+      clock.advance(60_000)
+    })
+    // The refresh has landed: the dialog names the new time.
+    expect(await within(dialog).findByText(/Dec 22, 2026/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    expect(await screen.findByText('Someone else changed this. Reload and try again.')).toBeInTheDocument()
+    expect(api.patches.map((p) => p.ifMatch)).toEqual(['"v1"'])
+
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await waitFor(() => {
+      expect(api.patches.map((p) => p.ifMatch)).toEqual(['"v1"', '"v2"'])
+    })
+  })
+
+  it('Move to\u2026 stays open until the answer lands, so a refusal is seen', async () => {
+    const api = backend([itemFixture()])
+    const gate = deferred()
+    api.onPatch(async () => {
+      await gate.promise
+      return problem(409, 'not_reschedulable')
+    })
+    renderCalendar('/calendar')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Actions for Spring sale starts' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to\u2026' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Date'), '2026-12-23')
+    await user.type(within(dialog).getByLabelText('Time'), '10:00')
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await waitFor(() => {
+      expect(api.patches).toHaveLength(1)
+    })
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    gate.resolve()
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    })
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+  })
+
+  it.each([
+    ['moved', DAY_AFTER],
+    ['refused', TOMORROW],
+  ])('focus stays on the dropped item when it is %s', async (outcome, day) => {
+    const item = itemFixture()
+    const api = backend([item])
+    const gate = deferred()
+    api.onPatch(async () => {
+      await gate.promise
+      if (outcome === 'refused') return problem(409, 'not_reschedulable')
+      api.setItems([{ ...item, scheduled_at: '2026-12-22T01:00:00Z', etag: '"v2"' }])
+      return HttpResponse.json({ moved: ['d1'], failed: [] })
+    })
+    const { container } = renderCalendar('/calendar')
+    await screen.findByRole('link', { name: /Spring sale starts/ })
+    layoutGrid(container)
+    const user = userEvent.setup()
+    await startDrag(user, 'Spring sale starts')
+    await user.keyboard(forward)
+    await user.keyboard(' ')
+    const focusedDay = () => {
+      expect(document.activeElement).toHaveAttribute('data-drag-handle', 'j1')
+      return document.activeElement?.closest('[data-day]')?.getAttribute('data-day')
+    }
+    await waitFor(() => {
+      expect(focusedDay()).toBe(DAY_AFTER)
+    })
+    expect(document.activeElement).toHaveAttribute('aria-disabled', 'true')
+
+    gate.resolve()
+    await screen.findByText(outcome === 'moved' ? /^Moved to / : /^This post already started/)
+    await waitFor(() => {
+      expect(focusedDay()).toBe(day)
+    })
+    expect(document.activeElement).toHaveAttribute('aria-disabled', 'false')
+  })
+
   it('arrow down moves a week in the month view', async () => {
     const api = backend([itemFixture()])
     const { container } = renderCalendar('/calendar')

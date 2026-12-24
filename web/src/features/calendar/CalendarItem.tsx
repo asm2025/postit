@@ -57,12 +57,14 @@ interface Props {
   item: CalendarItemDto
   zone: string
   pending?: boolean
+  /** For a narrow day cell: the time and text above, the handle, badges, and menu below. */
+  stacked?: boolean
   handle?: ReactNode
   onMove?: () => void
 }
 
 /** One post on the calendar: its time, text, status tone, and actions. */
-export function CalendarItem({ item, zone, pending = false, handle, onMove }: Props) {
+export function CalendarItem({ item, zone, pending = false, stacked = false, handle, onMove }: Props) {
   const { t } = useTranslation(['calendar', 'queue'])
   const tag = formatLocale(currentLocale())
   const time = new Intl.DateTimeFormat(tag, {
@@ -100,6 +102,45 @@ export function CalendarItem({ item, zone, pending = false, handle, onMove }: Pr
       }
     : null
 
+  const link = (
+    <Link
+      to={`/publish-jobs/${item.job_id}`}
+      aria-label={t('calendar:item.label', { time, text, status })}
+      className={cn('flex min-w-0', stacked ? 'flex-col' : 'flex-1 items-center gap-1.5')}
+    >
+      <span className="shrink-0 tabular-nums">{time}</span>
+      <bdi dir="auto" className={stacked ? 'line-clamp-2 wrap-anywhere' : 'truncate'}>
+        {text}
+      </bdi>
+    </Link>
+  )
+  const badges = (
+    <span className={cn('flex items-center gap-1', stacked ? 'min-w-0 flex-1 flex-wrap' : 'flex-none')}>
+      {item.account_ids.map((id) => {
+        const account = accounts.data?.find((a) => a.id === id)
+        const platform = account ? platforms.data?.find((p) => p.platform === account.platform) : undefined
+        return (
+          <span key={id} title={account?.display_name} className="inline-flex">
+            {platform ? <PlatformBadge platform={platform} size="sm" showName={false} /> : null}
+            <span className="sr-only">{account?.display_name ?? id}</span>
+          </span>
+        )
+      })}
+    </span>
+  )
+  const menu = onMove && (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t('calendar:item.actions', { text })}>
+          <MoreHorizontal aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onMove}>{t('calendar:move.menu')}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   return (
     <CalendarItemDragContext.Provider value={dragApi}>
       <div
@@ -107,46 +148,29 @@ export function CalendarItem({ item, zone, pending = false, handle, onMove }: Pr
         data-calendar-item={item.job_id}
         aria-busy={pending || undefined}
         className={cn(
-          'flex items-center gap-1.5 rounded-lg border border-line border-s-4 px-2 py-1 text-sm',
+          'flex rounded-lg border border-line border-s-4 px-2 py-1 text-sm',
+          stacked ? 'flex-col gap-0.5' : 'items-center gap-1.5',
           tone,
           muted && 'opacity-60',
         )}
         style={style}
       >
-        {handle}
-        <Link
-          to={`/publish-jobs/${item.job_id}`}
-          aria-label={t('calendar:item.label', { time, text, status })}
-          className="flex min-w-0 flex-1 items-center gap-1.5"
-        >
-          <span className="shrink-0 tabular-nums">{time}</span>
-          <bdi dir="auto" className="truncate">
-            {text}
-          </bdi>
-        </Link>
-        <span className="flex flex-none items-center gap-1">
-          {item.account_ids.map((id) => {
-            const account = accounts.data?.find((a) => a.id === id)
-            const platform = account ? platforms.data?.find((p) => p.platform === account.platform) : undefined
-            return (
-              <span key={id} title={account?.display_name} className="inline-flex">
-                {platform ? <PlatformBadge platform={platform} size="sm" showName={false} /> : null}
-                <span className="sr-only">{account?.display_name ?? id}</span>
-              </span>
-            )
-          })}
-        </span>
-        {onMove && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('calendar:item.actions', { text })}>
-                <MoreHorizontal aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={onMove}>{t('calendar:move.menu')}</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+        {stacked ? (
+          <>
+            {link}
+            <div className="flex items-center gap-1">
+              {handle}
+              {badges}
+              {menu}
+            </div>
+          </>
+        ) : (
+          <>
+            {handle}
+            {link}
+            {badges}
+            {menu}
+          </>
         )}
       </div>
     </CalendarItemDragContext.Provider>

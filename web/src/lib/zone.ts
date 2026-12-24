@@ -61,6 +61,11 @@ export function addDays(ymd: Ymd, n: number): Ymd {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
+/** Whether a text is a day that exists, as `YYYY-MM-DD` in the years 1000 to 2999. */
+export function isYmd(raw: string): boolean {
+  return /^[12]\d{3}-\d{2}-\d{2}$/.test(raw) && addDays(raw, 0) === raw
+}
+
 /** The weekday of a day, where 0 is Sunday. */
 export function weekdayOf(ymd: Ymd): number {
   const [y, m, d] = ymd.split('-').map(Number)

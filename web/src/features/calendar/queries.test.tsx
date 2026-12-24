@@ -466,6 +466,31 @@ describe('calendar queries', () => {
     }
   })
 
+  it('the 60 s refresh leaves ranges that are off screen alone', async () => {
+    const clock = createTestClock(START)
+    const cal = calendarApi([itemFixture()])
+    const { handle } = setup([R1], clock)
+    await loaded(handle)
+    await act(async () => {
+      await handle.qc!.query({
+        queryKey: calendarKey(keyFn, R2.from, R2.to),
+        queryFn: () => {
+          cal.calls.push(R2)
+          return { items: [] }
+        },
+      })
+    })
+    expect(cal.calls).toEqual([R1, R2])
+
+    act(() => {
+      clock.advance(60_000)
+    })
+    await waitFor(() => {
+      expect(cal.calls).toHaveLength(3)
+    })
+    expect(cal.calls[2]).toEqual(R1)
+  })
+
   it('two concurrent moves each report their own result', async () => {
     const a = itemFixture({ job_id: 'j1' })
     const b = itemFixture({ job_id: 'j2', scheduled_at: '2026-12-20T11:00:00Z' })
