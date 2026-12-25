@@ -125,6 +125,18 @@ pub(crate) fn violations(
     if actual > max {
         found.push(text_violation(max, actual));
     }
+    if has_images && raw.is_empty() {
+        let fallback = variant
+            .media
+            .first()
+            .and_then(|item| item.alt_text.as_deref())
+            .filter(|alt| !alt.is_empty())
+            .unwrap_or("Image");
+        let fallback_actual = utf16_len(&escape(fallback));
+        if fallback_actual > TEXT_MAX {
+            found.push(text_violation(TEXT_MAX, fallback_actual));
+        }
+    }
     for (i, item) in variant.media.iter().enumerate() {
         if let Some(alt) = &item.alt_text {
             let len = u64::try_from(alt.chars().count()).unwrap_or(u64::MAX);
@@ -378,6 +390,30 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].code, ViolationCode::AgentRule);
         assert_eq!(found[0].path.as_deref(), Some("media[0].alt_text"));
+    }
+
+    #[test]
+    fn escaped_alt_fallback_is_measured_against_top_level_limit() {
+        let host = MemoryMediaHost::new();
+        let image = asset("image/png");
+        let ok_alt = "&".repeat(800);
+        let found = violations(
+            &variant("", &[(image.clone(), Some(ok_alt.as_str()))], json!({})),
+            &[image.clone()],
+            &host,
+        );
+        assert!(found.is_empty(), "{found:?}");
+        let over_alt = "&".repeat(801);
+        let found = violations(
+            &variant("", &[(image.clone(), Some(over_alt.as_str()))], json!({})),
+            &[image],
+            &host,
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, ViolationCode::TextTooLong);
+        assert_eq!(found[0].path.as_deref(), Some("text"));
+        assert_eq!(found[0].params["max"], 4_000);
+        assert_eq!(found[0].params["actual"], 4_005);
     }
 
     #[test]

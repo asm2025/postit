@@ -206,7 +206,7 @@ async fn live_formats() {
             "image with mentions only in alt",
             "postit live test: alt mentions".to_owned(),
             vec![one.clone()],
-            Some("< !channel > @here @channel"),
+            Some("<!channel> @here @channel @everyone"),
             no_preview,
         ),
     ];
