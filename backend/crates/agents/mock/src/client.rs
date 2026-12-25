@@ -425,7 +425,7 @@ impl AgentClient for MockClient {
         let key = request.idempotency_key;
         let variant = request.variant;
         let now = self.now();
-        self.deliver(
+        let answer = self.deliver(
             reaction,
             |state| state.existing(key),
             |state, live| {
@@ -440,7 +440,21 @@ impl AgentClient for MockClient {
                 };
                 Ok(state.create_post(key, &new))
             },
-        )
+        )?;
+        if !self.script.omits_receipt_id() {
+            return Ok(answer);
+        }
+        Ok(match answer {
+            PublishOutcome::Published(mut receipt) => {
+                receipt.remote_id = None;
+                PublishOutcome::Published(receipt)
+            }
+            PublishOutcome::Processing(mut receipt) => {
+                receipt.remote_id = None;
+                PublishOutcome::Processing(receipt)
+            }
+            simulated => simulated,
+        })
     }
 
     async fn status(

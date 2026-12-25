@@ -960,7 +960,8 @@ pub(crate) async fn tell(
 }
 
 /// A success receipt whose writer found its fence stale: it publishes the delivery while it is
-/// still `outcome_unknown` (whatever the generation), and changes nothing otherwise.
+/// still `outcome_unknown` or parked as `outcome_unresolvable` (whatever the generation), with
+/// or without a post ID, and changes nothing otherwise.
 pub(crate) async fn late_receipt(
     service: &PublishingService,
     tx: &mut PgConnection,
@@ -968,11 +969,8 @@ pub(crate) async fn late_receipt(
     receipt: &postit_core::PublishReceipt,
     now: DateTime<Utc>,
 ) -> Result<(), JobError> {
-    let Some(remote_id) = receipt.remote_id.clone() else {
-        return Ok(());
-    };
     let late = Receipt {
-        remote_id,
+        remote_id: receipt.remote_id.clone(),
         remote_url: receipt.remote_url.as_ref().map(ToString::to_string),
     };
     let Some(job) = DeliveryRepo::record_late_receipt(&mut *tx, claimed.id, late, now)

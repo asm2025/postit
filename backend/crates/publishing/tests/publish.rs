@@ -835,6 +835,143 @@ async fn late_success_after_reconcile_absent_publishes_once(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn late_success_after_parking_publishes(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    for without_id in [false, true] {
+        fx.script.omit_receipt_id(without_id);
+        let gate = fx.script.hold_publishes();
+        let dispatch = create_job(
+            &pool,
+            fx.env.owner,
+            &[fx.account],
+            JobSpec {
+                reconcile: Some("unsupported"),
+                ..JobSpec::live()
+            },
+        )
+        .await[0];
+        let notices_before = notices(&pool, fx.env.owner).await.len();
+        let posts_before = fx.script.posts().len();
+        let worker = {
+            let service = fx.service.clone();
+            tokio::spawn(
+                async move { run_publish(&service, PublishDelivery::from(dispatch)).await },
+            )
+        };
+        assert!(gate.wait_for_held(1, Duration::from_secs(10)).await);
+
+        // The worker stalls past its lease; the sweep marks it outcome_unknown and the
+        // reconcile job cannot ask the platform, so the delivery parks as unresolvable.
+        sqlx::query(
+            "UPDATE deliveries SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+        )
+        .bind(dispatch.delivery.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let moved = Sweep::expired_in_flight(&mut conn, Utc::now(), 10)
+            .await
+            .unwrap();
+        assert!(
+            moved
+                .iter()
+                .any(|swept| swept.delivery == dispatch.delivery)
+        );
+        drop(conn);
+        run_reconcile(
+            &fx.service,
+            ReconcileDelivery {
+                delivery: dispatch.delivery.as_uuid(),
+                dispatch_gen: dispatch.dispatch_gen,
+                attempt: 0,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            state(&pool, dispatch.delivery).await,
+            DeliveryState::Parked(ParkReason::OutcomeUnresolvable)
+        );
+
+        gate.release();
+        worker.await.unwrap().unwrap();
+
+        assert_eq!(
+            state(&pool, dispatch.delivery).await,
+            DeliveryState::Published
+        );
+        let expected_id = if without_id {
+            None
+        } else {
+            Some(fx.script.posts()[posts_before].remote_id.clone())
+        };
+        assert_eq!(
+            row(&pool, dispatch.delivery).await.remote_id,
+            expected_id,
+            "without_id: {without_id}"
+        );
+        assert_eq!(
+            fx.script.posts().len(),
+            posts_before + 1,
+            "the platform saw one send"
+        );
+        let all = notices(&pool, fx.env.owner).await;
+        // The list is newest first: the park was recorded before the late publish.
+        assert_eq!(
+            kinds(&all[notices_before..]),
+            ["delivery_published", "delivery_parked"],
+            "without_id: {without_id}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn late_success_without_an_id_publishes(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    fx.script.omit_receipt_id(true);
+    let gate = fx.script.hold_publishes();
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+    let worker = {
+        let service = fx.service.clone();
+        tokio::spawn(async move { run_publish(&service, PublishDelivery::from(dispatch)).await })
+    };
+    assert!(gate.wait_for_held(1, Duration::from_secs(10)).await);
+
+    sqlx::query(
+        "UPDATE deliveries SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(dispatch.delivery.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let moved = Sweep::expired_in_flight(&mut conn, Utc::now(), 10)
+        .await
+        .unwrap();
+    assert!(
+        moved
+            .iter()
+            .any(|swept| swept.delivery == dispatch.delivery)
+    );
+    drop(conn);
+
+    gate.release();
+    worker.await.unwrap().unwrap();
+
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    assert_eq!(row(&pool, dispatch.delivery).await.remote_id, None);
+    assert_eq!(fx.script.posts().len(), 1, "the platform saw one send");
+    assert_eq!(
+        kinds(&notices(&pool, fx.env.owner).await),
+        ["delivery_published"]
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn late_processing_receipt_is_not_recorded_as_published(pool: PgPool) {
     let fx = fixture(&pool).await;
     let gate = fx.script.hold_publishes();

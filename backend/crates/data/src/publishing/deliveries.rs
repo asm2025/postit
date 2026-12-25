@@ -164,8 +164,8 @@ pub enum Applied {
 /// What a platform returned for a post whose outcome was unknown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Receipt {
-    /// The platform's ID for the post.
-    pub remote_id: String,
+    /// The platform's ID for the post; `None` when the platform returns none (Slack).
+    pub remote_id: Option<String>,
     /// The post's public URL.
     pub remote_url: Option<String>,
 }
@@ -655,23 +655,26 @@ impl DeliveryRepo {
         }))
     }
 
-    /// Publishes a delivery that was swept to `outcome_unknown` after all, because the worker
-    /// that lost its lease reported the platform's receipt. Conditioned on the state alone:
-    /// whatever the generation, a late success is never lost, and a second receipt changes
-    /// nothing. Returns the job's status change when this call published it, `None` when it
-    /// changed nothing.
+    /// Publishes a delivery that was swept to `outcome_unknown` after all, or parked as
+    /// `outcome_unresolvable` when the platform cannot be asked, because the worker that lost
+    /// its lease reported the platform's receipt. Conditioned on the state alone: whatever the
+    /// generation, a late success is never lost, and a second receipt changes nothing. The
+    /// receipt may carry no platform post ID (Slack returns none). Returns the job's status
+    /// change when this call published it, `None` when it changed nothing.
     ///
-    /// Three orders reach it. (a) The late receipt lands while the delivery is still
+    /// Four orders reach it. (a) The late receipt lands while the delivery is still
     /// `outcome_unknown`: it publishes the delivery with that receipt and the reconcile job
     /// exits. (b) Reconcile found nothing and re-queued the delivery, and the re-run published
     /// first: the delivery is no longer `outcome_unknown`, so the late receipt changes nothing.
     /// (c) Reconcile found nothing and the re-run, at generation + 1, was left
     /// `outcome_unknown` again: normally by its own `Ambiguous` result, or by the sweep when
     /// that run's lease expired; then the original late receipt lands. The state is
-    /// `outcome_unknown`, so it publishes with that receipt whatever the generation. With a
-    /// platform that deduplicates by idempotency key the re-run returned the same post, so there
-    /// is still one post; without one, this records the first post and the re-run may have left
-    /// a second on the platform that postit does not track.
+    /// `outcome_unknown`, so it publishes with that receipt whatever the generation. (d) The
+    /// delivery was parked as `outcome_unresolvable`, which an agent that answers `Unsupported`
+    /// reaches within seconds; the late receipt still publishes it. With a platform that
+    /// deduplicates by idempotency key the re-run returned the same post, so there is still one
+    /// post; without one, this records the first post and the re-run may have left a second on
+    /// the platform that postit does not track.
     ///
     /// # Errors
     ///
@@ -688,9 +691,11 @@ impl DeliveryRepo {
         let Some(job) = sqlx::query_scalar!(
             "UPDATE deliveries
              SET state = $2, remote_id = $3, remote_url = $4, lease_expires_at = NULL,
-                 parked_notified_at = NULL, check_seq = 0, check_due_at = NULL,
-                 state_changed_at = $5, updated_at = $5
-             WHERE id = $1 AND state = 'outcome_unknown' AND remote_id IS NULL
+                 parked_reason = NULL, parked_until = NULL, parked_notified_at = NULL,
+                 check_seq = 0, check_due_at = NULL, state_changed_at = $5, updated_at = $5
+             WHERE id = $1 AND remote_id IS NULL
+               AND (state = 'outcome_unknown'
+                    OR (state = 'parked' AND parked_reason = 'outcome_unresolvable'))
              RETURNING job_id",
             id.as_uuid(),
             to.as_str(),

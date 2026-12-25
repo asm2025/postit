@@ -105,6 +105,7 @@ struct Overrides {
     gate: Option<PublishGate>,
     chunk_gate: Option<(usize, PublishGate)>,
     keep_processing: bool,
+    omit_receipt_id: bool,
     fail_reconcile: bool,
     delete_failures: usize,
     delete_gate: Option<PublishGate>,
@@ -262,6 +263,11 @@ impl MockScript {
     /// live.
     pub fn keep_processing(&self, keep: bool) {
         self.overrides().keep_processing = keep;
+    }
+
+    /// While `omit`, live publishes answer with a receipt that carries no platform post ID.
+    pub fn omit_receipt_id(&self, omit: bool) {
+        self.overrides().omit_receipt_id = omit;
     }
 
     /// While `fail`, `reconcile` and `reconcile_comment` fail with a transport error (after
@@ -467,6 +473,10 @@ impl MockScript {
 
     pub(crate) fn fails_reconcile(&self) -> bool {
         self.overrides().fail_reconcile
+    }
+
+    pub(crate) fn omits_receipt_id(&self) -> bool {
+        self.overrides().omit_receipt_id
     }
 
     /// Whether this delete fails; each failure uses up one of [`Self::fail_next_deletes`].
