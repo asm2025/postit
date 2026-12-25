@@ -84,6 +84,27 @@ async fn requests(server: &MockServer) -> usize {
     server.received_requests().await.unwrap().len()
 }
 
+/// Runs `send_with_retry` against `server` at `now` and returns the result plus elapsed
+/// virtual time.
+async fn run_at(
+    server: &MockServer,
+    verb: Method,
+    idempotency: Idempotency,
+    policy: &RetryPolicy,
+    headers: &RateLimitHeaders,
+    now: DateTime<Utc>,
+) -> (Result<reqwest::Response, HttpError>, Duration) {
+    let client = client();
+    let start = Instant::now();
+    let result = send_with_retry(
+        request(&client, policy, idempotency, headers, fixed_now(now)),
+        &mut seeded_jitter(),
+        build(verb, &format!("{}/r", server.uri())),
+    )
+    .await;
+    (result, start.elapsed())
+}
+
 /// Runs `send_with_retry` against `server` and returns the result plus elapsed virtual time.
 async fn run(
     server: &MockServer,
@@ -92,15 +113,7 @@ async fn run(
     policy: &RetryPolicy,
     headers: &RateLimitHeaders,
 ) -> (Result<reqwest::Response, HttpError>, Duration) {
-    let client = client();
-    let start = Instant::now();
-    let result = send_with_retry(
-        request(&client, policy, idempotency, headers, fixed_now(at())),
-        &mut seeded_jitter(),
-        build(verb, &format!("{}/r", server.uri())),
-    )
-    .await;
-    (result, start.elapsed())
+    run_at(server, verb, idempotency, policy, headers, at()).await
 }
 
 fn status_of(result: &Result<reqwest::Response, HttpError>) -> Option<u16> {
@@ -794,4 +807,234 @@ async fn epoch_reset_survives_budget_exhaustion() {
     }
     assert_eq!(requests(&server).await, 1);
     assert_eq!(elapsed, Duration::ZERO);
+}
+
+const WINDOW_HEADER: &str = "ratelimit-reset";
+
+fn window_headers() -> RateLimitHeaders {
+    RateLimitHeaders(vec![ResetHeader::DeltaSeconds(HeaderName::from_static(
+        WINDOW_HEADER,
+    ))])
+}
+
+#[tokio::test(start_paused = true)]
+async fn window_header_does_not_delay_a_500() {
+    let server = MockServer::start().await;
+    mount(
+        &server,
+        "GET",
+        ResponseTemplate::new(500).insert_header(WINDOW_HEADER, "300"),
+        1,
+    )
+    .await;
+    mount(&server, "GET", ResponseTemplate::new(200), 1).await;
+
+    let (result, elapsed) = run(
+        &server,
+        Method::GET,
+        Idempotency::Idempotent,
+        &RetryPolicy::default(),
+        &window_headers(),
+    )
+    .await;
+
+    assert_eq!(status_of(&result), Some(200), "{result:?}");
+    assert_eq!(requests(&server).await, 2);
+    // The retry uses the normal backoff, not the end of the window.
+    assert!(elapsed <= Duration::from_millis(500), "{elapsed:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn non_idempotent_503_with_a_window_is_unknown() {
+    let server = MockServer::start().await;
+    mount(
+        &server,
+        "POST",
+        ResponseTemplate::new(503).insert_header(WINDOW_HEADER, "300"),
+        u64::MAX,
+    )
+    .await;
+
+    let (result, elapsed) = run(
+        &server,
+        Method::POST,
+        Idempotency::NonIdempotent,
+        &RetryPolicy::default(),
+        &window_headers(),
+    )
+    .await;
+
+    assert!(
+        matches!(result, Err(HttpError::OutcomeUnknown(_))),
+        "{result:?}"
+    );
+    assert_eq!(requests(&server).await, 1);
+    assert_eq!(elapsed, Duration::ZERO);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_400_has_no_wait() {
+    let server = MockServer::start().await;
+    mount(
+        &server,
+        "GET",
+        ResponseTemplate::new(400).insert_header(WINDOW_HEADER, "300"),
+        u64::MAX,
+    )
+    .await;
+
+    let (result, _) = run(
+        &server,
+        Method::GET,
+        Idempotency::Idempotent,
+        &RetryPolicy::default(),
+        &window_headers(),
+    )
+    .await;
+
+    match result {
+        Err(HttpError::Status {
+            status: 400,
+            retry_after,
+            ..
+        }) => assert_eq!(retry_after, None),
+        other => panic!("expected Status 400, got {other:?}"),
+    }
+    assert_eq!(requests(&server).await, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_429_waits_for_the_window() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap();
+    let policy = RetryPolicy {
+        budget: Duration::from_secs(600),
+        ..RetryPolicy::default()
+    };
+    let epoch = (now.timestamp() + 300).to_string();
+    let cases = [
+        (
+            ResetHeader::EpochSeconds(HeaderName::from_static(WINDOW_HEADER)),
+            epoch,
+            Duration::from_secs(300),
+        ),
+        (
+            ResetHeader::DateTime(HeaderName::from_static(WINDOW_HEADER)),
+            "2026-12-25T10:05:00.123456Z".to_string(),
+            Duration::from_secs(300) + Duration::from_micros(123_456),
+        ),
+    ];
+
+    for (header, value, wait) in cases {
+        let server = MockServer::start().await;
+        mount(
+            &server,
+            "GET",
+            ResponseTemplate::new(429).insert_header(WINDOW_HEADER, value.as_str()),
+            1,
+        )
+        .await;
+        mount(&server, "GET", ResponseTemplate::new(200), 1).await;
+        let headers = RateLimitHeaders(vec![header]);
+
+        let (result, elapsed) = run_at(
+            &server,
+            Method::GET,
+            Idempotency::Idempotent,
+            &policy,
+            &headers,
+            now,
+        )
+        .await;
+
+        assert_eq!(status_of(&result), Some(200), "{value}: {result:?}");
+        assert_eq!(requests(&server).await, 2, "{value}");
+        assert!(elapsed >= wait, "{value}: {elapsed:?}");
+        // Spread adds less than 10%.
+        assert!(
+            elapsed < wait + Duration::from_secs(31),
+            "{value}: {elapsed:?}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn retry_after_counts_on_every_status() {
+    let cases = [
+        (400, Method::GET, Idempotency::Idempotent),
+        (429, Method::GET, Idempotency::Idempotent),
+        (500, Method::GET, Idempotency::Idempotent),
+        (503, Method::GET, Idempotency::Idempotent),
+        (503, Method::POST, Idempotency::NonIdempotent),
+    ];
+
+    for (code, verb, idempotency) in cases {
+        let server = MockServer::start().await;
+        let method_name = verb.as_str();
+        mount(
+            &server,
+            method_name,
+            ResponseTemplate::new(code).insert_header("Retry-After", "1"),
+            1,
+        )
+        .await;
+        mount(&server, method_name, ResponseTemplate::new(200), 1).await;
+
+        let (result, elapsed) = run(
+            &server,
+            verb,
+            idempotency,
+            &RetryPolicy::default(),
+            &RateLimitHeaders::default(),
+        )
+        .await;
+
+        if code == 400 {
+            match result {
+                Err(HttpError::Status {
+                    status: 400,
+                    retry_after,
+                    ..
+                }) => assert_eq!(retry_after, Some(Duration::from_secs(1))),
+                other => panic!("expected Status 400, got {other:?}"),
+            }
+            assert_eq!(requests(&server).await, 1);
+        } else {
+            assert_eq!(status_of(&result), Some(200), "{code}: {result:?}");
+            assert_eq!(requests(&server).await, 2, "{code}");
+            assert!(elapsed >= Duration::from_secs(1), "{code}: {elapsed:?}");
+            // Spread adds less than 10%.
+            assert!(elapsed < Duration::from_millis(1100), "{code}: {elapsed:?}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn unreadable_date_is_ignored() {
+    let server = MockServer::start().await;
+    mount(
+        &server,
+        "GET",
+        ResponseTemplate::new(429).insert_header(WINDOW_HEADER, "not a date"),
+        1,
+    )
+    .await;
+    mount(&server, "GET", ResponseTemplate::new(200), 1).await;
+    let headers = RateLimitHeaders(vec![ResetHeader::DateTime(HeaderName::from_static(
+        WINDOW_HEADER,
+    ))]);
+
+    let (result, elapsed) = run_at(
+        &server,
+        Method::GET,
+        Idempotency::Idempotent,
+        &RetryPolicy::default(),
+        &headers,
+        Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap(),
+    )
+    .await;
+
+    assert_eq!(status_of(&result), Some(200), "{result:?}");
+    assert_eq!(requests(&server).await, 2);
+    // An unreadable date falls back to the normal backoff.
+    assert!(elapsed <= Duration::from_millis(500), "{elapsed:?}");
 }

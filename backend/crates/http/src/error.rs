@@ -47,7 +47,8 @@ pub enum HttpError {
     Status {
         /// The HTTP status code.
         status: u16,
-        /// How long the server asked clients to wait, when it said.
+        /// How long the server asked clients to wait, when it said: `Retry-After` on any
+        /// status, or the platform's own reset header on a `429`.
         retry_after: Option<Duration>,
         /// Up to 512 bytes of the response body, with secrets redacted.
         body_excerpt: Option<String>,

@@ -9,6 +9,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use rand::rngs::StdRng;
 use rand::{RngExt as _, SeedableRng as _};
+use reqwest::StatusCode;
 use reqwest::header::{HeaderMap, HeaderName};
 
 use crate::client::{ClientRef, send_traced};
@@ -70,6 +71,9 @@ pub enum ResetHeader {
     EpochSeconds(HeaderName),
     /// A header holding the reset instant as Unix epoch milliseconds.
     EpochMillis(HeaderName),
+    /// A header holding the reset instant as an RFC 3339 date and time (Mastodon's
+    /// `X-RateLimit-Reset`).
+    DateTime(HeaderName),
 }
 
 /// The reset headers an agent's platform sends, in order; the first one present with a
@@ -261,8 +265,9 @@ async fn decide_status(
     attempt: u32,
 ) -> Decision {
     let now = (req.now)();
-    let code = response.status().as_u16();
-    let reset = reset_delay(req.headers, response.headers(), now);
+    let status = response.status();
+    let code = status.as_u16();
+    let reset = reset_delay(status, req.headers, response.headers(), now);
     let retryable = match req.idempotency {
         Idempotency::Idempotent => {
             (code == 429 && !req.policy.max_retry_after.is_zero()) || code >= 500
@@ -357,25 +362,43 @@ fn with_reset(error: HttpError, reset: Option<Duration>) -> HttpError {
 }
 
 /// The wait named by the first configured reset header that is present and parsable.
-fn reset_delay(
-    headers: &RateLimitHeaders,
-    map: &HeaderMap,
+///
+/// `Retry-After` is a real request to wait, so it is read on every status. The platform's own
+/// window headers only say when the current rate-limit window ends; they are read on a `429`
+/// alone.
+#[must_use]
+pub fn reset_delay(
+    status: StatusCode,
+    spec: &RateLimitHeaders,
+    headers: &HeaderMap,
     now: DateTime<Utc>,
 ) -> Option<Duration> {
-    headers.0.iter().find_map(|header| match header {
-        ResetHeader::RetryAfter => retry_after_at(map, now),
-        ResetHeader::DeltaSeconds(name) => header_u64(map, name).map(Duration::from_secs),
+    let rate_limited = status == StatusCode::TOO_MANY_REQUESTS;
+    spec.0.iter().find_map(|header| match header {
+        ResetHeader::RetryAfter => retry_after_at(headers, now),
+        _ if !rate_limited => None,
+        ResetHeader::DeltaSeconds(name) => header_u64(headers, name).map(Duration::from_secs),
         ResetHeader::EpochSeconds(name) => {
-            header_u64(map, name).map(|secs| until_epoch_millis(secs.saturating_mul(1000), now))
+            header_u64(headers, name).map(|secs| until_epoch_millis(secs.saturating_mul(1000), now))
         }
         ResetHeader::EpochMillis(name) => {
-            header_u64(map, name).map(|millis| until_epoch_millis(millis, now))
+            header_u64(headers, name).map(|millis| until_epoch_millis(millis, now))
+        }
+        ResetHeader::DateTime(name) => {
+            header_datetime(headers, name).map(|at| (at - now).to_std().unwrap_or(Duration::ZERO))
         }
     })
 }
 
 fn header_u64(map: &HeaderMap, name: &HeaderName) -> Option<u64> {
     map.get(name)?.to_str().ok()?.trim().parse().ok()
+}
+
+fn header_datetime(map: &HeaderMap, name: &HeaderName) -> Option<DateTime<Utc>> {
+    let text = map.get(name)?.to_str().ok()?.trim();
+    DateTime::parse_from_rfc3339(text)
+        .ok()
+        .map(|at| at.with_timezone(&Utc))
 }
 
 /// Time from `now` until an epoch-milliseconds instant; zero when it has passed.

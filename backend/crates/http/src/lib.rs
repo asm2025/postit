@@ -55,5 +55,5 @@ pub use redact::{
 };
 pub use retry::{
     Idempotency, Jitter, Now, RateLimitHeaders, ResetHeader, RetryPolicy, RetryRequest,
-    send_with_retry,
+    reset_delay, send_with_retry,
 };
