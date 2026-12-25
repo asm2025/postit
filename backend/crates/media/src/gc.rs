@@ -1,4 +1,6 @@
-//! The `media_gc` job: collects rows nobody will finish and files no row names.
+//! The `media_gc` job: collects rows nobody will finish and files no row names, including an
+//! uploaded file whose row already names the cleaned one, and a cleaned file whose ready write
+//! failed.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};

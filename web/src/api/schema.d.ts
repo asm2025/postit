@@ -1724,7 +1724,9 @@ export interface paths {
          *     413 `payload_too_large` (kind limit or single-request limit) or `storage_quota_exceeded`
          *     before any byte is stored (with `max_bytes` either way), 415 `unsupported_media_type`, 422
          *     `validation_failed` for a bad name, a missing `Content-Length`, or a body that does not
-         *     match it, and 408 `request_timeout` when the body sits idle too long.
+         *     match it, 422 `media_not_cleanable` when the hidden data cannot be removed, 503
+         *     `video_uploads_unavailable` for a video when the server has no `ffmpeg`, and 408
+         *     `request_timeout` when the body sits idle too long.
          */
         post: operations["upload_media"];
         delete?: never;
@@ -1807,7 +1809,9 @@ export interface paths {
          * @description # Errors
          *
          *     409 `upload_offset_mismatch` (see `offset`) before the last byte, 415
-         *     `unsupported_media_type`, 404 for a missing or expired session.
+         *     `unsupported_media_type`, 422 `media_not_cleanable` when the hidden data cannot be removed,
+         *     503 `video_uploads_unavailable` for a video when the server has no `ffmpeg`, and 404 for a
+         *     missing or expired session.
          */
         post: operations["complete_media_upload"];
         delete?: never;
@@ -4121,7 +4125,7 @@ export interface components {
          * @description Machine-readable problem code (the `code` member of every problem+json body).
          * @enum {string}
          */
-        ErrorCode: "consent_attestation_required" | "confirmation_required" | "acknowledgment_required" | "unauthenticated" | "account_pending" | "account_disabled" | "forbidden" | "owner_only" | "capability_required" | "delegation_invalid" | "account_not_in_scope" | "not_found" | "push_disabled" | "request_timeout" | "user_deleting" | "last_admin" | "idempotency_in_progress" | "job_action_not_allowed" | "platform_disabled" | "capability_unsupported" | "sending_method_exists" | "import_not_waiting" | "delegation_exists" | "job_active" | "media_in_use" | "upload_offset_mismatch" | "contact_limit_exceeded" | "suppressed" | "suppression_not_removable" | "status_not_settable" | "email_address_missing" | "live_publish_disabled" | "test_send_refused" | "ai_provider_required" | "not_reschedulable" | "not_retryable" | "not_resolvable" | "post_locked" | "rotation_in_progress" | "version_conflict" | "payload_too_large" | "storage_quota_exceeded" | "csv_too_large" | "unsupported_media_type" | "validation_failed" | "credentials_invalid" | "idempotency_key_reused" | "return_to_invalid" | "push_endpoint_invalid" | "csv_invalid" | "precondition_required" | "rate_limited" | "internal" | "ai_provider_failed" | "unavailable" | "platform_unavailable";
+        ErrorCode: "consent_attestation_required" | "confirmation_required" | "acknowledgment_required" | "unauthenticated" | "account_pending" | "account_disabled" | "forbidden" | "owner_only" | "capability_required" | "delegation_invalid" | "account_not_in_scope" | "not_found" | "push_disabled" | "request_timeout" | "user_deleting" | "last_admin" | "idempotency_in_progress" | "job_action_not_allowed" | "platform_disabled" | "capability_unsupported" | "sending_method_exists" | "import_not_waiting" | "delegation_exists" | "job_active" | "media_in_use" | "upload_offset_mismatch" | "contact_limit_exceeded" | "suppressed" | "suppression_not_removable" | "status_not_settable" | "email_address_missing" | "live_publish_disabled" | "test_send_refused" | "ai_provider_required" | "not_reschedulable" | "not_retryable" | "not_resolvable" | "post_locked" | "rotation_in_progress" | "version_conflict" | "payload_too_large" | "storage_quota_exceeded" | "csv_too_large" | "unsupported_media_type" | "media_not_cleanable" | "video_uploads_unavailable" | "validation_failed" | "credentials_invalid" | "idempotency_key_reused" | "return_to_invalid" | "push_endpoint_invalid" | "csv_invalid" | "precondition_required" | "rate_limited" | "internal" | "ai_provider_failed" | "unavailable" | "platform_unavailable";
         /** @description Crop or pad the media to this aspect ratio. */
         FitFix: {
             /** @description Target ratio. */
@@ -4548,6 +4552,8 @@ export interface components {
         MediaAssetId: string;
         /** @description A media asset. */
         MediaDto: {
+            /** @description Whether the picture is animated (GIF, APNG, or animated WebP). */
+            animated: boolean;
             /**
              * Format: int64
              * @description The stored size in bytes.
@@ -15654,7 +15660,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `validation_failed` (see `field`) or `idempotency_key_reused` */
+            /** @description `validation_failed` (see `field`), `media_not_cleanable`, or `idempotency_key_reused` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15674,6 +15680,15 @@ export interface operations {
             };
             /** @description `internal` */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `video_uploads_unavailable` */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16020,6 +16035,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description `media_not_cleanable` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description `rate_limited`; see `Retry-After` */
             429: {
                 headers: {
@@ -16031,6 +16055,15 @@ export interface operations {
             };
             /** @description `internal` */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `video_uploads_unavailable` */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

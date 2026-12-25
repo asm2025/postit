@@ -110,6 +110,10 @@ pub enum ErrorCode {
     CsvTooLarge,
     /// 415: the file is not an accepted image or video.
     UnsupportedMediaType,
+    /// 422: postit could not remove the hidden data from this file.
+    MediaNotCleanable,
+    /// 503: this server cannot accept videos because its cleaning tool is missing.
+    VideoUploadsUnavailable,
     /// 422: the request failed validation.
     ValidationFailed,
     /// 422: the platform rejected the pasted credentials.
@@ -140,7 +144,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in declaration order.
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 58] = [
         Self::ConsentAttestationRequired,
         Self::ConfirmationRequired,
         Self::AcknowledgmentRequired,
@@ -185,6 +189,8 @@ impl ErrorCode {
         Self::StorageQuotaExceeded,
         Self::CsvTooLarge,
         Self::UnsupportedMediaType,
+        Self::MediaNotCleanable,
+        Self::VideoUploadsUnavailable,
         Self::ValidationFailed,
         Self::CredentialsInvalid,
         Self::IdempotencyKeyReused,
@@ -247,6 +253,8 @@ impl ErrorCode {
             Self::StorageQuotaExceeded => "storage_quota_exceeded",
             Self::CsvTooLarge => "csv_too_large",
             Self::UnsupportedMediaType => "unsupported_media_type",
+            Self::MediaNotCleanable => "media_not_cleanable",
+            Self::VideoUploadsUnavailable => "video_uploads_unavailable",
             Self::ValidationFailed => "validation_failed",
             Self::CredentialsInvalid => "credentials_invalid",
             Self::IdempotencyKeyReused => "idempotency_key_reused",
@@ -309,7 +317,8 @@ impl ErrorCode {
                 StatusCode::PAYLOAD_TOO_LARGE
             }
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::ValidationFailed
+            Self::MediaNotCleanable
+            | Self::ValidationFailed
             | Self::CredentialsInvalid
             | Self::IdempotencyKeyReused
             | Self::ReturnToInvalid
@@ -319,7 +328,9 @@ impl ErrorCode {
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Self::AiProviderFailed => StatusCode::BAD_GATEWAY,
-            Self::Unavailable | Self::PlatformUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable | Self::PlatformUnavailable | Self::VideoUploadsUnavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
         }
     }
 
@@ -371,6 +382,12 @@ impl ErrorCode {
             Self::StorageQuotaExceeded => "Storage quota exceeded",
             Self::CsvTooLarge => "CSV file too large",
             Self::UnsupportedMediaType => "Unsupported media type",
+            Self::MediaNotCleanable => {
+                "postit could not remove the location data from this file. Export it again and upload the new copy."
+            }
+            Self::VideoUploadsUnavailable => {
+                "This server cannot accept videos. Tell the person who runs it."
+            }
             Self::ValidationFailed => "Validation failed",
             Self::CredentialsInvalid => "Credentials invalid",
             Self::IdempotencyKeyReused => "Idempotency key reused",
@@ -620,6 +637,8 @@ impl From<postit_media::MediaServiceError> for ApiError {
             E::NotFound | E::NotPending => Self::new(ErrorCode::NotFound),
             E::Scope(scope) => scope.into(),
             E::UnsupportedMediaType => Self::new(ErrorCode::UnsupportedMediaType),
+            E::NotCleanable => Self::new(ErrorCode::MediaNotCleanable),
+            E::VideoUploadsUnavailable => Self::new(ErrorCode::VideoUploadsUnavailable),
             E::PayloadTooLarge { max } => {
                 Self::new(ErrorCode::PayloadTooLarge).with_extension("max_bytes", max)
             }

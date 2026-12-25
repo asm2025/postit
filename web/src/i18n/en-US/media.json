@@ -5,6 +5,7 @@
   "dropHere": "Drop pictures or videos here to upload them, or use Upload.",
   "dropActive": "Release to upload",
   "dropZone": "Upload files",
+  "hiddenData": "postit removes location, camera, and other hidden data from files you upload.",
   "usage": "{{used}} of {{quota}} used",
   "usageUnlimited": "{{used}} used (no limit)",
   "usageLabel": "Storage used",

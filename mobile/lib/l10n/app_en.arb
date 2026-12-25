@@ -188,6 +188,14 @@
   "@error_unsupported_media_type": {
     "description": "Message for the API error code unsupported_media_type."
   },
+  "error_media_not_cleanable": "postit could not remove the location data from this file. Export it again and upload the new copy.",
+  "@error_media_not_cleanable": {
+    "description": "Message for the API error code media_not_cleanable."
+  },
+  "error_video_uploads_unavailable": "This server cannot accept videos. Tell the person who runs it.",
+  "@error_video_uploads_unavailable": {
+    "description": "Message for the API error code video_uploads_unavailable."
+  },
   "error_unavailable": "The service is starting up. Try again shortly.",
   "@error_unavailable": {
     "description": "Message for the API error code unavailable."

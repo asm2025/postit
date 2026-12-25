@@ -65,6 +65,8 @@ String messageFor(BuildContext context, Object error) {
           'ai_provider_failed': l.error_ai_provider_failed,
           'test_send_refused': l.error_test_send_refused,
           'unsupported_media_type': l.error_unsupported_media_type,
+          'media_not_cleanable': l.error_media_not_cleanable,
+          'video_uploads_unavailable': l.error_video_uploads_unavailable,
           'unavailable': l.error_unavailable,
           'internal': l.error_internal,
         }[error.code] ??

@@ -461,6 +461,7 @@ CREATE TABLE media_assets (
     height INTEGER,
     duration_ms BIGINT,
     status TEXT NOT NULL CHECK (status IN ('uploading', 'processing', 'ready', 'failed')),
+    animated BOOLEAN NOT NULL DEFAULT FALSE,
     derived_from UUID,
     fit_spec JSONB,
     declared_bytes BIGINT CHECK (declared_bytes >= 0),

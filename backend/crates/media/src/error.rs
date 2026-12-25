@@ -14,6 +14,12 @@ pub enum MediaServiceError {
     /// The file is not an accepted image or video.
     #[error("unsupported media type")]
     UnsupportedMediaType,
+    /// The file could not be cleaned of hidden data.
+    #[error("the file cannot be cleaned")]
+    NotCleanable,
+    /// This server cannot clean videos because its cleaning tool is missing.
+    #[error("video uploads are unavailable")]
+    VideoUploadsUnavailable,
     /// The file is larger than its kind allows.
     #[error("file is larger than {max} bytes")]
     PayloadTooLarge {
@@ -68,7 +74,11 @@ impl MediaServiceError {
     pub fn refuses_content(&self) -> bool {
         matches!(
             self,
-            Self::UnsupportedMediaType | Self::PayloadTooLarge { .. } | Self::Invalid { .. }
+            Self::UnsupportedMediaType
+                | Self::NotCleanable
+                | Self::VideoUploadsUnavailable
+                | Self::PayloadTooLarge { .. }
+                | Self::Invalid { .. }
         )
     }
 }

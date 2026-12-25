@@ -45,6 +45,8 @@ enum ErrorCodeValue {
   storageQuotaExceeded("storage_quota_exceeded"),
   csvTooLarge("csv_too_large"),
   unsupportedMediaType("unsupported_media_type"),
+  mediaNotCleanable("media_not_cleanable"),
+  videoUploadsUnavailable("video_uploads_unavailable"),
   validationFailed("validation_failed"),
   credentialsInvalid("credentials_invalid"),
   idempotencyKeyReused("idempotency_key_reused"),
@@ -155,6 +157,12 @@ sealed class ErrorCode {
   static const csvTooLarge = ErrorCodeKnown(ErrorCodeValue.csvTooLarge);
   static const unsupportedMediaType = ErrorCodeKnown(
     ErrorCodeValue.unsupportedMediaType,
+  );
+  static const mediaNotCleanable = ErrorCodeKnown(
+    ErrorCodeValue.mediaNotCleanable,
+  );
+  static const videoUploadsUnavailable = ErrorCodeKnown(
+    ErrorCodeValue.videoUploadsUnavailable,
   );
   static const validationFailed = ErrorCodeKnown(
     ErrorCodeValue.validationFailed,

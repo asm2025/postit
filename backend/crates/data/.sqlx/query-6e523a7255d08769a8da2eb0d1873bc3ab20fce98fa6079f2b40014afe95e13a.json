@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE media_assets\n             SET status = 'processing', bytes = COALESCE(declared_bytes, bytes),\n                 updated_at = now(), updated_by = $3\n             WHERE owner_id = $1 AND id = $2 AND status = 'uploading'\n             RETURNING id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,\n                       width, height, duration_ms, status, derived_from, fit_spec,\n                       declared_bytes, upload_offset, upload_expires_at, created_at, updated_at",
+  "query": "DELETE FROM media_assets WHERE owner_id = $1 AND id = $2\n             RETURNING id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,\n                       width, height, duration_ms, status, animated, derived_from, fit_spec,\n                       declared_bytes, upload_offset, upload_expires_at, created_at, updated_at",
   "describe": {
     "columns": [
       {
@@ -126,6 +126,17 @@
       },
       {
         "ordinal": 11,
+        "name": "animated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_assets",
+            "name": "animated"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "derived_from",
         "type_info": "Uuid",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "fit_spec",
         "type_info": "Jsonb",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "declared_bytes",
         "type_info": "Int8",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "upload_offset",
         "type_info": "Int8",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "upload_expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -204,7 +215,6 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Uuid",
         "Uuid"
       ]
@@ -221,6 +231,7 @@
       true,
       true,
       false,
+      false,
       true,
       true,
       true,
@@ -230,5 +241,5 @@
       false
     ]
   },
-  "hash": "31ddb69318386064bd4a3922606482f0f9730632b62efe949d302de89579c627"
+  "hash": "6e523a7255d08769a8da2eb0d1873bc3ab20fce98fa6079f2b40014afe95e13a"
 }

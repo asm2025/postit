@@ -273,6 +273,7 @@ mod tests {
             sha256: None,
             state,
             derived_from: None,
+            animated: false,
         }
     }
 

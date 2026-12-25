@@ -63,6 +63,52 @@ async fn native_probe_reads_mp4_and_mov() {
     assert!((900..=1100).contains(&ms), "{ms}");
 }
 
+fn rotated_movie(dir: &Path) -> PathBuf {
+    let path = dir.join("rotated.mp4");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-display_rotation:v:0",
+            "90",
+            "-noautorotate",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=160x120:r=10:d=0.2",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    path
+}
+
+#[tokio::test]
+async fn native_probe_reads_rotated_movie_as_displayed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = rotated_movie(dir.path());
+    let info = NativeProbe.probe(&path, "video/mp4").await.unwrap();
+    assert_eq!((info.width, info.height), (Some(120), Some(160)));
+}
+
+#[cfg(feature = "ffprobe")]
+#[tokio::test]
+async fn ffprobe_reads_rotated_movie_as_displayed() {
+    use postit_media::FfprobeProbe;
+    let dir = tempfile::tempdir().unwrap();
+    let path = rotated_movie(dir.path());
+    let probe = FfprobeProbe::new(PathBuf::from("ffprobe"));
+    let info = probe.probe(&path, "video/mp4").await.unwrap();
+    assert_eq!((info.width, info.height), (Some(120), Some(160)));
+}
+
 #[tokio::test]
 async fn native_probe_refuses_garbage() {
     let dir = tempfile::tempdir().unwrap();

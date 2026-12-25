@@ -123,6 +123,7 @@ async fn gc_removes_failed_expired_and_stale_processing_with_files(pool: PgPool)
         &env.scope,
         ready.id,
         ReadyMedia {
+            storage_key: ready.storage_key.clone(),
             mime: "image/png".into(),
             bytes: 5,
             sha256: vec![1; 32],
@@ -130,6 +131,7 @@ async fn gc_removes_failed_expired_and_stale_processing_with_files(pool: PgPool)
             height: None,
             duration_ms: None,
             thumbnail_key: None,
+            animated: false,
         },
     )
     .await
@@ -167,6 +169,55 @@ async fn gc_keeps_streaming_upload(pool: PgPool) {
     );
     assert!(exists(&env, open.id).await);
     assert!(file.exists());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn gc_removes_leftovers(pool: PgPool) {
+    let env = env(pool.clone()).await;
+    // A ready row that already names its cleaned file; the uploaded file is left behind.
+    let (ready, uploaded_file) = session(&env).await;
+    let cleaned_key = StorageKey::new(
+        env.owner,
+        MediaAssetId::from_uuid(Uuid::now_v7()),
+        Utc::now(),
+    );
+    let cleaned_file = write_file(&env, &cleaned_key);
+    let mut c = pool.acquire().await.unwrap();
+    MediaRepo::set_ready(
+        &mut c,
+        &env.scope,
+        ready.id,
+        ReadyMedia {
+            storage_key: cleaned_key.as_str().to_string(),
+            mime: "image/png".into(),
+            bytes: 5,
+            sha256: vec![1; 32],
+            width: None,
+            height: None,
+            duration_ms: None,
+            thumbnail_key: None,
+            animated: false,
+        },
+    )
+    .await
+    .unwrap();
+    drop(c);
+    // A cleaned file that no row names.
+    let orphan_file = write_file(&env, &orphan_key(env.owner));
+    for file in [&uploaded_file, &cleaned_file, &orphan_file] {
+        age(file, StdDuration::from_hours(48));
+    }
+    let report = run(&env).await;
+    assert_eq!(
+        report,
+        GcReport {
+            rows: 0,
+            orphans: 2
+        }
+    );
+    assert!(!uploaded_file.exists());
+    assert!(!orphan_file.exists());
+    assert!(cleaned_file.exists());
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

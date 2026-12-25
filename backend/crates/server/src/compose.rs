@@ -1,3 +1,4 @@
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -509,6 +510,20 @@ pub fn media_service(
                 m.storage_root.display()
             )
         })?;
+    // Video cleaning needs `ffmpeg`; without it images still upload and videos are refused.
+    let ffmpeg_usable = Command::new(&m.ffmpeg_path)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if !ffmpeg_usable {
+        tracing::warn!(
+            path = %m.ffmpeg_path.display(),
+            "media.ffmpeg_path cannot be run; video uploads are refused"
+        );
+    }
     let base = m
         .public_base_url
         .clone()

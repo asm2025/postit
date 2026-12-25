@@ -136,6 +136,7 @@ fn asset(kind: MediaKind, mime: &str, bytes: u64, dims: Option<(u32, u32)>) -> M
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     }
 }
 

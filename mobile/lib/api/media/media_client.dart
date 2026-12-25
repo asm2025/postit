@@ -134,7 +134,9 @@ abstract class MediaClient {
   /// 413 `payload_too_large` (kind limit or single-request limit) or `storage_quota_exceeded`
   /// before any byte is stored (with `max_bytes` either way), 415 `unsupported_media_type`, 422
   /// `validation_failed` for a bad name, a missing `Content-Length`, or a body that does not
-  /// match it, and 408 `request_timeout` when the body sits idle too long.
+  /// match it, 422 `media_not_cleanable` when the hidden data cannot be removed, 503
+  /// `video_uploads_unavailable` for a video when the server has no `ffmpeg`, and 408
+  /// `request_timeout` when the body sits idle too long.
   Future<MediaDto> uploadMedia({
     Map<String, Object?> extra = const {
       "openapi.security": [
@@ -475,7 +477,9 @@ abstract class MediaClient {
   /// # Errors
   ///
   /// 409 `upload_offset_mismatch` (see `offset`) before the last byte, 415
-  /// `unsupported_media_type`, 404 for a missing or expired session.
+  /// `unsupported_media_type`, 422 `media_not_cleanable` when the hidden data cannot be removed,
+  /// 503 `video_uploads_unavailable` for a video when the server has no `ffmpeg`, and 404 for a
+  /// missing or expired session.
   @POST('/api/v1/media/uploads/{id}/complete')
   Future<MediaDto> completeMediaUpload({
     @Extras()

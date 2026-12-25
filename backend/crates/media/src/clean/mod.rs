@@ -3,7 +3,10 @@
 mod gif;
 mod jpeg;
 mod png;
+mod video;
 mod webp;
+
+pub use video::clean_video;
 
 /// A file whose hidden data was removed.
 #[derive(Debug, Clone, PartialEq, Eq)]
