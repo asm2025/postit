@@ -2147,6 +2147,23 @@ async fn preview_the_renderer_refuses_is_422_with_violations(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn preview_lists_a_bad_option_once(pool: PgPool) {
+    let d = dns_fixture(pool).await;
+    let account = connect_email(&d, &d.admin).await;
+    let mut body = campaign();
+    // The contract's checks and the email agent both check the options.
+    body["options"]["open_tracking"] = json!("yes");
+
+    let res = preview(&d.app, Some(&d.admin), None, &account, &body).await;
+
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let found = res.body["violations"].as_array().unwrap();
+    assert_eq!(found.len(), 1, "{}", res.body);
+    assert_eq!(found[0]["code"], "option_type", "{}", res.body);
+    assert_eq!(found[0]["path"], "options.open_tracking", "{}", res.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn preview_through_the_email_agent_fills_sample_values(pool: PgPool) {
     let d = dns_fixture(pool).await;
     let account = connect_email(&d, &d.admin).await;

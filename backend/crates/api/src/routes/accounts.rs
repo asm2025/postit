@@ -25,6 +25,7 @@ use postit_data::users::UsersRepo;
 use postit_data::{Capability, DataError, OwnerScope};
 use postit_oauth::{AccountError, BoundClient};
 use postit_publishing::direct::{AUDIENCE_LISTS, AUDIENCE_TAGS, audience_violation, take_audience};
+use postit_publishing::merge_violations;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use tokio::io::{AsyncRead, ReadBuf};
@@ -499,8 +500,8 @@ fn split_audience(variant: &Variant) -> (Variant, Option<Violation>) {
 }
 
 /// Every rule `checked` (a variant with no audience options) breaks for the account: `audience`,
-/// the rule its audience broke, then the contract's checks and the agent's own, as a test send
-/// and a preview both find them.
+/// the rule its audience broke, then the contract's checks merged with the agent's own
+/// ([`merge_violations`]), as a test send and a preview both find them.
 async fn email_violations(
     state: &AppState,
     bound: &BoundClient,
@@ -519,7 +520,9 @@ async fn email_violations(
         now: state.clock.now(),
     }));
     match bound.client.validate(checked, assets).await {
-        Ok(found) | Err(AgentError::Validation(found)) => violations.extend(found),
+        Ok(found) | Err(AgentError::Validation(found)) => {
+            merge_violations(&mut violations, found);
+        }
         Err(error) => return Err(agent_failure(error)),
     }
     Ok(violations)

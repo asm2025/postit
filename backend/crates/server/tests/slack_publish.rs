@@ -544,3 +544,72 @@ async fn images_are_refused_on_a_private_host(pool: PgPool) {
         .unwrap_or_else(|e| panic!("a text post must be accepted: {e}"));
     assert_eq!(text.len(), 1);
 }
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn overlong_text_reports_one_violation_and_retry_runs_agent_validation(pool: PgPool) {
+    let server = MockServer::start().await;
+    mount(&server, OLD_TOKEN, Publish::Ok).await;
+    let fx = fixture(
+        &pool,
+        &format!("{}/services/", server.uri()),
+        Some("https://media.example.com"),
+        None,
+    )
+    .await;
+    let account = fx.connect(&webhook_url(OLD_TOKEN), CHANNEL).await;
+
+    // Raw text is 4,001 UTF-16 units and contains `&`, expanding to 4,005: one violation, not two.
+    let over = format!("{}&", "a".repeat(4_000));
+    let Err(PublishingError::ValidationFailed(violations)) =
+        fx.try_publish_job(&over, &[], &[account]).await
+    else {
+        panic!("overlong text must be refused");
+    };
+    let text_errors: Vec<_> = violations
+        .iter()
+        .filter(|v| v.code == postit_core::ViolationCode::TextTooLong)
+        .collect();
+    assert_eq!(text_errors.len(), 1, "{violations:?}");
+    assert_eq!(text_errors[0].params["actual"], 4_005);
+    assert_eq!(
+        text_errors[0].fix,
+        Some(postit_core::SuggestedFix::ShortenText { max: 3_996 })
+    );
+
+    // Create an image post on a public host, mark it failed, then retry under a private host:
+    // `retry_delivery` must run the agent's validation synchronously.
+    let picture = fx.upload("retry.png", 40).await;
+    let dispatch = fx.publish_job("With picture", &[picture], &[account]).await[0];
+    sqlx::query("UPDATE deliveries SET state = 'failed' WHERE id = $1")
+        .bind(dispatch.delivery.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let private_fx = fixture(
+        &pool,
+        &format!("{}/services/", server.uri()),
+        Some("https://postit.local"),
+        Some(fx.scope.owner),
+    )
+    .await;
+    let Err(PublishingError::ValidationFailed(violations)) = private_fx
+        .publishing
+        .retry(
+            &private_fx.scope,
+            dispatch.delivery,
+            true,
+            false,
+            AuditContext::default(),
+        )
+        .await
+    else {
+        panic!("retrying an image post on a private media host must fail validation");
+    };
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.code == postit_core::ViolationCode::AgentRule
+                && v.path.as_deref() == Some("media")),
+        "{violations:?}"
+    );
+}

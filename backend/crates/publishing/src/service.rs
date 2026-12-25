@@ -728,11 +728,7 @@ impl PublishingService {
     /// # Errors
     ///
     /// Not-found, platform, and data errors; violations are in the checks, not errors.
-    #[allow(
-        clippy::too_many_arguments,
-        clippy::too_many_lines,
-        reason = "one target check in validation pipeline order"
-    )]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn check_targets_for(
         &self,
         scope: &OwnerScope,
@@ -803,23 +799,8 @@ impl PublishingService {
                 },
                 None => Schedule::Now,
             };
-            violations.extend(validate_target(&ValidationInput {
-                descriptor,
-                options_schema: &descriptor.options_schema,
-                variant: &checked,
-                media: &assets,
-                schedule,
-                now,
-            }));
-            match bound.client.validate(&checked, &assets).await {
-                Ok(found) | Err(postit_core::AgentError::Validation(found)) => {
-                    violations.extend(found);
-                }
-                Err(error) => tracing::warn!(
-                    class = ?error.retry_class(),
-                    "the agent's validation could not run; creating without it"
-                ),
-            }
+            violations
+                .extend(validate_with_agent(&bound, &checked, &assets, schedule, now, None).await);
             let media: Vec<&MediaAsset> = checked
                 .media_ids()
                 .iter()
@@ -873,15 +854,17 @@ impl PublishingService {
         {
             violations.push(direct::audience_violation(&before, &entry));
         }
-        let descriptor = &bound.descriptor;
-        violations.extend(validate_target(&ValidationInput {
-            descriptor,
-            options_schema: &descriptor.options_schema,
-            variant: &assembled.variant,
-            media: &assembled.assets,
-            schedule: Schedule::Now,
-            now: deps.clock.now(),
-        }));
+        violations.extend(
+            validate_with_agent(
+                &bound,
+                &assembled.variant,
+                &assembled.assets,
+                Schedule::Now,
+                deps.clock.now(),
+                Some(delivery.id),
+            )
+            .await,
+        );
         if violations.is_empty() {
             Ok(())
         } else {
@@ -1272,6 +1255,83 @@ fn receipt_of(delivery: &Delivery) -> PublishReceipt {
     }
 }
 
+/// Runs core `validate_target` followed by the agent's own `validate`, merging the two so an
+/// agent check that refines or repeats a core `(code, path, message_key)` replaces it instead
+/// of showing a duplicate violation.
+pub(crate) async fn validate_with_agent(
+    bound: &BoundClient,
+    variant: &Variant,
+    assets: &[MediaAsset],
+    schedule: Schedule,
+    now: DateTime<Utc>,
+    delivery: Option<DeliveryId>,
+) -> Vec<Violation> {
+    let descriptor = &bound.descriptor;
+    let mut violations = validate_target(&ValidationInput {
+        descriptor,
+        options_schema: &descriptor.options_schema,
+        variant,
+        media: assets,
+        schedule,
+        now,
+    });
+    match bound.client.validate(variant, assets).await {
+        Ok(found) | Err(postit_core::AgentError::Validation(found)) => {
+            merge_violations(&mut violations, found);
+        }
+        Err(error) => {
+            if let Some(delivery) = delivery {
+                tracing::warn!(
+                    %delivery,
+                    class = ?error.retry_class(),
+                    "the agent's validation could not run; continuing without it"
+                );
+            } else {
+                tracing::warn!(
+                    class = ?error.retry_class(),
+                    "the agent's validation could not run; creating without it"
+                );
+            }
+        }
+    }
+    violations
+}
+
+/// The `message.key` of an `agent_rule` violation, if present.
+fn rule_key(violation: &Violation) -> Option<&str> {
+    violation
+        .params
+        .get("message")
+        .and_then(|message| message.get("key"))
+        .and_then(Value::as_str)
+}
+
+/// Merges `extra` (agent-reported) violations into `base` (core-reported) violations,
+/// replacing any existing entry with the same `(code, path, message.key)` instead of
+/// duplicating it. When `params` match and the replacement carries no `fix`, the existing
+/// `fix` is preserved. Each core entry is replaced at most once, so two agent violations that
+/// share a code and path are both kept.
+pub fn merge_violations(base: &mut Vec<Violation>, extra: Vec<Violation>) {
+    // The core entries no agent violation has replaced yet.
+    let mut open: Vec<usize> = (0..base.len()).collect();
+    for mut violation in extra {
+        let same = open.iter().position(|&i| {
+            base[i].code == violation.code
+                && base[i].path == violation.path
+                && rule_key(&base[i]) == rule_key(&violation)
+        });
+        if let Some(found) = same {
+            let existing = &mut base[open.remove(found)];
+            if violation.fix.is_none() && existing.params == violation.params {
+                violation.fix = existing.fix.take();
+            }
+            *existing = violation;
+        } else {
+            base.push(violation);
+        }
+    }
+}
+
 /// A stored override as core reads it: its patch with its options beside it.
 fn override_of(row: PostOverrideRow) -> Result<PostOverride, PublishingError> {
     let mut over: PostOverride =
@@ -1339,5 +1399,66 @@ mod tests {
             panic!("a time more than a minute past is a violation");
         };
         assert_eq!(found[0].code, ViolationCode::ScheduleInPast);
+    }
+
+    #[test]
+    fn merge_violations_replaces_duplicates_and_keeps_distinct_agent_rules() {
+        use postit_core::{Message, SuggestedFix};
+
+        // Identical params: keeps core's suggested_fix without duplicating.
+        let mut base = vec![
+            Violation::new(ViolationCode::TextTooLong)
+                .at("text")
+                .param("max", 4_000)
+                .param("actual", 4_001)
+                .fix(SuggestedFix::ShortenText { max: 4_000 }),
+            Violation::new(ViolationCode::EmailDocumentRequired).at("email"),
+        ];
+        merge_violations(
+            &mut base,
+            vec![
+                Violation::new(ViolationCode::TextTooLong)
+                    .at("text")
+                    .param("max", 4_000)
+                    .param("actual", 4_001),
+                Violation::new(ViolationCode::EmailDocumentRequired).at("email"),
+            ],
+        );
+        assert_eq!(base.len(), 2);
+        assert!(base[0].fix.is_some());
+
+        // Refined params (e.g. Slack escaped length): agent's actual replaces core's.
+        merge_violations(
+            &mut base,
+            vec![
+                Violation::new(ViolationCode::TextTooLong)
+                    .at("text")
+                    .param("max", 4_000)
+                    .param("actual", 4_005),
+            ],
+        );
+        assert_eq!(base.len(), 2);
+        assert_eq!(base[0].params["actual"], 4_005);
+        assert!(base[0].fix.is_none());
+
+        // Distinct agent rules at the same path stay separate.
+        merge_violations(
+            &mut base,
+            vec![
+                Violation::agent_rule(Message::new_static("p.one", "One")).at("media"),
+                Violation::agent_rule(Message::new_static("p.two", "Two")).at("media"),
+            ],
+        );
+        assert_eq!(base.len(), 4);
+
+        // Two agent violations with one code and path: one replaces core's, both are kept.
+        let too_large = |max: u32| {
+            Violation::new(ViolationCode::MediaTooLarge)
+                .at("media[0]")
+                .param("max_bytes", max)
+        };
+        let mut base = vec![too_large(50)];
+        merge_violations(&mut base, vec![too_large(10), too_large(20)]);
+        assert_eq!(base, vec![too_large(10), too_large(20)]);
     }
 }

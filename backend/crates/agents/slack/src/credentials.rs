@@ -83,7 +83,7 @@ fn channel_name(raw: &str) -> Option<String> {
     let valid = (1..=80).contains(&count)
         && channel
             .chars()
-            .all(|c| !c.is_whitespace() && !c.is_control() && c != ',' && c != '.');
+            .all(|c| !c.is_whitespace() && !c.is_control() && c != ',' && c != '.' && c != '#');
     valid.then_some(channel)
 }
 
@@ -199,7 +199,17 @@ mod tests {
         let eighty = "a".repeat(80);
         assert_eq!(id(&eighty), format!("T12345678/{eighty}"));
 
-        for bad in ["", "   ", "#", "#   ", "a b", "a,b", "a.b"] {
+        for bad in [
+            "",
+            "   ",
+            "#",
+            "#   ",
+            "##general",
+            "a#b",
+            "a b",
+            "a,b",
+            "a.b",
+        ] {
             let err = parse(&fields(&url(), bad))
                 .err()
                 .unwrap_or_else(|| panic!("{bad:?} was accepted"));

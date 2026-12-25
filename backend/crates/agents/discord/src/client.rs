@@ -138,7 +138,7 @@ impl AgentClient for DiscordClient {
         let http = standard(&self.ctx.http)?;
         let api = self.api(http, &webhook);
         let info = api.get_webhook().await?;
-        if info.channel_id != variant.target.remote_id {
+        if info.kind != 1 || info.channel_id != variant.target.remote_id {
             return Err(AgentError::AccountUnreachable {
                 message: "the webhook posts to another channel".to_owned(),
             });

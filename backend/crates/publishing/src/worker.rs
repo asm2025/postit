@@ -10,7 +10,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use postit_core::{
     AgentError, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, GrantId, Notice,
     NotificationKind, ParkReason, PlatformId, PublishMode, PublishOutcome, PublishRequest,
-    Schedule, ValidationInput, Variant, Violation, validate_target,
+    Schedule, Variant, Violation,
 };
 use postit_data::accounts::AccountRepo;
 use postit_data::app_settings::AppSettingsRepo;
@@ -348,29 +348,16 @@ async fn revalidate(
     } else {
         None
     };
-    let descriptor = &bound.descriptor;
-    let mut violations = validate_target(&ValidationInput {
-        descriptor,
-        options_schema: &descriptor.options_schema,
-        variant: &assembled.variant,
-        media: &assembled.assets,
+    let violations = crate::service::validate_with_agent(
+        bound,
+        &assembled.variant,
+        &assembled.assets,
         // The schedule was checked when the job was created; it is due now.
-        schedule: Schedule::Now,
+        Schedule::Now,
         now,
-    });
-    match bound
-        .client
-        .validate(&assembled.variant, &assembled.assets)
-        .await
-    {
-        Ok(found) | Err(AgentError::Validation(found)) => violations.extend(found),
-        // The check itself could not run; the publish call reports whatever is wrong.
-        Err(error) => tracing::warn!(
-            delivery = %claimed.id,
-            class = ?error.retry_class(),
-            "the agent's validation could not run; publishing without it"
-        ),
-    }
+        Some(claimed.id),
+    )
+    .await;
     if violations.is_empty() {
         Ok(Ok((assembled, audience)))
     } else {

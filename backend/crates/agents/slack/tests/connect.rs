@@ -5,7 +5,6 @@ mod common;
 
 use common::{Fx, WEBHOOK_URL, account, fields, rejected, webhook_path};
 use postit_core::{AccountStatus, AgentError};
-use serde_json::json;
 use wiremock::ResponseTemplate;
 
 fn field_of(err: AgentError) -> Option<String> {
@@ -128,10 +127,4 @@ async fn account_info_is_active_and_recognizes_dead_or_archived_webhooks() {
         matches!(err, AgentError::AccountUnreachable { .. }),
         "{err:?}"
     );
-}
-
-// Keep unused import lint quiet if helpers change.
-#[allow(dead_code)]
-fn _sample() -> serde_json::Value {
-    json!({})
 }

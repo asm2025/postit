@@ -203,8 +203,8 @@ async fn live_formats() {
             Map::new(),
         ),
         (
-            "image with mentions only in alt",
-            "postit live test: alt mentions".to_owned(),
+            "image with mentions only in alt (no text)",
+            String::new(),
             vec![one.clone()],
             Some("<!channel> @here @channel @everyone"),
             no_preview,

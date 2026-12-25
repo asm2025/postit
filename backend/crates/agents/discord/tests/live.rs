@@ -226,8 +226,9 @@ async fn live_formats() {
             Err(err) => println!("{what}: refused: {err}"),
         }
     }
-    let under = Bytes::from(vec![1_u8; 12_500_000]);
-    let over = Bytes::from(vec![2_u8; 12_600_000]);
+    // Two files totaling 24.60 MiB (just under 25 MiB) and 25.18 MiB (just over 25 MiB).
+    let under = Bytes::from(vec![1_u8; 12_900_000]);
+    let over = Bytes::from(vec![2_u8; 13_200_000]);
     let a = live.store_shared("image/png", &under);
     let b = live.store_shared("image/png", &under);
     match live

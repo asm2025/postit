@@ -68,7 +68,7 @@ pub(crate) fn violations(variant: &Variant, assets: &[MediaAsset]) -> Vec<Violat
 pub(crate) fn payload(variant: &Variant, assets: &[MediaAsset]) -> Value {
     let text = post_text(variant);
     let mut payload = Map::new();
-    if !text.is_empty() {
+    if !text.trim().is_empty() {
         payload.insert("content".to_owned(), json!(text));
     }
     payload.insert("allowed_mentions".to_owned(), json!({"parse": []}));
@@ -90,7 +90,11 @@ pub(crate) fn payload(variant: &Variant, assets: &[MediaAsset]) -> Value {
                 let mut attachment = Map::new();
                 attachment.insert("id".to_owned(), json!(i));
                 attachment.insert("filename".to_owned(), json!(files::file_name(asset, i)));
-                if let Some(alt) = &item.alt_text {
+                if let Some(alt) = item
+                    .alt_text
+                    .as_deref()
+                    .filter(|alt| !alt.trim().is_empty())
+                {
                     attachment.insert("description".to_owned(), json!(alt));
                 }
                 Some(Value::Object(attachment))
@@ -326,6 +330,15 @@ mod tests {
         assert!(no_alt.get("content").is_none());
         assert_eq!(
             no_alt["attachments"],
+            json!([{"id": 0, "filename": "file0.jpg"}])
+        );
+        let blank = payload(
+            &variant("   ", &[(image.clone(), Some("   "))], json!({})),
+            &[image.clone()],
+        );
+        assert!(blank.get("content").is_none());
+        assert_eq!(
+            blank["attachments"],
             json!([{"id": 0, "filename": "file0.jpg"}])
         );
 

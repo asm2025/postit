@@ -9,8 +9,6 @@ use common::{
 use postit_core::{AccountStatus, AgentError};
 use serde_json::json;
 use wiremock::ResponseTemplate;
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer};
 
 #[tokio::test]
 async fn connecting_reads_the_webhook_and_posts_nothing() {
@@ -128,14 +126,4 @@ async fn account_info_is_active_and_checks_the_channel() {
 
 fn info_json(channel: &str) -> serde_json::Value {
     info(Some("General"), channel)
-}
-
-// Keeps these matchers used when only some tests compile in isolation.
-#[allow(dead_code)]
-async fn _unused(server: &MockServer) {
-    Mock::given(method("POST"))
-        .and(path(webhook_path()))
-        .respond_with(ResponseTemplate::new(200))
-        .mount(server)
-        .await;
 }

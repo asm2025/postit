@@ -1750,3 +1750,46 @@ async fn a_run_with_progress_continues_at_once(pool: PgPool) {
     assert_eq!(jobs.len(), 2);
     assert!(jobs[1] <= Utc::now(), "progress continues at once");
 }
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn empty_campaign_publishes_without_batching(pool: PgPool) {
+    let fx = plain(&pool).await;
+    contact(&fx, "opted-out@example.com", "unsubscribed").await;
+    let dispatch = start(&fx).await;
+
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    assert_eq!(
+        counts(&pool, dispatch.delivery).await,
+        json!({"audience": 0, "queued": 0, "sent": 0, "failed": 0, "suppressed": 0, "bounced": 0})
+    );
+    assert_eq!(batch_jobs(&pool, dispatch.delivery).await.len(), 0);
+    assert_eq!(fx.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
+    assert_eq!(
+        count_kind(&notices(&pool, fx.owner()).await, "delivery_published"),
+        1
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn blocked_batch_still_finishes_a_zero_row_delivery(pool: PgPool) {
+    let fx = plain(&pool).await;
+    contact(&fx, "a@example.com", "subscribed").await;
+    let dispatch = start(&fx).await;
+    // Simulate a processing delivery with no queued rows left while live publishing is off.
+    sqlx::query("DELETE FROM direct_sends WHERE delivery_id = $1")
+        .bind(dispatch.delivery.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    set_live(&fx, false).await;
+
+    run_batch(&fx.service, batch_job(dispatch)).await.unwrap();
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    assert_eq!(fx.script.sends(), [] as [postit_agent_mock::MockSend; 0]);
+}

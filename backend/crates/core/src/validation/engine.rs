@@ -51,7 +51,7 @@ pub struct ValidationInput<'a> {
 
 /// Runs every check that needs no agent and returns all violations found, in pipeline order:
 /// kind, schedule, format pick, format rules, options. An empty vector means the target is
-/// valid as far as postit can tell. The publishing engine appends the agent's own result.
+/// valid as far as postit can tell. The publishing engine merges in the agent's own result.
 #[must_use]
 pub fn validate_target(input: &ValidationInput<'_>) -> Vec<Violation> {
     let variant = input.variant;

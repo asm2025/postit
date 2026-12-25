@@ -54,9 +54,6 @@ pub(crate) enum Call {
 pub(crate) struct Message {
     /// The message's snowflake ID.
     pub(crate) id: String,
-    /// The channel it landed in.
-    #[serde(default)]
-    pub(crate) channel_id: String,
 }
 
 /// A request body.

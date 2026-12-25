@@ -275,6 +275,22 @@ async fn moved_webhook_posts_nothing() {
 }
 
 #[tokio::test]
+async fn webhook_of_another_type_posts_nothing() {
+    let mut other = info(Some("General"), CHANNEL);
+    other["type"] = json!(2);
+    let fx = Fx::with_info(other).await;
+    on_post(&fx, ResponseTemplate::new(200).set_body_json(message("1"))).await;
+    let err = publish(&fx, &variant("hello", &[], json!({})), &[])
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, AgentError::AccountUnreachable { .. }),
+        "{err:?}"
+    );
+    assert!(posts(&fx).await.is_empty());
+}
+
+#[tokio::test]
 async fn missing_file_posts_nothing() {
     let fx = Fx::start().await;
     on_post(&fx, ResponseTemplate::new(200).set_body_json(message("1"))).await;

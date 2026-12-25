@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use postit_core::{
-    MediaAsset, MediaHost, TextMeasure, Variant, Violation, ViolationCode, post_text,
+    MediaAsset, MediaHost, SuggestedFix, TextMeasure, Variant, Violation, ViolationCode, post_text,
 };
 use serde_json::{Map, Value, json};
 use url::{Host, Url};
@@ -33,39 +33,83 @@ pub fn escape(text: &str) -> String {
 fn is_url_trailing(c: char) -> bool {
     matches!(
         c,
-        '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '"' | '\''
+        '.' | ',' | ';' | ':' | '!' | '?' | '"' | '\'' | '*' | '_' | '~'
     )
 }
 
+/// Length of `url_part` after trimming trailing sentence punctuation, Slack mrkdwn delimiters
+/// (`*`, `_`, `~`), and unmatched closing brackets (`)`, `]`, `}`). Balanced brackets inside a
+/// URL (such as `https://en.wikipedia.org/wiki/Rust_(film)`) stay part of the link.
+///
+/// The brackets are counted once, so a long run of closing brackets costs linear time.
+fn url_core_len(url_part: &str) -> usize {
+    // For each kind of bracket, how many closing ones have no opening one.
+    let mut unmatched = [('(', ')'), ('[', ']'), ('{', '}')].map(|(open, close)| {
+        let opens = url_part.matches(open).count();
+        let closes = url_part.matches(close).count();
+        (close, closes.saturating_sub(opens))
+    });
+    let mut len = url_part.len();
+    for last in url_part.chars().rev() {
+        if !is_url_trailing(last) {
+            let Some((_, extra)) = unmatched
+                .iter_mut()
+                .find(|(close, extra)| *close == last && *extra > 0)
+            else {
+                break;
+            };
+            *extra -= 1;
+        }
+        len -= last.len_utf8();
+    }
+    len
+}
+
+/// Length of the code span or fenced code block `text` starts with, if it starts with one.
+fn code_len(text: &str) -> Option<usize> {
+    if let Some(inside) = text.strip_prefix("```")
+        && let Some(close) = inside.find("```")
+    {
+        return Some(3 + close + 3);
+    }
+    let inside = text.strip_prefix('`')?;
+    let close = inside.find(['`', '\n'])?;
+    (close > 0 && inside[close..].starts_with('`')).then_some(1 + close + 1)
+}
+
 /// Escapes `text` and wraps each bare URL as `<url>`, which a `verbatim` section needs to
-/// make links clickable.
+/// make links clickable. URLs inside backtick code spans or fenced code blocks are left
+/// unwrapped; trailing punctuation, mrkdwn formatting delimiters, and unmatched closing
+/// brackets stay outside the link.
 #[must_use]
 pub fn section_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while !rest.is_empty() {
-        let next = ["http://", "https://"]
-            .iter()
-            .filter_map(|scheme| rest.find(scheme))
-            .min();
-        let Some(at) = next else {
-            out.push_str(&escape(rest));
-            break;
-        };
-        out.push_str(&escape(&rest[..at]));
-        let tail = &rest[at..];
+    // `plain` starts the text not written yet; `at` is where the scan stands. Every step moves
+    // `at` past what it read, so the whole scan is linear.
+    let (mut plain, mut at) = (0, 0);
+    while let Some(found) = text[at..].find(['`', 'h']) {
+        at += found;
+        let tail = &text[at..];
+        if let Some(code) = code_len(tail) {
+            at += code;
+            continue;
+        }
+        if !tail.starts_with("http://") && !tail.starts_with("https://") {
+            at += 1;
+            continue;
+        }
         let end = tail
-            .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '|'))
+            .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '|' | '`'))
             .unwrap_or(tail.len());
-        let url_part = &tail[..end];
-        let keep = url_part.trim_end_matches(is_url_trailing).len();
-        let (core, trailing) = url_part.split_at(keep);
+        let core = url_core_len(&tail[..end]);
+        out.push_str(&escape(&text[plain..at]));
         out.push('<');
-        out.push_str(&escape(core));
+        out.push_str(&escape(&tail[..core]));
         out.push('>');
-        out.push_str(&escape(trailing));
-        rest = &tail[end..];
+        plain = at + core;
+        at += end;
     }
+    out.push_str(&escape(&text[plain..]));
     out
 }
 
@@ -95,15 +139,42 @@ fn utf16_len(text: &str) -> u32 {
     u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX)
 }
 
-fn text_violation(max: u32, actual: u32) -> Violation {
-    Violation::new(ViolationCode::TextTooLong)
+/// `text_too_long` for a post whose text is `actual` units as sent. The suggested fix leaves
+/// room for what sending adds to the post's own text (escaping, link brackets, the link, and
+/// the tags); when that fills the limit by itself, no fix is suggested, as in core.
+fn text_violation(variant: &Variant, max: u32, actual: u32) -> Violation {
+    let violation = Violation::new(ViolationCode::TextTooLong)
         .at("text")
         .param("max", max)
         .param("actual", actual)
         .param(
             "measure",
             serde_json::to_value(TextMeasure::Utf16Units).unwrap_or_default(),
-        )
+        );
+    let added = actual.saturating_sub(utf16_len(&variant.text));
+    if added < max {
+        violation.fix(SuggestedFix::ShortenText { max: max - added })
+    } else {
+        violation
+    }
+}
+
+/// The first image's alt text is the notification text of a post without text, and is escaped
+/// there: a violation when that passes Slack's limit. One over [`ALT_MAX`] is already reported.
+fn alt_fallback_violation(variant: &Variant) -> Option<Violation> {
+    let alt = variant.media.first()?.alt_text.as_deref()?;
+    let actual = utf16_len(&escape(alt));
+    let reported = alt.chars().count() > ALT_MAX;
+    (!alt.trim().is_empty() && !reported && actual > TEXT_MAX).then(|| {
+        Violation::agent_rule(message(
+            "alt_text_too_long_escaped",
+            "The alt text is too long for Slack, which counts each &, <, and > as several \
+             characters. Shorten it, or add text to the post.",
+        ))
+        .at("media[0].alt_text")
+        .param("max_chars", TEXT_MAX)
+        .param("actual_chars", actual)
+    })
 }
 
 /// The rules only this agent knows: the text as sent after escaping (and section brackets),
@@ -117,24 +188,20 @@ pub(crate) fn violations(
     let mut found = Vec::new();
     let raw = post_text(variant);
     let has_images = !variant.media.is_empty();
-    let (max, actual) = if has_images {
-        (IMAGE_TEXT_MAX, utf16_len(&section_text(&raw)))
+    let has_text = !raw.trim().is_empty();
+    if has_images {
+        if has_text {
+            let actual = utf16_len(&section_text(&raw));
+            if actual > IMAGE_TEXT_MAX {
+                found.push(text_violation(variant, IMAGE_TEXT_MAX, actual));
+            }
+        } else {
+            found.extend(alt_fallback_violation(variant));
+        }
     } else {
-        (TEXT_MAX, utf16_len(&escape(&raw)))
-    };
-    if actual > max {
-        found.push(text_violation(max, actual));
-    }
-    if has_images && raw.is_empty() {
-        let fallback = variant
-            .media
-            .first()
-            .and_then(|item| item.alt_text.as_deref())
-            .filter(|alt| !alt.is_empty())
-            .unwrap_or("Image");
-        let fallback_actual = utf16_len(&escape(fallback));
-        if fallback_actual > TEXT_MAX {
-            found.push(text_violation(TEXT_MAX, fallback_actual));
+        let actual = utf16_len(&escape(&raw));
+        if actual > TEXT_MAX {
+            found.push(text_violation(variant, TEXT_MAX, actual));
         }
     }
     for (i, item) in variant.media.iter().enumerate() {
@@ -191,19 +258,20 @@ pub(crate) fn payload(variant: &Variant, images: &[Url]) -> Value {
     if variant.media.is_empty() {
         payload.insert("text".to_owned(), json!(escape(&raw)));
     } else {
-        let fallback = if raw.is_empty() {
+        let has_text = !raw.trim().is_empty();
+        let fallback = if has_text {
+            raw.clone()
+        } else {
             variant
                 .media
                 .first()
                 .and_then(|item| item.alt_text.clone())
-                .filter(|alt| !alt.is_empty())
+                .filter(|alt| !alt.trim().is_empty())
                 .unwrap_or_else(|| "Image".to_owned())
-        } else {
-            raw.clone()
         };
         payload.insert("text".to_owned(), json!(escape(&fallback)));
         let mut blocks = Vec::new();
-        if !raw.is_empty() {
+        if has_text {
             blocks.push(json!({
                 "type": "section",
                 "text": {
@@ -218,7 +286,7 @@ pub(crate) fn payload(variant: &Variant, images: &[Url]) -> Value {
                 .media
                 .get(i)
                 .and_then(|item| item.alt_text.clone())
-                .filter(|alt| !alt.is_empty())
+                .filter(|alt| !alt.trim().is_empty())
                 .unwrap_or_else(|| "Image".to_owned());
             blocks.push(json!({
                 "type": "image",
@@ -345,6 +413,45 @@ mod tests {
             section_text("a https://example.com/x, b"),
             "a <https://example.com/x>, b"
         );
+        // Balanced brackets inside a URL stay part of the link; unmatched outer brackets do not.
+        assert_eq!(
+            section_text("https://en.wikipedia.org/wiki/Rust_(film)"),
+            "<https://en.wikipedia.org/wiki/Rust_(film)>"
+        );
+        assert_eq!(
+            section_text("(see https://en.wikipedia.org/wiki/Rust_(film))."),
+            "(see <https://en.wikipedia.org/wiki/Rust_(film)>)."
+        );
+        assert_eq!(
+            section_text("(https://example.com/x)"),
+            "(<https://example.com/x>)"
+        );
+        // Slack mrkdwn formatting delimiters stay outside the link.
+        assert_eq!(
+            section_text("*https://example.com* _https://example.com_ ~https://example.com~"),
+            "*<https://example.com>* _<https://example.com>_ ~<https://example.com>~"
+        );
+        assert_eq!(
+            section_text("*see https://example.com.*"),
+            "*see <https://example.com>.*"
+        );
+        // Code spans and fenced code blocks are left unwrapped.
+        assert_eq!(
+            section_text("run `https://example.com?a=1&b=2` now"),
+            "run `https://example.com?a=1&amp;b=2` now"
+        );
+        assert_eq!(
+            section_text("```\nhttps://example.com\n``` and https://example.com"),
+            "```\nhttps://example.com\n``` and <https://example.com>"
+        );
+        assert_eq!(
+            section_text("`a https://example.com\n``https://example.com``"),
+            "`a <https://example.com>\n``https://example.com``"
+        );
+        assert_eq!(
+            section_text("[https://example.com/a[1]] https://example.com/a)b)"),
+            "[<https://example.com/a[1]>] <https://example.com/a)b>)"
+        );
         for stop in [" ", "<", ">", "|"] {
             let text = format!("https://example.com/x{stop}tail");
             assert_eq!(
@@ -393,6 +500,56 @@ mod tests {
     }
 
     #[test]
+    fn long_hostile_text_is_wrapped_in_linear_time() {
+        // Quadratic work on a body this size takes minutes; linear work, milliseconds.
+        const SIZE: usize = 1_000_000;
+        let started = std::time::Instant::now();
+        let brackets = ")".repeat(SIZE);
+        assert_eq!(
+            section_text(&format!("https://example.com/{brackets}")),
+            format!("<https://example.com/>{brackets}")
+        );
+        let ticks = "` \n".repeat(SIZE / 3);
+        assert_eq!(section_text(&ticks), ticks);
+        let urls = section_text(&"https://a.co ".repeat(SIZE / 13));
+        assert_eq!(urls.matches('<').count(), SIZE / 13);
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn overlong_text_suggests_a_length_that_fits_as_sent() {
+        let host = MemoryMediaHost::new();
+        let image = asset("image/png");
+        let fix = |text: &str, media: &[(MediaAsset, Option<&str>)]| {
+            let assets: Vec<MediaAsset> = media.iter().map(|(asset, _)| asset.clone()).collect();
+            let found = violations(&variant(text, media, json!({})), &assets, &host);
+            assert_eq!(found.len(), 1, "{found:?}");
+            found[0].fix.clone()
+        };
+        let text = format!("&{}", "a".repeat(4_000));
+        assert_eq!(
+            fix(&text, &[]),
+            Some(SuggestedFix::ShortenText { max: 3_996 })
+        );
+        assert_eq!(utf16_len(&escape(&text[..3_996])), 4_000);
+
+        // The brackets around a link count too.
+        let text = format!("https://example.com/x {}", "a".repeat(3_000));
+        assert_eq!(
+            fix(&text, &[(image, None)]),
+            Some(SuggestedFix::ShortenText { max: 2_998 })
+        );
+        assert_eq!(utf16_len(&section_text(&text[..2_998])), 3_000);
+
+        // What sending adds fills the limit by itself: no length to suggest.
+        assert_eq!(fix(&"&".repeat(1_001), &[]), None);
+    }
+
+    #[test]
     fn escaped_alt_fallback_is_measured_against_top_level_limit() {
         let host = MemoryMediaHost::new();
         let image = asset("image/png");
@@ -410,10 +567,61 @@ mod tests {
             &host,
         );
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].code, ViolationCode::TextTooLong);
-        assert_eq!(found[0].path.as_deref(), Some("text"));
-        assert_eq!(found[0].params["max"], 4_000);
-        assert_eq!(found[0].params["actual"], 4_005);
+        assert_eq!(found[0].code, ViolationCode::AgentRule);
+        assert_eq!(
+            found[0].params["message"]["key"],
+            "slack.alt_text_too_long_escaped"
+        );
+        assert_eq!(found[0].path.as_deref(), Some("media[0].alt_text"));
+        assert_eq!(found[0].params["max_chars"], 4_000);
+        assert_eq!(found[0].params["actual_chars"], 4_005);
+
+        // Alt text over its own limit is reported once, not twice.
+        let both = "&".repeat(2_001);
+        let image = asset("image/png");
+        let found = violations(
+            &variant("", &[(image.clone(), Some(both.as_str()))], json!({})),
+            &[image],
+            &host,
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].params["message"]["key"], "slack.alt_text_too_long");
+    }
+
+    #[test]
+    fn whitespace_only_text_and_alt_are_treated_as_empty_for_image_posts() {
+        let image = asset("image/png");
+        let imgs = urls(1);
+        let p = payload(
+            &variant("   \n\t ", &[(image.clone(), Some("a cat"))], json!({})),
+            &imgs,
+        );
+        assert_eq!(p["text"], "a cat");
+        assert!(block_text(&p, "section").is_empty());
+        assert_eq!(block_text(&p, "image")[0]["alt_text"], "a cat");
+
+        let blank_alt = payload(
+            &variant("   ", &[(image.clone(), Some("   "))], json!({})),
+            &imgs,
+        );
+        assert_eq!(blank_alt["text"], "Image");
+        assert!(block_text(&blank_alt, "section").is_empty());
+        assert_eq!(block_text(&blank_alt, "image")[0]["alt_text"], "Image");
+
+        // Whitespace-only text with an overly-long escaped alt still checks the fallback.
+        let host = MemoryMediaHost::new();
+        let over_alt = "&".repeat(801);
+        let found = violations(
+            &variant(
+                "   ",
+                &[(image.clone(), Some(over_alt.as_str()))],
+                json!({}),
+            ),
+            &[image],
+            &host,
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].path.as_deref(), Some("media[0].alt_text"));
     }
 
     #[test]

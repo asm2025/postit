@@ -255,10 +255,11 @@ async fn webhook_url_stays_secret(pool: PgPool) {
     .fetch_all(&pool)
     .await
     .unwrap();
+    assert!(!log.is_empty(), "tracing capture recorded nothing");
+    assert!(!attempts.is_empty(), "expected delivery attempt rows");
     let mut outputs: Vec<(&str, &str)> = vec![("the captured log", log.as_str())];
-    for (i, err) in errors.iter().enumerate() {
+    for err in &errors {
         outputs.push(("a delivery's last_error", err.as_str()));
-        let _ = i;
     }
     for attempt in &attempts {
         outputs.push(("a delivery attempt", attempt.as_str()));
