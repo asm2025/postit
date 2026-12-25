@@ -68,7 +68,6 @@ pub const COMMON_TLDS: &[&str] = &[
     "group",
     "company",
     "center",
-    "home",
     "uk",
     "us",
     "ca",
@@ -117,9 +116,6 @@ fn is_rest_char(c: char) -> bool {
 }
 
 fn rest_is_clear(rest: &str) -> bool {
-    if rest.is_empty() {
-        return true;
-    }
     let mut chars = rest.chars();
     let Some(first) = chars.next() else {
         return true;
@@ -264,7 +260,10 @@ fn clear_mention(text: &str, at: usize) -> Option<(usize, usize)> {
         if cursor == word_start {
             return None;
         }
-        if cursor < bytes.len() && matches!(bytes[cursor], b'.' | b'-') {
+        if cursor + 1 < bytes.len()
+            && matches!(bytes[cursor], b'.' | b'-')
+            && bytes[cursor + 1].is_ascii_alphanumeric()
+        {
             cursor += 1;
             continue;
         }

@@ -12,6 +12,9 @@ describe('overflowStart', () => {
     // A clear link counts whole, so the overflow starts where the link does.
     expect(overflowStart('ab https://example.com/x more', 25, 'mastodon_weighted')).toBe(3)
     expect(overflowStart('ab https://example.com/x', 26, 'mastodon_weighted')).toBe(24)
+    // Trailing punctuation after a clear link counts on its own.
+    expect(overflowStart('(https://example.com/x).', 25, 'mastodon_weighted')).toBe(23)
+    expect(overflowStart('(https://example.com/x).', 24, 'mastodon_weighted')).toBe(22)
   })
 
   it('is the whole text when it fits', () => {
@@ -81,9 +84,40 @@ describe('measureText', () => {
     ['@ann@example.social hi', 7],
     ['@ann@пример.рф', 14],
     ['mail@ann@example.social', 23],
+    ['@ann@example.social.', 5],
+    ['hi @ann@example.social.', 8],
+    ['@ann@example.social, hi', 8],
+    ['@ann@example.social!', 5],
+    ['@ann@example.social?', 5],
+    ['@ann@example.social;', 5],
+    ['@ann@example.social:', 5],
+    ['@ann@example.social)', 5],
+    ['@ann@example.social"', 5],
+    ["@ann@example.social'", 5],
+    ['@ann@example.social).', 21],
+    ['(https://example.com/x)', 25],
+    ['"https://example.com/x"', 25],
+    ['"https://example.com/x".', 26],
+    ['xhttps://example.com/x', 34],
+    ['https://example.com:443/x', 23],
+    ['https://example.com:65535/x', 23],
+    ['https://example.com:0/x', 35],
+    ['https://xn--bcher-kva.com/x', 39],
+    ['https://a.home/x', 28],
+    ['http://\u0301', 19],
+    ['http://\uFE0F', 19],
   ]
   it.each(mastodonTable)('mastodon_weighted counts %j as %i', (input, expected) => {
     expect(measureText(input, 'mastodon_weighted')).toBe(expected)
+  })
+
+  it('mastodon_weighted checks a link token up to 2,000 characters', () => {
+    const base = 'https://example.com/'
+    const atLimit = `${base}${'a'.repeat(1980)}`
+    expect(atLimit.length).toBe(2000)
+    expect(measureText(atLimit, 'mastodon_weighted')).toBe(23)
+    const over = `${base}${'a'.repeat(1981)}`
+    expect(measureText(over, 'mastodon_weighted')).toBe(2013)
   })
 
   it('x_weighted fits 280 ASCII characters in 280', () => {

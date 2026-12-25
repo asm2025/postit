@@ -168,7 +168,6 @@ const COMMON_TLDS = new Set([
   'group',
   'company',
   'center',
-  'home',
   'uk',
   'us',
   'ca',
@@ -224,9 +223,9 @@ function hostIsClear(host: string): boolean {
 }
 
 function restIsClear(rest: string): boolean {
-  if (rest === '') return true
   const chars = Array.from(rest)
-  const first = chars[0] ?? ''
+  const first = chars.at(0)
+  if (first === undefined) return true
   if (first !== '/' && first !== '?') return false
   let previous = first
   for (const c of chars.slice(1)) {
@@ -288,7 +287,12 @@ function clearMention(text: string, at: number): { end: number; userEnd: number 
     const wordStart = cursor
     while (cursor < text.length && /^[A-Za-z0-9]$/.test(text[cursor] ?? '')) cursor += 1
     if (cursor === wordStart) return undefined
-    if (cursor < text.length && (text[cursor] === '.' || text[cursor] === '-')) {
+    const separator = text[cursor]
+    if (
+      cursor + 1 < text.length &&
+      (separator === '.' || separator === '-') &&
+      /^[A-Za-z0-9]$/.test(text[cursor + 1] ?? '')
+    ) {
       cursor += 1
       continue
     }
@@ -331,9 +335,26 @@ function mastodonPieces(text: string): Piece[] {
   const pieces: Piece[] = []
   let plainStart = 0
   let at = 0
+  let unclearEnds: number[] = []
   const flush = (to: number) => {
-    pieces.push(...plainPieces(text, plainStart, to))
+    if (to > plainStart) {
+      const segments = Array.from(segmenter.segment(text.slice(plainStart, to)))
+      const weights = segments.map(() => 1)
+      for (const eventEnd of unclearEnds) {
+        const index = segments.findIndex((segment) => {
+          const start = plainStart + segment.index
+          return start < eventEnd && eventEnd <= start + segment.segment.length
+        })
+        const target = index >= 0 ? index : segments.length - 1
+        if (target >= 0) weights[target] = (weights[target] ?? 1) + MASTODON_UNCLEAR_LINK_EXTRA
+      }
+      segments.forEach((segment, index) => {
+        const start = plainStart + segment.index
+        pieces.push({ start, end: start + segment.segment.length, weight: weights[index] ?? 1 })
+      })
+    }
     plainStart = to
+    unclearEnds = []
   }
   while (at < text.length) {
     const scheme = schemeAt(text, at)
@@ -352,20 +373,16 @@ function mastodonPieces(text: string): Piece[] {
         const trailing = clearLinkTrailing(token)
         if (trailing !== undefined) {
           flush(at)
-          pieces.push({ start: at, end: tokenEnd, weight: MASTODON_LINK_WEIGHT + graphemesOf(trailing).length })
+          const linkEnd = tokenEnd - trailing.length
+          pieces.push({ start: at, end: linkEnd, weight: MASTODON_LINK_WEIGHT })
+          pieces.push(...plainPieces(text, linkEnd, tokenEnd))
           at = tokenEnd
           plainStart = tokenEnd
           continue
         }
       }
-      flush(at)
-      pieces.push({
-        start: at,
-        end: at + scheme.len,
-        weight: graphemesOf(text.slice(at, at + scheme.len)).length + MASTODON_UNCLEAR_LINK_EXTRA,
-      })
+      unclearEnds.push(at + scheme.len)
       at += scheme.len
-      plainStart = at
       continue
     }
     const mention = clearMention(text, at)

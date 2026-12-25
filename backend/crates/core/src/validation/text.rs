@@ -216,10 +216,42 @@ mod tests {
             ("@ann@example.social hi", 7),
             ("@ann@пример.рф", 14),
             ("mail@ann@example.social", 23),
+            ("@ann@example.social.", 5),
+            ("hi @ann@example.social.", 8),
+            ("@ann@example.social, hi", 8),
+            ("@ann@example.social!", 5),
+            ("@ann@example.social?", 5),
+            ("@ann@example.social;", 5),
+            ("@ann@example.social:", 5),
+            ("@ann@example.social)", 5),
+            ("@ann@example.social\"", 5),
+            ("@ann@example.social'", 5),
+            ("@ann@example.social).", 21),
+            ("(https://example.com/x)", 25),
+            ("\"https://example.com/x\"", 25),
+            ("\"https://example.com/x\".", 26),
+            ("xhttps://example.com/x", 34),
+            ("https://example.com:443/x", 23),
+            ("https://example.com:65535/x", 23),
+            ("https://example.com:0/x", 35),
+            ("https://xn--bcher-kva.com/x", 39),
+            ("https://a.home/x", 28),
+            ("http://\u{0301}", 19),
+            ("http://\u{FE0F}", 19),
         ];
         for (input, want) in table {
             assert_eq!(measure(input, MastodonWeighted), *want, "{input:?}");
         }
+    }
+
+    #[test]
+    fn mastodon_weighted_link_token_limit() {
+        let base = "https://example.com/";
+        let at_limit = format!("{base}{}", "a".repeat(1_980));
+        assert_eq!(at_limit.chars().count(), 2_000);
+        assert_eq!(measure(&at_limit, MastodonWeighted), 23);
+        let over = format!("{base}{}", "a".repeat(1_981));
+        assert_eq!(measure(&over, MastodonWeighted), 2_013);
     }
 
     #[test]
