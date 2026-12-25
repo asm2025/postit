@@ -16,6 +16,7 @@ pub(super) fn clean(input: &[u8]) -> Result<CleanedImage, CleanError> {
     let orientation = webp.exif().map_or(1, |tiff| read_orientation(&tiff));
     let had_vp8x = webp.has_chunk(CHUNK_VP8X);
     let animated = webp.has_chunk(CHUNK_ANIM) || webp.has_chunk(CHUNK_ANMF);
+    let mut original_flags = None;
 
     let mut chunks = Vec::with_capacity(webp.chunks().len() + 1);
     for chunk in webp.chunks() {
@@ -28,6 +29,7 @@ pub(super) fn clean(input: &[u8]) -> Result<CleanedImage, CleanError> {
                 if data.len() != 10 {
                     return Err(CleanError::NotCleanable);
                 }
+                original_flags = data.first().copied();
                 chunks.push(chunk.clone());
             }
             CHUNK_ANMF => {
@@ -61,7 +63,16 @@ pub(super) fn clean(input: &[u8]) -> Result<CleanedImage, CleanError> {
         webp.chunks_mut().insert(0, chunk);
     }
 
-    let flags = compute_flags(webp.chunks());
+    let flags = if let Some(original) = original_flags {
+        // Only the EXIF and XMP flags are corrected; alpha, ICC, and animation bits are kept.
+        let mut flags = original & !0x0C;
+        if orientation != 1 {
+            flags |= 0x08;
+        }
+        flags
+    } else {
+        compute_flags(webp.chunks())
+    };
     if let Some(pos) = webp
         .chunks()
         .iter()

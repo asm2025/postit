@@ -1,5 +1,7 @@
 //! JPEG cleaning: keeps the picture, its color profile, and the rotation.
 
+use std::ops::Range;
+
 use img_parts::jpeg::{Jpeg, markers};
 use img_parts::{Bytes, ImageEXIF};
 
@@ -7,9 +9,25 @@ use super::{CleanError, CleanedImage, orientation_only_exif, read_orientation};
 
 /// Cleans a JPEG.
 pub(super) fn clean(input: &[u8]) -> Result<CleanedImage, CleanError> {
-    let end = eoi_end(input).ok_or(CleanError::NotCleanable)?;
-    let mut jpeg = Jpeg::from_bytes(Bytes::copy_from_slice(&input[..end]))
-        .map_err(|_| CleanError::NotCleanable)?;
+    let (end, remove) = scan_to_eoi(input).ok_or(CleanError::NotCleanable)?;
+    let sanitized = if remove.is_empty() {
+        input[..end].to_vec()
+    } else {
+        let mut removed = 0usize;
+        for range in &remove {
+            removed += range.end - range.start;
+        }
+        let mut out = Vec::with_capacity(end - removed);
+        let mut cursor = 0usize;
+        for range in remove {
+            out.extend_from_slice(&input[cursor..range.start]);
+            cursor = range.end;
+        }
+        out.extend_from_slice(&input[cursor..end]);
+        out
+    };
+    let mut jpeg =
+        Jpeg::from_bytes(Bytes::from(sanitized)).map_err(|_| CleanError::NotCleanable)?;
     let orientation = jpeg.exif().map_or(1, |tiff| read_orientation(&tiff));
     jpeg.segments_mut()
         .retain(|segment| keep_segment(segment.marker(), segment.contents()));
@@ -32,72 +50,77 @@ fn keep_segment(marker: u8, contents: &[u8]) -> bool {
         return match marker {
             markers::APP0 => contents.starts_with(b"JFIF\0"),
             markers::APP2 => contents.starts_with(b"ICC_PROFILE\0"),
-            markers::APP14 => true,
+            markers::APP14 => contents.starts_with(b"Adobe"),
             _ => false,
         };
     }
     true
 }
 
-/// Returns the end of the image at its EOI marker, or `None` when the file is truncated.
+/// Scans up to the EOI marker, returning the end of the image and the ranges of `APPn` and
+/// `COM` segments between scans that must be removed.
 ///
-/// Progressive JPEGs put more marker segments between scans, so the walker follows them until
-/// the EOI marker. Anything after EOI is not part of the returned range.
-fn eoi_end(input: &[u8]) -> Option<usize> {
+/// `img-parts` stops parsing at the first SOS and keeps the rest as opaque entropy, so metadata
+/// between progressive scans has to be cut out of the bytes before it is handed to the crate.
+/// Anything after EOI is not part of the returned range.
+fn scan_to_eoi(input: &[u8]) -> Option<(usize, Vec<Range<usize>>)> {
     if input.len() < 2 || input[0] != 0xFF || input[1] != markers::SOI {
         return None;
     }
     let mut pos = 2usize;
     let mut in_entropy = false;
+    let mut seen_sos = false;
+    let mut remove = Vec::new();
     loop {
+        let marker_start;
+        let marker;
         if in_entropy {
             let rest = input.get(pos..)?;
             let ff = rest.iter().position(|&byte| byte == 0xFF)?;
-            pos = pos.checked_add(ff)?.checked_add(1)?;
+            marker_start = pos.checked_add(ff)?;
+            pos = marker_start.checked_add(1)?;
             while input.get(pos) == Some(&0xFF) {
                 pos = pos.checked_add(1)?;
             }
             let code = *input.get(pos)?;
             pos = pos.checked_add(1)?;
             match code {
-                0x00 | 0x01 | 0xD0..=0xD7 => {}
-                0xD9 => return Some(pos),
+                0x00 | 0x01 | 0xD0..=0xD7 => continue,
+                0xD9 => return Some((pos, remove)),
                 other => {
                     in_entropy = false;
-                    let len = read_length(input, pos)?;
-                    pos = pos.checked_add(len)?;
-                    if pos > input.len() {
-                        return None;
-                    }
-                    if other == markers::SOS {
-                        in_entropy = true;
-                    }
+                    marker = other;
                 }
             }
-            continue;
+        } else {
+            if *input.get(pos)? != 0xFF {
+                return None;
+            }
+            marker_start = pos;
+            while input.get(pos) == Some(&0xFF) {
+                pos = pos.checked_add(1)?;
+            }
+            let code = *input.get(pos)?;
+            pos = pos.checked_add(1)?;
+            match code {
+                0x00 => return None,
+                markers::SOI | 0x01 | 0xD0..=0xD7 => continue,
+                markers::EOI => return Some((pos, remove)),
+                other => marker = other,
+            }
         }
-        if *input.get(pos)? != 0xFF {
+        let len = read_length(input, pos)?;
+        let segment_end = pos.checked_add(len)?;
+        if segment_end > input.len() {
             return None;
         }
-        while input.get(pos) == Some(&0xFF) {
-            pos = pos.checked_add(1)?;
+        if seen_sos && !keep_segment(marker, &input[pos + 2..segment_end]) {
+            remove.push(marker_start..segment_end);
         }
-        let marker = *input.get(pos)?;
-        pos = pos.checked_add(1)?;
-        match marker {
-            0x00 => return None,
-            markers::SOI | 0x01 | 0xD0..=0xD7 => {}
-            markers::EOI => return Some(pos),
-            _ => {
-                let len = read_length(input, pos)?;
-                pos = pos.checked_add(len)?;
-                if pos > input.len() {
-                    return None;
-                }
-                if marker == markers::SOS {
-                    in_entropy = true;
-                }
-            }
+        pos = segment_end;
+        if marker == markers::SOS {
+            seen_sos = true;
+            in_entropy = true;
         }
     }
 }

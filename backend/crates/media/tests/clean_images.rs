@@ -186,6 +186,7 @@ fn jpeg_with_hidden_data() -> Vec<u8> {
     ));
     out.extend_from_slice(&jpeg_segment(0xE2, b"MPF\0MPFSEKRET"));
     out.extend_from_slice(&jpeg_segment(0xED, b"Photoshop 3.0\0IPTCSEKRET"));
+    out.extend_from_slice(&jpeg_segment(0xEE, b"NOTAdobeAPP14SEKRET"));
     out.extend_from_slice(&jpeg_segment(0xFE, b"COMSEKRET"));
     out.extend_from_slice(&base[2..]);
     out
@@ -209,6 +210,7 @@ fn jpeg_loses_hidden_data() {
         b"XMPSEKRET",
         b"MPFSEKRET",
         b"IPTCSEKRET",
+        b"APP14SEKRET",
         b"COMSEKRET",
     ] {
         assert!(!contains(&cleaned.bytes, secret), "{secret:?} survived");
@@ -254,12 +256,60 @@ fn jpeg_loses_the_video_after_its_end() {
     );
 }
 
+fn jpeg_scan_positions(bytes: &[u8]) -> Vec<usize> {
+    bytes
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0] == 0xFF && pair[1] == 0xDA)
+        .map(|(pos, _)| pos)
+        .collect()
+}
+
 #[test]
 fn progressive_jpeg_survives() {
     let input = std::fs::read(fixture("progressive.jpg")).unwrap();
+    let scans = jpeg_scan_positions(&input);
+    assert!(scans.len() > 1, "fixture must be a progressive JPEG");
     let cleaned = clean_image("image/jpeg", &input).unwrap();
     assert_eq!(cleaned.orientation, 1);
     assert!(!cleaned.animated);
+    assert_eq!(jpeg_scan_positions(&cleaned.bytes).len(), scans.len());
+    assert_eq!(
+        decode(&input, ImageFormat::Jpeg),
+        decode(&cleaned.bytes, ImageFormat::Jpeg)
+    );
+}
+
+fn progressive_jpeg_with_between_scan_metadata() -> Vec<u8> {
+    let base = std::fs::read(fixture("progressive.jpg")).unwrap();
+    let scans = jpeg_scan_positions(&base);
+    let insert_at = scans[1];
+    let mut out = base[..insert_at].to_vec();
+    out.extend_from_slice(&jpeg_segment(0xFE, b"SCANCOMSEKRET"));
+    out.extend_from_slice(&jpeg_segment(
+        0xE1,
+        b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>SCANXMPSEKRET</x:xmpmeta>",
+    ));
+    out.extend_from_slice(&jpeg_segment(0xEE, b"NOTAdobeSCANAPP14"));
+    out.extend_from_slice(&base[insert_at..]);
+    out
+}
+
+#[test]
+fn progressive_jpeg_loses_metadata_between_scans() {
+    let input = progressive_jpeg_with_between_scan_metadata();
+    assert!(contains(&input, b"SCANCOMSEKRET"));
+    assert!(contains(&input, b"SCANXMPSEKRET"));
+    let scans = jpeg_scan_positions(&input);
+    let cleaned = clean_image("image/jpeg", &input).unwrap();
+    for secret in [
+        b"SCANCOMSEKRET".as_slice(),
+        b"SCANXMPSEKRET",
+        b"NOTAdobeSCANAPP14",
+    ] {
+        assert!(!contains(&cleaned.bytes, secret), "{secret:?} survived");
+    }
+    assert_eq!(jpeg_scan_positions(&cleaned.bytes).len(), scans.len());
     assert_eq!(
         decode(&input, ImageFormat::Jpeg),
         decode(&cleaned.bytes, ImageFormat::Jpeg)
@@ -269,6 +319,8 @@ fn progressive_jpeg_survives() {
 #[test]
 fn cmyk_jpeg_keeps_its_adobe_marker() {
     let input = std::fs::read(fixture("cmyk.jpg")).unwrap();
+    assert!(contains(&input, b"CameraX"));
+    assert!(contains(&input, b"CMYKSECRET"));
     let input_adobe: Vec<Vec<u8>> = jpeg_segments(&input)
         .into_iter()
         .filter(|(marker, contents)| *marker == 0xEE && contents.starts_with(b"Adobe"))
@@ -288,6 +340,8 @@ fn cmyk_jpeg_keeps_its_adobe_marker() {
         .collect();
     assert_eq!(output_adobe, input_adobe);
     assert!(!contains(&cleaned.bytes, b"CameraX"));
+    assert!(!contains(&cleaned.bytes, b"CMYKSECRET"));
+    assert!(!contains(&cleaned.bytes, b"Exif\0\0"));
 }
 
 // --- PNG helpers ----------------------------------------------------------
@@ -581,8 +635,8 @@ fn riff_chunks(bytes: &[u8]) -> Vec<([u8; 4], Vec<u8>)> {
     chunks
 }
 
-fn webp_image_chunk(img: &RgbImage) -> Vec<u8> {
-    let bytes = encode(&DynamicImage::ImageRgb8(img.clone()), ImageFormat::WebP);
+fn webp_image_chunk_from(img: &DynamicImage) -> Vec<u8> {
+    let bytes = encode(img, ImageFormat::WebP);
     let chunks = riff_chunks(&bytes);
     let (id, data) = chunks
         .into_iter()
@@ -591,35 +645,19 @@ fn webp_image_chunk(img: &RgbImage) -> Vec<u8> {
     riff_chunk(&id, &data)
 }
 
+fn webp_image_chunk(img: &RgbImage) -> Vec<u8> {
+    webp_image_chunk_from(&DynamicImage::ImageRgb8(img.clone()))
+}
+
+fn webp_rgba_image_chunk(img: &RgbaImage) -> Vec<u8> {
+    webp_image_chunk_from(&DynamicImage::ImageRgba8(img.clone()))
+}
+
 fn vp8x_chunk(flags: u8, width: u32, height: u32) -> Vec<u8> {
     let mut data = vec![flags, 0, 0, 0];
     data.extend_from_slice(&(width - 1).to_le_bytes()[..3]);
     data.extend_from_slice(&(height - 1).to_le_bytes()[..3]);
     riff_chunk(b"VP8X", &data)
-}
-
-fn expected_vp8x_flags(chunks: &[([u8; 4], Vec<u8>)]) -> u8 {
-    let has = |id: &[u8; 4]| chunks.iter().any(|(kind, _)| kind == id);
-    let lossless_alpha = chunks.iter().any(|(kind, data)| {
-        *kind == *b"VP8L" && data.len() >= 5 && data[0] == 0x2F && data[4] & 0x10 != 0
-    });
-    let mut flags = 0u8;
-    if has(b"ICCP") {
-        flags |= 0x20;
-    }
-    if has(b"ALPH") || lossless_alpha {
-        flags |= 0x10;
-    }
-    if has(b"EXIF") {
-        flags |= 0x08;
-    }
-    if has(b"XMP ") {
-        flags |= 0x04;
-    }
-    if has(b"ANIM") || has(b"ANMF") {
-        flags |= 0x02;
-    }
-    flags
 }
 
 fn webp_frames(bytes: &[u8]) -> Vec<(RgbaImage, Duration)> {
@@ -683,7 +721,7 @@ fn webp_keeps_its_animation() {
 
     let first = &output_chunks[0];
     assert_eq!(first.0, *b"VP8X");
-    assert_eq!(first.1[0], expected_vp8x_flags(&output_chunks));
+    assert_eq!(first.1[0], 0x02, "the animation flag must stay set");
     let anmfs: Vec<Vec<u8>> = output_chunks
         .iter()
         .filter(|(kind, _)| *kind == *b"ANMF")
@@ -697,6 +735,49 @@ fn webp_keeps_its_animation() {
     let mut expected1 = anmf_header(250).to_vec();
     expected1.extend_from_slice(&webp_image_chunk(&blue));
     assert_eq!(anmfs, vec![expected0, expected1]);
+}
+
+fn animated_transparent_webp() -> Vec<u8> {
+    let frame0_img = RgbaImage::from_fn(2, 2, |x, y| {
+        if x == 0 && y == 0 {
+            Rgba([255, 0, 0, 128])
+        } else {
+            Rgba([0, 255, 0, 255])
+        }
+    });
+    let frame1_img = RgbaImage::from_pixel(2, 2, Rgba([0, 0, 255, 255]));
+    let frame0 = webp_rgba_image_chunk(&frame0_img);
+    let frame1 = webp_rgba_image_chunk(&frame1_img);
+    let mut anmf0 = anmf_header(100).to_vec();
+    anmf0.extend_from_slice(&frame0);
+    let mut anmf1 = anmf_header(250).to_vec();
+    anmf1.extend_from_slice(&frame1);
+    webp_file(&[
+        vp8x_chunk(0x12, 2, 2),
+        riff_chunk(b"ANIM", &[0, 0, 0, 0, 0, 0]),
+        riff_chunk(b"ANMF", &anmf0),
+        riff_chunk(b"ANMF", &anmf1),
+    ])
+}
+
+#[test]
+fn animated_transparent_webp_keeps_its_alpha_flag() {
+    let input = animated_transparent_webp();
+    let input_frames = webp_frames(&input);
+    assert_eq!(input_frames.len(), 2);
+    assert!(
+        input_frames[0].0.get_pixel(0, 0)[3] < 255,
+        "the test frame must contain transparency"
+    );
+    let cleaned = clean_image("image/webp", &input).unwrap();
+    assert!(cleaned.animated);
+    let output_chunks = riff_chunks(&cleaned.bytes);
+    assert_eq!(output_chunks[0].0, *b"VP8X");
+    assert_eq!(
+        output_chunks[0].1[0], 0x12,
+        "the alpha and animation flags must be kept"
+    );
+    assert_eq!(webp_frames(&cleaned.bytes), input_frames);
 }
 
 fn still_webp_with_metadata() -> Vec<u8> {
@@ -737,9 +818,8 @@ fn still_webp_loses_exif_and_xmp() {
     let output_chunks = riff_chunks(&cleaned.bytes);
     assert_eq!(output_chunks[0].0, *b"VP8X");
     assert_eq!(
-        output_chunks[0].1[0],
-        expected_vp8x_flags(&output_chunks),
-        "VP8X flags do not match the chunks left"
+        output_chunks[0].1[0], 0x20,
+        "only the ICC flag must remain set"
     );
     assert_eq!(output_chunks[0].1[0] & 0x0C, 0, "EXIF and XMP flags remain");
     assert!(
@@ -888,6 +968,33 @@ fn gif_keeps_frames_and_loop_count() {
 // --- damaged files and idempotence ---------------------------------------
 
 #[test]
+fn trailing_bytes_after_png_and_webp_are_dropped() {
+    let png = png_with_hidden_data();
+    let png_clean = clean_image("image/png", &png).unwrap();
+    let mut png_trailing = png;
+    png_trailing.extend_from_slice(b"PNGTRAILSEKRET");
+    let png_cleaned = clean_image("image/png", &png_trailing).unwrap();
+    assert!(!contains(&png_cleaned.bytes, b"PNGTRAILSEKRET"));
+    assert_eq!(png_cleaned.bytes, png_clean.bytes);
+    assert_eq!(
+        decode(&png_trailing, ImageFormat::Png),
+        decode(&png_cleaned.bytes, ImageFormat::Png)
+    );
+
+    let webp = still_webp_with_metadata();
+    let webp_clean = clean_image("image/webp", &webp).unwrap();
+    let mut webp_trailing = webp;
+    webp_trailing.extend_from_slice(b"WEBPTRAILSEKRET");
+    let webp_cleaned = clean_image("image/webp", &webp_trailing).unwrap();
+    assert!(!contains(&webp_cleaned.bytes, b"WEBPTRAILSEKRET"));
+    assert_eq!(webp_cleaned.bytes, webp_clean.bytes);
+    assert_eq!(
+        decode(&webp_trailing, ImageFormat::WebP),
+        decode(&webp_cleaned.bytes, ImageFormat::WebP)
+    );
+}
+
+#[test]
 fn damaged_files_are_refused() {
     let cases = [
         (
@@ -929,10 +1036,12 @@ fn clean_twice_is_the_same() {
 
     let cases = [
         ("image/jpeg", jpeg_with_hidden_data()),
+        ("image/jpeg", progressive_jpeg_with_between_scan_metadata()),
         ("image/png", png_with_hidden_data()),
         ("image/png", apng_with_hidden_data()),
         ("image/webp", still_webp_with_metadata()),
         ("image/webp", animated_webp()),
+        ("image/webp", animated_transparent_webp()),
         ("image/webp", webp_rotated),
         ("image/gif", gif_with_hidden_data()),
     ];
