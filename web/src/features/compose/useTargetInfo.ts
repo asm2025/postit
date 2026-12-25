@@ -39,7 +39,9 @@ export function useTargetInfo(): TargetInfo[] {
     for (const id of state.targets) {
       const account = accounts.data?.find((a) => a.id === id)
       if (!account) continue
-      const descriptor = platforms.data?.find((p) => p.platform === account.platform)
+      const platform = platforms.data?.find((p) => p.platform === account.platform)
+      // The account's own limits replace the platform's when its check saved some.
+      const descriptor = platform && account.formats ? { ...platform, formats: account.formats } : platform
       const effective = effectiveFor(state, id)
       const options = id in state.overrides ? state.overrides[id].options : {}
       const media = allMedia.filter((m) => effective.mediaIds.includes(m.id))

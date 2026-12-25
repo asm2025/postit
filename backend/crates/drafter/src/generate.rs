@@ -14,9 +14,9 @@ use std::sync::Arc;
 
 use emixdb::dto::{Pagination, ResultSet};
 use postit_core::{
-    AccountId, AccountRef, Agent, AiGenerationId, AiProviderId, ContextImage, DeliveryId,
-    EmailDocument, EmailLanguage, FormatId, InboxItemId, MediaAsset, MediaAssetId, MediaItem,
-    MediaKind, Message, PostId, PostKind, ReplyTo, Schedule, TextMeasure, TextRules,
+    AccountId, AccountRef, Agent, AgentDescriptor, AiGenerationId, AiProviderId, ContextImage,
+    DeliveryId, EmailDocument, EmailLanguage, FormatId, InboxItemId, MediaAsset, MediaAssetId,
+    MediaItem, MediaKind, Message, PostId, PostKind, ReplyTo, Schedule, TextMeasure, TextRules,
     ValidationInput, Variant, VideoContext, Violation, ViolationCode, pick_format, resolve_variant,
     validate_target,
 };
@@ -177,9 +177,16 @@ impl Target {
         }
     }
 
-    fn is_email(&self) -> bool {
+    /// The effective descriptor: the agent's, with the account's own formats in place of its own
+    /// when it has any.
+    fn descriptor(&self) -> AgentDescriptor {
         self.agent
             .descriptor()
+            .with_account_formats(self.account.formats.as_deref())
+    }
+
+    fn is_email(&self) -> bool {
+        self.descriptor()
             .formats
             .iter()
             .any(|f| f.id == FormatId::HtmlEmail)
@@ -949,7 +956,7 @@ impl DrafterService {
         style: Option<WritingStyleFields>,
         language: Option<String>,
     ) -> TargetBrief {
-        let descriptor = target.agent.descriptor();
+        let descriptor = target.descriptor();
         let is_email = target.is_email();
         let probe = Variant {
             target: target.account_ref(),
@@ -974,7 +981,7 @@ impl DrafterService {
         };
         let resolved: Vec<&MediaAsset> = assets.iter().collect();
         // The registry refuses a descriptor with no formats, so one is always found.
-        let format = pick_format(descriptor, &probe, &resolved)
+        let format = pick_format(&descriptor, &probe, &resolved)
             .ok()
             .or_else(|| descriptor.formats.iter().find(|f| f.id == FormatId::Text))
             .or_else(|| descriptor.formats.first());
@@ -1170,9 +1177,9 @@ impl DrafterService {
                 draft.overrides.get(&account),
             ) {
                 Ok(variant) => {
-                    let descriptor = target.agent.descriptor();
+                    let descriptor = target.descriptor();
                     let checked = validate_target(&ValidationInput {
-                        descriptor,
+                        descriptor: &descriptor,
                         options_schema: &descriptor.options_schema,
                         variant: &variant,
                         media: &plan.assets,

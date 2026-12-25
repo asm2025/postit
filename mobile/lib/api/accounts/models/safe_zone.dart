@@ -2,7 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../ai/models/message.dart';
+import 'message.dart';
 
 part 'safe_zone.g.dart';
 

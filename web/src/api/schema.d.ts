@@ -2711,6 +2711,8 @@ export interface components {
             created_at: string;
             /** @description The name shown in postit. */
             display_name: string;
+            /** @description The account's own limits, when its platform reported them; null when the platform's apply. */
+            formats?: components["schemas"]["FormatSpec"][] | null;
             /**
              * Format: uuid
              * @description Account ID.

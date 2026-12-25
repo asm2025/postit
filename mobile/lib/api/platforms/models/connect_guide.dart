@@ -2,7 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../ai/models/message.dart';
+import '../../accounts/models/message.dart';
 
 part 'connect_guide.g.dart';
 

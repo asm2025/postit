@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'account_status_dto.dart';
 import 'connect_kind_dto.dart';
+import 'format_spec.dart';
 
 part 'account_dto.g.dart';
 
@@ -24,6 +25,9 @@ class AccountDto {
 
     /// The name shown in postit.
     required this.displayName,
+
+    /// The account's own limits, when its platform reported them; null when the platform's apply.
+    this.formats,
 
     /// Account ID.
     required this.id,
@@ -76,6 +80,10 @@ class AccountDto {
   @JsonKey(name: "display_name", required: true, disallowNullValue: true)
   final String displayName;
 
+  /// The account's own limits, when its platform reported them; null when the platform's apply.
+  @JsonKey(includeIfNull: false)
+  final List<FormatSpec>? formats;
+
   /// Account ID.
   @JsonKey(required: true, disallowNullValue: true)
   final String id;
@@ -125,6 +133,7 @@ class AccountDto {
     "connect",
     "created_at",
     "display_name",
+    "formats",
     "id",
     "last_checked_at",
     "platform",

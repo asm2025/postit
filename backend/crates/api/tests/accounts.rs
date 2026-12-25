@@ -10,7 +10,8 @@ use postit_agent_mock::{MockAgent, MockScript, VerifyScript};
 use postit_api::testkit::{ADMIN_SUB, TestApp, TestResponse};
 use postit_config::RateBucket;
 use postit_core::{
-    AccountId, Agent, DiscoveredAccount, MediaAssetId, PlatformId, TEST_SEND_ID, UserId,
+    AccountId, Agent, DiscoveredAccount, FormatId, FormatSpec, MediaAssetId, MediaRules,
+    PlatformId, TEST_SEND_ID, TextMeasure, TextRules, UserId,
 };
 use postit_data::app_settings::AppSettingsRepo;
 use postit_data::platforms::PlatformRepo;
@@ -185,6 +186,57 @@ async fn full_flow_connect_list_get_patch_check_delete(pool: PgPool) {
         .await;
     assert_eq!(shown.body["total"], 1);
     assert_eq!(shown.body["data"][0]["status"], "disconnected");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn account_answer_carries_formats(pool: PgPool) {
+    let f = fixture(pool.clone(), &["a"]).await;
+    let connect_id = start(&f).await;
+    let confirmed = confirm(&f, &connect_id).await;
+    let id = confirmed.body["connected"][0]["account"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // The platform reported no limits of its own: the descriptor's apply.
+    assert!(confirmed.body["connected"][0]["account"]["formats"].is_null());
+
+    let formats = vec![FormatSpec {
+        id: FormatId::Text,
+        text: TextRules {
+            measure: TextMeasure::Graphemes,
+            max: 500,
+            required: true,
+            includes_link_and_tags: false,
+        },
+        media: MediaRules::none(),
+        selected_by: None,
+    }];
+    let value = serde_json::to_value(&formats).unwrap();
+    sqlx::query("UPDATE connected_accounts SET formats = $2 WHERE id = $1")
+        .bind(id.parse::<uuid::Uuid>().unwrap())
+        .bind(&value)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let got = f
+        .app
+        .call(
+            Method::GET,
+            &format!("/api/v1/accounts/{id}"),
+            Some(&f.token),
+            None,
+        )
+        .await;
+    assert_eq!(got.status, StatusCode::OK, "{}", got.body);
+    assert_eq!(got.body["formats"], value);
+
+    let listed = f
+        .app
+        .call(Method::GET, "/api/v1/accounts", Some(&f.token), None)
+        .await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+    assert_eq!(listed.body["data"][0]["formats"], value);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

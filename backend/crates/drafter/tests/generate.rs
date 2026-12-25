@@ -8,9 +8,10 @@ use std::time::Duration;
 use emixdb::dto::Pagination;
 use postit_config::AiSettings;
 use postit_core::{
-    AccountId, AccountRef, AiGenerationId, FrameExtractor, InboxItemId, MediaAssetId, MediaItem,
-    PlatformId, PostId, PostKind, PostVersion, PublishSnapshot, SystemClock, SystemIdGenerator,
-    TextMeasure, UserId, Variant, Violation, ViolationCode,
+    AccountId, AccountRef, AiGenerationId, FormatId, FormatSpec, FrameExtractor, InboxItemId,
+    MediaAssetId, MediaItem, MediaRules, PlatformId, PostId, PostKind, PostVersion,
+    PublishSnapshot, SystemClock, SystemIdGenerator, TextMeasure, TextRules, UserId, Variant,
+    Violation, ViolationCode,
 };
 use postit_data::ai_generations::prompt_hash;
 use postit_data::testkit::{callers, seed_user};
@@ -139,6 +140,31 @@ async fn seed_account(pool: &PgPool, owner: UserId, platform: &str) -> AccountId
     .await
     .unwrap();
     id
+}
+
+/// One text format with the given limit, in graphemes.
+fn account_formats(max: u32) -> Vec<FormatSpec> {
+    vec![FormatSpec {
+        id: FormatId::Text,
+        text: TextRules {
+            measure: TextMeasure::Graphemes,
+            max,
+            required: true,
+            includes_link_and_tags: false,
+        },
+        media: MediaRules::none(),
+        selected_by: None,
+    }]
+}
+
+/// Saves the account's own formats, as the agent's check would.
+async fn set_account_formats(pool: &PgPool, account: AccountId, formats: &[FormatSpec]) {
+    sqlx::query("UPDATE connected_accounts SET formats = $2 WHERE id = $1")
+        .bind(account.as_uuid())
+        .bind(serde_json::to_value(formats).unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 async fn seed_media(
@@ -439,6 +465,46 @@ async fn composed_target_counts_link_and_tags(pool: PgPool) {
     );
     assert!(problems.contains("the limit is 4096"), "{problems}");
     assert!(problems.contains("link"), "{problems}");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn prompt_states_the_account_limit(pool: PgPool) {
+    let h = harness(&pool);
+    let owner = owner_with_provider(&pool, &h).await;
+    let a = seed_account(&pool, owner, "textish").await;
+    set_account_formats(&pool, a, &account_formats(1_000)).await;
+    h.provider.push_text(answer(&[(a, "Spring menu", &[])]));
+
+    h.svc
+        .generate(&OwnerScope::own(owner), request(&[a]))
+        .await
+        .unwrap();
+    let text = texts(&h.provider.last_request().unwrap(), 0);
+    assert!(text.contains("at most 1000 characters"), "{text}");
+    assert!(!text.contains("at most 300"), "{text}");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn draft_is_checked_against_the_account_limit(pool: PgPool) {
+    let h = harness(&pool);
+    let owner = owner_with_provider(&pool, &h).await;
+    let a = seed_account(&pool, owner, "textish").await;
+    set_account_formats(&pool, a, &account_formats(1_000)).await;
+    let text = "x".repeat(600);
+    h.provider.push_text(answer(&[(a, &text, &[])]));
+
+    let g = h
+        .svc
+        .generate(&OwnerScope::own(owner), request(&[a]))
+        .await
+        .unwrap();
+    assert_eq!(
+        h.provider.chat_calls(),
+        1,
+        "600 characters fit the account's 1,000, not the platform's 300"
+    );
+    assert!(g.violations.is_empty(), "{:?}", g.violations);
+    assert_eq!(g.draft.post.text, text);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

@@ -35,6 +35,9 @@ AccountDto _$AccountDtoFromJson(Map<String, dynamic> json) {
     connect: AccountDto._read_connect(json['connect']),
     createdAt: AccountDto._read_createdAt(json['created_at']),
     displayName: json['display_name'] as String,
+    formats: (json['formats'] as List<dynamic>?)
+        ?.map((e) => FormatSpec.fromJson(e as Map<String, dynamic>))
+        .toList(),
     id: json['id'] as String,
     lastCheckedAt: AccountDto._read_lastCheckedAt(json['last_checked_at']),
     platform: json['platform'] as String,
@@ -58,6 +61,7 @@ Map<String, dynamic> _$AccountDtoToJson(
   'connect': ?AccountDto._write_connect(instance.connect),
   'created_at': ?AccountDto._write_createdAt(instance.createdAt),
   'display_name': instance.displayName,
+  'formats': ?instance.formats?.map((e) => e.toJson()).toList(),
   'id': instance.id,
   'last_checked_at': ?AccountDto._write_lastCheckedAt(instance.lastCheckedAt),
   'platform': instance.platform,

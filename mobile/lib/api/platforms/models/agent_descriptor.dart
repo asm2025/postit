@@ -2,13 +2,13 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../accounts/models/format_spec.dart';
 import '../../accounts/models/options_schema.dart';
 import '../../notifications/models/platform_id.dart';
 import 'agent_kind.dart';
 import 'capability.dart';
 import 'connect_guide.dart';
 import 'connect_method.dart';
-import 'format_spec.dart';
 import 'native_schedule_window.dart';
 import 'quota_bucket.dart';
 
