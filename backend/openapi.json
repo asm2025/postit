@@ -32661,7 +32661,9 @@
           "graphemes",
           "x_weighted",
           "utf16_units",
-          "bytes"
+          "bytes",
+          "code_points",
+          "mastodon_weighted"
         ]
       },
       "TextRules": {

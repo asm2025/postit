@@ -25,7 +25,7 @@ pub const ALBUM_MAX_BYTES: u64 = 50_000_000;
 pub const PHOTO_MAX_SIDES: u64 = 10_000;
 /// Most a photo's longer side may be over its shorter.
 pub const PHOTO_MAX_RATIO: u64 = 20;
-/// Longest message text, in UTF-16 code units.
+/// Longest message text, in code points.
 pub const TEXT_MAX: u32 = 4_096;
 /// Longest caption, in UTF-16 code units.
 pub const CAPTION_MAX: u32 = 1_024;
@@ -127,8 +127,8 @@ pub fn options_schema(platform: &PlatformId) -> OptionsSchema {
     )
 }
 
-fn text(max: u32, required: bool) -> TextRules {
-    text_rules_composed(TextMeasure::Utf16Units, max, required)
+fn text(measure: TextMeasure, max: u32, required: bool) -> TextRules {
+    text_rules_composed(measure, max, required)
 }
 
 fn media(kinds: &[MediaKind], min: u32, max: u32, mimes: &[&str]) -> MediaRules {
@@ -144,10 +144,14 @@ fn media(kinds: &[MediaKind], min: u32, max: u32, mimes: &[&str]) -> MediaRules 
 
 fn formats() -> Vec<FormatSpec> {
     vec![
-        media_format(FormatId::Text, text(TEXT_MAX, true), MediaRules::none()),
+        media_format(
+            FormatId::Text,
+            text(TextMeasure::CodePoints, TEXT_MAX, true),
+            MediaRules::none(),
+        ),
         media_format(
             FormatId::Image,
-            text(CAPTION_MAX, false),
+            text(TextMeasure::Utf16Units, CAPTION_MAX, false),
             media(
                 &[MediaKind::Image],
                 1,
@@ -157,12 +161,12 @@ fn formats() -> Vec<FormatSpec> {
         ),
         media_format(
             FormatId::Video,
-            text(CAPTION_MAX, false),
+            text(TextMeasure::Utf16Units, CAPTION_MAX, false),
             media(&[MediaKind::Video], 1, 1, &["video/mp4", "video/quicktime"]),
         ),
         media_format(
             FormatId::Carousel,
-            text(CAPTION_MAX, false),
+            text(TextMeasure::Utf16Units, CAPTION_MAX, false),
             media(
                 &[MediaKind::Image, MediaKind::Video],
                 ALBUM_MIN,
@@ -258,8 +262,9 @@ mod tests {
         );
         assert_eq!(d.formats[0].text.max, 4_096);
         assert_eq!(d.formats[1].text.max, 1_024);
+        assert_eq!(d.formats[0].text.measure, TextMeasure::CodePoints);
         assert!(
-            d.formats
+            d.formats[1..]
                 .iter()
                 .all(|f| f.text.measure == TextMeasure::Utf16Units)
         );

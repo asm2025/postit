@@ -4,7 +4,9 @@ enum TextMeasureValue {
   graphemes("graphemes"),
   xWeighted("x_weighted"),
   utf16Units("utf16_units"),
-  bytes("bytes");
+  bytes("bytes"),
+  codePoints("code_points"),
+  mastodonWeighted("mastodon_weighted");
 
   const TextMeasureValue(this.value);
   final String value;
@@ -16,6 +18,10 @@ sealed class TextMeasure {
   static const xWeighted = TextMeasureKnown(TextMeasureValue.xWeighted);
   static const utf16Units = TextMeasureKnown(TextMeasureValue.utf16Units);
   static const bytes = TextMeasureKnown(TextMeasureValue.bytes);
+  static const codePoints = TextMeasureKnown(TextMeasureValue.codePoints);
+  static const mastodonWeighted = TextMeasureKnown(
+    TextMeasureValue.mastodonWeighted,
+  );
   factory TextMeasure.fromJson(Object? json) {
     if (!(json is String)) {
       throw ArgumentError.value(json, "TextMeasure");

@@ -5896,7 +5896,7 @@ export interface components {
          * @description How a platform counts the length of a post.
          * @enum {string}
          */
-        TextMeasure: "graphemes" | "x_weighted" | "utf16_units" | "bytes";
+        TextMeasure: "graphemes" | "x_weighted" | "utf16_units" | "bytes" | "code_points" | "mastodon_weighted";
         /** @description Limits on the text of a format. */
         TextRules: {
             /**

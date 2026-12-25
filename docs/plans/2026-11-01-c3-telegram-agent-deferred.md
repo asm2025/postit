@@ -30,10 +30,12 @@ Work an agent can do, left for the phase that needs it. Each entry names the iss
 
 ## Telegram counts characters, not UTF-16 units
 
-- **Issue:** the live check on 2026-11-19 (public and private channel) showed Telegram accepts a text of 4,096 emoji (8,192 UTF-16 units) and refuses 4,097 with `message is too long`. So its limit counts characters (code points), and the agent's `TextMeasure::Utf16Units` stops an emoji-heavy post at half the length Telegram allows (2,048 emoji). Core has no code-point measure: it needs a new `TextMeasure` variant (a wire type, so `backend/openapi.json`, the generated web and mobile schemas, and the drafter's prompt wording follow), then the Telegram descriptor switches to it for text and, after the same probe on a 1,024-character caption, for captions.
-- **Why not now:** a wire-type change across core, the generated clients, and the drafter is wider than a connector fix, and the cost today is only an early stop on a rare post, never a platform refusal.
-- **Trigger:** the next change to `TextMeasure`, or phase D4 if a user hits the early stop. Probe a caption of 1,024 emoji with `live.rs` first, since the caption limit was not measured.
-- **D4b checked this (2026-11-28):** the composer's counter uses the descriptor's `utf16_units`, so an emoji-heavy Telegram text shows "too long" at 2,048 emoji, the same point the server stops; no user has reported it, so the trigger did not fire and the entry stays open.
+**Text half resolved in C5 (Task 4):** `TextMeasure::CodePoints` exists (wire value `code_points`) and Telegram's text format (4,096) uses it, with the tests `text_of_4096_emoji_is_accepted` and `text_of_4097_emoji_is_refused`. Captions (1,024) keep `Utf16Units` until a person runs the caption probe in `docs/plans/2026-12-25-c5-bluesky-mastodon-verification-deferred.md`; when it confirms code points, switching the three caption formats is a one-line change in `agents/telegram/src/descriptor.rs`.
+
+- **Issue:** the live check on 2026-11-19 (public and private channel) showed Telegram accepts a text of 4,096 emoji (8,192 UTF-16 units) and refuses 4,097 with `message is too long`. So its limit counts characters (code points); the caption limit was not probed, so captions still use `Utf16Units` and stop an emoji-heavy caption at half the likely length.
+- **Why not now:** only the caption probe needs a real bot; until its result is known, captions stay conservative, which is an early stop on a rare caption, never a platform refusal.
+- **Trigger:** the result of the caption probe. Probe a caption of 1,024 emoji with `live.rs` first, since the caption limit was not measured.
+- **D4b checked this (2026-11-28):** the composer's counter uses the descriptor's `utf16_units`, so an emoji-heavy Telegram text shows "too long" at 2,048 emoji, the same point the server stops; no user has reported it, so the trigger did not fire and the entry stays open. Since C5, the text format uses `code_points`, so only captions still wait on the probe.
 
 ## An album over Telegram's request size limit
 
