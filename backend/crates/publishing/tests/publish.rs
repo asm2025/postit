@@ -332,6 +332,7 @@ async fn two_on_one_grant(fx: &Fixture) -> [postit_core::AccountId; 2] {
         display_name: format!("Account {id}"),
         handle: None,
         avatar_url: None,
+        formats: None,
     };
     fx.script
         .set_verify(VerifyScript::Accounts(vec![found("x"), found("y")]));
@@ -1398,4 +1399,52 @@ async fn failed_record_gives_quota_back_when_no_call_was_made(pool: PgPool) {
 
     assert!(result.is_err());
     assert_eq!(account_units(&pool, fx.account).await, 0);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn worker_revalidates_against_the_account_limit(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let long = "x".repeat(600);
+    common::save_formats(&fx.env, fx.account, Some(&[common::text_format(1_000)])).await;
+    let spec = JobSpec {
+        text: long,
+        ..JobSpec::live()
+    };
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], spec).await[0];
+    // The platform lowered the account's limit after the job was created.
+    common::save_formats(&fx.env, fx.account, Some(&[common::text_format(500)])).await;
+
+    run(&fx.service, dispatch).await;
+
+    assert_eq!(state(&pool, dispatch.delivery).await, DeliveryState::Failed);
+    assert_eq!(
+        last_error(&pool, dispatch.delivery).await.unwrap(),
+        json!({
+            "code": "revalidation_failed",
+            "violations": [{"code": "text_too_long", "path": "text"}],
+        })
+    );
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn agent_receives_the_account_formats(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let limits = vec![common::text_format(900)];
+    common::save_formats(&fx.env, fx.account, Some(&limits)).await;
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+
+    run(&fx.service, dispatch).await;
+
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    let validated = fx.script.seen_validate_formats();
+    assert!(!validated.is_empty(), "validate was not called");
+    assert!(
+        validated.iter().all(|formats| formats == &limits),
+        "{validated:?}"
+    );
+    assert_eq!(fx.script.seen_publish_formats(), vec![limits]);
 }

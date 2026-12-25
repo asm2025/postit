@@ -253,21 +253,60 @@ pub struct AgentDescriptor {
 }
 
 impl AgentDescriptor {
+    /// Checks a list of formats meets the rules a descriptor's formats must meet: at least
+    /// one, no duplicate IDs, and every selector naming an option of the options schema with
+    /// a value that option accepts.
+    ///
+    /// # Errors
+    /// Returns the first [`DescriptorError`] found.
+    pub fn check_formats(&self, formats: &[FormatSpec]) -> Result<(), DescriptorError> {
+        if formats.is_empty() {
+            return Err(DescriptorError::NoFormats);
+        }
+        let mut seen = BTreeSet::new();
+        for format in formats {
+            if !seen.insert(format.id) {
+                return Err(DescriptorError::DuplicateFormat(format.id));
+            }
+        }
+        for selector in formats.iter().filter_map(|f| f.selected_by.as_ref()) {
+            let Some(field) = self
+                .options_schema
+                .fields()
+                .iter()
+                .find(|f| f.name == selector.option)
+            else {
+                return Err(DescriptorError::UnknownSelectorOption(
+                    selector.option.clone(),
+                ));
+            };
+            if !field.accepts(&serde_json::Value::String(selector.value.clone())) {
+                return Err(DescriptorError::InvalidSelectorValue(
+                    selector.option.clone(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The effective descriptor for an account: this descriptor, with the account's own
+    /// formats in place of its own when it has any. The one function that builds it.
+    #[must_use]
+    pub fn with_account_formats(&self, formats: Option<&[FormatSpec]>) -> Self {
+        let mut effective = self.clone();
+        if let Some(formats) = formats {
+            effective.formats = formats.to_vec();
+        }
+        effective
+    }
+
     /// Checks the descriptor is internally consistent. Agents call this in their tests and the
     /// registry calls it at startup.
     ///
     /// # Errors
     /// Returns the first [`DescriptorError`] found.
     pub fn validate(&self) -> Result<(), DescriptorError> {
-        if self.formats.is_empty() {
-            return Err(DescriptorError::NoFormats);
-        }
-        let mut seen = BTreeSet::new();
-        for format in &self.formats {
-            if !seen.insert(format.id) {
-                return Err(DescriptorError::DuplicateFormat(format.id));
-            }
-        }
+        self.check_formats(&self.formats)?;
         if !is_hex_color(&self.brand_color) {
             return Err(DescriptorError::InvalidBrandColor(self.brand_color.clone()));
         }
@@ -291,23 +330,6 @@ impl AgentDescriptor {
                 return Err(DescriptorError::NativeSchedulerWithoutWindow);
             }
             _ => {}
-        }
-        for selector in self.formats.iter().filter_map(|f| f.selected_by.as_ref()) {
-            let Some(field) = self
-                .options_schema
-                .fields()
-                .iter()
-                .find(|f| f.name == selector.option)
-            else {
-                return Err(DescriptorError::UnknownSelectorOption(
-                    selector.option.clone(),
-                ));
-            };
-            if !field.accepts(&serde_json::Value::String(selector.value.clone())) {
-                return Err(DescriptorError::InvalidSelectorValue(
-                    selector.option.clone(),
-                ));
-            }
         }
         let mut buckets = BTreeSet::new();
         for bucket in &self.quota_buckets {
@@ -527,6 +549,71 @@ mod tests {
             value: "x".into(),
         });
         d.validate().unwrap();
+    }
+
+    #[test]
+    fn check_formats_reports_the_same_format_errors_as_validate() {
+        let d = descriptor();
+        d.check_formats(&d.formats).unwrap();
+        assert_eq!(d.check_formats(&[]), Err(DescriptorError::NoFormats));
+        assert_eq!(
+            d.check_formats(&[text_format(), text_format()]),
+            Err(DescriptorError::DuplicateFormat(FormatId::Text))
+        );
+        let mut bad_selector = text_format();
+        bad_selector.selected_by = Some(FormatSelector {
+            option: "missing".into(),
+            value: "x".into(),
+        });
+        assert_eq!(
+            d.check_formats(&[bad_selector.clone()]),
+            Err(DescriptorError::UnknownSelectorOption("missing".into()))
+        );
+
+        let mut with_option = descriptor();
+        with_option.options_schema = OptionsSchema::from_json_str(
+            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["reel","post"],
+                "x-postit-enum-labels":[{"key":"k","en":"R"},{"key":"k","en":"P"}],
+                "x-postit-label":{"key":"k","en":"Kind"}}}}"#,
+        )
+        .unwrap();
+        bad_selector.selected_by = Some(FormatSelector {
+            option: "kind".into(),
+            value: "story".into(),
+        });
+        assert_eq!(
+            with_option.check_formats(&[bad_selector.clone()]),
+            Err(DescriptorError::InvalidSelectorValue("kind".into()))
+        );
+        bad_selector.selected_by = Some(FormatSelector {
+            option: "kind".into(),
+            value: "reel".into(),
+        });
+        with_option.check_formats(&[bad_selector]).unwrap();
+    }
+
+    #[test]
+    fn with_account_formats_replaces_the_formats_only_when_present() {
+        let d = descriptor();
+        let wider = FormatSpec {
+            id: FormatId::Text,
+            text: TextRules {
+                measure: TextMeasure::Graphemes,
+                max: 1_000,
+                required: true,
+                includes_link_and_tags: false,
+            },
+            media: MediaRules::none(),
+            selected_by: None,
+        };
+        let unchanged = d.with_account_formats(None);
+        assert_eq!(unchanged.formats, d.formats);
+        assert_eq!(unchanged.platform, d.platform);
+        let effective = d.with_account_formats(Some(std::slice::from_ref(&wider)));
+        assert_eq!(effective.formats, vec![wider]);
+        assert_eq!(effective.platform, d.platform);
+        assert_eq!(effective.display_name, d.display_name);
+        assert_eq!(effective.options_schema, d.options_schema);
     }
 
     #[test]

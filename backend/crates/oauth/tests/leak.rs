@@ -33,6 +33,7 @@ async fn secrets_never_leak(pool: PgPool) {
         display_name: "A".to_owned(),
         handle: None,
         avatar_url: None,
+        formats: None,
     }]));
     let service = account_service(pool.clone(), vec![agent], test_accounts_settings());
     let owner = seed_user(&pool, "active").await;
@@ -100,6 +101,7 @@ async fn import_report_never_contains_secret(pool: PgPool) {
         display_name: "A".to_owned(),
         handle: None,
         avatar_url: None,
+        formats: None,
     }]));
     let service = account_service(pool.clone(), vec![agent], test_accounts_settings());
     let owner = seed_user(&pool, "active").await;

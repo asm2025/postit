@@ -68,6 +68,7 @@ fn request(variant: &Variant, mode: PublishMode) -> PublishRequest<'_> {
         native_publish_at: None,
         container_ref: None,
         idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
+        formats: &[],
     }
 }
 
@@ -434,7 +435,7 @@ async fn validate_leaves_the_composed_text_length_to_core() {
     v.tags = vec!["longtag".to_owned()];
 
     // The descriptor's `includes_link_and_tags` makes core validation report it, once.
-    let found = bot.client().validate(&v, &[]).await.unwrap();
+    let found = bot.client().validate(&v, &[], &[]).await.unwrap();
 
     assert!(found.is_empty(), "{found:?}");
 }
@@ -468,7 +469,7 @@ async fn validated(bot: &Bot, v: &Variant, media: &[MediaAsset]) -> Vec<Violatio
         schedule: Schedule::Now,
         now: Utc::now(),
     });
-    found.extend(bot.client().validate(v, media).await.unwrap());
+    found.extend(bot.client().validate(v, media, &[]).await.unwrap());
     found
 }
 

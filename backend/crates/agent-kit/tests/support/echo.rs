@@ -14,10 +14,10 @@ use postit_core::{
     AccountInfo, AccountRef, AccountStatus, Agent, AgentClient, AgentContext, AgentDescriptor,
     AgentError, AgentKind, Capability, ConnectMethod, CredentialCheckContext, CredentialFields,
     Credentials, DeliveryId, DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult,
-    DirectSender, Discovered, DiscoveredAccount, EmailBlock, FormatId, MediaAsset, MediaAssetState,
-    MediaItem, MediaKind, MediaRules, OptionsSchema, PlatformId, PublishMode, PublishOutcome,
-    PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest,
-    TextMeasure, UserId, Variant, Violation,
+    DirectSender, Discovered, DiscoveredAccount, EmailBlock, FormatId, FormatSpec, MediaAsset,
+    MediaAssetState, MediaItem, MediaKind, MediaRules, OptionsSchema, PlatformId, PublishMode,
+    PublishOutcome, PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome,
+    ReconcileRequest, TextMeasure, UserId, Variant, Violation,
 };
 use postit_http::{execute_traced, status_error};
 use secrecy::{ExposeSecret, SecretString};
@@ -303,6 +303,7 @@ impl Agent for EchoAgent {
                         display_name: "Anyone".to_owned(),
                         handle: None,
                         avatar_url: None,
+                        formats: None,
                     }],
                 });
             }
@@ -316,6 +317,7 @@ impl Agent for EchoAgent {
                 display_name: me.name,
                 handle: me.handle,
                 avatar_url: None,
+                formats: None,
             }],
         })
     }
@@ -543,6 +545,7 @@ impl AgentClient for EchoClient {
             handle: me.handle,
             avatar_url: None,
             status: AccountStatus::Active,
+            formats: None,
         })
     }
 
@@ -554,6 +557,7 @@ impl AgentClient for EchoClient {
                 display_name: me.name,
                 handle: me.handle,
                 avatar_url: None,
+                formats: None,
             }],
         })
     }
@@ -566,6 +570,7 @@ impl AgentClient for EchoClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        _formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
         if self.defects.validate_needs_assets
             && !variant

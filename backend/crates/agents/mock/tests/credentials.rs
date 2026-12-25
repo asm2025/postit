@@ -128,6 +128,7 @@ async fn script_overrides_keywords() {
         display_name: "Scripted".to_owned(),
         handle: None,
         avatar_url: None,
+        formats: None,
     };
     script.set_verify(VerifyScript::Accounts(vec![only]));
     assert_eq!(

@@ -7,7 +7,7 @@ use postit_agent_kit::post_text;
 use postit_agent_kit::standard;
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
-    Credentials, Discovered, MediaAsset, OptionsSchema, PublishMode, PublishOutcome,
+    Credentials, Discovered, FormatSpec, MediaAsset, OptionsSchema, PublishMode, PublishOutcome,
     PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, Variant,
     Violation,
 };
@@ -143,6 +143,7 @@ impl AgentClient for TelegramClient {
             handle: chat.handle(),
             avatar_url: None,
             status: AccountStatus::Active,
+            formats: None,
         })
     }
 
@@ -160,6 +161,7 @@ impl AgentClient for TelegramClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        _formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
         Ok(compose::violations(variant, media))
     }

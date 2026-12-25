@@ -4,6 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::FormatSpec;
+
 /// The platform's record of a published (or accepted) post.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -61,7 +63,7 @@ pub enum AccountStatus {
 }
 
 /// An account as the platform describes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AccountInfo {
     /// The platform's ID for the account.
@@ -74,10 +76,14 @@ pub struct AccountInfo {
     pub avatar_url: Option<Url>,
     /// Whether the connection works.
     pub status: AccountStatus,
+    /// The account's own limits, replacing the descriptor's formats when present; `None` uses
+    /// the descriptor's.
+    #[serde(default)]
+    pub formats: Option<Vec<FormatSpec>>,
 }
 
 /// An account the user could connect from a successful sign-in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DiscoveredAccount {
     /// The platform's ID for the account.
@@ -88,10 +94,14 @@ pub struct DiscoveredAccount {
     pub handle: Option<String>,
     /// Profile picture.
     pub avatar_url: Option<Url>,
+    /// The account's own limits, replacing the descriptor's formats when present; `None` uses
+    /// the descriptor's.
+    #[serde(default)]
+    pub formats: Option<Vec<FormatSpec>>,
 }
 
 /// The accounts a sign-in gave access to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Discovered {
     /// Accounts the user may pick from.
@@ -140,9 +150,20 @@ mod tests {
             handle: Some("@demo".to_owned()),
             avatar_url: Some("https://example.com/a.png".parse().unwrap()),
             status: AccountStatus::NeedsReconnect,
+            formats: None,
         };
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["status"], "needs_reconnect");
+        assert_eq!(json["formats"], serde_json::Value::Null);
         assert_eq!(serde_json::from_value::<AccountInfo>(json).unwrap(), info);
+        // A stored account from before formats existed reads as `None`.
+        let back: DiscoveredAccount = serde_json::from_value(json!({
+            "remote_id": "1",
+            "display_name": "Demo",
+            "handle": null,
+            "avatar_url": null
+        }))
+        .unwrap();
+        assert_eq!(back.formats, None);
     }
 }

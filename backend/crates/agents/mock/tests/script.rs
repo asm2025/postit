@@ -55,6 +55,7 @@ async fn steps_save_a_container_ref_after_each_chunk() {
                 native_publish_at: None,
                 container_ref: None,
                 idempotency_key: key(),
+                formats: &[],
             },
             &progress,
         )
@@ -90,6 +91,7 @@ async fn steps_stop_at_the_next_checkpoint_and_resume_from_the_ref() {
         native_publish_at: None,
         container_ref,
         idempotency_key: id,
+        formats: &[],
     };
 
     let stopped = mock.publish(request(None), &progress).await;
@@ -131,6 +133,7 @@ async fn gate_holds_live_publishes_until_released() {
                     native_publish_at: None,
                     container_ref: None,
                     idempotency_key: key(),
+                    formats: &[],
                 },
                 &Recorder::default(),
             )
@@ -152,6 +155,7 @@ async fn gate_holds_live_publishes_until_released() {
             native_publish_at: None,
             container_ref: None,
             idempotency_key: key(),
+            formats: &[],
         },
         &Recorder::default(),
     )
@@ -204,6 +208,7 @@ async fn reconcile_option_scripts_the_answer() {
                 native_publish_at: None,
                 container_ref: None,
                 idempotency_key: id,
+                formats: &[],
             },
             &Recorder::default(),
         )
@@ -310,6 +315,7 @@ async fn keep_processing_holds_status_until_cleared() {
                 native_publish_at: None,
                 container_ref: None,
                 idempotency_key: key(),
+                formats: &[],
             },
             &Recorder::default(),
         )
@@ -349,6 +355,7 @@ async fn retry_after_rate_limits_status_and_reconcile() {
                 native_publish_at: None,
                 container_ref: None,
                 idempotency_key: id,
+                formats: &[],
             },
             &Recorder::default(),
         )

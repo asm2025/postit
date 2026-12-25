@@ -17,8 +17,8 @@ use postit_agent_kit::testkit::conformance::{
 use postit_agent_kit::testkit::{TestContext, responders};
 use postit_core::{
     AccountInfo, AccountRef, Agent, AgentClient, AgentContext, AgentDescriptor, AgentError,
-    CredentialCheckContext, CredentialFields, Credentials, Discovered, MediaAsset, MediaAssetId,
-    MediaAssetState, MediaItem, MediaKind, OptionsSchema, PostKind, PublishOutcome,
+    CredentialCheckContext, CredentialFields, Credentials, Discovered, FormatSpec, MediaAsset,
+    MediaAssetId, MediaAssetState, MediaItem, MediaKind, OptionsSchema, PostKind, PublishOutcome,
     PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, UserId,
     Variant, Violation,
 };
@@ -291,8 +291,9 @@ impl AgentClient for LeakyClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
-        self.0.validate(variant, media).await
+        self.0.validate(variant, media, formats).await
     }
 
     async fn publish(

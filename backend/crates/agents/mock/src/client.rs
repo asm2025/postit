@@ -12,10 +12,10 @@ use chrono::{DateTime, TimeDelta, Utc};
 use postit_agent_kit::message;
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
-    Commenter, Credentials, DirectSender, Discovered, InboxReader, MediaAsset, MetricsReader,
-    NativeScheduler, OAuthTokens, OptionsSchema, PlatformId, PublishMode, PublishOutcome,
-    PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, Variant,
-    Violation,
+    Commenter, Credentials, DirectSender, Discovered, FormatSpec, InboxReader, MediaAsset,
+    MetricsReader, NativeScheduler, OAuthTokens, OptionsSchema, PlatformId, PublishMode,
+    PublishOutcome, PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome,
+    ReconcileRequest, Variant, Violation,
 };
 
 use secrecy::SecretString;
@@ -342,13 +342,14 @@ impl AgentClient for MockClient {
             } else {
                 AccountStatus::Active
             },
+            formats: self.script.account_formats(),
         })
     }
 
     async fn discover_accounts(&self) -> Result<Discovered, AgentError> {
         self.platform().call(Call::Read).await;
-        match self.ctx.credentials.credentials().await? {
-            Credentials::Fields(fields) => credentials::discover(&fields),
+        let mut discovered = match self.ctx.credentials.credentials().await? {
+            Credentials::Fields(fields) => credentials::discover(&fields)?,
             Credentials::OAuth(tokens) => {
                 let script = self.script.oauth_discovery();
                 if let Some(access_token) = script.refresh_to {
@@ -366,11 +367,13 @@ impl AgentClient for MockClient {
                         message: "the mock platform failed discovery".to_owned(),
                     });
                 }
-                Ok(Discovered {
+                Discovered {
                     accounts: self.script.oauth_accounts(),
-                })
+                }
             }
-        }
+        };
+        self.script.apply_formats(&mut discovered.accounts);
+        Ok(discovered)
     }
 
     async fn publish_options(&self, _account: &AccountRef) -> Result<OptionsSchema, AgentError> {
@@ -381,7 +384,9 @@ impl AgentClient for MockClient {
         &self,
         variant: &Variant,
         _media: &[MediaAsset],
+        formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
+        self.script.record_validate_formats(formats);
         Ok(self.violations(variant))
     }
 
@@ -390,6 +395,7 @@ impl AgentClient for MockClient {
         request: PublishRequest<'_>,
         progress: &dyn PublishProgress,
     ) -> Result<PublishOutcome, AgentError> {
+        self.script.record_publish_formats(request.formats);
         let options = PostOptions::parse(&self.platform_id, &request.variant.options)
             .map_err(AgentError::Validation)?;
         let publish_at = request.native_publish_at;

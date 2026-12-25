@@ -9,11 +9,13 @@ use futures::StreamExt;
 use postit_agent_mock::{MockAgent, MockScript};
 use postit_config::PublishingSettings;
 use postit_core::{
-    AccountId, AccountRef, Agent, ByteStream, Clock, DeliveryId, DeliveryState, IdGenerator,
-    MediaAssetId, MediaItem, Notice, PlatformId, PostId, PostKind, PostVersion, PublishJobId,
-    PublishSnapshot, QuotaBucket, ReplyTo, SystemClock, SystemIdGenerator, UserId, Variant,
+    AccountId, AccountRef, Agent, ByteStream, Clock, DeliveryId, DeliveryState, FormatId,
+    FormatSpec, IdGenerator, MediaAssetId, MediaItem, MediaRules, Notice, PlatformId, PostId,
+    PostKind, PostVersion, PublishJobId, PublishSnapshot, QuotaBucket, ReplyTo, SystemClock,
+    SystemIdGenerator, TextMeasure, TextRules, UserId, Variant,
 };
 use postit_data::OwnerScope;
+use postit_data::accounts::AccountRepo;
 use postit_data::app_settings::AppSettingsRepo;
 use postit_data::audit::AuditContext;
 use postit_data::platforms::PlatformRepo;
@@ -716,4 +718,27 @@ pub async fn force(pool: &PgPool, id: DeliveryId, state: &str) {
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// One text format with `max` graphemes, as an account's own limits.
+pub fn text_format(max: u32) -> FormatSpec {
+    FormatSpec {
+        id: FormatId::Text,
+        text: TextRules {
+            measure: TextMeasure::Graphemes,
+            max,
+            required: true,
+            includes_link_and_tags: false,
+        },
+        media: MediaRules::none(),
+        selected_by: None,
+    }
+}
+
+/// Stores `formats` on `account` (or clears them when `None`).
+pub async fn save_formats(env: &Env, account: AccountId, formats: Option<&[FormatSpec]>) {
+    let mut conn = env.pool.acquire().await.unwrap();
+    AccountRepo::set_formats(&mut conn, &env.scope, account, formats)
+        .await
+        .unwrap();
 }

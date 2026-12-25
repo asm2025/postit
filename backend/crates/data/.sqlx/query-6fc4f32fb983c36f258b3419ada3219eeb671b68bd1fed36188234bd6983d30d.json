@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE connected_accounts\n             SET test_account = COALESCE($3, test_account),\n                 display_name = COALESCE($4, display_name),\n                 updated_at = now(), updated_by = $5\n             WHERE owner_id = $1 AND id = $2 AND status <> 'disconnected'\n             RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,\n                       scopes, status, test_account, last_checked_at, created_at, updated_at",
+  "query": "UPDATE connected_accounts\n             SET test_account = COALESCE($3, test_account),\n                 display_name = COALESCE($4, display_name),\n                 updated_at = now(), updated_by = $5\n             WHERE owner_id = $1 AND id = $2 AND status <> 'disconnected'\n             RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,\n                       scopes, formats, status, test_account, last_checked_at, created_at,\n                       updated_at",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "formats",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "connected_accounts",
+            "name": "formats"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "test_account",
         "type_info": "Bool",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "last_checked_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -153,6 +164,7 @@
       false,
       true,
       false,
+      true,
       false,
       false,
       true,
@@ -160,5 +172,5 @@
       false
     ]
   },
-  "hash": "ec1726e21b7a5cfc85532f43c8a29fe64308da8720edce6e24bfa233bfb3a782"
+  "hash": "6fc4f32fb983c36f258b3419ada3219eeb671b68bd1fed36188234bd6983d30d"
 }

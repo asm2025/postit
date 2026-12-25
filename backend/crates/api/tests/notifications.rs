@@ -482,6 +482,7 @@ async fn old_notifications_keep_their_labels(pool: PgPool) {
                 display_name: "Account a".to_owned(),
                 handle: None,
                 avatar_url: None,
+                formats: None,
             },
         ]));
     let app = TestApp::start_with_agents(

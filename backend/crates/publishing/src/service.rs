@@ -1275,7 +1275,11 @@ pub(crate) async fn validate_with_agent(
         schedule,
         now,
     });
-    match bound.client.validate(variant, assets).await {
+    match bound
+        .client
+        .validate(variant, assets, &descriptor.formats)
+        .await
+    {
         Ok(found) | Err(postit_core::AgentError::Validation(found)) => {
             merge_violations(&mut violations, found);
         }

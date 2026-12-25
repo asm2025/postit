@@ -83,6 +83,7 @@ pub(crate) fn account(name: &str) -> DiscoveredAccount {
         display_name: name.to_owned(),
         handle: Some(format!("@{name}")),
         avatar_url: None,
+        formats: None,
     }
 }
 

@@ -71,6 +71,7 @@ fn named_account_never_falls_back_to_another_chat() {
         display_name: "A chat".to_owned(),
         handle: handle.map(str::to_owned),
         avatar_url: None,
+        formats: None,
     };
     let accounts = [
         found("-1001", Some("@other")),
@@ -267,6 +268,7 @@ impl Live {
                     native_publish_at: None,
                     container_ref: None,
                     idempotency_key: DeliveryId::from_uuid(Uuid::now_v7()),
+                    formats: &[],
                 },
                 &NoCancel,
             )

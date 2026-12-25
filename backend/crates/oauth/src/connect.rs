@@ -542,23 +542,36 @@ impl AccountService {
                 scopes: input.scopes.clone(),
                 test_account: false,
             };
-            match AccountRepo::insert_or_reactivate(tx, scope, new).await {
-                Ok(AccountUpsert::Created(account)) => {
-                    connected.push((account, AccountChange::Created));
+            let upsert = match AccountRepo::insert_or_reactivate(tx, scope, new).await {
+                Ok(upsert) => upsert,
+                Err(DataError::AccountConnectedElsewhere) => {
+                    skipped_elsewhere += 1;
+                    continue;
                 }
-                Ok(AccountUpsert::Reactivated(account)) => {
-                    connected.push((account, AccountChange::Reactivated));
-                }
-                Ok(AccountUpsert::Moved {
-                    account,
-                    previous_grant,
-                }) => {
-                    previous_grants.push(previous_grant);
-                    connected.push((account, AccountChange::Moved));
-                }
-                Err(DataError::AccountConnectedElsewhere) => skipped_elsewhere += 1,
                 Err(error) => return Err(error.into()),
+            };
+            let change = match &upsert {
+                AccountUpsert::Created(_) => AccountChange::Created,
+                AccountUpsert::Reactivated(_) => AccountChange::Reactivated,
+                AccountUpsert::Moved { previous_grant, .. } => {
+                    previous_grants.push(*previous_grant);
+                    AccountChange::Moved
+                }
+            };
+            let mut account = upsert.into_account();
+            if self
+                .save_account_formats(
+                    tx,
+                    scope,
+                    account.id,
+                    input.platform,
+                    found.formats.as_deref(),
+                )
+                .await?
+            {
+                account.formats.clone_from(&found.formats);
             }
+            connected.push((account, change));
         }
 
         previous_grants.sort();
@@ -573,17 +586,8 @@ impl AccountService {
                 .await?;
         }
 
-        for (account, change) in &connected {
-            let event = AuditEvent::new(AuditEventKind::AccountConnected)
-                .actor(scope.actor)
-                .owner(scope.owner)
-                .context(audit)
-                .detail("account_id", account.id.to_string())
-                .and_then(|e| e.detail("platform", account.platform.as_str()))
-                .and_then(|e| e.detail("change", change.as_str()))
-                .map_err(|_| AccountError::Data(DataError::Conflict("audit detail".to_owned())))?;
-            AuditLog::record(tx, AuditEventId::from(self.deps.ids.generate()), event).await?;
-        }
+        self.record_connect_audits(tx, scope, &connected, audit)
+            .await?;
         Ok(Confirmed {
             connect: match input.kind {
                 GrantKind::Oauth => ConnectKind::OAuth,
@@ -597,6 +601,28 @@ impl AccountService {
 }
 
 impl AccountService {
+    /// Writes one `account_connected` audit event per account the connect touched.
+    async fn record_connect_audits(
+        &self,
+        tx: &mut PgConnection,
+        scope: &OwnerScope,
+        connected: &[(Account, AccountChange)],
+        audit: AuditContext,
+    ) -> Result<(), AccountError> {
+        for (account, change) in connected {
+            let event = AuditEvent::new(AuditEventKind::AccountConnected)
+                .actor(scope.actor)
+                .owner(scope.owner)
+                .context(audit)
+                .detail("account_id", account.id.to_string())
+                .and_then(|e| e.detail("platform", account.platform.as_str()))
+                .and_then(|e| e.detail("change", change.as_str()))
+                .map_err(|_| AccountError::Data(DataError::Conflict("audit detail".to_owned())))?;
+            AuditLog::record(tx, AuditEventId::from(self.deps.ids.generate()), event).await?;
+        }
+        Ok(())
+    }
+
     /// `account_tokens` has no grant link, so every connected account (created, reactivated,
     /// or moved) first loses the token it had, then gets the new grant's token, if any.
     async fn replace_account_tokens(

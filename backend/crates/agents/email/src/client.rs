@@ -29,10 +29,10 @@ use lettre::{Address, Message};
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
     DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult, DirectSender, Discovered,
-    DiscoveredAccount, DomainFinding, EmailBlock, EmailDocument, MediaAsset, MediaAssetId,
-    MediaError, OptionsSchema, PublishMode, PublishOutcome, PublishProgress, PublishReceipt,
-    PublishRequest, ReconcileOutcome, ReconcileRequest, SenderDomainCheck, TEST_SEND_ID, Variant,
-    Violation, ViolationCode, is_dkim_selector,
+    DiscoveredAccount, DomainFinding, EmailBlock, EmailDocument, FormatSpec, MediaAsset,
+    MediaAssetId, MediaError, OptionsSchema, PublishMode, PublishOutcome, PublishProgress,
+    PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, SenderDomainCheck,
+    TEST_SEND_ID, Variant, Violation, ViolationCode, is_dkim_selector,
 };
 use url::Url;
 use uuid::Uuid;
@@ -689,6 +689,7 @@ impl AgentClient for EmailClient {
             handle: None,
             avatar_url: None,
             status: AccountStatus::Active,
+            formats: None,
         })
     }
 
@@ -704,6 +705,7 @@ impl AgentClient for EmailClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        _formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
         let mut out = self.violations(variant);
         let Some(doc) = &variant.email else {
@@ -771,6 +773,7 @@ pub(crate) fn discovered(account: &Account) -> Discovered {
             remote_id: address,
             handle: None,
             avatar_url: None,
+            formats: None,
         }],
     }
 }

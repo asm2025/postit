@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO connected_accounts\n                     (id, owner_id, grant_id, platform_id, remote_account_id, display_name,\n                      avatar_url, scopes, test_account, created_by, updated_by)\n                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)\n                 RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,\n                           scopes, status, test_account, last_checked_at, created_at, updated_at",
+  "query": "UPDATE connected_accounts\n                 SET grant_id = $3, avatar_url = $4, scopes = $5,\n                     status = 'active', updated_at = now(), updated_by = $6\n                 WHERE owner_id = $1 AND id = $2\n                 RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,\n                           scopes, formats, status, test_account, last_checked_at, created_at,\n                           updated_at",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "formats",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "connected_accounts",
+            "name": "formats"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "test_account",
         "type_info": "Bool",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "last_checked_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -142,11 +153,7 @@
         "Uuid",
         "Uuid",
         "Text",
-        "Text",
-        "Text",
-        "Text",
         "TextArray",
-        "Bool",
         "Uuid"
       ]
     },
@@ -158,6 +165,7 @@
       false,
       true,
       false,
+      true,
       false,
       false,
       true,
@@ -165,5 +173,5 @@
       false
     ]
   },
-  "hash": "4f9add9d1b7e035d06d0cac8fb9e96dc9705adcab61db58d493d50381aca9fab"
+  "hash": "e4bc56ea9dc3cf6317f6e9b30a8c3e24367693530512baf43542d330f365ec05"
 }

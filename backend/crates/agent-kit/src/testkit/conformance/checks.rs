@@ -9,9 +9,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use postit_core::{
     AgentClient, AgentError, AgentKind, AgentRegistry, ConnectMethod, DeliveryId, FieldKind,
-    MediaAsset, Message, OptionsSchema, PostKind, PublishMode, PublishOutcome, PublishProgress,
-    PublishRequest, ReconcileOutcome, ReconcileRequest, ReplyTo, RetryClass, Variant,
-    exposed_capabilities,
+    FormatSpec, MediaAsset, Message, OptionsSchema, PostKind, PublishMode, PublishOutcome,
+    PublishProgress, PublishRequest, ReconcileOutcome, ReconcileRequest, ReplyTo, RetryClass,
+    Variant, exposed_capabilities,
 };
 use postit_http::testkit::leak::{LogCapture, find_leak};
 use uuid::Uuid;
@@ -154,6 +154,7 @@ fn own_assets(variant: &Variant, assets: &[MediaAsset]) -> Vec<MediaAsset> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)] // one helper for every publish the checks send
 async fn publish(
     client: &dyn AgentClient,
     seen: &Renderings,
@@ -161,6 +162,7 @@ async fn publish(
     (variant, assets): (&Variant, &[MediaAsset]),
     mode: PublishMode,
     key: DeliveryId,
+    formats: &[FormatSpec],
     progress: &Progress,
 ) -> Result<PublishOutcome, AgentError> {
     let assets = own_assets(variant, assets);
@@ -171,6 +173,7 @@ async fn publish(
         native_publish_at: None,
         container_ref: None,
         idempotency_key: key,
+        formats,
     };
     let result = client.publish(request, progress).await;
     seen.result(label, &result);
@@ -185,6 +188,7 @@ async fn live(
     variant: &Variant,
     assets: &[MediaAsset],
     key: DeliveryId,
+    formats: &[FormatSpec],
 ) -> Result<PublishOutcome, AgentError> {
     let progress = Progress::new(false);
     publish(
@@ -194,6 +198,7 @@ async fn live(
         (variant, assets),
         PublishMode::Live,
         key,
+        formats,
         &progress,
     )
     .await
@@ -384,6 +389,7 @@ pub(super) async fn dry_run(fx: &ConformanceFixture, seen: &Renderings) -> Verdi
             (sample, &fx.assets),
             PublishMode::DryRun,
             fresh_key(),
+            &fx.agent.descriptor().formats,
             &progress,
         )
         .await;
@@ -418,6 +424,7 @@ pub(super) async fn dry_run(fx: &ConformanceFixture, seen: &Renderings) -> Verdi
                 native_publish_at: None,
                 container_ref: None,
                 idempotency_key: fresh_key(),
+                formats: &fx.agent.descriptor().formats,
             };
             let result = commenter.comment(request, &progress).await;
             seen.result("dry-run comment", &result);
@@ -469,7 +476,11 @@ pub(super) async fn validate(fx: &ConformanceFixture, seen: &Renderings) -> Verd
     };
     for (i, sample) in fx.samples.iter().enumerate() {
         let result = client
-            .validate(sample, &own_assets(sample, &fx.assets))
+            .validate(
+                sample,
+                &own_assets(sample, &fx.assets),
+                &fx.agent.descriptor().formats,
+            )
             .await;
         seen.result("validate", &result);
         match result {
@@ -529,6 +540,7 @@ pub(super) async fn live_publish(fx: &ConformanceFixture, seen: &Renderings) -> 
         sample,
         &fx.assets,
         fresh_key(),
+        &fx.agent.descriptor().formats,
     )
     .await;
     if !matches!(result, Err(AgentError::Unsupported { .. })) {
@@ -587,6 +599,7 @@ pub(super) async fn error_mapping(fx: &ConformanceFixture, seen: &Renderings) ->
             (sample, &fx.assets),
             PublishMode::Live,
             fresh_key(),
+            &fx.agent.descriptor().formats,
             &Progress::new(false),
         )
         .await;
@@ -648,7 +661,16 @@ pub(super) async fn idempotency(fx: &ConformanceFixture, seen: &Renderings) -> V
     // again with the same key returns it instead of posting twice.
     let landed = fresh_key();
     fx.faults.arm(Fault::AcceptedThenLost).await;
-    let _ = live(client, seen, "lost publish", sample, &fx.assets, landed).await;
+    let _ = live(
+        client,
+        seen,
+        "lost publish",
+        sample,
+        &fx.assets,
+        landed,
+        &fx.agent.descriptor().formats,
+    )
+    .await;
     fx.faults.clear().await;
     match reconcile(fx, client, seen, "reconcile after accept", sample, landed).await {
         Ok(ReconcileOutcome::Found(found)) if fx.deduplicates => {
@@ -670,7 +692,16 @@ pub(super) async fn idempotency(fx: &ConformanceFixture, seen: &Renderings) -> V
     // The platform never acted: reconcile must not claim the post exists.
     let lost = fresh_key();
     fx.faults.arm(Fault::LostBeforeAccept).await;
-    let _ = live(client, seen, "unaccepted publish", sample, &fx.assets, lost).await;
+    let _ = live(
+        client,
+        seen,
+        "unaccepted publish",
+        sample,
+        &fx.assets,
+        lost,
+        &fx.agent.descriptor().formats,
+    )
+    .await;
     fx.faults.clear().await;
     match reconcile(fx, client, seen, "reconcile after loss", sample, lost).await {
         Ok(ReconcileOutcome::Absent | ReconcileOutcome::Unresolvable)
@@ -685,7 +716,16 @@ pub(super) async fn idempotency(fx: &ConformanceFixture, seen: &Renderings) -> V
     // the zero-count assertions elsewhere (dry run, cancellation) are not vacuous.
     let key = fresh_key();
     let (remote_before, mutating_before) = (fx.faults.remote_calls(), fx.faults.mutating_calls());
-    let first = live(client, seen, "first publish", sample, &fx.assets, key).await;
+    let first = live(
+        client,
+        seen,
+        "first publish",
+        sample,
+        &fx.assets,
+        key,
+        &fx.agent.descriptor().formats,
+    )
+    .await;
     if fx.faults.remote_calls() <= remote_before || fx.faults.mutating_calls() <= mutating_before {
         problems.fail(
             "the fixture's Faults counters do not move: a clean live publish must raise both remote_calls and mutating_calls",
@@ -746,7 +786,16 @@ impl Repeat<'_> {
     ) {
         let what = self.what;
         let before = fx.faults.mutating_calls();
-        let again = live(client, seen, self.label, sample, &fx.assets, self.key).await;
+        let again = live(
+            client,
+            seen,
+            self.label,
+            sample,
+            &fx.assets,
+            self.key,
+            &fx.agent.descriptor().formats,
+        )
+        .await;
         let mutated = fx.faults.mutating_calls() > before;
         match &again {
             Err(err) if err.retry_class() == RetryClass::Ambiguous => {}
@@ -796,6 +845,7 @@ pub(super) async fn cancellation(fx: &ConformanceFixture, seen: &Renderings) -> 
             (sample, &fx.assets),
             PublishMode::Live,
             fresh_key(),
+            &fx.agent.descriptor().formats,
             &Progress::new(true),
         )
         .await;

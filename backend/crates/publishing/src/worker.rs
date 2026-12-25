@@ -613,6 +613,7 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
             native_publish_at,
             container_ref: claimed.container_ref.as_deref(),
             idempotency_key: claimed.id,
+            formats: &bound.descriptor.formats,
         };
         match claimed.operation {
             Operation::Comment => match bound.client.commenter() {

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, grant_id, platform_id, remote_account_id, display_name, avatar_url,\n                    scopes, status, test_account, last_checked_at, created_at, updated_at\n             FROM connected_accounts\n             WHERE owner_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2))\n               AND ($3::text IS NULL OR platform_id = $3)\n               AND ($4 OR status <> 'disconnected')\n             ORDER BY created_at DESC, id DESC\n             LIMIT $5 OFFSET $6",
+  "query": "INSERT INTO connected_accounts\n                     (id, owner_id, grant_id, platform_id, remote_account_id, display_name,\n                      avatar_url, scopes, test_account, created_by, updated_by)\n                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)\n                 RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,\n                           scopes, formats, status, test_account, last_checked_at, created_at,\n                           updated_at",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "formats",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "connected_accounts",
+            "name": "formats"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "test_account",
         "type_info": "Bool",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "last_checked_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -139,11 +150,15 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "UuidArray",
+        "Uuid",
+        "Uuid",
         "Text",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
         "Bool",
-        "Int8",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -154,6 +169,7 @@
       false,
       true,
       false,
+      true,
       false,
       false,
       true,
@@ -161,5 +177,5 @@
       false
     ]
   },
-  "hash": "1bba1cd9cbcbc25416cd0730ac7adc509a485b5ee86162b711b41194ed0d296c"
+  "hash": "0bc308dbdc40dede61bb76fdff9504c17d7a92f1aa912e330580e8600df48277"
 }

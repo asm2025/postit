@@ -238,6 +238,7 @@ CREATE TABLE connected_accounts (
     display_name TEXT NOT NULL,
     avatar_url TEXT,
     scopes TEXT[] NOT NULL DEFAULT '{}',
+    formats JSONB,
     status TEXT NOT NULL DEFAULT 'active'
         CHECK (status IN ('active', 'needs_reconnect', 'revoked', 'disconnected')),
     test_account BOOLEAN NOT NULL DEFAULT FALSE,

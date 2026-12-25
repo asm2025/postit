@@ -160,6 +160,7 @@ impl Live {
                     native_publish_at: None,
                     container_ref: None,
                     idempotency_key: DeliveryId::from_uuid(Uuid::now_v7()),
+                    formats: &[],
                 },
                 &NoCancel,
             )

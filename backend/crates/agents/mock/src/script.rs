@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use postit_core::{CredentialFields, DiscoveredAccount, MediaAsset, MediaAssetId};
+use postit_core::{CredentialFields, DiscoveredAccount, FormatSpec, MediaAsset, MediaAssetId};
 
 use crate::platform::{MockComment, MockPlatform, MockPost, MockSend};
 
@@ -92,6 +92,17 @@ pub struct DiscoveryScript {
     pub fail: bool,
 }
 
+/// What [`MockScript::set_formats`] asked discovery and `account_info` to report.
+#[derive(Clone, Default)]
+enum FormatsOverride {
+    /// Leave the accounts as built; `account_info` reports none.
+    #[default]
+    Unset,
+    /// Report these limits: `Some` replaces the accounts', `None` reports none (clearing a
+    /// stored list).
+    Set(Option<Vec<FormatSpec>>),
+}
+
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // independent scripted behaviors for tests
 struct Overrides {
@@ -100,6 +111,7 @@ struct Overrides {
     discovery: DiscoveryScript,
     verify: Option<VerifyScript>,
     account_info: Option<InfoScript>,
+    formats: FormatsOverride,
     forced: Option<Forced>,
     fail_revoke: bool,
     publish_steps: usize,
@@ -127,6 +139,8 @@ pub(crate) struct Shared {
     container_refs: Mutex<Vec<Option<String>>>,
     batch_assets: Mutex<Vec<Vec<MediaAssetId>>>,
     publish_assets: Mutex<Vec<Vec<MediaAsset>>>,
+    validate_formats: Mutex<Vec<Vec<FormatSpec>>>,
+    publish_formats: Mutex<Vec<Vec<FormatSpec>>>,
 }
 
 /// Holds live publishes just before they land (or native deletes before they remove the
@@ -228,6 +242,12 @@ impl MockScript {
     /// Makes `account_info` follow `script` instead of the token keywords.
     pub fn set_account_info(&self, script: InfoScript) {
         self.overrides().account_info = Some(script);
+    }
+
+    /// Makes discovery and `account_info` report `formats` as the account's own limits;
+    /// `None` reports none (clearing a stored list).
+    pub fn set_formats(&self, formats: Option<Vec<FormatSpec>>) {
+        self.overrides().formats = FormatsOverride::Set(formats);
     }
 
     /// Makes `after_exchange` follow `script` instead of the default.
@@ -453,6 +473,61 @@ impl MockScript {
 
     pub(crate) fn account_info(&self) -> Option<InfoScript> {
         self.overrides().account_info
+    }
+
+    /// The formats `account_info` reports: the scripted ones when [`Self::set_formats`] was
+    /// called, else none.
+    pub(crate) fn account_formats(&self) -> Option<Vec<FormatSpec>> {
+        match &self.overrides().formats {
+            FormatsOverride::Set(formats) => formats.clone(),
+            FormatsOverride::Unset => None,
+        }
+    }
+
+    /// Replaces `formats` on every account of `discovered` when [`Self::set_formats`] was
+    /// called.
+    pub(crate) fn apply_formats(&self, discovered: &mut [DiscoveredAccount]) {
+        if let FormatsOverride::Set(formats) = &self.overrides().formats {
+            for account in discovered {
+                account.formats.clone_from(formats);
+            }
+        }
+    }
+
+    /// The formats each `validate` call was given, in order.
+    #[must_use]
+    pub fn seen_validate_formats(&self) -> Vec<Vec<FormatSpec>> {
+        self.0
+            .validate_formats
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The formats each `publish` call was given, in order.
+    #[must_use]
+    pub fn seen_publish_formats(&self) -> Vec<Vec<FormatSpec>> {
+        self.0
+            .publish_formats
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn record_validate_formats(&self, formats: &[FormatSpec]) {
+        self.0
+            .validate_formats
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(formats.to_vec());
+    }
+
+    pub(crate) fn record_publish_formats(&self, formats: &[FormatSpec]) {
+        self.0
+            .publish_formats
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(formats.to_vec());
     }
 
     pub(crate) fn forced(&self) -> Option<Forced> {

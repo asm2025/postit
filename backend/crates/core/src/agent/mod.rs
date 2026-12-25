@@ -154,6 +154,7 @@ pub(crate) mod test_support {
             &self,
             _variant: &Variant,
             _media: &[MediaAsset],
+            _formats: &[FormatSpec],
         ) -> Result<Vec<Violation>, AgentError> {
             Ok(Vec::new())
         }
@@ -377,6 +378,7 @@ mod tests {
                     native_publish_at: None,
                     container_ref: None,
                     idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
+                    formats: &[],
                 },
                 &NoProgress,
             )

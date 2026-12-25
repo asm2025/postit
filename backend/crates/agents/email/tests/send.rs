@@ -1000,7 +1000,7 @@ async fn tls_none_refused_without_allow_private() {
 
 async fn violations(fields: CredentialFields, doc: EmailDocument) -> Vec<postit_core::Violation> {
     let client = client_for(&agent(), fields);
-    client.validate(&variant(doc), &[]).await.unwrap()
+    client.validate(&variant(doc), &[], &[]).await.unwrap()
 }
 
 #[tokio::test]

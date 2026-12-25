@@ -29,6 +29,7 @@ fn request(variant: &Variant, key: DeliveryId) -> PublishRequest<'_> {
         native_publish_at: None,
         container_ref: None,
         idempotency_key: key,
+        formats: &[],
     }
 }
 
@@ -801,12 +802,12 @@ async fn direct_outcomes_by_address() {
         .unwrap_err();
     assert_eq!(rule_key(&err), "mock_direct.email_subject_missing");
     assert_eq!(
-        mock.validate(&blank, &[]).await.unwrap().len(),
+        mock.validate(&blank, &[], &[]).await.unwrap().len(),
         1,
         "validate reports the missing subject"
     );
     assert_eq!(
-        mock.validate(&email(), &[]).await.unwrap(),
+        mock.validate(&email(), &[], &[]).await.unwrap(),
         [] as [postit_core::Violation; 0]
     );
 }

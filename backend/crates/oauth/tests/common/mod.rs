@@ -3,8 +3,9 @@
 use chrono::{DateTime, Duration, Utc};
 use postit_agent_mock::{MockAgent, MockScript};
 use postit_core::{
-    AccountId, AccountRef, Agent, DeliveryId, DiscoveredAccount, GrantId, PlatformId, PostId,
-    PostKind, PostVersion, PublishJobId, PublishSnapshot, UserId, Variant,
+    AccountId, AccountRef, Agent, DeliveryId, DiscoveredAccount, FormatId, FormatSpec, GrantId,
+    MediaRules, PlatformId, PostId, PostKind, PostVersion, PublishJobId, PublishSnapshot,
+    TextMeasure, TextRules, UserId, Variant,
 };
 use postit_data::OwnerScope;
 use postit_data::accounts::{GrantKind, GrantRepo, NewGrant};
@@ -112,7 +113,28 @@ pub fn found(id: &str) -> DiscoveredAccount {
         display_name: format!("Account {id}"),
         handle: None,
         avatar_url: None,
+        formats: None,
     }
+}
+
+/// One text format with `max` graphemes, as an account's own limits.
+pub fn text_format(max: u32) -> FormatSpec {
+    FormatSpec {
+        id: FormatId::Text,
+        text: TextRules {
+            measure: TextMeasure::Graphemes,
+            max,
+            required: true,
+            includes_link_and_tags: false,
+        },
+        media: MediaRules::none(),
+        selected_by: None,
+    }
+}
+
+/// A formats list a descriptor must refuse: two formats with the same ID.
+pub fn broken_formats() -> Vec<FormatSpec> {
+    vec![text_format(1_000), text_format(500)]
 }
 
 /// The values a user pastes for the mock agent's credentials form.

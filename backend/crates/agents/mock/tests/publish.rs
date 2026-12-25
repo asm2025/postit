@@ -23,6 +23,7 @@ fn request(variant: &Variant, key: DeliveryId) -> PublishRequest<'_> {
         native_publish_at: None,
         container_ref: None,
         idempotency_key: key,
+        formats: &[],
     }
 }
 
@@ -309,7 +310,7 @@ async fn invalid_options_are_refused_by_validate_and_publish() {
     ] {
         let mut bad = variant(None);
         bad.options.insert(name.to_owned(), value.clone());
-        let violations = mock.validate(&bad, &[]).await.unwrap();
+        let violations = mock.validate(&bad, &[], &[]).await.unwrap();
         assert_eq!(violations.len(), 1, "{name}={value}");
         assert_eq!(
             violations[0].params["message"]["key"], want,
