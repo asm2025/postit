@@ -49,8 +49,17 @@ pub(crate) enum Call {
     Send,
 }
 
+/// A message Discord returned for a post.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct Message {
+    /// The message's snowflake ID.
+    pub(crate) id: String,
+    /// The channel it landed in.
+    #[serde(default)]
+    pub(crate) channel_id: String,
+}
+
 /// A request body.
-#[allow(dead_code)] // the send path uses this from Task 8 on
 pub(crate) enum Body {
     /// A JSON object.
     Json(Value),
@@ -275,6 +284,24 @@ impl<'a> Api<'a> {
     /// Reads the webhook and what it posts to. Nothing is posted.
     pub(crate) async fn get_webhook(&self) -> Result<WebhookInfo, AgentError> {
         self.request(Method::GET, Call::Read, None).await
+    }
+
+    /// Posts `payload` to the webhook, with `files` streamed in order when there are any.
+    pub(crate) async fn execute(
+        &self,
+        payload: Value,
+        files: Vec<reqwest::multipart::Part>,
+    ) -> Result<Message, AgentError> {
+        let body = if files.is_empty() {
+            Body::Json(payload)
+        } else {
+            let mut form = Form::new().text("payload_json", payload.to_string());
+            for (i, part) in files.into_iter().enumerate() {
+                form = form.part(format!("files[{i}]"), part);
+            }
+            Body::Form(form, self.config.upload_timeout)
+        };
+        self.request(Method::POST, Call::Send, Some(body)).await
     }
 }
 

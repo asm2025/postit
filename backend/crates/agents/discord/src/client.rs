@@ -3,16 +3,18 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use postit_agent_kit::standard;
+use postit_agent_kit::{files, standard};
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
-    Credentials, Discovered, DiscoveredAccount, MediaAsset, OptionsSchema, PublishOutcome,
-    PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, Variant,
-    Violation,
+    Credentials, Discovered, DiscoveredAccount, MediaAsset, OptionsSchema, PublishMode,
+    PublishOutcome, PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome,
+    ReconcileRequest, Variant, Violation,
 };
+use url::Url;
 
 use crate::Shared;
 use crate::api::{Api, WebhookInfo};
+use crate::compose;
 use crate::credentials::{self, Webhook};
 
 /// A Discord client bound to one grant.
@@ -111,18 +113,59 @@ impl AgentClient for DiscordClient {
 
     async fn validate(
         &self,
-        _variant: &Variant,
-        _media: &[MediaAsset],
+        variant: &Variant,
+        media: &[MediaAsset],
     ) -> Result<Vec<Violation>, AgentError> {
-        Ok(Vec::new())
+        Ok(compose::violations(variant, media))
     }
 
     async fn publish(
         &self,
-        _request: PublishRequest<'_>,
-        _progress: &dyn PublishProgress,
+        request: PublishRequest<'_>,
+        progress: &dyn PublishProgress,
     ) -> Result<PublishOutcome, AgentError> {
-        Err(unsupported())
+        let variant = request.variant;
+        let assets = files::resolve(variant, request.assets)?;
+        if request.mode == PublishMode::DryRun {
+            return Ok(PublishOutcome::Simulated {
+                planned: compose::plan(variant, &assets),
+            });
+        }
+        if progress.cancel_requested() {
+            return Err(AgentError::Canceled);
+        }
+        let webhook = self.parsed().await?;
+        let http = standard(&self.ctx.http)?;
+        let api = self.api(http, &webhook);
+        let info = api.get_webhook().await?;
+        if info.channel_id != variant.target.remote_id {
+            return Err(AgentError::AccountUnreachable {
+                message: "the webhook posts to another channel".to_owned(),
+            });
+        }
+        if progress.cancel_requested() {
+            return Err(AgentError::Canceled);
+        }
+        let payload = compose::payload(variant, &assets);
+        let mut parts = Vec::with_capacity(assets.len());
+        for (i, asset) in assets.iter().enumerate() {
+            parts.push(files::part(self.ctx.media_store.as_ref(), asset, i).await?);
+        }
+        let sent = api.execute(payload, parts).await?;
+        let remote_url = info.guild_id.as_ref().and_then(|guild| {
+            Url::parse(&format!(
+                "https://discord.com/channels/{guild}/{}/{id}",
+                info.channel_id,
+                id = sent.id
+            ))
+            .ok()
+        });
+        Ok(PublishOutcome::Published(PublishReceipt {
+            remote_id: Some(sent.id),
+            remote_url,
+            container_ref: None,
+            remote_publish_at: None,
+        }))
     }
 
     async fn status(
