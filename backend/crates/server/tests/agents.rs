@@ -78,6 +78,15 @@ fn production() -> Settings {
 }
 
 #[test]
+fn slack_is_registered() {
+    let registry = agent_registry(&development()).unwrap();
+    let slack = registry
+        .get(&PlatformId::new("slack").unwrap())
+        .expect("the Slack agent is registered");
+    assert_eq!(slack.descriptor().kind, AgentKind::Broadcast);
+}
+
+#[test]
 fn discord_is_registered() {
     let registry = agent_registry(&development()).unwrap();
     let discord = registry

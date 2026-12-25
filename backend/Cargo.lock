@@ -3603,6 +3603,7 @@ dependencies = [
  "postit-agent-email",
  "postit-agent-kit",
  "postit-agent-mock",
+ "postit-agent-slack",
  "postit-agent-telegram",
  "postit-api",
  "postit-config",

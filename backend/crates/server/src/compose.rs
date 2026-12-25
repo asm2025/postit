@@ -40,7 +40,8 @@ pub fn agent_registry(
             feature = "mock-agent",
             feature = "email",
             feature = "telegram",
-            feature = "discord"
+            feature = "discord",
+            feature = "slack"
         )),
         allow(unused_mut)
     )]
@@ -65,6 +66,10 @@ pub fn agent_registry(
     #[cfg(feature = "discord")]
     registry.register(Arc::new(postit_agent_discord::DiscordAgent::new(
         postit_agent_discord::DiscordConfig::new(settings.server.public_url.clone()),
+    )))?;
+    #[cfg(feature = "slack")]
+    registry.register(Arc::new(postit_agent_slack::SlackAgent::new(
+        postit_agent_slack::SlackConfig::default(),
     )))?;
     Ok(registry)
 }

@@ -807,6 +807,15 @@ impl PublishingService {
                 schedule,
                 now,
             }));
+            match bound.client.validate(&checked, &assets).await {
+                Ok(found) | Err(postit_core::AgentError::Validation(found)) => {
+                    violations.extend(found);
+                }
+                Err(error) => tracing::warn!(
+                    class = ?error.retry_class(),
+                    "the agent's validation could not run; creating without it"
+                ),
+            }
             let media: Vec<&MediaAsset> = checked
                 .media_ids()
                 .iter()
