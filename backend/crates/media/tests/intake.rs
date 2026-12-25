@@ -1082,7 +1082,7 @@ impl postit_core::MediaProbe for FailOnceProbe {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
-async fn completion_can_be_asked_again_after_probe_io_failure(pool: PgPool) {
+async fn completion_can_be_asked_again(pool: PgPool) {
     let env = env_with_probe(
         pool.clone(),
         FailOnceProbe {
@@ -1179,6 +1179,19 @@ async fn completion_can_be_asked_again_after_set_ready_failure(pool: PgPool) {
     assert_eq!(row.status, MediaStatus::Uploading);
     assert_eq!(row.storage_key, session.storage_key);
     assert_eq!(std::fs::read(&uploaded).unwrap(), original);
+    let leftover = files_under(env.dir.path());
+    assert!(leftover.contains(&uploaded), "{leftover:?}");
+    let cleaned: Vec<&std::path::PathBuf> = leftover
+        .iter()
+        .filter(|path| *path != &uploaded && !path.to_string_lossy().ends_with(".thumb.jpg"))
+        .collect();
+    assert_eq!(cleaned.len(), 1, "{leftover:?}");
+    let thumb = std::path::PathBuf::from(format!("{}.thumb.jpg", cleaned[0].to_string_lossy()));
+    assert!(
+        thumb.exists(),
+        "cleaned thumbnail stays for media_gc: {leftover:?}"
+    );
+    assert_eq!(leftover.len(), 3, "{leftover:?}");
 
     sqlx::query("DROP TRIGGER fail_media_ready ON media_assets")
         .execute(&pool)
@@ -1191,7 +1204,7 @@ async fn completion_can_be_asked_again_after_set_ready_failure(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
-async fn video_without_ffmpeg_is_unavailable_and_images_still_upload(pool: PgPool) {
+async fn without_ffmpeg_images_still_upload(pool: PgPool) {
     let env = env_with(pool, |s| {
         s.ffmpeg_path = "no-such-ffmpeg-for-tests".into();
     })

@@ -72,13 +72,12 @@ pub async fn clean_video(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    let status = match command.status().await {
-        Ok(status) => status,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Err(CleanError::ToolMissing);
-        }
-        Err(err) => return Err(CleanError::Io(err)),
-    };
+    // The configured tool could not be started at all: missing, not executable, or not a
+    // program. The server cannot clean videos with it.
+    let status = command
+        .status()
+        .await
+        .map_err(|_| CleanError::ToolMissing)?;
     let written = status.success()
         && tokio::fs::metadata(output)
             .await

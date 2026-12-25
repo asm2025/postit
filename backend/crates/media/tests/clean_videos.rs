@@ -277,6 +277,47 @@ async fn silent_video_is_accepted() {
 }
 
 #[tokio::test]
+async fn non_executable_ffmpeg_is_tool_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture("landscape.mp4");
+    let path = dir.path().join("not-executable-ffmpeg");
+    std::fs::write(&path, b"not an executable").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let output = dir.path().join("out.mp4");
+    let err = clean_video(&path, "video/mp4", &input, &output)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CleanError::ToolMissing), "{err:?}");
+    assert!(!output.exists());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let bad = dir.path().join("bad-ffmpeg");
+        std::fs::write(&bad, b"not a program").unwrap();
+        std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let err = clean_video(&bad, "video/mp4", &input, &output)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CleanError::ToolMissing), "{err:?}");
+    }
+    #[cfg(windows)]
+    {
+        let bad = dir.path().join("bad-ffmpeg.exe");
+        std::fs::write(&bad, b"not a program").unwrap();
+        let err = clean_video(&bad, "video/mp4", &input, &output)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CleanError::ToolMissing), "{err:?}");
+        assert!(!output.exists());
+    }
+}
+
+#[tokio::test]
 async fn missing_ffmpeg_is_its_own_error() {
     let dir = tempfile::tempdir().unwrap();
     let input = fixture("landscape.mp4");

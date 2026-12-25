@@ -187,7 +187,9 @@ impl MediaService {
     ///
     /// [`MediaServiceError::Invalid`] for a bad name or size, or a body that does not match
     /// `declared`; [`MediaServiceError::UnsupportedMediaType`] for a file that is not an
-    /// accepted image or video; [`MediaServiceError::PayloadTooLarge`] and
+    /// accepted image or video; [`MediaServiceError::NotCleanable`] when its hidden data cannot
+    /// be removed; [`MediaServiceError::VideoUploadsUnavailable`] for a video when the server
+    /// has no `ffmpeg`; [`MediaServiceError::PayloadTooLarge`] and
     /// [`MediaServiceError::StorageQuotaExceeded`] before any byte is stored.
     pub async fn upload(
         &self,
@@ -427,16 +429,18 @@ impl MediaService {
         Ok((offset, declared))
     }
 
-    /// Closes an upload whose last byte arrived: hashes, sniffs, probes, makes the thumbnail,
-    /// and marks the asset ready. A refusal of the file marks it failed and removes its files;
-    /// any other failure returns it to an open upload, so completing can be asked for again.
-    /// The work runs to its end even if this future is dropped.
+    /// Closes an upload whose last byte arrived: hashes, sniffs, cleans, probes, makes the
+    /// thumbnail, and marks the asset ready. A refusal of the file marks it failed and removes
+    /// its files; any other failure returns it to an open upload, so completing can be asked
+    /// for again. The work runs to its end even if this future is dropped.
     ///
     /// # Errors
     ///
     /// [`MediaServiceError::UploadOffsetMismatch`] before the last byte,
     /// [`MediaServiceError::UnsupportedMediaType`] for bytes that are not the claimed kind of
-    /// accepted media, and [`MediaServiceError::NotFound`] for a missing or expired session.
+    /// accepted media, [`MediaServiceError::NotCleanable`] when their hidden data cannot be
+    /// removed, [`MediaServiceError::VideoUploadsUnavailable`] for a video when the server has
+    /// no `ffmpeg`, and [`MediaServiceError::NotFound`] for a missing or expired session.
     pub async fn complete(
         &self,
         scope: &OwnerScope,
@@ -687,7 +691,7 @@ enum Failure {
 }
 
 fn cleaning_timed_out(media: MediaAssetId) -> Failure {
-    tracing::warn!(media = %media, "cleaning the upload took too long");
+    tracing::warn!(media = %media, "finishing the upload took too long");
     Failure::BeforeSetReady(MediaServiceError::UnsupportedMediaType)
 }
 

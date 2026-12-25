@@ -288,6 +288,19 @@ mod tests {
     }
 
     #[test]
+    fn in_same_folder_keeps_folder_and_swaps_id() {
+        let k = key();
+        let folder = k.as_str().rsplit_once('/').unwrap().0.to_owned();
+        let id = MediaAssetId::from_uuid(Uuid::now_v7());
+        let replaced = k.in_same_folder(id);
+        assert_eq!(
+            replaced.as_str(),
+            format!("{folder}/{}", id.as_uuid().hyphenated())
+        );
+        assert_eq!(k.thumbnail().in_same_folder(id), replaced);
+    }
+
+    #[test]
     fn resolve_stays_under_root() {
         let dir = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(dir.path()).unwrap();
