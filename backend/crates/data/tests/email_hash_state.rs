@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use postit_data::DataError;
 use postit_data::email_hash::check_startup;
 use sqlx::PgPool;

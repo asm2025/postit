@@ -149,7 +149,7 @@ async fn images_are_signed_for_a_year() {
         PublishOutcome::Published(_) => {}
         other => panic!("{other:?}"),
     }
-    let year = Duration::from_secs(365 * 24 * 60 * 60);
+    let year = Duration::from_hours(365 * 24);
     assert_eq!(
         fx.ctx.media_host.issued(),
         vec![(first.id, year), (second.id, year)]

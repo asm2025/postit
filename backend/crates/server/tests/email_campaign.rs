@@ -232,7 +232,7 @@ async fn import_keeps_an_unsubscribe_after_a_new_signing_key(pool: PgPool) {
             last_name: None,
             tags: None,
             locale: None,
-            fields: Default::default(),
+            fields: std::collections::BTreeMap::new(),
         },
     };
     let started = contacts

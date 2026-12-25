@@ -309,7 +309,7 @@ impl AgentClient for LeakyClient {
                     message: format!("failed with token {}", common::TOKEN),
                 },
                 AgentError::Authentication { .. } => AgentError::Authentication {
-                    message: format!("{} was refused", WEBHOOK_URL),
+                    message: format!("{WEBHOOK_URL} was refused"),
                 },
                 other => other,
             })

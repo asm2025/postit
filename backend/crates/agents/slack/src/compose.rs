@@ -236,7 +236,13 @@ pub(crate) fn plan(variant: &Variant, images: usize) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::needless_pass_by_value,
+    clippy::assert_is_empty,
+    clippy::cloned_ref_to_slice_refs
+)]
 mod tests {
     use postit_agent_kit::testkit::MemoryMediaHost;
     use postit_core::{
@@ -406,11 +412,10 @@ mod tests {
     }
 
     fn block_text<'a>(payload: &'a Value, ty: &str) -> Vec<&'a Value> {
-        payload
-            .get("blocks")
-            .and_then(Value::as_array)
-            .map(|blocks| blocks.iter().filter(|b| b["type"] == ty).collect())
-            .unwrap_or_default()
+        let Some(blocks) = payload.get("blocks").and_then(Value::as_array) else {
+            return Vec::new();
+        };
+        blocks.iter().filter(|b| b["type"] == ty).collect()
     }
 
     #[test]
@@ -479,10 +484,8 @@ mod tests {
         ];
         for (v, assets) in cases {
             assert!(violations(&v, &assets, &host).is_empty());
-            let p = payload(
-                &v,
-                &urls(v.media.len().max(if v.media.is_empty() { 0 } else { 1 })),
-            );
+            let count = if v.media.is_empty() { 0 } else { v.media.len() };
+            let p = payload(&v, &urls(count));
             let text = p["text"].as_str().unwrap();
             assert!(!text.contains("<!"), "{text}");
             for section in block_text(&p, "section") {

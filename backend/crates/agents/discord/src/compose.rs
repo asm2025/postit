@@ -129,7 +129,13 @@ pub(crate) fn plan(variant: &Variant, assets: &[MediaAsset]) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::needless_pass_by_value,
+    clippy::assert_is_empty,
+    clippy::cloned_ref_to_slice_refs
+)]
 mod tests {
     use postit_core::{
         AccountId, AccountRef, AgentDescriptor, MediaAssetId, MediaAssetState, MediaItem,

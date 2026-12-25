@@ -84,7 +84,7 @@ fn extension(mime: &str) -> &'static str {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use async_trait::async_trait;
     use postit_core::{

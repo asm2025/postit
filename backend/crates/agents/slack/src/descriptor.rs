@@ -180,7 +180,7 @@ pub fn descriptor() -> AgentDescriptor {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use postit_core::FieldKind;
 

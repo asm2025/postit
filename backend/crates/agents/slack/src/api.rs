@@ -107,7 +107,7 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
 }
 
 /// What a Slack send did with its status and body.
-fn send_result(raw: RawResponse) -> Result<(), AgentError> {
+fn send_result(raw: &RawResponse) -> Result<(), AgentError> {
     if raw.status == 200 {
         if raw.body.trim() == "ok" {
             return Ok(());
@@ -121,11 +121,11 @@ fn send_result(raw: RawResponse) -> Result<(), AgentError> {
             message: "Slack did not confirm the post".to_owned(),
         });
     }
-    Err(fail_status(&raw))
+    Err(fail_status(raw))
 }
 
 /// What the `{}` check did with its status and body.
-fn check_result(raw: RawResponse) -> Result<(), AgentError> {
+fn check_result(raw: &RawResponse) -> Result<(), AgentError> {
     let body = raw.body.trim();
     if body == "no_text" || body == "invalid_payload" {
         return Ok(());
@@ -137,7 +137,7 @@ fn check_result(raw: RawResponse) -> Result<(), AgentError> {
             message: "the webhook accepted an empty message".to_owned(),
         });
     }
-    Err(fail_status(&raw))
+    Err(fail_status(raw))
 }
 
 fn fail_status(raw: &RawResponse) -> AgentError {
@@ -284,13 +284,13 @@ impl<'a> Api<'a> {
     /// `no_text` or `invalid_payload`.
     pub(crate) async fn check(&self) -> Result<(), AgentError> {
         let raw = self.request_raw(Call::Read, &json!({})).await?;
-        check_result(raw)
+        check_result(&raw)
     }
 
     /// Posts `payload` to the webhook. Success is `200` with the body `ok`.
     pub(crate) async fn send(&self, payload: &Value) -> Result<(), AgentError> {
         let raw = self.request_raw(Call::Send, payload).await?;
-        send_result(raw)
+        send_result(&raw)
     }
 }
 
@@ -310,14 +310,14 @@ mod tests {
     }
 
     fn send(status: u16, body: &str) -> AgentError {
-        send_result(raw(status, body))
+        send_result(&raw(status, body))
             .err()
             .unwrap_or_else(|| panic!("{status} {body} was accepted"))
     }
 
     #[test]
     fn error_table_for_a_send() {
-        assert!(send_result(raw(200, " ok\n")).is_ok());
+        assert!(send_result(&raw(200, " ok\n")).is_ok());
 
         for code in [
             "no_service",
@@ -355,7 +355,7 @@ mod tests {
             );
         }
 
-        let limited = send_result(RawResponse {
+        let limited = send_result(&RawResponse {
             status: 429,
             body: String::new(),
             retry_after: Some(Duration::from_secs(7)),
@@ -388,9 +388,9 @@ mod tests {
     #[test]
     fn check_results() {
         for body in ["no_text", " invalid_payload\n", "  no_text  "] {
-            assert!(check_result(raw(400, body)).is_ok(), "{body}");
+            assert!(check_result(&raw(400, body)).is_ok(), "{body}");
         }
-        let ok = check_result(raw(200, "ok")).unwrap_err();
+        let ok = check_result(&raw(200, "ok")).unwrap_err();
         assert!(
             matches!(
                 ok,
@@ -401,17 +401,17 @@ mod tests {
             ),
             "{ok:?}"
         );
-        let dead = check_result(raw(404, "no_service")).unwrap_err();
+        let dead = check_result(&raw(404, "no_service")).unwrap_err();
         assert!(
             matches!(dead, AgentError::Authentication { .. }),
             "{dead:?}"
         );
-        let archived = check_result(raw(404, "channel_is_archived")).unwrap_err();
+        let archived = check_result(&raw(404, "channel_is_archived")).unwrap_err();
         assert!(
             matches!(archived, AgentError::AccountUnreachable { .. }),
             "{archived:?}"
         );
-        let limited = check_result(RawResponse {
+        let limited = check_result(&RawResponse {
             status: 429,
             body: String::new(),
             retry_after: Some(Duration::from_secs(3)),
@@ -427,7 +427,7 @@ mod tests {
 
     #[test]
     fn read_server_error_stays_retryable() {
-        let err = check_result(raw(500, "oops")).unwrap_err();
+        let err = check_result(&raw(500, "oops")).unwrap_err();
         assert_eq!(err.retry_class(), RetryClass::Retryable);
     }
 

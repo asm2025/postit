@@ -1009,6 +1009,16 @@ impl Settings {
             ));
         }
 
+        self.validate_publishing_keys(env, &vault)
+    }
+
+    /// The length, difference, requirement, and development-key rules for the media signing,
+    /// email signing, email hash, and audit pseudonym keys.
+    fn validate_publishing_keys(
+        &self,
+        env: Environment,
+        vault: &[(u32, &RedactedSecret)],
+    ) -> Result<(), ConfigError> {
         let media_key = self.media.signing_key.as_ref().map(RedactedSecret::expose);
         let email_key = self.email.signing_key.as_ref().map(RedactedSecret::expose);
         let hash_key = self.email.hash_key.as_ref().map(RedactedSecret::expose);

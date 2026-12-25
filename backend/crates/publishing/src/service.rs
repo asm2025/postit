@@ -728,7 +728,11 @@ impl PublishingService {
     /// # Errors
     ///
     /// Not-found, platform, and data errors; violations are in the checks, not errors.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        reason = "one target check in validation pipeline order"
+    )]
     pub(crate) async fn check_targets_for(
         &self,
         scope: &OwnerScope,

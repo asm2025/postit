@@ -204,7 +204,7 @@ pub fn descriptor() -> AgentDescriptor {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use postit_core::FieldKind;
 
@@ -240,7 +240,7 @@ mod tests {
         );
         let formats = &d.formats;
         let mimes = |i: usize| formats[i].media.mime_types.clone();
-        assert_eq!(formats[0].text.required, true);
+        assert!(formats[0].text.required);
         assert_eq!(
             (
                 formats[1].text.required,

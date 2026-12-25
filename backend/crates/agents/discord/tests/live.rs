@@ -8,7 +8,8 @@
     clippy::unwrap_used,
     clippy::panic,
     clippy::expect_used,
-    clippy::too_many_lines
+    clippy::too_many_lines,
+    clippy::type_complexity
 )]
 
 mod common;

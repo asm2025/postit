@@ -453,7 +453,7 @@ impl AgentClient for MockClient {
                 receipt.remote_id = None;
                 PublishOutcome::Processing(receipt)
             }
-            simulated => simulated,
+            simulated @ PublishOutcome::Simulated { .. } => simulated,
         })
     }
 

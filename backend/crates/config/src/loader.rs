@@ -1722,7 +1722,11 @@ admin_subject = \"sub-1\"
             vars.into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())),
         ));
         assert_eq!(
-            settings.email.hash_key.as_ref().map(|k| k.expose()),
+            settings
+                .email
+                .hash_key
+                .as_ref()
+                .map(crate::RedactedSecret::expose),
             Some("insecure-dev-only-email-hash-key-01")
         );
     }

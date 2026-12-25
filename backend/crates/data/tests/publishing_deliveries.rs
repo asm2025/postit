@@ -522,6 +522,7 @@ async fn late_receipt_without_an_id_publishes(pool: PgPool) {
 }
 
 #[sqlx::test]
+#[allow(clippy::type_complexity)]
 async fn late_receipt_publishes_a_parked_unresolvable_delivery(pool: PgPool) {
     let f = fixture(&pool, 1).await;
     let id = f.deliveries[0].delivery;
@@ -693,6 +694,7 @@ async fn late_receipt_leaves_other_states_alone(pool: PgPool) {
     }
 }
 
+#[allow(clippy::type_complexity)]
 async fn late_state(
     pool: &PgPool,
     id: DeliveryId,

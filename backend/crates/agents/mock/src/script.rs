@@ -93,6 +93,7 @@ pub struct DiscoveryScript {
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // independent scripted behaviors for tests
 struct Overrides {
     exchange: Option<ExchangeScript>,
     oauth_accounts: Option<usize>,
