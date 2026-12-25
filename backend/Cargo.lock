@@ -3577,6 +3577,7 @@ dependencies = [
  "http-body-util",
  "image",
  "jsonwebtoken",
+ "postit-agent-discord",
  "postit-agent-email",
  "postit-agent-kit",
  "postit-agent-mock",

@@ -36,7 +36,12 @@ pub fn agent_registry(
 ) -> anyhow::Result<AgentRegistry> {
     // Without an agent feature nothing registers, so the binding is not mutated.
     #[cfg_attr(
-        not(any(feature = "mock-agent", feature = "email", feature = "telegram")),
+        not(any(
+            feature = "mock-agent",
+            feature = "email",
+            feature = "telegram",
+            feature = "discord"
+        )),
         allow(unused_mut)
     )]
     let mut registry = AgentRegistry::new();
@@ -56,6 +61,10 @@ pub fn agent_registry(
     #[cfg(feature = "telegram")]
     registry.register(Arc::new(postit_agent_telegram::TelegramAgent::new(
         postit_agent_telegram::TelegramConfig::default(),
+    )))?;
+    #[cfg(feature = "discord")]
+    registry.register(Arc::new(postit_agent_discord::DiscordAgent::new(
+        postit_agent_discord::DiscordConfig::new(settings.server.public_url.clone()),
     )))?;
     Ok(registry)
 }

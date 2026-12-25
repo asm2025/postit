@@ -169,7 +169,6 @@ mod tests {
     fn resolve_keeps_the_variant_order() {
         let first = asset("image/png");
         let second = asset("image/jpeg");
-        let missing = MediaAssetId::from_uuid(Uuid::now_v7());
         let assets = [first.clone(), second.clone()];
 
         let resolved = resolve(&variant(&[first.id, second.id]), &assets).unwrap();

@@ -78,6 +78,15 @@ fn production() -> Settings {
 }
 
 #[test]
+fn discord_is_registered() {
+    let registry = agent_registry(&development()).unwrap();
+    let discord = registry
+        .get(&PlatformId::new("discord").unwrap())
+        .expect("the Discord agent is registered");
+    assert_eq!(discord.descriptor().kind, AgentKind::Broadcast);
+}
+
+#[test]
 fn telegram_is_registered() {
     let registry = agent_registry(&development()).unwrap();
     let telegram = registry
