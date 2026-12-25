@@ -18,6 +18,7 @@ Each phase named in a trigger points back here from its section in
 
 ## 1. The kill switch must stop a running campaign
 
+- **Resolved** by plan `2026-12-24-c4-slack-discord` (Task 1): `run_batch` runs the pre-send checks before claiming rows, and `Sweep::orphaned_direct` skips blocked campaigns until all five conditions clear.
 - **Issue:** the contracts say the live-publishing switch stops everything except uploads already scheduled
   on the platform (plan 01, "Live publishing" and "Kill switch limit"; definition of done 10). A running email
   campaign ignores it. `pre_send_checks` (`backend/crates/publishing/src/worker.rs`) reads
@@ -46,6 +47,7 @@ Each phase named in a trigger points back here from its section in
 
 ## 2. Address hashes need their own key
 
+- **Resolved** by plan `2026-12-24-c4-slack-discord` (Tasks 2–4): `email.hash_key` keys every address hash, the server records its check value in `email_hash_state` and refuses to start when it changes, and the scripts, deployment files, and guides carry the key.
 - **Issue:** `email.signing_key` does two jobs. It signs links, and it keys the address hash
   (`backend/crates/data/src/email_hash.rs`) stored in `contacts`, `suppressions`, and `direct_sends`.
   When it changes, stored hashes keep the old key, while unsubscribe links and imports use the new one. A

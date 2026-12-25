@@ -2,7 +2,7 @@
 
 Items that reviews found and the team chose not to fix in the phase that raised them. Each has a source phase, where it should close, and a status. When you close one, move it to "Closed" with the commit or phase.
 
-Last updated: 2026-10-30 (D1: A2 `vapid_subject` and the P5 unknown-job-type item closed).
+Last updated: 2026-12-25 (C4: the B1 webhook URL redaction item closed).
 
 ## Open: B1 (HTTP resilience, merged 2026-10-19)
 
@@ -13,7 +13,6 @@ Source: final and per-task reviews of `docs/plans/2026-10-19-b1-http-resilience.
 - **`Status.retry_after` on non-429/503 4xx.** `with_reset` in `backend/crates/http/src/retry.rs` also sets `retry_after` from a reset header on a 4xx such as X's 403. That wait is the rate-limit window, not a back-off request. B5's error mapping must not read it as a rate-limit signal on a 4xx. Either apply `with_reset` only for 429/503 or document it on `Status.retry_after`.
 - **`RateLimiters::acquire` waits without a limit** and outside the retry budget. A long-window bucket (for example 300 per 3 hours) can park a worker. B5 should call `try_acquire` first or wrap `acquire` in a timeout.
 - **Keyed limiter never evicts keys** (`rate_limit.rs`). One entry per distinct key per bucket. Bounded by account count today; call governor's `retain_recent` and `shrink_to_fit` periodically if cardinality grows.
-- **Redaction matches raw URL text.** Paths such as `//api//webhooks/...`, `/API/webhooks`, or `/api/%77ebhooks/...` miss the pattern. Agents that store webhook URLs (Discord, Slack) must parse a pasted URL into its parts and rebuild the canonical URL before sending.
 - **Other secret-in-path hosts** need a pattern added through `compose::redactor` in `backend/crates/server/src/compose.rs` before the redactor is installed (the install is a `OnceLock`, set at startup before the agent registry exists). Slack, Discord, and Telegram are defaults.
 - **Pooled keep-alive reset on a POST** produces a spurious `OutcomeUnknown`. Correct, but noisy. B5 and the reconciliation job must absorb it.
 - **A 3xx from the public client** is returned, never followed. An agent that follows `Location` by hand must send the next request through the same `PublicClient`.
@@ -64,6 +63,7 @@ Status of items 1, 3, and 4 is unknown: they were pinned to P6, which has since 
 
 ## Closed
 
+- B1: "Redaction matches raw URL text" — resolved in plan `2026-12-24-c4-slack-discord`: `backend/crates/agents/discord/src/credentials.rs` and `backend/crates/agents/slack/src/credentials.rs` parse a pasted webhook URL into its parts and rebuild the canonical URL before sending.
 - Environment: `postit-data --test pool` failing against the shared dev Postgres with "migration 1 was previously applied but was modified". The dev database was reset after the D1 schema edits, and the D1 Task 22 full workspace run (2026-10-30) passes it.
 - P5: unknown job type killed once pushed to apalis. Resolved in plan 03 D1 Task 1: dispatch re-queues an unknown type a minute later without spending an attempt while its ledger row is younger than `jobs.unknown_type_max_age` (a ledger read error re-queues too), and kills it only past that age (`backend/crates/jobs/tests/unknown_types.rs`).
 
