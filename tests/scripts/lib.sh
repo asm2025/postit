@@ -175,6 +175,7 @@ twin() {
 VAULT_KEY='vault-key-0123456789abcdef0123456789'
 MEDIA_KEY='media-key-0123456789abcdef0123456789'
 EMAIL_KEY='email-key-0123456789abcdef0123456789'
+HASH_KEY='hash-key-0123456789abcdef0123456789'
 IDENTITY_KEY='identity-key-secret-0123456789abcdef'
 VAPID_KEY='vapid-key-secret-0123456789abcdefghijklmn'
 ZITADEL_KEY='masterkey-secret-0123456789abcdef'
@@ -189,13 +190,14 @@ write_vault() {
     printf "POSTIT__DATABASE__USERNAME=%s\nPOSTIT__DATABASE__PASSWORD='%s'\nPOSTIT__AUDIT__PSEUDONYM_KEY='%s'\n" \
         "$user" "$db_password" "$key" >"$dir/postit.env"
     local name value
-    for name in VAULT_KEY MEDIA_KEY EMAIL_KEY; do
+    for name in VAULT_KEY MEDIA_KEY EMAIL_KEY HASH_KEY; do
         value="${!name}"
         [ "$value" = __missing__ ] && continue
         case "$name" in
             VAULT_KEY) name=POSTIT__VAULT__KEYS__1 ;;
             MEDIA_KEY) name=POSTIT__MEDIA__SIGNING_KEY ;;
             EMAIL_KEY) name=POSTIT__EMAIL__SIGNING_KEY ;;
+            HASH_KEY) name=POSTIT__EMAIL__HASH_KEY ;;
         esac
         printf "%s='%s'\n" "$name" "$value" >>"$dir/postit.env"
     done

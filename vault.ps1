@@ -205,6 +205,7 @@ function Invoke-Init {
         if (-not $hasKey) { $values['POSTIT__VAULT__KEYS__1'] = New-RandomBase62 43 }
         $values['POSTIT__MEDIA__SIGNING_KEY'] = New-RandomBase62 43
         $values['POSTIT__EMAIL__SIGNING_KEY'] = New-RandomBase62 43
+        $values['POSTIT__EMAIL__HASH_KEY'] = New-RandomBase62 43
     }
     $values['POSTIT__PUSH__VAPID_PRIVATE_KEY'] = New-RandomVapidKey
     Update-VaultFile $app $values

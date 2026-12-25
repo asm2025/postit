@@ -53,7 +53,7 @@ All six come from the vault and are secrets by policy, and none of them appears 
 - As a plain variable, for example `POSTIT__DATABASE__PASSWORD=...`.
 - As a `_FILE` variable holding the path of a file whose contents are the value, for example `POSTIT__DATABASE__PASSWORD_FILE=/run/secrets/db_password`. Leading and trailing whitespace in the file is trimmed. `_FILE` variables are honored only as real process environment variables; a `..._FILE` line inside the `POSTIT_SECRETS_FILE` dotenv file is ignored. This matches how Docker secrets, Kubernetes secrets, and the secret mounts of ECS and Azure Container Apps deliver values.
 
-Later phases added more secrets, each marked "yes" in the Secret column of the [Reference](#reference) tables: the vault master keys, the media and email signing keys, the platform app secrets, and the VAPID private key (`POSTIT__PUSH__VAPID_PRIVATE_KEY`). They come from the vault too and print as `[redacted]`.
+Later phases added more secrets, each marked "yes" in the Secret column of the [Reference](#reference) tables: the vault master keys, the media and email signing keys, the email hash key (`POSTIT__EMAIL__HASH_KEY`), the platform app secrets, and the VAPID private key (`POSTIT__PUSH__VAPID_PRIVATE_KEY`). They come from the vault too and print as `[redacted]`.
 
 `POSTIT__DATABASE__URL` must never carry credentials. Put only the host, port and database name in it, and supply the user and password through the two database secrets. A URL with a username or password is rejected at startup.
 
@@ -178,7 +178,7 @@ Sign-in through the OIDC provider, first-admin bootstrap, and account lifecycle.
 | --- | --- | --- | --- |
 | `POSTIT__AUDIT__RETENTION` | `365days` | no | How long audit events are kept. |
 | `POSTIT__AUDIT__IP_RETENTION` | `90days` | no | How long the IP address on an audit event is kept before it is cleared. |
-| `POSTIT__AUDIT__PSEUDONYM_KEY` | required | yes | HMAC key used to pseudonymize audit subjects when a user is deleted. Must not be blank in any environment. |
+| `POSTIT__AUDIT__PSEUDONYM_KEY` | required | yes | HMAC key used to pseudonymize audit subjects when a user is deleted. Must not be blank in any environment. Must differ from `POSTIT__MEDIA__SIGNING_KEY`, `POSTIT__EMAIL__SIGNING_KEY` and `POSTIT__EMAIL__HASH_KEY`. |
 
 ### retention
 
@@ -332,7 +332,7 @@ The contact CSV import (`POST /contacts/import`). The request reads the file as 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
 | `POSTIT__MEDIA__STORAGE_ROOT` | `/var/lib/postit/media` | no | Directory holding stored media. Development uses `../.data/media`. |
-| `POSTIT__MEDIA__SIGNING_KEY` | required outside development | yes | HMAC key signing media view and public URLs. At least 32 bytes. Must differ from `POSTIT__EMAIL__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
+| `POSTIT__MEDIA__SIGNING_KEY` | required outside development | yes | HMAC key signing media view and public URLs. At least 32 bytes. Must differ from `POSTIT__EMAIL__SIGNING_KEY`, `POSTIT__EMAIL__HASH_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
 | `POSTIT__MEDIA__PUBLIC_BASE_URL` | unset | no | Externally visible base URL media links are built on; unset uses `POSTIT__SERVER__PUBLIC_URL`. |
 | `POSTIT__MEDIA__SINGLE_REQUEST_MAX` | `20000000` | no | Largest body accepted by a single-request upload, in bytes. |
 | `POSTIT__MEDIA__CHUNK_MAX` | `16000000` | no | Largest chunk accepted by a chunked upload, in bytes. |

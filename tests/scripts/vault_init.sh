@@ -65,14 +65,17 @@ test_init_qa_and_production_keys() {
     local env
     for env in qa production; do
         inspect() {
-            local vault_key media email
+            local vault_key media email hash
             vault_key="$(value "$env/postit.env" POSTIT__VAULT__KEYS__1)"
             media="$(value "$env/postit.env" POSTIT__MEDIA__SIGNING_KEY)"
             email="$(value "$env/postit.env" POSTIT__EMAIL__SIGNING_KEY)"
+            hash="$(value "$env/postit.env" POSTIT__EMAIL__HASH_KEY)"
             check "$1 $env: vault key" matches "$vault_key" "$random"
             check "$1 $env: media key" matches "$media" "$random"
             check "$1 $env: email key" matches "$email" "$random"
+            check "$1 $env: hash key" matches "$hash" "$random"
             check "$1 $env: distinct signing keys" lacks "$media" "$email"
+            check "$1 $env: distinct hash key" lacks "$media$email" "$hash"
             check "$1 $env: host placeholder" has "$(value "$env/postgres.env" DATABASE_URL)" "@<${env^^}_DB_HOST>:5432/postit'"
             check "$1 $env: no Zitadel, no mock" lacks "$(ls "$vault/$env")$(keys "$env/postit.env")" "MOCK"
             check "$1 $env: no zitadel.env" test ! -e "$vault/$env/zitadel.env"
@@ -138,6 +141,25 @@ test_a_rotated_vault_key_is_left_alone() {
     twin_after() { check "$1: no version 1" lacks "$(keys qa/postit.env)" "KEYS__1"; }
     twin vault init qa
     check "exit 0 ($err $ps_err)" is "$code" 0
+}
+
+# A second init on a vault that lacks only email.hash_key adds it and keeps every other line.
+test_second_init_adds_only_the_hash_key() {
+    vault_at
+    twin_setup() {
+        write_vault "$vault" qa
+        printf "POSTIT__PUSH__VAPID_PRIVATE_KEY='vapid-key-secret-0123456789abcdefghijklmn'\n" >>"$vault/qa/postit.env"
+        sed -i '/^POSTIT__EMAIL__HASH_KEY=/d' "$vault/qa/postit.env"
+        cp "$vault/qa/postit.env" "$work/before.env"
+    }
+    twin_after() {
+        check "$1: hash key added" matches "$(value qa/postit.env POSTIT__EMAIL__HASH_KEY)" "$random"
+        check "$1: every other line unchanged" is \
+            "$(grep -v '^POSTIT__EMAIL__HASH_KEY=' "$vault/qa/postit.env")" "$(cat "$work/before.env")"
+    }
+    twin vault init qa
+    check "exit 0 ($err $ps_err)" is "$code" 0
+    out_has "updated qa/postit.env: POSTIT__EMAIL__HASH_KEY"
 }
 
 # Without this, init and then pack would replace shared secrets on a fresh clone.

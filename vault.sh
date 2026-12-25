@@ -210,7 +210,7 @@ do_init() {
         # A rotated vault may hold only a later key version; do not bring version 1 back.
         grep -qE '^[[:space:]]*POSTIT__VAULT__KEYS__[1-9][0-9]*=.' "$dir/postit.env" 2>/dev/null ||
             keys+=(POSTIT__VAULT__KEYS__1 "$(random_base62 43)")
-        keys+=(POSTIT__MEDIA__SIGNING_KEY "$(random_base62 43)" POSTIT__EMAIL__SIGNING_KEY "$(random_base62 43)")
+        keys+=(POSTIT__MEDIA__SIGNING_KEY "$(random_base62 43)" POSTIT__EMAIL__SIGNING_KEY "$(random_base62 43)" POSTIT__EMAIL__HASH_KEY "$(random_base62 43)")
     fi
     keys+=(POSTIT__PUSH__VAPID_PRIVATE_KEY "$(random_vapid_key)")
     fill_file "$dir/postit.env" "${keys[@]}"
