@@ -23,6 +23,7 @@ members = [
 	"crates/agents/email",
 	"crates/agents/telegram",
 	"crates/agents/discord",
+	"crates/agents/slack",
 	"xtask",
 ]
 default-members = ["crates/server"]
@@ -66,6 +67,7 @@ postit-agent-mock = { path = "crates/agents/mock" }
 postit-agent-email = { path = "crates/agents/email" }
 postit-agent-telegram = { path = "crates/agents/telegram" }
 postit-agent-discord = { path = "crates/agents/discord" }
+postit-agent-slack = { path = "crates/agents/slack" }
 
 anyhow = "1"
 regex = "1"
