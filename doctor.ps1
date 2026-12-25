@@ -177,7 +177,7 @@ function Test-Vault {
             $names = @(Get-Content -LiteralPath $app | ForEach-Object { if ($_ -cmatch '^\s*(POSTIT__VAULT__KEYS__[1-9][0-9]*)=') { $Matches[1] } } |
                     Sort-Object -Unique -CaseSensitive)
             if ($names.Count -eq 0) { Fail 'postit.env: POSTIT__VAULT__KEYS__1 is missing or empty' }
-            foreach ($name in ($names + @('POSTIT__MEDIA__SIGNING_KEY', 'POSTIT__EMAIL__SIGNING_KEY'))) {
+            foreach ($name in ($names + @('POSTIT__MEDIA__SIGNING_KEY', 'POSTIT__EMAIL__SIGNING_KEY', 'POSTIT__EMAIL__HASH_KEY'))) {
                 $value = Get-EnvValue $app $name
                 if (-not $value) { Fail "postit.env: $name is missing or empty" }
                 elseif ($value.Length -lt 32) { Fail "postit.env: $name is shorter than 32 characters" }

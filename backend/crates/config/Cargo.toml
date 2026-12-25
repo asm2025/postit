@@ -14,12 +14,11 @@ path = "src/lib.rs"
 
 [dependencies]
 figment.workspace = true
-humantime = "2"
+humantime.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]

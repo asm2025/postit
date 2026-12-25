@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 
-use postit_config::{Environment, Settings};
+use postit_config::{Environment, RedactedSecret, Settings};
 use postit_identity::testkit::TestIssuer;
 use postit_server::{Role, StartOptions, start};
 use sqlx::PgPool;
@@ -72,6 +72,7 @@ signing_key = "smoke-media-signing-key-0123456789"
 
 [email]
 signing_key = "smoke-email-signing-key-0123456789"
+hash_key = "smoke-email-hash-key-0123456789abcdef"
 {extra}
 "#,
         issuer = issuer_url.trim_end_matches('/'),
@@ -203,6 +204,62 @@ async fn role_worker_serves_only_the_worker_port(pool: PgPool) {
         matches!(finished, Ok(Ok(Ok(())))),
         "clean shutdown, got {finished:?}"
     );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn changed_hash_key_refuses_to_start(pool: PgPool) {
+    let issuer = TestIssuer::start().await;
+    let dir = config_dir(&issuer, QUIET_LIMITS);
+    let connect = (*pool.connect_options()).clone();
+    let first = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(connect.clone())
+        .await
+        .unwrap_or_else(|e| unreachable!("pool: {e}"));
+    let running = start(StartOptions {
+        env: Environment::Development,
+        role: Role::Api,
+        settings: settings(&dir),
+        db: Some(postit_data::Db::from_pool(first)),
+        api_listener: Some(listener()),
+        worker_listener: None,
+        internal_listener: None,
+    })
+    .await
+    .unwrap_or_else(|e| unreachable!("first start: {e:#}"));
+    shuts_down_cleanly(running).await;
+
+    let mut changed = settings(&dir);
+    changed.email.hash_key = Some(RedactedSecret::from(
+        "rotated-email-hash-key-0123456789".to_owned(),
+    ));
+    for (role, api, worker) in [
+        (Role::Api, Some(listener()), None),
+        (Role::Worker, None, Some(listener())),
+    ] {
+        let second = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(4)
+            .connect_with(connect.clone())
+            .await
+            .unwrap_or_else(|e| unreachable!("pool: {e}"));
+        let result = start(StartOptions {
+            env: Environment::Development,
+            role,
+            settings: changed.clone(),
+            db: Some(postit_data::Db::from_pool(second)),
+            api_listener: api,
+            worker_listener: worker,
+            internal_listener: None,
+        })
+        .await;
+        let message = result.err().map_or_default(|e| format!("{e:#}"));
+        assert!(
+            message.contains(
+                "email.hash_key is not the key this database was created with; restore the original key"
+            ),
+            "{role:?}: {message}"
+        );
+    }
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

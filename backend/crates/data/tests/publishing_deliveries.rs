@@ -428,7 +428,7 @@ async fn late_receipt_publishes_once(pool: PgPool) {
     .await
     .unwrap();
     let receipt = || Receipt {
-        remote_id: "r1".to_string(),
+        remote_id: Some("r1".to_string()),
         remote_url: Some("https://example.social/r1".to_string()),
     };
     let mut conn = pool.acquire().await.unwrap();
@@ -444,7 +444,7 @@ async fn late_receipt_publishes_once(pool: PgPool) {
             &mut conn,
             id,
             Receipt {
-                remote_id: "other".to_string(),
+                remote_id: Some("other".to_string()),
                 remote_url: None,
             },
             Utc::now()
@@ -463,6 +463,249 @@ async fn late_receipt_publishes_once(pool: PgPool) {
     assert_eq!(row, ("published".to_string(), Some("r1".to_string())));
     let job = JobRepo::get(&mut conn, &f.scope, f.job).await.unwrap();
     assert_eq!(job.status, JobStatus::Published);
+}
+
+#[sqlx::test]
+async fn late_receipt_without_an_id_publishes(pool: PgPool) {
+    let f = fixture(&pool, 1).await;
+    let id = f.deliveries[0].delivery;
+    in_flight(&pool, id).await;
+    apply(
+        &pool,
+        id,
+        0,
+        DeliveryState::InFlight,
+        DeliveryEvent::LeaseExpired,
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+
+    assert!(
+        DeliveryRepo::record_late_receipt(
+            &mut conn,
+            id,
+            Receipt {
+                remote_id: None,
+                remote_url: None,
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+    assert!(
+        DeliveryRepo::record_late_receipt(
+            &mut conn,
+            id,
+            Receipt {
+                remote_id: Some("late".to_string()),
+                remote_url: None,
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .is_none(),
+        "a second late receipt changes nothing"
+    );
+
+    let row: (String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT state, remote_id, remote_url FROM deliveries WHERE id = $1")
+            .bind(id.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("published".to_string(), None, None));
+}
+
+#[sqlx::test]
+#[allow(clippy::type_complexity)]
+async fn late_receipt_publishes_a_parked_unresolvable_delivery(pool: PgPool) {
+    let f = fixture(&pool, 1).await;
+    let id = f.deliveries[0].delivery;
+    in_flight(&pool, id).await;
+    apply(
+        &pool,
+        id,
+        0,
+        DeliveryState::InFlight,
+        DeliveryEvent::LeaseExpired,
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+    apply(
+        &pool,
+        id,
+        0,
+        DeliveryState::OutcomeUnknown,
+        DeliveryEvent::ReconcileUnresolvable,
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        state_of(&pool, id).await,
+        (
+            "parked".to_string(),
+            Some("outcome_unresolvable".to_string()),
+            0
+        )
+    );
+    let mut conn = pool.acquire().await.unwrap();
+
+    let receipt = || Receipt {
+        remote_id: Some("r1".to_string()),
+        remote_url: Some("https://example.social/r1".to_string()),
+    };
+    assert!(
+        DeliveryRepo::record_late_receipt(&mut conn, id, receipt(), Utc::now())
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        DeliveryRepo::record_late_receipt(&mut conn, id, receipt(), Utc::now())
+            .await
+            .unwrap()
+            .is_none(),
+        "a second receipt changes nothing"
+    );
+    let row: (String, Option<String>, Option<String>, Option<String>, Option<DateTime<Utc>>) =
+        sqlx::query_as(
+            "SELECT state, parked_reason, remote_id, remote_url, parked_until              FROM deliveries WHERE id = $1",
+        )
+        .bind(id.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        row,
+        (
+            "published".to_string(),
+            None,
+            Some("r1".to_string()),
+            Some("https://example.social/r1".to_string()),
+            None,
+        )
+    );
+}
+
+#[sqlx::test]
+async fn late_receipt_leaves_other_states_alone(pool: PgPool) {
+    let f = fixture(&pool, 4).await;
+    let [d0, d1, d2, d3] = [0, 1, 2, 3].map(|i| f.deliveries[i].delivery);
+
+    // Parked for an account that needs a reconnect.
+    in_flight(&pool, d0).await;
+    apply(
+        &pool,
+        d0,
+        0,
+        DeliveryState::InFlight,
+        DeliveryEvent::Park(ParkReason::AccountNeedsReconnect),
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+
+    // Canceled.
+    apply(
+        &pool,
+        d1,
+        0,
+        DeliveryState::Pending,
+        DeliveryEvent::Cancel,
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+
+    // Pending after the user's retry.
+    in_flight(&pool, d2).await;
+    apply(
+        &pool,
+        d2,
+        0,
+        DeliveryState::InFlight,
+        DeliveryEvent::LeaseExpired,
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+    apply(
+        &pool,
+        d2,
+        0,
+        DeliveryState::OutcomeUnknown,
+        DeliveryEvent::UserRetry {
+            acknowledged_outcome_unknown: true,
+        },
+        TransitionData {
+            reset_attempts: true,
+            ..TransitionData::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    // Failed by the user's word.
+    in_flight(&pool, d3).await;
+    apply(
+        &pool,
+        d3,
+        0,
+        DeliveryState::InFlight,
+        DeliveryEvent::LeaseExpired,
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+    apply(
+        &pool,
+        d3,
+        0,
+        DeliveryState::OutcomeUnknown,
+        DeliveryEvent::UserResolve(ResolvedOutcome::Failed),
+        TransitionData::default(),
+    )
+    .await
+    .unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    for id in [d0, d1, d2, d3] {
+        let before = late_state(&pool, id).await;
+        let recorded = DeliveryRepo::record_late_receipt(
+            &mut conn,
+            id,
+            Receipt {
+                remote_id: Some("late".to_string()),
+                remote_url: Some("https://example.social/late".to_string()),
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(recorded, None, "{before:?}");
+        assert_eq!(late_state(&pool, id).await, before);
+    }
+}
+
+#[allow(clippy::type_complexity)]
+async fn late_state(
+    pool: &PgPool,
+    id: DeliveryId,
+) -> (String, Option<String>, Option<String>, Option<String>) {
+    sqlx::query_as(
+        "SELECT state, parked_reason, remote_id, remote_url FROM deliveries WHERE id = $1",
+    )
+    .bind(id.as_uuid())
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }
 
 #[sqlx::test]
@@ -791,7 +1034,7 @@ async fn late_receipt_reports_job_status_change(pool: PgPool) {
         &mut conn,
         id,
         Receipt {
-            remote_id: "r1".to_string(),
+            remote_id: Some("r1".to_string()),
             remote_url: None,
         },
         Utc::now(),
@@ -1094,7 +1337,7 @@ async fn check_due_at_set_on_entry_and_by_take_check_and_cleared_on_exit(pool: P
         &mut conn,
         other,
         Receipt {
-            remote_id: "r2".to_string(),
+            remote_id: Some("r2".to_string()),
             remote_url: None,
         },
         now,

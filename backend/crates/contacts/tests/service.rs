@@ -12,6 +12,7 @@ use postit_core::{
     ContactId, MERGE_VALUE_MAX_CHARS, SuppressionId, SystemClock, SystemIdGenerator, UserId,
 };
 use postit_data::contacts::{ContactFilter, SuppressionReason, SuppressionRepo};
+use postit_data::email_hash::KEY_CHECK_LABEL;
 use postit_data::testkit::{callers, seed_user};
 use postit_data::{Capability, OwnerScope};
 use postit_jobs::JobQueue;
@@ -29,7 +30,7 @@ fn service(pool: &PgPool) -> ContactService {
             Arc::new(SystemIdGenerator),
             Arc::new(SystemClock),
         ),
-        signing_key: secrecy::SecretSlice::from(KEY.to_vec()),
+        hash_key: secrecy::SecretSlice::from(KEY.to_vec()),
         settings: ContactsSettings {
             csv_max_bytes: 1024 * 1024,
             csv_max_rows: 1000,
@@ -69,6 +70,11 @@ fn page() -> Pagination {
         page: 1,
         page_size: 50,
     }
+}
+
+#[test]
+fn key_check_label_is_not_an_address() {
+    assert_eq!(parse_address(KEY_CHECK_LABEL), None);
 }
 
 async fn audit_count(pool: &PgPool, kind: &str) -> i64 {

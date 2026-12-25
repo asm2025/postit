@@ -57,10 +57,14 @@ pub struct Open {
 #[error("the email link base must be an http or https URL")]
 pub struct NotWebBase;
 
-/// Signs and verifies email links under `email.signing_key`.
+/// Signs and verifies email links under `email.signing_key`, and hashes unsubscribe
+/// addresses under `email.hash_key`.
 #[derive(Clone)]
 pub struct EmailLinks {
-    key: SecretSlice<u8>,
+    /// The key that signs and verifies link tokens.
+    signing_key: SecretSlice<u8>,
+    /// The key that keys the address hash carried by unsubscribe tokens.
+    hash_key: SecretSlice<u8>,
     /// An `http(s)` URL whose path ends in `/`, with no query or fragment.
     base: Url,
 }
@@ -73,7 +77,7 @@ impl EmailLinks {
     ///
     /// [`NotWebBase`] unless `base` is `http` or `https`: links must open in a browser, and
     /// only such a base can take a path.
-    pub fn new(key: &[u8], mut base: Url) -> Result<Self, NotWebBase> {
+    pub fn new(signing_key: &[u8], hash_key: &[u8], mut base: Url) -> Result<Self, NotWebBase> {
         if !is_web(&base) {
             return Err(NotWebBase);
         }
@@ -85,13 +89,15 @@ impl EmailLinks {
         base.set_query(None);
         base.set_fragment(None);
         Ok(Self {
-            key: SecretSlice::from(key.to_vec()),
+            signing_key: SecretSlice::from(signing_key.to_vec()),
+            hash_key: SecretSlice::from(hash_key.to_vec()),
             base,
         })
     }
 
     fn mac(&self, label: &[u8], payload: &[u8]) -> Hmac<Sha256> {
-        let Ok(mut mac) = <Hmac<Sha256> as Mac>::new_from_slice(self.key.expose_secret()) else {
+        let Ok(mut mac) = <Hmac<Sha256> as Mac>::new_from_slice(self.signing_key.expose_secret())
+        else {
             unreachable!("HMAC-SHA256 accepts keys of any length")
         };
         mac.update(label);
@@ -185,7 +191,7 @@ impl LinkSigner for OwnerLinks {
         let mut payload = Vec::with_capacity(65);
         payload.extend_from_slice(self.owner.as_uuid().as_bytes());
         payload.extend_from_slice(&postit_data::email_hash::email_hash(
-            self.links.key.expose_secret(),
+            self.links.hash_key.expose_secret(),
             &recipient.address,
         ));
         payload.push(match language {
@@ -228,9 +234,15 @@ mod tests {
     use super::*;
 
     const KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
+    const HASH_KEY: &[u8] = b"hash-key-0123456789abcdef0123456789";
 
     fn links() -> EmailLinks {
-        EmailLinks::new(KEY, Url::parse("https://postit.example/").unwrap()).unwrap()
+        EmailLinks::new(
+            KEY,
+            HASH_KEY,
+            Url::parse("https://postit.example/").unwrap(),
+        )
+        .unwrap()
     }
 
     fn owner() -> UserId {
@@ -281,7 +293,7 @@ mod tests {
         assert_eq!(got.send, send());
         assert_eq!(
             got.hash,
-            postit_data::email_hash::email_hash(KEY, "bob@example.com")
+            postit_data::email_hash::email_hash(HASH_KEY, "bob@example.com")
         );
 
         let c = click_url();
@@ -293,6 +305,19 @@ mod tests {
         let o = open_url();
         assert!(o.path().starts_with("/public/t/o/"));
         assert_eq!(l.verify_open(&token(&o)).unwrap().send, send());
+    }
+
+    #[test]
+    fn old_links_stop_after_a_new_signing_key() {
+        let old = links();
+        let token = token(&unsub_url());
+        let new = EmailLinks::new(
+            b"another signing key 0123456789abcdef",
+            HASH_KEY,
+            old.base.clone(),
+        )
+        .unwrap();
+        assert!(new.verify_unsubscribe(&token).is_none());
     }
 
     #[test]
@@ -315,14 +340,15 @@ mod tests {
         assert!(l.verify_open("").is_none());
         assert!(l.verify_open("!!!").is_none());
         assert!(l.verify_open("AAAA").is_none());
-        let other = EmailLinks::new(b"another key another key another!", links().base).unwrap();
+        let other =
+            EmailLinks::new(b"another key another key another!", HASH_KEY, links().base).unwrap();
         assert!(other.verify_open(&token(&open_url())).is_none());
     }
 
     #[test]
     fn base_with_path_keeps_its_segments() {
         for base in ["https://h.example/app", "https://h.example/app/"] {
-            let l = EmailLinks::new(KEY, Url::parse(base).unwrap()).unwrap();
+            let l = EmailLinks::new(KEY, HASH_KEY, Url::parse(base).unwrap()).unwrap();
             let u = l.for_owner(owner()).open_pixel_url(send());
             assert!(u.path().starts_with("/app/public/t/o/"), "{u}");
             assert!(l.verify_open(&token(&u)).is_some());
@@ -337,11 +363,16 @@ mod tests {
             "data:text/plain,x",
         ] {
             assert!(
-                EmailLinks::new(KEY, Url::parse(base).unwrap()).is_err(),
+                EmailLinks::new(KEY, HASH_KEY, Url::parse(base).unwrap()).is_err(),
                 "{base}"
             );
         }
-        let l = EmailLinks::new(KEY, Url::parse("https://h.example/app?x=1#top").unwrap()).unwrap();
+        let l = EmailLinks::new(
+            KEY,
+            HASH_KEY,
+            Url::parse("https://h.example/app?x=1#top").unwrap(),
+        )
+        .unwrap();
         let u = l.for_owner(owner()).open_pixel_url(send());
         assert!(
             u.as_str().starts_with("https://h.example/app/public/t/o/"),
@@ -429,7 +460,7 @@ mod tests {
 
     #[test]
     fn token_is_not_the_address_hash() {
-        let hash = postit_data::email_hash::email_hash(KEY, "bob@example.com");
+        let hash = postit_data::email_hash::email_hash(HASH_KEY, "bob@example.com");
         let t = token(&unsub_url());
         assert_ne!(t, "");
         assert_ne!(t, URL_SAFE_NO_PAD.encode(hash));

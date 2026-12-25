@@ -171,7 +171,7 @@ impl AgentClient for TelegramClient {
     ) -> Result<PublishOutcome, AgentError> {
         let variant = request.variant;
         // Only the variant's own media counts, however many assets the caller holds.
-        let assets = upload::resolve(variant, request.assets)?;
+        let assets = postit_agent_kit::files::resolve(variant, request.assets)?;
         let method = compose::choose(variant, &assets);
         if request.mode == PublishMode::DryRun {
             return Ok(PublishOutcome::Simulated {

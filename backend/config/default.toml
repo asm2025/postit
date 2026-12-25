@@ -203,7 +203,9 @@ idle_timeout = "60s"
 complete_timeout = "10min"
 
 [email]
-# email.signing_key (secret) and email.tracking_base_url come from the environment.
+# email.signing_key signs links and may be rotated (links already sent stop working);
+# email.hash_key keys stored address hashes and never changes. Both secrets, and
+# email.tracking_base_url, come from the environment.
 batch_size = 50
 image_url_ttl = "365days"
 # Also covers SMTP hosts, and allows `tls = none` on them.

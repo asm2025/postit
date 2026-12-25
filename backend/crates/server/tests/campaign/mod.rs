@@ -70,6 +70,7 @@ storage_root = '{media}'
 signing_key = "campaign-media-signing-key-0123456789"
 [email]
 signing_key = "campaign-email-signing-key-0123456789"
+hash_key = "campaign-email-hash-key-0123456789"
 allow_private_hosts = true
 command_timeout = "5s"
 "#,
@@ -273,10 +274,10 @@ impl Fx {
         })
     }
 
-    pub fn signing_key(&self) -> Vec<u8> {
+    pub fn hash_key(&self) -> Vec<u8> {
         self.settings
             .email
-            .signing_key
+            .hash_key
             .as_ref()
             .unwrap()
             .expose()

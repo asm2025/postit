@@ -212,7 +212,8 @@ pub enum DeliveryEvent {
     /// The platform took too long to finish processing.
     ProcessingTimeout,
     /// Reconciliation found the post on the platform. Also covers a late worker reporting its
-    /// receipt after reconciliation already started.
+    /// receipt after the delivery was parked as `outcome_unresolvable` or was still
+    /// `outcome_unknown`.
     ReconcileFound,
     /// Reconciliation found no post; publishing again is safe.
     ReconcileAbsent,
@@ -288,6 +289,7 @@ pub fn transition(
         (S::Processing, E::Cancel) => S::Canceled,
 
         (S::OutcomeUnknown, E::ReconcileFound) => S::Published,
+        (S::Parked(OutcomeUnresolvable), E::ReconcileFound) => S::Published,
         (S::OutcomeUnknown, E::ReconcileAbsent) => S::Pending,
         // Reconciliation found nothing, but the attempts are spent: end rather than loop.
         (S::OutcomeUnknown, E::RetryBudgetExhausted) => S::DeadLetter,
@@ -573,6 +575,11 @@ mod tests {
             (S::OutcomeUnknown, retry(true), S::Pending),
             (S::OutcomeUnknown, E::UserResolve(Published), S::Published),
             (S::OutcomeUnknown, E::UserResolve(Failed), S::Failed),
+            (
+                S::Parked(OutcomeUnresolvable),
+                E::ReconcileFound,
+                S::Published,
+            ),
             (S::Parked(OutcomeUnresolvable), retry(true), S::Pending),
             (
                 S::Parked(OutcomeUnresolvable),

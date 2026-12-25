@@ -851,16 +851,24 @@ async fn cap_reached_campaign_waits_and_resumes(pool: PgPool) {
 
     // The leases lapse, but the delivery is waiting for its cap: not an orphan until it resumes.
     expire_leases(&pool).await;
+    sqlx::query(
+        "INSERT INTO app_settings (key, value) VALUES ('publishing.live', 'true'::jsonb) \
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let grace = Duration::minutes(5);
+    let compiled = [PlatformId::new("mastodon").unwrap()];
     let just_before = resume_at + grace - Duration::seconds(1);
     assert_eq!(
-        Sweep::orphaned_direct(&mut conn, just_before, grace, 10)
+        Sweep::orphaned_direct(&mut conn, just_before, grace, &compiled, 10)
             .await
             .unwrap(),
         [] as [postit_data::publishing::Dispatch; 0]
     );
     let after = resume_at + grace + Duration::seconds(1);
-    let listed = Sweep::orphaned_direct(&mut conn, after, grace, 10)
+    let listed = Sweep::orphaned_direct(&mut conn, after, grace, &compiled, 10)
         .await
         .unwrap();
     assert_eq!(

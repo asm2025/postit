@@ -125,8 +125,8 @@ pub struct ContactsDeps {
     pub ids: Arc<dyn IdGenerator>,
     /// Where the import job is queued.
     pub queue: JobQueue,
-    /// The HMAC key behind address hashes.
-    pub signing_key: SecretSlice<u8>,
+    /// The HMAC key behind address hashes (`email.hash_key`).
+    pub hash_key: SecretSlice<u8>,
     /// Import and export limits.
     pub settings: ContactsSettings,
 }
@@ -191,7 +191,7 @@ pub struct ContactService {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) ids: Arc<dyn IdGenerator>,
     pub(crate) queue: JobQueue,
-    pub(crate) signing_key: SecretSlice<u8>,
+    pub(crate) hash_key: SecretSlice<u8>,
     pub(crate) settings: ContactsSettings,
 }
 
@@ -224,7 +224,7 @@ impl ContactService {
             clock: deps.clock,
             ids: deps.ids,
             queue: deps.queue,
-            signing_key: deps.signing_key,
+            hash_key: deps.hash_key,
             settings: deps.settings,
         }
     }
@@ -264,7 +264,7 @@ impl ContactService {
         refuse_long("last_name", input.last_name.as_deref())?;
         refuse_long_fields(input.fields.iter().flat_map(Map::values))?;
         let consent_at = input.consent_at.unwrap_or_else(|| self.clock.now());
-        let hash = email_hash(self.signing_key.expose_secret(), &email);
+        let hash = email_hash(self.hash_key.expose_secret(), &email);
 
         let mut tx = self.pool.begin().await?;
         ContactRepo::lock_owner(&mut tx, scope.owner).await?;
@@ -279,7 +279,7 @@ impl ContactService {
         let upsert = ContactRepo::upsert(
             &mut tx,
             scope,
-            self.signing_key.expose_secret(),
+            self.hash_key.expose_secret(),
             NewContact {
                 id: ContactId::from_uuid(self.ids.generate()),
                 email,

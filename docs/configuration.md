@@ -53,7 +53,7 @@ All six come from the vault and are secrets by policy, and none of them appears 
 - As a plain variable, for example `POSTIT__DATABASE__PASSWORD=...`.
 - As a `_FILE` variable holding the path of a file whose contents are the value, for example `POSTIT__DATABASE__PASSWORD_FILE=/run/secrets/db_password`. Leading and trailing whitespace in the file is trimmed. `_FILE` variables are honored only as real process environment variables; a `..._FILE` line inside the `POSTIT_SECRETS_FILE` dotenv file is ignored. This matches how Docker secrets, Kubernetes secrets, and the secret mounts of ECS and Azure Container Apps deliver values.
 
-Later phases added more secrets, each marked "yes" in the Secret column of the [Reference](#reference) tables: the vault master keys, the media and email signing keys, the platform app secrets, and the VAPID private key (`POSTIT__PUSH__VAPID_PRIVATE_KEY`). They come from the vault too and print as `[redacted]`.
+Later phases added more secrets, each marked "yes" in the Secret column of the [Reference](#reference) tables: the vault master keys, the media and email signing keys, the email hash key (`POSTIT__EMAIL__HASH_KEY`), the platform app secrets, and the VAPID private key (`POSTIT__PUSH__VAPID_PRIVATE_KEY`). They come from the vault too and print as `[redacted]`.
 
 `POSTIT__DATABASE__URL` must never carry credentials. Put only the host, port and database name in it, and supply the user and password through the two database secrets. A URL with a username or password is rejected at startup.
 
@@ -62,7 +62,7 @@ Later phases added more secrets, each marked "yes" in the Secret column of the [
 The `mock-agent` Cargo feature of `postit-server` compiles in `postit-agent-mock`, a scripted fake platform used to try account connection without a real provider. It registers two credential-based agents, `mock` (broadcast) and `mock_direct`; the startup log line `registered agents` lists the platform ids in the build. It has no settings.
 
 - On: `cargo dev` (the `backend/.cargo/config.toml` alias for `cargo run --features mock-agent --`), the test builds, and the development Docker image (`CARGO_FEATURES=mock-agent`, set in the development compose file and the CI docker job).
-- Off: a plain `cargo run`/`cargo build` and the qa and production images (`CARGO_FEATURES` is not set in their compose files, so the Dockerfile default of empty applies). Such a build registers only the real agents, which are on by default: today the `email` feature, the email agent (platform id `email`), and the `telegram` feature, the Telegram agent (platform id `telegram`, connected with a bot token; it has no settings). `cargo build -p postit-server --no-default-features` builds a server with no agents at all.
+- Off: a plain `cargo run`/`cargo build` and the qa and production images (`CARGO_FEATURES` is not set in their compose files, so the Dockerfile default of empty applies). Such a build registers only the real agents, which are on by default: the `email` feature, the email agent (platform id `email`); the `telegram` feature, the Telegram agent (platform id `telegram`, connected with a bot token; it has no settings); the `discord` feature, the Discord agent (platform id `discord`, connected with a webhook URL; it has no settings); and the `slack` feature, the Slack agent (platform id `slack`, connected with a webhook URL and a channel name; it has no settings). `cargo build -p postit-server --no-default-features` builds a server with no agents at all.
 - Guard: a binary built with the feature refuses to start when `POSTIT_ENV` is `production`, after the settings load but before it builds the vault, connects to the database, or binds a port.
 
 ## Required outside development
@@ -81,6 +81,7 @@ The `qa` and `production` environments refuse to start unless all of the followi
 | At least one vault master key is set, and it is not a development key. | `POSTIT__VAULT__KEYS__1` |
 | The media signing key is set, and it is not a development key. | `POSTIT__MEDIA__SIGNING_KEY` |
 | The email signing key is set, and it is not a development key. | `POSTIT__EMAIL__SIGNING_KEY` |
+| The email hash key is set, at least 32 bytes, not a development key, and different from the media signing key, email signing key, and audit pseudonym key. | `POSTIT__EMAIL__HASH_KEY` |
 | When push is enabled, the VAPID private key and a `mailto:` or `https://` subject are set. This applies in every environment. Push is off by default in qa and production until the G1 checklist generates their keys. | `POSTIT__PUSH__ENABLED`, `POSTIT__PUSH__VAPID_PRIVATE_KEY`, `POSTIT__PUSH__VAPID_SUBJECT` |
 
 Production has one further rule that depends on the database. At startup it must find at least one active admin, or else a bootstrap rule that will create one: `POSTIT__AUTH__BOOTSTRAP__ADMIN_EMAIL` or `POSTIT__AUTH__BOOTSTRAP__ADMIN_SUBJECT`, never both. Without either, production refuses to start.
@@ -177,7 +178,7 @@ Sign-in through the OIDC provider, first-admin bootstrap, and account lifecycle.
 | --- | --- | --- | --- |
 | `POSTIT__AUDIT__RETENTION` | `365days` | no | How long audit events are kept. |
 | `POSTIT__AUDIT__IP_RETENTION` | `90days` | no | How long the IP address on an audit event is kept before it is cleared. |
-| `POSTIT__AUDIT__PSEUDONYM_KEY` | required | yes | HMAC key used to pseudonymize audit subjects when a user is deleted. Must not be blank in any environment. |
+| `POSTIT__AUDIT__PSEUDONYM_KEY` | required | yes | HMAC key used to pseudonymize audit subjects when a user is deleted. Must not be blank in any environment. Must differ from `POSTIT__MEDIA__SIGNING_KEY`, `POSTIT__EMAIL__SIGNING_KEY` and `POSTIT__EMAIL__HASH_KEY`. |
 
 ### retention
 
@@ -331,7 +332,7 @@ The contact CSV import (`POST /contacts/import`). The request reads the file as 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
 | `POSTIT__MEDIA__STORAGE_ROOT` | `/var/lib/postit/media` | no | Directory holding stored media. Development uses `../.data/media`. |
-| `POSTIT__MEDIA__SIGNING_KEY` | required outside development | yes | HMAC key signing media view and public URLs. At least 32 bytes. Must differ from `POSTIT__EMAIL__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
+| `POSTIT__MEDIA__SIGNING_KEY` | required outside development | yes | HMAC key signing media view and public URLs. At least 32 bytes. Must differ from `POSTIT__EMAIL__SIGNING_KEY`, `POSTIT__EMAIL__HASH_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
 | `POSTIT__MEDIA__PUBLIC_BASE_URL` | unset | no | Externally visible base URL media links are built on; unset uses `POSTIT__SERVER__PUBLIC_URL`. |
 | `POSTIT__MEDIA__SINGLE_REQUEST_MAX` | `20000000` | no | Largest body accepted by a single-request upload, in bytes. |
 | `POSTIT__MEDIA__CHUNK_MAX` | `16000000` | no | Largest chunk accepted by a chunked upload, in bytes. |
@@ -353,7 +354,8 @@ The contact CSV import (`POST /contacts/import`). The request reads the file as 
 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
-| `POSTIT__EMAIL__SIGNING_KEY` | required outside development | yes | HMAC key signing unsubscribe, tracking and image links, and keying the stored address hashes: never change it on a database that holds contacts (see [deployment](deployment.md#vault-keys-backup-and-rotation)). At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
+| `POSTIT__EMAIL__SIGNING_KEY` | required outside development | yes | HMAC key signing unsubscribe, tracking and image links. May be rotated; links in mail already sent then stop working. At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY`, `POSTIT__EMAIL__HASH_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
+| `POSTIT__EMAIL__HASH_KEY` | required outside development | yes | HMAC key keying every stored address hash; never change it on a database that holds contacts (see [deployment](deployment.md#vault-keys-backup-and-rotation)). At least 32 bytes. Must differ from `POSTIT__MEDIA__SIGNING_KEY`, `POSTIT__EMAIL__SIGNING_KEY` and `POSTIT__AUDIT__PSEUDONYM_KEY`. |
 | `POSTIT__EMAIL__BATCH_SIZE` | `50` | no | Recipients per send batch. |
 | `POSTIT__EMAIL__IMAGE_URL_TTL` | `365days` | no | How long a signed email image URL stays valid. An image a campaign embeds cannot be deleted (`media_in_use`) until this long after the last batch that mailed it, so images keep loading when recipients open mail late. |
 | `POSTIT__EMAIL__TRACKING_BASE_URL` | unset | no | Externally visible base URL for tracking and unsubscribe links; unset uses `POSTIT__SERVER__PUBLIC_URL`. Must be `http` or `https` (the server refuses to start otherwise); its query and fragment are dropped. |

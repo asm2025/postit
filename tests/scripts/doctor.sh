@@ -83,12 +83,12 @@ test_short_and_empty_pseudonym_keys() {
     expect 1 "POSTIT__AUDIT__PSEUDONYM_KEY" "$short31" check qa
 }
 
-# The vault master key and both signing keys are required outside development, at 32 or
-# more characters.
+# The vault master key, the signing keys, and the email hash key are required outside
+# development, at 32 or more characters.
 test_vault_and_signing_keys_outside_development() {
     setup
     local pair var envname
-    for pair in "VAULT_KEY POSTIT__VAULT__KEYS__1" "MEDIA_KEY POSTIT__MEDIA__SIGNING_KEY" "EMAIL_KEY POSTIT__EMAIL__SIGNING_KEY"; do
+    for pair in "VAULT_KEY POSTIT__VAULT__KEYS__1" "MEDIA_KEY POSTIT__MEDIA__SIGNING_KEY" "EMAIL_KEY POSTIT__EMAIL__SIGNING_KEY" "HASH_KEY POSTIT__EMAIL__HASH_KEY"; do
         var="${pair% *}"
         envname="${pair#* }"
         fresh; printf -v "$var" '%s' __missing__; write_vault "$work/vault" qa
@@ -134,7 +134,7 @@ test_double_quoted_values() {
     setup; mkdir -p "$work/vault/qa"
     printf 'POSTGRES_USER="postgres"\nPOSTGRES_PASSWORD="pg-double-quoted"\n' >"$work/vault/qa/postgres.env"
     printf 'POSTIT__DATABASE__USERNAME="postgres"\nPOSTIT__DATABASE__PASSWORD="pg-double-quoted"\nPOSTIT__AUDIT__PSEUDONYM_KEY="0123456789abcdef0123456789abcdef"\n' >"$work/vault/qa/postit.env"
-    printf 'POSTIT__VAULT__KEYS__1="vault-key-0123456789abcdef0123456789"\nPOSTIT__MEDIA__SIGNING_KEY="media-key-0123456789abcdef0123456789"\nPOSTIT__EMAIL__SIGNING_KEY="email-key-0123456789abcdef0123456789"\n' >>"$work/vault/qa/postit.env"
+    printf 'POSTIT__VAULT__KEYS__1="vault-key-0123456789abcdef0123456789"\nPOSTIT__MEDIA__SIGNING_KEY="media-key-0123456789abcdef0123456789"\nPOSTIT__EMAIL__SIGNING_KEY="email-key-0123456789abcdef0123456789"\nPOSTIT__EMAIL__HASH_KEY="hash-key-0123456789abcdef0123456789"\n' >>"$work/vault/qa/postit.env"
     expect 0 "PASS" "pg-double-quoted" check qa
 }
 

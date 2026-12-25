@@ -327,6 +327,10 @@ impl Sweep {
     /// `processing` direct deliveries that still have `queued` rows but none under a live lease:
     /// the batch job that was working through them is gone, so the caller enqueues the next one.
     ///
+    /// A delivery is listed only when its owner is `active`, its account is `active`, its
+    /// platform is among `compiled_platforms` and enabled, and `publishing.live` is on: the same
+    /// five conditions as [`Sweep::unpark`].
+    ///
     /// A delivery is skipped until it has been quiet for `grace`: one that just reached
     /// `processing` has no lease yet, and one waiting for its daily cap
     /// ([`crate::publishing::direct::DirectRepo::wait_for_cap`]) carries the time it continues in
@@ -351,17 +355,30 @@ impl Sweep {
         conn: &mut PgConnection,
         now: DateTime<Utc>,
         grace: Duration,
+        compiled_platforms: &[PlatformId],
         limit: i64,
     ) -> Result<Vec<Dispatch>, DataError> {
         let cutoff = now - grace;
+        let compiled: Vec<String> = compiled_platforms
+            .iter()
+            .map(|platform| platform.as_str().to_string())
+            .collect();
         let mut tx = conn.begin().await?;
         let rows = sqlx::query!(
             "UPDATE deliveries SET updated_at = $1
              WHERE id IN (
                  SELECT d.id FROM deliveries d
+                 JOIN users u ON u.id = d.owner_id
+                 JOIN connected_accounts a ON a.id = d.account_id
+                 LEFT JOIN platforms p ON p.id = a.platform_id
                  WHERE d.operation = 'direct' AND d.state = 'processing'
-                   AND EXISTS (SELECT 1 FROM connected_accounts a
-                               WHERE a.id = d.account_id AND a.status = 'active')
+                   AND u.status = 'active'
+                   AND a.status = 'active'
+                   AND a.platform_id = ANY($4::text[])
+                   AND COALESCE(p.enabled, FALSE)
+                   AND COALESCE(
+                         (SELECT value = 'true'::jsonb FROM app_settings
+                          WHERE key = 'publishing.live'), FALSE)
                    AND d.updated_at <= $2
                    AND (d.next_attempt_at IS NULL OR d.next_attempt_at <= $2)
                    AND EXISTS (SELECT 1 FROM direct_sends s
@@ -376,6 +393,7 @@ impl Sweep {
             now,
             cutoff,
             limit,
+            &compiled,
         )
         .fetch_all(&mut *tx)
         .await?;

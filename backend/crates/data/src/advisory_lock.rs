@@ -22,6 +22,9 @@ pub const VAULT_STATE_LOCK_KEY: i64 = 1_000_004;
 /// Held for the whole of a vault re-seal run, so two runs never overlap.
 pub const VAULT_ROTATE_LOCK_KEY: i64 = 1_000_005;
 
+/// Held while the email hash startup guard reads or records `email_hash_state`.
+pub const EMAIL_HASH_STATE_LOCK_KEY: i64 = 1_000_006;
+
 /// The first half of a grant's two-int advisory lock key, held while a grant's tokens are
 /// refreshed or revoked. Two-int keys live apart from the single bigint keys above.
 pub const GRANT_LOCK_NAMESPACE: i32 = 1_007;

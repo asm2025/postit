@@ -10,7 +10,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use postit_core::{
     AgentError, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, GrantId, Notice,
     NotificationKind, ParkReason, PlatformId, PublishMode, PublishOutcome, PublishRequest,
-    Schedule, ValidationInput, Variant, Violation, validate_target,
+    Schedule, Variant, Violation,
 };
 use postit_data::accounts::AccountRepo;
 use postit_data::app_settings::AppSettingsRepo;
@@ -106,7 +106,9 @@ pub(crate) async fn prepare(
         return Ok(None);
     };
 
-    let checked = pre_send_checks(service, &claimed).await?;
+    let Some(checked) = pre_send_checks(service, &claimed).await? else {
+        return Err(data(DataError::NotFound));
+    };
     if let Some(reason) = checked.park {
         park(service, &claimed, reason, None, None, now).await?;
         return Ok(None);
@@ -191,28 +193,32 @@ pub(crate) fn unbound(error: AccountError) -> Unbound {
 }
 
 /// What the pre-send checks found.
-struct Checked {
+pub(crate) struct Checked {
     /// Why the delivery must wait, if it must.
-    park: Option<ParkReason>,
+    pub(crate) park: Option<ParkReason>,
     /// The platform's availability.
     available: Availability,
     /// The account's grant.
     grant: Option<GrantId>,
 }
 
-async fn pre_send_checks(
+pub(crate) async fn pre_send_checks(
     service: &PublishingService,
     claimed: &ClaimedDelivery,
-) -> Result<Checked, JobError> {
+) -> Result<Option<Checked>, JobError> {
     let account = {
         let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
-        AccountRepo::get(
+        match AccountRepo::get(
             &mut conn,
             &OwnerScope::own(claimed.owner_id),
             claimed.account_id,
         )
         .await
-        .map_err(data)?
+        {
+            Ok(account) => account,
+            Err(DataError::NotFound) => return Ok(None),
+            Err(other) => return Err(data(other)),
+        }
     };
     let available = availability(service, &account.platform).await?;
     let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
@@ -225,11 +231,11 @@ async fn pre_send_checks(
     let park = checks::park_reason(&mut conn, claimed, live_switch, available)
         .await
         .map_err(data)?;
-    Ok(Checked {
+    Ok(Some(Checked {
         park,
         available,
         grant: account.grant_id,
-    })
+    }))
 }
 
 /// Reserves the quota the delivery's operation spends. `None` when a bucket is used up: the
@@ -342,29 +348,16 @@ async fn revalidate(
     } else {
         None
     };
-    let descriptor = &bound.descriptor;
-    let mut violations = validate_target(&ValidationInput {
-        descriptor,
-        options_schema: &descriptor.options_schema,
-        variant: &assembled.variant,
-        media: &assembled.assets,
+    let violations = crate::service::validate_with_agent(
+        bound,
+        &assembled.variant,
+        &assembled.assets,
         // The schedule was checked when the job was created; it is due now.
-        schedule: Schedule::Now,
+        Schedule::Now,
         now,
-    });
-    match bound
-        .client
-        .validate(&assembled.variant, &assembled.assets)
-        .await
-    {
-        Ok(found) | Err(AgentError::Validation(found)) => violations.extend(found),
-        // The check itself could not run; the publish call reports whatever is wrong.
-        Err(error) => tracing::warn!(
-            delivery = %claimed.id,
-            class = ?error.retry_class(),
-            "the agent's validation could not run; publishing without it"
-        ),
-    }
+        Some(claimed.id),
+    )
+    .await;
     if violations.is_empty() {
         Ok(Ok((assembled, audience)))
     } else {
@@ -954,7 +947,8 @@ pub(crate) async fn tell(
 }
 
 /// A success receipt whose writer found its fence stale: it publishes the delivery while it is
-/// still `outcome_unknown` (whatever the generation), and changes nothing otherwise.
+/// still `outcome_unknown` or parked as `outcome_unresolvable` (whatever the generation), with
+/// or without a post ID, and changes nothing otherwise.
 pub(crate) async fn late_receipt(
     service: &PublishingService,
     tx: &mut PgConnection,
@@ -962,11 +956,8 @@ pub(crate) async fn late_receipt(
     receipt: &postit_core::PublishReceipt,
     now: DateTime<Utc>,
 ) -> Result<(), JobError> {
-    let Some(remote_id) = receipt.remote_id.clone() else {
-        return Ok(());
-    };
     let late = Receipt {
-        remote_id,
+        remote_id: receipt.remote_id.clone(),
         remote_url: receipt.remote_url.as_ref().map(ToString::to_string),
     };
     let Some(job) = DeliveryRepo::record_late_receipt(&mut *tx, claimed.id, late, now)

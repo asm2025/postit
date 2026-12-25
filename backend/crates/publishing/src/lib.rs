@@ -40,5 +40,7 @@ pub use posts::{
     PostDraft, PostMediaInput, PostPatch, PostService, PostView, TargetReport, ValidationReport,
 };
 pub use request::{AssembleError, Assembled, assemble};
-pub use service::{CancelReport, PublishInput, PublishingService, RescheduleOutcome};
+pub use service::{
+    CancelReport, PublishInput, PublishingService, RescheduleOutcome, merge_violations,
+};
 pub use worker::run_publish;

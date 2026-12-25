@@ -226,16 +226,19 @@ Crate `backend/crates/agents/slack`, platform ID `slack`, broadcast, no capabili
 | Carousel | 3,000, optional | 2 to 10 of the same |
 
 The agent also measures the text as it is sent, after escaping and, in a section, with the brackets around links, and
-reports a violation over the same limit, because `&` becomes five characters. Images are at most 10 MB **(call)**, since
-Slack documents no limit; the live test probes it.
+reports a violation over the same limit, because `&` becomes five characters. Its suggested length leaves room for what
+sending adds. Alt text that stands in for missing text is measured escaped too, against 4,000, as an alt-text violation.
+Images are at most 10 MB **(call)**, since Slack documents no limit; the live test probes it.
 
 **Text.** `&`, `<`, and `>` are escaped, so text can never become `<!channel>` or a user mention. Slack's own marks, such
 as `*bold*`, work as typed.
 
 Escaping is not enough in a section block: by default Slack also turns a plain `@here` there into a live mention, and a
 channel name into a link. So every section is sent with `verbatim: true`. That also stops Slack from making links of
-bare URLs, so the agent wraps each one as `<url>` itself. Top-level `text` does this only when the request asks with
-`link_names` or `parse`, which the agent never sends.
+bare URLs, so the agent wraps each one as `<url>` itself (leaving URLs inside backtick code spans or fenced code blocks
+unwrapped, keeping balanced brackets such as `Rust_(film)` inside the link, and leaving trailing sentence punctuation,
+mrkdwn formatting delimiters `*`/`_`/`~`, and unmatched closing brackets outside). Top-level `text` does this only when
+the request asks with `link_names` or `parse`, which the agent never sends.
 
 **Images.** A post with images sends a section block (when there is text) and one image block per image, with `text` as the
 notification fallback: the post's text, else the first alt text, else "Image". `text` is always escaped, alt text

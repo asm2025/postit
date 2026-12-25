@@ -128,6 +128,7 @@ $env:POSTIT_AVD="Pixel_8_API_35"
 # it once an admin exists), POSTIT_TRUSTED_PROXIES (default 172.30.0.1/32).
 # Secrets are not exported by hand: they come from the vault (`./vault unpack`, password out of
 # band) as POSTIT__DATABASE__PASSWORD, POSTIT__AUDIT__PSEUDONYM_KEY, POSTIT__VAULT__KEYS__1,
-# POSTIT__MEDIA__SIGNING_KEY, POSTIT__EMAIL__SIGNING_KEY and POSTIT__IDENTITY_MAIL__SIGNING_KEY.
+# POSTIT__MEDIA__SIGNING_KEY, POSTIT__EMAIL__SIGNING_KEY, POSTIT__EMAIL__HASH_KEY and
+# POSTIT__IDENTITY_MAIL__SIGNING_KEY.
 # Generate a key with: openssl rand -base64 48 (the VAPID push key pair: cargo xtask vapid-keygen).
 # The vault is extracted with ./vault.ps1 unpack (or ./vault.sh unpack).

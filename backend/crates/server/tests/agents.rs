@@ -53,6 +53,10 @@ fn production() -> Settings {
             "POSTIT__EMAIL__SIGNING_KEY",
             "email-key-0123456789abcdef0123456789abcdef",
         ),
+        (
+            "POSTIT__EMAIL__HASH_KEY",
+            "email-hash-key-0123456789abcdef0123456789",
+        ),
         ("POSTIT__AUTH__OIDC__ISSUER", "https://auth.example.com"),
         ("POSTIT__AUTH__OIDC__AUDIENCES", "[\"postit\"]"),
         ("POSTIT__MAIL__FROM_ADDRESS", "postit <noreply@example.com>"),
@@ -71,6 +75,24 @@ fn production() -> Settings {
         vars.into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())),
     )
     .unwrap()
+}
+
+#[test]
+fn slack_is_registered() {
+    let registry = agent_registry(&development()).unwrap();
+    let slack = registry
+        .get(&PlatformId::new("slack").unwrap())
+        .expect("the Slack agent is registered");
+    assert_eq!(slack.descriptor().kind, AgentKind::Broadcast);
+}
+
+#[test]
+fn discord_is_registered() {
+    let registry = agent_registry(&development()).unwrap();
+    let discord = registry
+        .get(&PlatformId::new("discord").unwrap())
+        .expect("the Discord agent is registered");
+    assert_eq!(discord.descriptor().kind, AgentKind::Broadcast);
 }
 
 #[test]

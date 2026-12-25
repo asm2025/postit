@@ -30,6 +30,10 @@ pub fn production_vars() -> Vec<(String, String)> {
             "POSTIT__EMAIL__SIGNING_KEY",
             "email-key-0123456789abcdef0123456789abcdef",
         ),
+        (
+            "POSTIT__EMAIL__HASH_KEY",
+            "email-hash-key-0123456789abcdef0123456789",
+        ),
         ("POSTIT__AUTH__OIDC__ISSUER", "https://auth.example.com"),
         ("POSTIT__AUTH__OIDC__AUDIENCES", "[\"postit\"]"),
         ("POSTIT__MAIL__FROM_ADDRESS", "postit <noreply@example.com>"),

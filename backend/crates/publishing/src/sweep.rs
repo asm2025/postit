@@ -175,9 +175,15 @@ impl Duty {
                 report.unknown = unknown;
             }
             Self::OrphanedDirect => {
-                let orphans = Sweep::orphaned_direct(&mut tx, now, graces.sweep, SWEEP_LIMIT)
-                    .await
-                    .map_err(data)?;
+                let orphans = Sweep::orphaned_direct(
+                    &mut tx,
+                    now,
+                    graces.sweep,
+                    &service.deps.compiled_platforms,
+                    SWEEP_LIMIT,
+                )
+                .await
+                .map_err(data)?;
                 for dispatch in &orphans {
                     put(
                         service,

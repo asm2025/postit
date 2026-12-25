@@ -293,8 +293,8 @@ with the volume.
 The other development secrets, such as the Postgres password, the Zitadel master key and the
 audit pseudonym key, are random and live in `!ref/vault/development/`, like qa's and
 production's. The exceptions are published on purpose: the two account passwords above, and
-the vault, media and email signing keys in `backend/config/development.toml`, which qa and
-production refuse.
+the vault, media signing, email signing, and email hash keys in `backend/config/development.toml`,
+which qa and production refuse.
 
 ## Multi-environment usage
 
@@ -368,10 +368,12 @@ environment and **one file per project**, holding that project's secrets and not
     qa/
         postgres.env
         postit.env        the database, audit and push keys above, plus POSTIT__VAULT__KEYS__1,
-                          POSTIT__MEDIA__SIGNING_KEY, POSTIT__EMAIL__SIGNING_KEY (each at least
-                          32 bytes; the two signing keys and POSTIT__AUDIT__PSEUDONYM_KEY must be
-                          distinct), and POSTIT__MAIL__SMTP__USERNAME / __PASSWORD when the relay
-                          needs a login
+                          POSTIT__MEDIA__SIGNING_KEY, POSTIT__EMAIL__SIGNING_KEY,
+                          POSTIT__EMAIL__HASH_KEY (each at least 32 bytes;
+                          POSTIT__MEDIA__SIGNING_KEY, POSTIT__EMAIL__SIGNING_KEY,
+                          POSTIT__EMAIL__HASH_KEY and POSTIT__AUDIT__PSEUDONYM_KEY must be
+                          distinct), and POSTIT__MAIL__SMTP__USERNAME / __PASSWORD when the
+                          relay needs a login
     production/
         postgres.env
         postit.env
@@ -799,5 +801,5 @@ holder when it is a container.
 
 **qa or production `compose up` fails or restarts in a loop.** `postit-api` and
 `postit-worker` refuse to start without an OIDC issuer and audience, a database password, SMTP
-settings, `audit.pseudonym_key`, a vault key (`vault.keys.1`) and the media and email signing keys. `doctor check qa` names a missing secret,
+settings, `audit.pseudonym_key`, a vault key (`vault.keys.1`), the media and email signing keys, and the email hash key. `doctor check qa` names a missing secret,
 `compose config qa` shows the resolved configuration, and `compose logs qa postit-api` the refusal.

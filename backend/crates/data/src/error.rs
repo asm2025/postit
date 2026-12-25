@@ -73,6 +73,12 @@ pub enum DataError {
         version: u32,
     },
 
+    /// `email.hash_key` no longer matches the check value recorded at first start.
+    #[error(
+        "email.hash_key is not the key this database was created with; restore the original key"
+    )]
+    EmailHashKeyChanged,
+
     /// A field rule the database enforces refused the value; `field` names the field.
     #[error("the value of `{field}` is not allowed")]
     Invalid {

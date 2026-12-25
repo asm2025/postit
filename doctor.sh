@@ -188,7 +188,7 @@ check_vault() {
             while IFS= read -r name; do names+=("$name"); done < <(
                 sed -nE 's/^[[:space:]]*(POSTIT__VAULT__KEYS__[1-9][0-9]*)=.*/\1/p' "$app" | sort -u)
             [ ${#names[@]} -gt 0 ] || vfail "postit.env: POSTIT__VAULT__KEYS__1 is missing or empty"
-            for name in ${names[@]+"${names[@]}"} POSTIT__MEDIA__SIGNING_KEY POSTIT__EMAIL__SIGNING_KEY; do
+            for name in ${names[@]+"${names[@]}"} POSTIT__MEDIA__SIGNING_KEY POSTIT__EMAIL__SIGNING_KEY POSTIT__EMAIL__HASH_KEY; do
                 value="$(env_value "$app" "$name")"
                 if [ -z "$value" ]; then
                     vfail "postit.env: $name is missing or empty"

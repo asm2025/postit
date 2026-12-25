@@ -26,7 +26,7 @@ use postit_data::limits::{UserLimitDefaults, UserLimitsRepo};
 use postit_data::media::MediaRepo;
 use postit_data::preferences::UserPreferencesRepo;
 use postit_data::publishing::direct::{
-    Audience, BatchClaim, DirectRecipientRow, DirectRepo, DirectResult, DirectSendRow,
+    Audience, BatchClaim, DirectCounts, DirectRecipientRow, DirectRepo, DirectResult, DirectSendRow,
 };
 use postit_data::publishing::quota::{AccountQuotaKey, EMAIL_CAP_BUCKET, QuotaRepo};
 use postit_data::publishing::{
@@ -117,7 +117,9 @@ pub fn audience_violation(variant: &Variant, entry: &Value) -> Violation {
 /// Starts a claimed direct delivery that passed its checks. A dry run counts the audience,
 /// records the count in its attempt, and ends `simulated`, writing no `direct_sends` row. A
 /// live run materializes the audience, moves the delivery to `processing` (`Accepted`), and
-/// queues the first batch, in one transaction. A stale fence changes nothing.
+/// queues the first batch, in one transaction. A live run whose audience is empty has nothing
+/// to send: it is published at once with zero counts and queues no batch. A stale fence changes
+/// nothing.
 pub(crate) async fn start(
     service: &PublishingService,
     claimed: &ClaimedDelivery,
@@ -168,8 +170,33 @@ pub(crate) async fn start(
     let size = DirectRepo::materialize(&mut tx, claimed, &audience, now)
         .await
         .map_err(data)?;
-    retain_images(service, &mut tx, claimed, images, now).await?;
     let summary = json!({"operation": Operation::Direct.as_str(), "mode": mode, "audience": size});
+    if size == 0 {
+        let counts = serde_json::to_value(DirectCounts::default())
+            .unwrap_or_else(|e| unreachable!("DirectCounts serializes: {e}"));
+        AttemptRepo::finish(&mut tx, attempt, "published", None, Some(summary), now)
+            .await
+            .map_err(data)?;
+        let wrote = worker::apply_and_tell(
+            service,
+            &mut tx,
+            claimed,
+            in_flight,
+            DeliveryEvent::Published,
+            TransitionData {
+                direct_counts: Some(counts),
+                ..TransitionData::default()
+            },
+            Some(NotificationKind::DeliveryPublished),
+            now,
+        )
+        .await?;
+        if matches!(wrote, Wrote::Stale) {
+            return Ok(());
+        }
+        return tx.commit().await.map_err(sql);
+    }
+    retain_images(service, &mut tx, claimed, images, now).await?;
     AttemptRepo::finish(&mut tx, attempt, "processing", None, Some(summary), now)
         .await
         .map_err(data)?;
@@ -223,13 +250,16 @@ fn retained_until(now: DateTime<Utc>, ttl: Duration) -> DateTime<Utc> {
 /// Runs one `direct_send_batch` job.
 ///
 /// It leaves the delivery alone unless it is a live direct delivery still `processing` under
-/// the job's generation, and exits without claiming while the account is not `active` (the
-/// sweep queues the batch again once it is). Otherwise it leases up to `email.batch_size`
-/// queued rows within the owner's daily cap for the owner's local day, sends them in one call
-/// with the batch lease renewed in the background, and records each result in one
-/// transaction that also publishes the delivery when nothing is left queued, or queues the
-/// next batch. When the cap is used up the delivery waits, still `processing`, until the next
-/// local midnight.
+/// the job's generation. A delivery with no queued row left is published first, even while
+/// sending is blocked, because nothing more goes out. It exits without claiming while the
+/// owner is not `active`, the account is not `active`, the platform is not compiled in or was
+/// switched off, or the live publishing switch is off (the sweep queues the batch again once
+/// every cause is gone).
+/// Otherwise it leases up to `email.batch_size` queued rows within the owner's daily cap for
+/// the owner's local day, sends them in one call with the batch lease renewed in the
+/// background, and records each result in one transaction that also publishes the delivery
+/// when nothing is left queued, or queues the next batch. When the cap is used up the
+/// delivery waits, still `processing`, until the next local midnight.
 ///
 /// A soft failure (a temporary bounce or a retryable failure) is sent again by a later batch
 /// up to twice; the third ends the row `failed`. A whole-batch failure leaves the rows leased
@@ -258,6 +288,20 @@ pub async fn run_batch(service: &PublishingService, job: DirectSendBatch) -> Res
         return Ok(());
     }
     let now = deps.clock.now();
+    // A campaign with no queued rows left finishes at once, even while sending is blocked:
+    // nothing will be sent, and `orphaned_direct` only lists deliveries with a queued row.
+    {
+        let mut tx = deps.pool.begin().await.map_err(sql)?;
+        if finish_or_continue(service, &mut tx, &claimed, None).await? {
+            return tx.commit().await.map_err(sql);
+        }
+    }
+    let Some(checked) = worker::pre_send_checks(service, &claimed).await? else {
+        return Blocked::Wait.settle(service, &claimed).await;
+    };
+    if checked.park.is_some() {
+        return Blocked::Wait.settle(service, &claimed).await;
+    }
     let sender = match Sender::bind(service, &claimed).await? {
         Ok(sender) => sender,
         Err(blocked) => return blocked.settle(service, &claimed).await,
@@ -843,13 +887,14 @@ fn text_fields(fields: &Map<String, Value>) -> impl Iterator<Item = (String, Str
 
 /// Publishes the delivery when no row is left queued (recording `delivery_published` and, when
 /// the job first becomes partial, `job_partial`); otherwise queues the next batch at `next`,
-/// when this run changed a row. A delivery that moved on changes nothing.
+/// when this run changed a row. A delivery that moved on changes nothing. Returns `true` when
+/// no rows were left queued (either published or already stale).
 async fn finish_or_continue(
     service: &PublishingService,
     tx: &mut PgConnection,
     claimed: &ClaimedDelivery,
     next: Option<DateTime<Utc>>,
-) -> Result<(), JobError> {
+) -> Result<bool, JobError> {
     let now = service.deps.clock.now();
     match DirectRepo::finish_if_done(&mut *tx, fence(claimed, DeliveryState::Processing), now)
         .await
@@ -864,15 +909,18 @@ async fn finish_or_continue(
                 state,
                 job,
             )
-            .await
+            .await?;
+            Ok(true)
         }
         // Rows are left: a batch that changed some queues the next. One that changed none
         // (the rows went to another batch) leaves them to the batch that holds them.
-        None => match next {
-            Some(at) => enqueue_batch(service, tx, claimed, at).await,
-            None => Ok(()),
-        },
-        Some(Applied::Stale) => Ok(()),
+        None => {
+            if let Some(at) = next {
+                enqueue_batch(service, tx, claimed, at).await?;
+            }
+            Ok(false)
+        }
+        Some(Applied::Stale) => Ok(true),
     }
 }
 
