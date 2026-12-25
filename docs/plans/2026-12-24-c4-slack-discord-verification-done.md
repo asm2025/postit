@@ -14,3 +14,5 @@ all are resolved, `git mv` this file to `2026-12-24-c4-slack-discord-verificatio
 - **Why an agent cannot do it:** dropping the development database destroys local data and is
   an interactive destructive step only the maintainer runs.
 - **Trigger:** before merging the C4 branch.
+- **Resolved** (2026-12-25): the maintainer dropped the development database and rebuilt the image.
+  The server started healthy, and `email_hash_state` holds its one row.
