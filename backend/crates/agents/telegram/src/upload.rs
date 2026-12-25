@@ -4,14 +4,12 @@
 //! and no album goes out short one item. A stream cannot be replayed, so each attempt builds
 //! its form fresh.
 
-use postit_core::{
-    AgentError, MediaAsset, MediaAssetId, MediaError, MediaStore, Variant, Violation, ViolationCode,
-};
-use postit_http::stream_body;
-use reqwest::multipart::{Form, Part};
+use postit_agent_kit::files;
+use postit_core::{AgentError, MediaAsset, MediaStore};
+use reqwest::multipart::Form;
 use serde_json::{Map, Value, json};
 
-use crate::compose::{Method, Options, album_type, extension};
+use crate::compose::{Method, Options, album_type};
 
 /// What one publish sends, apart from where.
 #[derive(Clone, Copy)]
@@ -24,62 +22,6 @@ pub(crate) struct Outgoing<'a> {
     pub text: &'a str,
     /// The per-post options.
     pub options: Options,
-}
-
-/// A violation at `media[i]` that stops the post.
-fn media_error(i: usize, code: ViolationCode, id: MediaAssetId) -> AgentError {
-    AgentError::Validation(vec![
-        Violation::new(code)
-            .at(format!("media[{i}]"))
-            .param("id", id.to_string()),
-    ])
-}
-
-/// The variant's assets in `variant.media` order.
-///
-/// # Errors
-/// A permanent violation at `media[i]` for an item the caller holds no asset for.
-pub(crate) fn resolve(
-    variant: &Variant,
-    assets: &[MediaAsset],
-) -> Result<Vec<MediaAsset>, AgentError> {
-    variant
-        .media
-        .iter()
-        .enumerate()
-        .map(|(i, item)| {
-            assets
-                .iter()
-                .find(|asset| asset.id == item.asset)
-                .cloned()
-                .ok_or_else(|| media_error(i, ViolationCode::MediaMissing, item.asset))
-        })
-        .collect()
-}
-
-/// A part streaming the asset's bytes, with the asset's stored type and a generated name.
-async fn part(
-    store: &dyn MediaStore,
-    asset: &MediaAsset,
-    index: usize,
-) -> Result<Part, AgentError> {
-    let stream = store.open(asset).await.map_err(|err| match err {
-        MediaError::NotFound => media_error(index, ViolationCode::MediaMissing, asset.id),
-        MediaError::NotReady => media_error(index, ViolationCode::MediaNotReady, asset.id),
-        _ => AgentError::Transport {
-            message: "a media file could not be read".to_owned(),
-        },
-    })?;
-    Part::stream_with_length(stream_body(stream), asset.bytes)
-        .file_name(format!("file{index}.{}", extension(&asset.mime)))
-        .mime_str(&asset.mime)
-        .map_err(|_| {
-            AgentError::Validation(vec![
-                Violation::new(ViolationCode::MediaTypeNotAllowed)
-                    .at(format!("media[{index}]"))
-                    .param("content_type", asset.mime.clone()),
-            ])
-        })
 }
 
 /// What a video says about itself, left out when not probed (never sent as zero).
@@ -122,7 +64,7 @@ pub(crate) async fn form(
     } = out;
     let mut parts = Vec::with_capacity(assets.len());
     for (i, asset) in assets.iter().enumerate() {
-        parts.push(part(store, asset, i).await?);
+        parts.push(files::part(store, asset, i).await?);
     }
     let mut form = Form::new().text("chat_id", chat_id.to_string());
     if options.silent {

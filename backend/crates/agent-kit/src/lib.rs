@@ -23,6 +23,7 @@
 
 pub mod declare;
 pub mod error;
+pub mod files;
 pub mod http;
 #[cfg(feature = "mock-oauth")]
 pub mod mock_oauth;

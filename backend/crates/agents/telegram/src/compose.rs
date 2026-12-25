@@ -167,20 +167,6 @@ fn album_violation(variant: &Variant, assets: &[MediaAsset]) -> Option<Violation
     })
 }
 
-/// The file extension for an upload's generated name. A name the user chose never reaches
-/// Telegram.
-pub(crate) fn extension(mime: &str) -> &'static str {
-    match mime {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/webp" => "webp",
-        "image/gif" => "gif",
-        "video/mp4" => "mp4",
-        "video/quicktime" => "mov",
-        _ => "bin",
-    }
-}
-
 /// The media-group item type for an asset.
 pub(crate) fn album_type(asset: &MediaAsset, as_file: bool) -> &'static str {
     match (as_file, asset.kind) {
