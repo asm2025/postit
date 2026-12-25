@@ -28,6 +28,7 @@ hex.workspace = true
 hmac.workspace = true
 image.workspace = true
 imagesize.workspace = true
+img-parts.workspace = true
 infer.workspace = true
 mime.workspace = true
 mp4.workspace = true

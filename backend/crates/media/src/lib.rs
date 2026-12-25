@@ -1,6 +1,7 @@
 //! Media: content sniffing, storage keys, the file store, probing, thumbnails, URL signing, and
 //! the service the API calls.
 
+pub mod clean;
 mod deletion;
 mod error;
 mod frames;
@@ -15,6 +16,7 @@ mod storage;
 pub mod testkit;
 mod thumbnail;
 
+pub use clean::{CleanError, CleanedImage, clean_image};
 pub use deletion::MediaDeletionStep;
 pub use error::MediaServiceError;
 pub use frames::MediaFrames;
