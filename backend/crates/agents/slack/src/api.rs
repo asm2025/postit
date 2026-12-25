@@ -288,7 +288,6 @@ impl<'a> Api<'a> {
     }
 
     /// Posts `payload` to the webhook. Success is `200` with the body `ok`.
-    #[allow(dead_code)] // the publish path uses this from Task 11 on
     pub(crate) async fn send(&self, payload: &Value) -> Result<(), AgentError> {
         let raw = self.request_raw(Call::Send, payload).await?;
         send_result(raw)

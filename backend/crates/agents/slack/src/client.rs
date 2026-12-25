@@ -3,16 +3,17 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use postit_agent_kit::standard;
+use postit_agent_kit::{files, standard};
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
-    Credentials, Discovered, DiscoveredAccount, MediaAsset, OptionsSchema, PublishOutcome,
-    PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, Variant,
-    Violation,
+    Credentials, Discovered, DiscoveredAccount, MediaAsset, MediaAssetId, MediaError,
+    OptionsSchema, PublishMode, PublishOutcome, PublishProgress, PublishReceipt, PublishRequest,
+    ReconcileOutcome, ReconcileRequest, Variant, Violation, ViolationCode,
 };
 
 use crate::Shared;
 use crate::api::Api;
+use crate::compose;
 use crate::credentials::{self, Webhook};
 
 /// A Slack client bound to one grant.
@@ -40,6 +41,14 @@ fn unsupported() -> AgentError {
     AgentError::Unsupported {
         capability: Capability::Commenter,
     }
+}
+
+fn media_error(index: usize, code: ViolationCode, id: MediaAssetId) -> AgentError {
+    AgentError::Validation(vec![
+        Violation::new(code)
+            .at(format!("media[{index}]"))
+            .param("id", id.to_string()),
+    ])
 }
 
 impl SlackClient {
@@ -100,18 +109,57 @@ impl AgentClient for SlackClient {
 
     async fn validate(
         &self,
-        _variant: &Variant,
-        _media: &[MediaAsset],
+        variant: &Variant,
+        media: &[MediaAsset],
     ) -> Result<Vec<Violation>, AgentError> {
-        Ok(Vec::new())
+        Ok(compose::violations(
+            variant,
+            media,
+            self.ctx.media_host.as_ref(),
+        ))
     }
 
     async fn publish(
         &self,
-        _request: PublishRequest<'_>,
-        _progress: &dyn PublishProgress,
+        request: PublishRequest<'_>,
+        progress: &dyn PublishProgress,
     ) -> Result<PublishOutcome, AgentError> {
-        Err(unsupported())
+        let variant = request.variant;
+        let assets = files::resolve(variant, request.assets)?;
+        if request.mode == PublishMode::DryRun {
+            return Ok(PublishOutcome::Simulated {
+                planned: compose::plan(variant, assets.len()),
+            });
+        }
+        if progress.cancel_requested() {
+            return Err(AgentError::Canceled);
+        }
+        let webhook = self.parsed().await?;
+        let http = standard(&self.ctx.http)?;
+        let api = self.api(http, &webhook);
+        let mut images = Vec::with_capacity(assets.len());
+        for (i, asset) in assets.iter().enumerate() {
+            let url = self
+                .ctx
+                .media_host
+                .public_url(asset, compose::IMAGE_URL_TTL)
+                .map_err(|err| match err {
+                    MediaError::NotFound => media_error(i, ViolationCode::MediaMissing, asset.id),
+                    MediaError::NotReady => media_error(i, ViolationCode::MediaNotReady, asset.id),
+                    _ => AgentError::Transport {
+                        message: "a media link could not be signed".to_owned(),
+                    },
+                })?;
+            images.push(url);
+        }
+        let payload = compose::payload(variant, &images);
+        api.send(&payload).await?;
+        Ok(PublishOutcome::Published(PublishReceipt {
+            remote_id: None,
+            remote_url: None,
+            container_ref: None,
+            remote_publish_at: None,
+        }))
     }
 
     async fn status(
