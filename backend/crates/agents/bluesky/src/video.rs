@@ -540,16 +540,21 @@ async fn upload_new_video(v: &VideoUpload<'_, '_>) -> Result<Value, AgentError> 
         check_limits(&raw.body, v.asset.bytes, v.shared.clock.now())?;
         return Err(cannot_upload_error());
     }
-    if !(200..300).contains(&raw.status) {
+    // A video the service already processed for this account answers `409 already_exists` with
+    // the finished job's ID, and the job's status then names the file. So a job ID outside the
+    // success range is followed like any other; only an answer without one is a refusal.
+    let accepted = (200..300).contains(&raw.status);
+    let id = job.and_then(job_id);
+    if !accepted && id.is_none() {
         return Err(map_status(raw.status));
     }
     let job = job.ok_or_else(|| AgentError::Transport {
         message: "Bluesky's video service returned no job".to_owned(),
     })?;
-    if job_is_failed(job) {
+    if accepted && job_is_failed(job) {
         return Err(job_failure_error(job));
     }
-    let job_id = job_id(job).ok_or_else(|| AgentError::Transport {
+    let job_id = id.ok_or_else(|| AgentError::Transport {
         message: "Bluesky's video service returned no job ID".to_owned(),
     })?;
     v.progress.save_container_ref(&job_id).await?;

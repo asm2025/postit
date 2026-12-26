@@ -576,6 +576,54 @@ async fn discovery_and_account_info_share_one_sign_in() {
     assert_eq!(fx.create_requests().await.len(), 1);
 }
 
+/// While one account's call runs, enough other accounts sign in to push its session out of the
+/// cache; the call is then refused as expired. It signs in again and does not report an account
+/// that needs a reconnect.
+#[tokio::test]
+async fn session_evicted_during_a_call_signs_in_again() {
+    let fx = Fx::start().await;
+    let sign_ins = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&sign_ins);
+    fx.mount_create_fn(move |request: &Request| {
+        let access = if body_json(request)["password"] == PASSWORD {
+            format!("slow-{}", counter.fetch_add(1, Ordering::SeqCst) + 1)
+        } else {
+            "other".to_owned()
+        };
+        ResponseTemplate::new(200).set_body_json(session_json(&access, REFRESH))
+    })
+    .await;
+    fx.mount_profile_fn(|request: &Request| {
+        let slow = request
+            .headers
+            .get("authorization")
+            .is_some_and(|value| value.as_bytes() == b"Bearer slow-1");
+        if slow {
+            ResponseTemplate::new(401)
+                .set_delay(Duration::from_secs(4))
+                .set_body_json(json!({"error": "ExpiredToken"}))
+        } else {
+            ResponseTemplate::new(200).set_body_json(profile(Some("Ann"), HANDLE, None))
+        }
+    })
+    .await;
+    let client = fx.client();
+    let acct = account(DID);
+    let others = async {
+        while fx.profile_requests().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        for n in 0..256 {
+            let password = format!("abcd-efgh-ijkl-{n:04}");
+            let other = fx.client_with(fields(HANDLE, &password, Some(&fx.server_field())));
+            other.account_info(&acct).await.unwrap();
+        }
+    };
+    let (info, ()) = tokio::join!(client.account_info(&acct), others);
+    assert_eq!(info.unwrap().display_name, "Ann");
+    assert_eq!(sign_ins.load(Ordering::SeqCst), 2);
+}
+
 #[tokio::test]
 async fn sign_in_after_discovery_upgrades_the_identifier_to_the_did() {
     let fx = Fx::start().await;
