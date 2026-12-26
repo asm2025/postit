@@ -1,10 +1,12 @@
 //! A TLS PDS for Bluesky engine tests, plus the fixture: real settings, real media service,
 //! real account and publishing services over a test PDS.
-#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//!
+//! Each Bluesky test binary compiles this module and uses a different subset of its helpers,
+//! so a helper used by only one binary carries a targeted `#[allow(dead_code)]`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write as _;
-use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -47,6 +49,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 pub const HANDLE: &str = "ann.bsky.social";
 pub const PASSWORD: &str = "abcd-efgh-ijkl-mnop";
+#[allow(dead_code)]
 pub const NEW_PASSWORD: &str = "wxyz-1234-5678-90ab";
 pub const DID: &str = "did:plc:annannannannannannannann";
 pub const ACCESS: &str = "access-token-1";
@@ -65,44 +68,7 @@ const VIDEO_LIMITS: &str = "app.bsky.video.getUploadLimits";
 const VIDEO_UPLOAD: &str = "app.bsky.video.uploadVideo";
 const VIDEO_JOB_STATUS: &str = "app.bsky.video.getJobStatus";
 
-/// A throwaway test CA and a server certificate it signed, for `localhost`, `pds.test`, and
-/// `127.0.0.1`, valid for ten years. Test material only.
-const CA_PEM: &str = "\
------BEGIN CERTIFICATE-----
-MIIBmDCCAT2gAwIBAgIUEn9tHRt6s6YITInoobBcUhp4DBUwCgYIKoZIzj0EAwIw
-GTEXMBUGA1UEAwwOcG9zdGl0LXRlc3QtY2EwHhcNMjYxMjI2MDgzOTA3WhcNMzYx
-MjIzMDgzOTA3WjAZMRcwFQYDVQQDDA5wb3N0aXQtdGVzdC1jYTBZMBMGByqGSM49
-AgEGCCqGSM49AwEHA0IABAzrNvsaAEeNEdic4ZEZ4lUzPVo9S44oklkcwIcYtVSO
-ai91pnduKRw0vAYmRge7JekEt2ccpMHfDzPB+gi1CgejYzBhMB0GA1UdDgQWBBS9
-z3WehbdPq6WAOKcGt9Oxev0gVTAfBgNVHSMEGDAWgBS9z3WehbdPq6WAOKcGt9Ox
-ev0gVTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAKBggqhkjOPQQD
-AgNJADBGAiEAiDduvcjLJWiT+p+f+iYT//C1JVSp6qO9kR8/hUmDakYCIQCGJs7O
-lSLsnw1YE5efyg/4e8YNP2qJ4yoyS1k9dSNN7g==
------END CERTIFICATE-----
-";
-
-const LEAF_PEM: &str = "\
------BEGIN CERTIFICATE-----
-MIIBzjCCAXSgAwIBAgIUG5M59jbaHowzyyAZVf5GDabC/HQwCgYIKoZIzj0EAwIw
-GTEXMBUGA1UEAwwOcG9zdGl0LXRlc3QtY2EwHhcNMjYxMjI2MDgzOTA4WhcNMzYx
-MjIzMDgzOTA4WjAWMRQwEgYDVQQDDAtwb3N0aXQtdGVzdDBZMBMGByqGSM49AgEG
-CCqGSM49AwEHA0IABKA+owY+Jibu6G4FGb/UTNKvtZrQ0xxRUNz29JgHhzqZSU3l
-UXDamsp0D5T4tybJ95SuHmsRGuVba7mkr3C4D76jgZwwgZkwJAYDVR0RBB0wG4IJ
-bG9jYWxob3N0gghwZHMudGVzdIcEfwAAATAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB
-/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQU4XIr/1YGvcE0
-tc3cbKsur0D0UFUwHwYDVR0jBBgwFoAUvc91noW3T6ulgDinBrfTsXr9IFUwCgYI
-KoZIzj0EAwIDSAAwRQIhAI5QDWK4QgqBjE9lHGtD7F9z+KZkCl+ZSpreb44kVAc/
-AiBKIzPRj/KTjyalG2XdYsk0rQ8JvW674uIiRPktDk5x2g==
------END CERTIFICATE-----
-";
-
-const KEY_PEM: &str = "\
------BEGIN PRIVATE KEY-----
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIKO3atr363Ru+n5J
-S/UIGi8gpT0EYhG2gHdD/KezIkehRANCAASgPqMGPiYm7uhuBRm/1EzSr7Wa0NMc
-UVDc9vSYB4c6mUlN5VFw2prKdA+U+LcmyfeUrh5rERrlW2u5pK9wuA++
------END PRIVATE KEY-----
-";
+include!("../../../agents/bluesky/tests/common/test_tls.rs");
 
 pub const VIDEO_MP4: &[u8] = include_bytes!("../../../media/tests/fixtures/landscape.mp4");
 
@@ -129,7 +95,6 @@ fn server_config() -> Arc<rustls::ServerConfig> {
 pub struct TlsMock {
     pub mock: MockServer,
     pub port: u16,
-    pub addr: SocketAddr,
     task: JoinHandle<()>,
 }
 
@@ -166,7 +131,6 @@ impl TlsMock {
         Self {
             mock,
             port: addr.port(),
-            addr,
             task,
         }
     }
@@ -180,14 +144,15 @@ impl TlsMock {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreateBehavior {
     Ok,
     DropAfterStore,
     DropWithoutStore,
-    Refuse,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Uploaded {
     pub bytes: usize,
@@ -243,11 +208,13 @@ impl Pds {
         }
     }
 
+    #[allow(dead_code)]
     pub fn accept_only_password(&self, password: &str) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.passwords = BTreeSet::from([password.to_owned()]);
     }
 
+    #[allow(dead_code)]
     pub fn accept_no_password(&self) {
         self.state
             .lock()
@@ -256,6 +223,7 @@ impl Pds {
             .clear();
     }
 
+    #[allow(dead_code)]
     pub fn set_create_behavior(&self, behavior: CreateBehavior) {
         self.state
             .lock()
@@ -267,6 +235,7 @@ impl Pds {
         *self.video.lock().unwrap_or_else(PoisonError::into_inner) = limits;
     }
 
+    #[allow(dead_code)]
     pub fn record_count(&self) -> usize {
         self.state
             .lock()
@@ -275,6 +244,7 @@ impl Pds {
             .len()
     }
 
+    #[allow(dead_code)]
     pub fn record_writes(&self) -> usize {
         self.state
             .lock()
@@ -282,6 +252,7 @@ impl Pds {
             .record_writes
     }
 
+    #[allow(dead_code)]
     pub fn records(&self) -> Vec<Value> {
         self.state
             .lock()
@@ -292,6 +263,7 @@ impl Pds {
             .collect()
     }
 
+    #[allow(dead_code)]
     pub fn uploads(&self) -> Vec<Uploaded> {
         self.state
             .lock()
@@ -307,6 +279,7 @@ impl Pds {
             .video_uploads
     }
 
+    #[allow(dead_code)]
     pub fn service_tokens_issued(&self) -> usize {
         self.state
             .lock()
@@ -403,10 +376,6 @@ impl Pds {
                 responders::dropped()
             }
             CreateBehavior::DropWithoutStore => responders::dropped(),
-            CreateBehavior::Refuse => ResponseTemplate::new(400).set_body_json(json!({
-                "error": "InvalidRequest",
-                "message": "planted platform words",
-            })),
         }
     }
 
@@ -575,6 +544,7 @@ impl ManualClock {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set(&self, now: DateTime<Utc>) {
         *self.now.lock().unwrap_or_else(PoisonError::into_inner) = now;
     }
@@ -590,6 +560,7 @@ fn bluesky() -> PlatformId {
     PlatformId::new("bluesky").unwrap()
 }
 
+#[allow(dead_code)]
 fn noisy_rgb(w: u32, h: u32) -> image::RgbImage {
     const TILE: usize = 256;
     let mut state = 0x9E37_79B9_u32;
@@ -617,6 +588,7 @@ fn noisy_rgb(w: u32, h: u32) -> image::RgbImage {
 }
 
 /// A real JPEG over 2,000,000 bytes, so the agent has to send a smaller copy.
+#[allow(dead_code)]
 pub fn large_noisy_jpeg() -> Vec<u8> {
     let img = noisy_rgb(2000, 1500);
     let mut out = Vec::new();
@@ -637,6 +609,7 @@ pub fn large_noisy_jpeg() -> Vec<u8> {
 }
 
 /// A small real PNG.
+#[allow(dead_code)]
 pub fn png(shade: u8) -> Vec<u8> {
     let img = image::RgbaImage::from_pixel(40, 20, image::Rgba([shade, 200, 30, 255]));
     let mut out = std::io::Cursor::new(Vec::new());
@@ -647,7 +620,6 @@ pub fn png(shade: u8) -> Vec<u8> {
 pub struct Fx {
     pub pool: PgPool,
     pub pds: Arc<Pds>,
-    pub settings: Settings,
     pub clock: Arc<ManualClock>,
     pub accounts: AccountService,
     pub publishing: PublishingService,
@@ -732,7 +704,6 @@ pub async fn fixture(
     Fx {
         pool: pool.clone(),
         pds: Arc::clone(&world.pds),
-        settings,
         clock,
         accounts,
         publishing,
@@ -863,6 +834,7 @@ impl Fx {
     }
 
     /// The delivery's current job, with its generation as stored now.
+    #[allow(dead_code)]
     pub async fn current(&self, delivery: DeliveryId) -> PublishDelivery {
         let generation: i32 =
             sqlx::query_scalar("SELECT dispatch_gen FROM deliveries WHERE id = $1")
@@ -876,6 +848,7 @@ impl Fx {
         }
     }
 
+    #[allow(dead_code)]
     pub async fn run_current(&self, delivery: DeliveryId) {
         let job = self.current(delivery).await;
         run_publish(&self.publishing, job).await.unwrap();
@@ -902,6 +875,7 @@ impl Fx {
             .unwrap()
     }
 
+    #[allow(dead_code)]
     pub async fn account_status(&self, account: AccountId) -> (String, String) {
         sqlx::query_as(
             "SELECT a.status, g.status FROM connected_accounts a \

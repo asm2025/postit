@@ -12,7 +12,7 @@ mod bluesky_support;
 mod campaign;
 
 use bluesky_support::{
-    CreateBehavior, DID, NEW_PASSWORD, PASSWORD, VideoLimits, fixture, large_noisy_jpeg, world,
+    CreateBehavior, DID, NEW_PASSWORD, PASSWORD, VideoLimits, fixture, large_noisy_jpeg, png, world,
 };
 use chrono::{DateTime, TimeZone as _, Utc};
 use postit_core::{DeliveryState, ParkReason};
@@ -141,6 +141,43 @@ async fn lost_answer_that_did_not(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn lost_answer_after_an_image_upload_retries_and_posts_once(pool: PgPool) {
+    let world = world().await;
+    let fx = fixture(&pool, &world, true, noon(), None).await;
+    let account = fx.connect().await;
+    let picture = fx.upload("one.png", png(40)).await;
+    fx.pds.set_create_behavior(CreateBehavior::DropWithoutStore);
+
+    let dispatch = fx
+        .publish_job("A picture", &[picture], &[account], &[])
+        .await[0];
+    fx.run(dispatch).await;
+    assert_eq!(fx.state(dispatch.delivery).await, "pending");
+    assert_eq!(fx.pds.record_count(), 0);
+    assert_eq!(
+        fx.pds.uploads().len(),
+        1,
+        "the first try uploaded the image"
+    );
+
+    fx.pds.set_create_behavior(CreateBehavior::Ok);
+    fx.clock.set(noon() + chrono::Duration::hours(1));
+    fx.run_current(dispatch.delivery).await;
+
+    assert_eq!(fx.state(dispatch.delivery).await, "published");
+    let key = postit_agent_bluesky::record_key(dispatch.delivery);
+    assert_eq!(
+        fx.answer(dispatch.delivery).await.remote_url.as_deref(),
+        Some(format!("https://bsky.app/profile/{DID}/post/{key}").as_str())
+    );
+    assert_eq!(fx.pds.uploads().len(), 2, "the retry uploaded again");
+    assert_eq!(fx.pds.record_count(), 1);
+    assert_eq!(fx.pds.record_writes(), 1);
+    let records = fx.pds.records();
+    assert_eq!(records[0]["embed"]["$type"], "app.bsky.embed.images");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn refused_password_parks_with_the_reason(pool: PgPool) {
     let world = world().await;
     let fx = fixture(&pool, &world, true, noon(), None).await;
@@ -185,8 +222,17 @@ async fn refused_password_parks_with_the_reason(pool: PgPool) {
     assert_eq!(fx.state(dispatch.delivery).await, "published");
     assert_eq!(fx.pds.record_count(), 1);
     assert_eq!(fx.pds.records()[0]["text"], "Needs a new password");
-    // The unreplaced password is not accepted anywhere else.
-    assert_ne!(PASSWORD, NEW_PASSWORD);
+    let old_password = fx.start_credentials(PASSWORD).await.unwrap_err();
+    assert!(
+        matches!(
+            old_password,
+            AccountError::CredentialsInvalid {
+                field: Some(ref field),
+                ..
+            } if field == "app_password"
+        ),
+        "the revoked app password is still refused: {old_password:?}"
+    );
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

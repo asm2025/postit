@@ -25,10 +25,12 @@ use postit_agent_kit::testkit::conformance::{
 };
 use postit_agent_kit::testkit::{TestContext, responders};
 use postit_core::{
-    Agent, AgentContext, Credentials, MediaAsset, MediaAssetId, MediaAssetState, MediaItem,
-    MediaKind, PostKind, UserId, Variant,
+    Agent, AgentContext, AgentError, Credentials, DeliveryId, MediaAsset, MediaAssetId,
+    MediaAssetState, MediaItem, MediaKind, PostKind, PublishMode, PublishOutcome, PublishProgress,
+    PublishRequest, UserId, Variant,
 };
 use serde_json::{Map, Value, json};
+use url::Url;
 use uuid::Uuid;
 use wiremock::{MockServer, Request, ResponseTemplate};
 
@@ -42,6 +44,9 @@ const GET_RECORD: &str = "com.atproto.repo.getRecord";
 const CREATE_RECORD: &str = "com.atproto.repo.createRecord";
 const UPLOAD_BLOB: &str = "com.atproto.repo.uploadBlob";
 const GET_SERVICE_AUTH: &str = "com.atproto.server.getServiceAuth";
+const VIDEO_LIMITS: &str = "app.bsky.video.getUploadLimits";
+const VIDEO_UPLOAD: &str = "app.bsky.video.uploadVideo";
+const VIDEO_JOB_STATUS: &str = "app.bsky.video.getJobStatus";
 
 #[derive(Default)]
 struct Counters {
@@ -54,6 +59,7 @@ struct State {
     records: HashMap<String, Value>,
     /// While true, `getRecord` fails so a lost `createRecord` answer cannot be confirmed.
     after_accept: bool,
+    video_uploads: usize,
 }
 
 /// A small PDS that keeps records by key, with a switch for the conformance faults.
@@ -227,6 +233,70 @@ impl Pds {
         ResponseTemplate::new(200).set_body_json(json!({"token": "service-token"}))
     }
 
+    fn video_limits(&self, _request: &Request) -> ResponseTemplate {
+        self.remote();
+        ResponseTemplate::new(200).set_body_json(json!({
+            "canUpload": true,
+            "remainingDailyVideos": 5,
+            "remainingDailyBytes": 100_000_000,
+        }))
+    }
+
+    fn upload_video(&self, request: &Request) -> ResponseTemplate {
+        self.remote();
+        self.mutated();
+        self.state.lock().unwrap().video_uploads += 1;
+        let size = request.body.len();
+        ResponseTemplate::new(200).set_body_json(json!({
+            "jobStatus": {
+                "jobId": "job-1",
+                "did": DID,
+                "state": "JOB_STATE_COMPLETED",
+                "blob": {
+                    "$type": "blob",
+                    "ref": {"$link": "video-1"},
+                    "mimeType": "video/mp4",
+                    "size": size,
+                },
+            },
+        }))
+    }
+
+    fn job_status(&self, _request: &Request) -> ResponseTemplate {
+        self.remote();
+        ResponseTemplate::new(200).set_body_json(json!({
+            "jobStatus": {
+                "jobId": "job-1",
+                "did": DID,
+                "state": "JOB_STATE_COMPLETED",
+                "blob": {
+                    "$type": "blob",
+                    "ref": {"$link": "video-1"},
+                    "mimeType": "video/mp4",
+                    "size": 0,
+                },
+            },
+        }))
+    }
+
+    fn record_count(&self) -> usize {
+        self.state.lock().unwrap().records.len()
+    }
+
+    fn records(&self) -> Vec<Value> {
+        self.state
+            .lock()
+            .unwrap()
+            .records
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    fn video_uploads(&self) -> usize {
+        self.state.lock().unwrap().video_uploads
+    }
+
     async fn mount(self: &Arc<Self>, server: &MockServer) {
         let pds = Arc::clone(self);
         mount_post(server, CREATE_SESSION, move |request: &Request| {
@@ -266,6 +336,21 @@ impl Pds {
         let pds = Arc::clone(self);
         mount_get(server, GET_SERVICE_AUTH, move |request: &Request| {
             pds.get_service_auth(request)
+        })
+        .await;
+        let pds = Arc::clone(self);
+        mount_get(server, VIDEO_LIMITS, move |request: &Request| {
+            pds.video_limits(request)
+        })
+        .await;
+        let pds = Arc::clone(self);
+        mount_post(server, VIDEO_UPLOAD, move |request: &Request| {
+            pds.upload_video(request)
+        })
+        .await;
+        let pds = Arc::clone(self);
+        mount_get(server, VIDEO_JOB_STATUS, move |request: &Request| {
+            pds.job_status(request)
         })
         .await;
     }
@@ -337,10 +422,13 @@ fn sample(text: &str, assets: &[&MediaAsset]) -> Variant {
     }
 }
 
-async fn fixture(wrap: impl FnOnce(BlueskyAgent) -> Arc<dyn Agent>) -> (ConformanceFixture, Fx) {
+async fn fixture(
+    wrap: impl FnOnce(BlueskyAgent) -> Arc<dyn Agent>,
+) -> (ConformanceFixture, Fx, Arc<Pds>) {
     let fx = Fx::start_with_timeout(Duration::from_secs(1)).await;
     let pds = Arc::new(Pds::new());
     pds.mount(&fx.tls.mock).await;
+    let video_host = Url::parse(&format!("https://{}", fx.server_field())).unwrap();
 
     let mut base = TestContext::new();
     base.http = fx.ctx.http.clone();
@@ -361,7 +449,7 @@ async fn fixture(wrap: impl FnOnce(BlueskyAgent) -> Arc<dyn Agent>) -> (Conforma
         sample("A clip", &[&video]),
     ];
     let clock: Arc<dyn postit_core::Clock> = test.clock.clone();
-    let agent = BlueskyAgent::new(clock);
+    let agent = BlueskyAgent::new(clock).with_video_host(video_host);
     let context: Arc<dyn Fn() -> AgentContext + Send + Sync> = {
         let test = Arc::clone(&test);
         Arc::new(move || test.agent_context(Value::Null))
@@ -386,13 +474,82 @@ async fn fixture(wrap: impl FnOnce(BlueskyAgent) -> Arc<dyn Agent>) -> (Conforma
             deduplicates: true,
         },
         fx,
+        pds,
     )
 }
 
 #[tokio::test]
 async fn bluesky_passes_conformance() {
-    let (fixture, _fx) = fixture(|agent| Arc::new(agent)).await;
+    let (fixture, _fx, _pds) = fixture(|agent| Arc::new(agent)).await;
     let report = run_conformance(fixture).await;
     report.assert_passed();
     assert_eq!(report.skipped, ["oauth_config_fields", "direct"]);
+}
+
+struct NoCancel;
+
+#[async_trait]
+impl PublishProgress for NoCancel {
+    async fn save_container_ref(&self, _container_ref: &str) -> Result<(), AgentError> {
+        Ok(())
+    }
+
+    fn cancel_requested(&self) -> bool {
+        false
+    }
+}
+
+/// The video sample publishes through the mocked video service, not the real one.
+#[tokio::test]
+async fn video_sample_uses_the_mocked_video_service() {
+    let (fixture, _fx, pds) = fixture(|agent| Arc::new(agent)).await;
+    let sample = fixture
+        .samples
+        .iter()
+        .find(|variant| {
+            variant.media.iter().any(|item| {
+                fixture
+                    .assets
+                    .iter()
+                    .any(|asset| asset.id == item.asset && asset.kind == MediaKind::Video)
+            })
+        })
+        .expect("the fixture has a video sample");
+    let assets: Vec<MediaAsset> = sample
+        .media
+        .iter()
+        .filter_map(|item| fixture.assets.iter().find(|a| a.id == item.asset).cloned())
+        .collect();
+    let client = fixture
+        .agent
+        .create_client((fixture.context)())
+        .expect("a client");
+    let formats = fixture.agent.descriptor().formats.clone();
+    let request = PublishRequest {
+        variant: sample,
+        assets: &assets,
+        mode: PublishMode::Live,
+        native_publish_at: None,
+        container_ref: None,
+        idempotency_key: DeliveryId::from_uuid(Uuid::now_v7()),
+        formats: &formats,
+        earlier_attempt: None,
+        known_posts: &[],
+    };
+    let outcome = client.publish(request, &NoCancel).await.unwrap();
+    let PublishOutcome::Published(receipt) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!(
+        receipt
+            .remote_url
+            .as_ref()
+            .is_some_and(|url| url.as_str().starts_with("https://bsky.app/profile/")),
+        "{:?}",
+        receipt.remote_url
+    );
+    assert_eq!(pds.video_uploads(), 1);
+    assert_eq!(pds.record_count(), 1);
+    let records = pds.records();
+    assert_eq!(records[0]["embed"]["$type"], "app.bsky.embed.video");
 }
