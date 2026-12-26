@@ -161,6 +161,11 @@ impl PublishingService {
             let Ok(mut conn) = self.deps.pool.acquire().await else {
                 return Vec::new();
             };
+            // A test run sends nothing, so it never needs an agreement.
+            match JobRepo::summary(&mut conn, scope, delivery.job_id).await {
+                Ok(summary) if !summary.job.dry_run => {}
+                _ => return Vec::new(),
+            }
             let Ok(snapshot) = JobRepo::snapshot(&mut conn, delivery.job_id).await else {
                 return Vec::new();
             };
