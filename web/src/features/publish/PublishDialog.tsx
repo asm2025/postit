@@ -12,6 +12,7 @@ import {
   toScheduleInput,
   type ScheduleValue,
 } from '@/components/kit/ScheduleInput'
+import { NoticeLines, type PostNotice } from '@/components/kit/NoticeList'
 import { ViolationList, type Violation } from '@/components/kit/ViolationList'
 import { parseSchema } from '@/components/kit/schema'
 import { Button } from '@/components/ui/button'
@@ -53,11 +54,13 @@ function SummaryRow({
   format,
   alreadyAt,
   options,
+  notices,
 }: {
   account: Account
   format: string | null | undefined
   alreadyAt: string | null
   options: Record<string, unknown>
+  notices?: readonly PostNotice[]
 }) {
   const { t } = useTranslation('publish')
   const { date } = useFormat()
@@ -76,6 +79,7 @@ function SummaryRow({
         </bdi>
         {format && <span className="text-muted-foreground">{t(`format.${format as 'text'}`)}</span>}
       </span>
+      <NoticeLines notices={notices} platform={platform?.display_name ?? account.platform} />
       {consents.map((f) => (
         <span key={f.name} className="text-xs text-muted-foreground">
           {t('summary.consent', { account: account.display_name, text: f.consentText ? agentText(f.consentText) : '' })}
@@ -377,6 +381,7 @@ export function PublishDialog({
                     format={reports.get(a.id)?.format}
                     alreadyAt={last?.published_at ?? null}
                     options={a.id in state.overrides ? state.overrides[a.id].options : {}}
+                    notices={reports.get(a.id)?.notices}
                   />
                 )
               })}

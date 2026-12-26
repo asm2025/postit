@@ -33,7 +33,8 @@ pub mod testkit;
 pub mod upload;
 
 pub use declare::{
-    DeclareError, media_format, message, schema, text_format, text_rules, text_rules_composed,
+    DeclareError, media_format, message, schema, shrink_images, text_format, text_rules,
+    text_rules_composed,
 };
 pub use error::{ErrorHook, Phase, classify};
 pub use http::{public, standard};

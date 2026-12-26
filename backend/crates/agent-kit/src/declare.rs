@@ -48,6 +48,14 @@ pub fn text_format(measure: TextMeasure, max: u32) -> FormatSpec {
     )
 }
 
+/// Media limits for a format whose still images over `max_bytes` or `max_pixels` are sent as
+/// smaller copies instead of being reported as violations.
+#[must_use]
+pub fn shrink_images(mut media: MediaRules) -> MediaRules {
+    media.shrink_images = true;
+    media
+}
+
 /// A format with the given text and media rules and no selecting option.
 #[must_use]
 pub fn media_format(id: FormatId, text: TextRules, media: MediaRules) -> FormatSpec {
@@ -109,6 +117,14 @@ mod tests {
         .unwrap_err();
         assert!(err.to_string().contains("mock"), "{err}");
         assert!(schema(&mock(), r#"{"type":"object","properties":{}}"#).is_ok());
+    }
+
+    #[test]
+    fn shrink_images_turns_on_shrinking_only() {
+        let rules = shrink_images(MediaRules::none());
+        assert!(rules.shrink_images);
+        assert_eq!(rules.max_pixels, None);
+        assert_eq!(rules.max_bytes, None);
     }
 
     #[test]

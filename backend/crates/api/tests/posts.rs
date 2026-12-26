@@ -833,3 +833,72 @@ async fn patch_generation_needs_if_match(pool: PgPool) {
     assert_problem(&res, 428, "precondition_required");
     assert_eq!(linked_post(&w.pool, &generation).await, None);
 }
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn a_check_with_only_notices_is_valid(pool: PgPool) {
+    let w = world(pool).await;
+    let media = upload_png(&w.app, &w.owner.token).await;
+    sqlx::query(
+        "UPDATE media_assets SET bytes = $2, width = $3, height = $4, animated = FALSE WHERE id = $1",
+    )
+    .bind(media.parse::<uuid::Uuid>().unwrap())
+    .bind(5_100_000_i64)
+    .bind(1_000_i32)
+    .bind(1_000_i32)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+
+    let formats = vec![postit_core::FormatSpec {
+        id: postit_core::FormatId::Image,
+        text: postit_core::TextRules {
+            measure: postit_core::TextMeasure::Graphemes,
+            max: 500,
+            required: false,
+            includes_link_and_tags: false,
+        },
+        media: postit_core::MediaRules {
+            min_count: 1,
+            max_count: 4,
+            kinds: vec![postit_core::MediaKind::Image],
+            mime_types: vec!["image/png".to_owned()],
+            max_bytes: Some(2_000_000),
+            max_pixels: Some(4_000_000),
+            shrink_images: true,
+            ..postit_core::MediaRules::none()
+        },
+        selected_by: None,
+    }];
+    sqlx::query("UPDATE connected_accounts SET formats = $2 WHERE id = $1")
+        .bind(w.a.as_uuid())
+        .bind(serde_json::to_value(&formats).unwrap())
+        .execute(&w.pool)
+        .await
+        .unwrap();
+
+    let res = w
+        .call(
+            Who::Owner,
+            Method::POST,
+            "/api/v1/posts/validate",
+            Some(json!({
+                "text": "hello",
+                "media": [{"media_id": media}],
+                "targets": [w.a.to_string()],
+            })),
+        )
+        .await;
+    assert_eq!(res.status, 200, "{:?}", res.body);
+    assert_eq!(res.body["valid"], true, "{:?}", res.body);
+    let target = &res.body["targets"][0];
+    assert_eq!(target["violations"], json!([]));
+    let notices = target["notices"].as_array().unwrap();
+    assert_eq!(notices.len(), 1, "{:?}", res.body);
+    assert_eq!(notices[0]["code"], "image_will_shrink");
+    assert_eq!(notices[0]["path"], "media[0]");
+    assert_eq!(notices[0]["params"]["media_id"], json!(media));
+    assert_eq!(notices[0]["params"]["bytes"], json!(5_100_000));
+    assert_eq!(notices[0]["params"]["pixels"], json!(1_000_000));
+    assert_eq!(notices[0]["params"]["max_bytes"], json!(2_000_000));
+    assert!(notices[0]["params"].get("max_pixels").is_none());
+}

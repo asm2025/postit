@@ -476,6 +476,7 @@ struct ApiDoc;
         postit_core::MediaItem,
         postit_core::ReplyTo,
         postit_core::Violation,
+        postit_core::PostNotice,
         postit_core::Message,
     ))
 )]

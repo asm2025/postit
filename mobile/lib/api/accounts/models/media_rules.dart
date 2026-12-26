@@ -34,6 +34,9 @@ class MediaRules {
     /// Tallest height in pixels.
     this.maxHeight,
 
+    /// Largest pixel count (width times height) per item.
+    this.maxPixels,
+
     /// Widest width in pixels.
     this.maxWidth,
 
@@ -54,6 +57,10 @@ class MediaRules {
 
     /// Regions the interface covers.
     required this.safeZones,
+
+    /// Whether a still JPEG, PNG, or WebP over `max_bytes` or `max_pixels` is sent as a smaller
+    /// copy instead of being reported as a violation. Absent means `false`.
+    this.shrinkImages,
     this.additionalProperties = const {},
   });
 
@@ -110,6 +117,15 @@ class MediaRules {
   )
   final int? maxHeight;
 
+  /// Largest pixel count (width times height) per item.
+  @JsonKey(
+    name: "max_pixels",
+    includeIfNull: false,
+    fromJson: MediaRules._read_maxPixels,
+    toJson: MediaRules._write_maxPixels,
+  )
+  final int? maxPixels;
+
   /// Widest width in pixels.
   @JsonKey(
     name: "max_width",
@@ -164,6 +180,11 @@ class MediaRules {
   @JsonKey(name: "safe_zones", required: true, disallowNullValue: true)
   final List<SafeZone> safeZones;
 
+  /// Whether a still JPEG, PNG, or WebP over `max_bytes` or `max_pixels` is sent as a smaller
+  /// copy instead of being reported as a violation. Absent means `false`.
+  @JsonKey(name: "shrink_images", disallowNullValue: true, includeIfNull: false)
+  final bool? shrinkImages;
+
   static const _knownKeys = <String>{
     "aspect_ratios",
     "kinds",
@@ -171,6 +192,7 @@ class MediaRules {
     "max_count",
     "max_duration_ms",
     "max_height",
+    "max_pixels",
     "max_width",
     "mime_types",
     "min_count",
@@ -178,6 +200,7 @@ class MediaRules {
     "min_height",
     "min_width",
     "safe_zones",
+    "shrink_images",
   };
 
   @JsonKey(
@@ -211,6 +234,11 @@ class MediaRules {
       value == null ? null : _readJsonInteger(value);
 
   static Object? _write_maxHeight(int? value) => value;
+
+  static int? _read_maxPixels(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
+
+  static Object? _write_maxPixels(int? value) => value;
 
   static int? _read_maxWidth(Object? value) =>
       value == null ? null : _readJsonInteger(value);

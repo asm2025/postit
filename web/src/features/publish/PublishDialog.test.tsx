@@ -410,6 +410,84 @@ describe('PublishDialog', () => {
     expect(within(dialog).queryByRole('combobox', { name: 'Time zone' })).toBeNull()
   })
 
+  it('shows a smaller copy notice above the confirmation tick', async () => {
+    const bluesky = platformFixture('p1', 'Bluesky', { formats: [format] })
+    const { user } = setup({
+      platforms: [bluesky, pixel],
+      validations: [
+        {
+          valid: true,
+          violations: [],
+          targets: [
+            {
+              account_id: 'a1',
+              format: 'image',
+              violations: [],
+              notices: [
+                {
+                  code: 'image_will_shrink',
+                  path: 'media[1]',
+                  params: {
+                    media_id: 'm2',
+                    bytes: 5_100_000,
+                    pixels: 25_000_000,
+                    max_bytes: 2_000_000,
+                  } as never,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const dialog = await openDialog(user)
+
+    const notice = await within(dialog).findByText(
+      'Photo 2 is 5.1 MB. Bluesky accepts up to 2 MB, so a smaller copy will be sent. The photo in your library is not changed.',
+    )
+    const tick = within(dialog).getByRole('checkbox', { name: /publishes for real/ })
+    expect(notice.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+  })
+
+  it('words a pixel limit in megapixels', async () => {
+    const bluesky = platformFixture('p1', 'Bluesky', { formats: [format] })
+    const { user } = setup({
+      platforms: [bluesky, pixel],
+      validations: [
+        {
+          valid: true,
+          violations: [],
+          targets: [
+            {
+              account_id: 'a1',
+              format: 'image',
+              violations: [],
+              notices: [
+                {
+                  code: 'image_will_shrink',
+                  path: 'media[0]',
+                  params: {
+                    media_id: 'm1',
+                    bytes: 1_500_000,
+                    pixels: 50_100_000,
+                    max_pixels: 8_300_000,
+                  } as never,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const dialog = await openDialog(user)
+
+    expect(
+      await within(dialog).findByText(
+        'Photo 1 is 50.1 megapixels. Bluesky accepts up to 8.3 megapixels, so a smaller copy will be sent. The photo in your library is not changed.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   describe.each(['ltr', 'rtl'] as const)('in %s', (dir) => {
     beforeEach(() => {
       document.documentElement.dir = dir

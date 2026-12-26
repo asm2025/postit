@@ -4649,6 +4649,11 @@ export interface components {
              */
             max_height?: number | null;
             /**
+             * Format: int64
+             * @description Largest pixel count (width times height) per item.
+             */
+            max_pixels?: number | null;
+            /**
              * Format: int32
              * @description Widest width in pixels.
              */
@@ -4677,6 +4682,11 @@ export interface components {
             min_width?: number | null;
             /** @description Regions the interface covers. */
             safe_zones: components["schemas"]["SafeZone"][];
+            /**
+             * @description Whether a still JPEG, PNG, or WebP over `max_bytes` or `max_pixels` is sent as a smaller
+             *     copy instead of being reported as a violation. Absent means `false`.
+             */
+            shrink_images?: boolean;
         };
         /**
          * @description Where a media asset is in its upload and processing life.
@@ -4716,6 +4726,11 @@ export interface components {
              */
             min_lead_secs: number;
         };
+        /**
+         * @description A fact about a post the user should know that does not block publishing.
+         * @enum {string}
+         */
+        NoticeCode: "image_will_shrink";
         /**
          * @description One notification. `payload` is the object `kind` names. Labels in it (account name,
          *     platform, the other party's name) are the ones recorded with the notification, so an old row
@@ -5243,6 +5258,18 @@ export interface components {
              * @description Its place among the attachments, counting from 0.
              */
             position?: number;
+        };
+        /**
+         * @description One fact the user should know about a post's target, with the data a client needs to
+         *     explain it. A notice never blocks publishing.
+         */
+        PostNotice: {
+            /** @description Which notice. */
+            code: components["schemas"]["NoticeCode"];
+            /** @description Code-specific parameters (see [`NoticeCode`]). */
+            params?: Record<string, never>;
+            /** @description Where in the post, e.g. `media[1]`, `email.blocks[0]`. */
+            path?: string | null;
         };
         /** @description Changes one account makes to the shared post. Absent fields keep the post's value. */
         PostOverride: {
@@ -5888,6 +5915,8 @@ export interface components {
              */
             account_id: string;
             format?: components["schemas"]["FormatId"] | null;
+            /** @description Facts the user should know that do not block publishing. */
+            notices?: components["schemas"]["PostNotice"][];
             /** @description The rules the content breaks for this account. */
             violations: components["schemas"]["Violation"][];
         };

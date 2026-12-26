@@ -4,13 +4,18 @@
 
 mod common;
 
-use common::{Fixture, fixture, run};
-use postit_core::{AiGenerationId, PostId, PostKind, PostVersion, ViolationCode};
+use std::collections::BTreeMap;
+
+use common::{Fixture, fixture, run, save_formats};
+use postit_core::{
+    AiGenerationId, FormatId, FormatSpec, MediaAssetId, MediaKind, MediaRules, NoticeCode, PostId,
+    PostKind, PostVersion, TextMeasure, TextRules, ViolationCode,
+};
 use postit_data::audit::AuditContext;
 
 use postit_data::ScopeError;
 use postit_data::testkit::callers;
-use postit_publishing::{PostDraft, PostPatch, PublishInput, PublishingError};
+use postit_publishing::{PostDraft, PostMediaInput, PostPatch, PublishInput, PublishingError};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -294,4 +299,156 @@ async fn create_job_still_flattens_violations(pool: PgPool) {
             .any(|v| v.code == ViolationCode::TextRequired
                 && v.params["account_id"] == f.account.to_string())
     );
+}
+
+fn image_format(
+    max_bytes: Option<u64>,
+    max_pixels: Option<u64>,
+    shrink_images: bool,
+) -> FormatSpec {
+    FormatSpec {
+        id: FormatId::Image,
+        text: TextRules {
+            measure: TextMeasure::Graphemes,
+            max: 500,
+            required: false,
+            includes_link_and_tags: false,
+        },
+        media: MediaRules {
+            min_count: 1,
+            max_count: 4,
+            kinds: vec![MediaKind::Image],
+            mime_types: vec!["image/png".to_owned()],
+            max_bytes,
+            max_pixels,
+            shrink_images,
+            ..MediaRules::none()
+        },
+        selected_by: None,
+    }
+}
+
+async fn set_asset(
+    pool: &PgPool,
+    id: MediaAssetId,
+    bytes: u64,
+    width: u32,
+    height: u32,
+    animated: bool,
+) {
+    sqlx::query(
+        "UPDATE media_assets SET bytes = $2, width = $3, height = $4, animated = $5 WHERE id = $1",
+    )
+    .bind(id.as_uuid())
+    .bind(i64::try_from(bytes).unwrap())
+    .bind(i32::try_from(width).unwrap())
+    .bind(i32::try_from(height).unwrap())
+    .bind(animated)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn draft_with_media(account: postit_core::AccountId, asset: MediaAssetId) -> PostDraft {
+    let mut d = draft("hello", &[account]);
+    d.media = vec![PostMediaInput {
+        media_id: asset,
+        alt_text: None,
+    }];
+    d
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn notices_show_for_a_shrinking_photo_without_blocking(pool: PgPool) {
+    let f = fixture(&pool).await;
+    save_formats(
+        &f.env,
+        f.account,
+        Some(&[image_format(Some(2_000_000), Some(4_000_000), true)]),
+    )
+    .await;
+    let asset = common::upload(&f.env, "big.png").await;
+    set_asset(&f.env.pool, asset, 5_100_000, 1_000, 1_000, false).await;
+
+    let posts = f.service.posts();
+    let d = draft_with_media(f.account, asset);
+    let report = posts
+        .validate_draft(&f.env.scope, d.clone(), BTreeMap::new(), None, false)
+        .await
+        .unwrap();
+    assert!(report.valid(), "{report:?}");
+    assert!(report.targets[0].violations.is_empty(), "{report:?}");
+    let notices = &report.targets[0].notices;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(notices[0].code, NoticeCode::ImageWillShrink);
+    assert_eq!(notices[0].path.as_deref(), Some("media[0]"));
+    assert_eq!(notices[0].params["media_id"], json!(asset.to_string()));
+    assert_eq!(notices[0].params["bytes"], json!(5_100_000));
+    assert_eq!(notices[0].params["pixels"], json!(1_000_000));
+    assert_eq!(notices[0].params["max_bytes"], json!(2_000_000));
+
+    // The publish accepts the same content: the notice is not a violation.
+    let view = posts.create(&f.env.scope, d, None).await.unwrap();
+    let created = f
+        .service
+        .create_job(
+            &f.env.scope,
+            view.post.id,
+            publish_now(&[f.account], view.post.version, true),
+            AuditContext::default(),
+        )
+        .await;
+    assert!(created.is_ok(), "{:?}", created.err());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn notices_use_the_accounts_own_pixel_limit(pool: PgPool) {
+    let f = fixture(&pool).await;
+    save_formats(
+        &f.env,
+        f.account,
+        Some(&[image_format(Some(100_000_000), Some(4_000_000), true)]),
+    )
+    .await;
+    let asset = common::upload(&f.env, "wide.png").await;
+    set_asset(&f.env.pool, asset, 1_000_000, 3_000, 2_000, false).await;
+
+    let d = draft_with_media(f.account, asset);
+    let report = f
+        .service
+        .posts()
+        .validate_draft(&f.env.scope, d, BTreeMap::new(), None, false)
+        .await
+        .unwrap();
+    assert!(report.valid(), "{report:?}");
+    let notices = &report.targets[0].notices;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(notices[0].params["pixels"], json!(6_000_000));
+    assert_eq!(notices[0].params["max_pixels"], json!(4_000_000));
+    assert!(!notices[0].params.contains_key("max_bytes"));
+
+    // An animated image at the same size stays a violation.
+    let animated = common::upload(&f.env, "anim.png").await;
+    set_asset(&f.env.pool, animated, 1_000_000, 3_000, 2_000, true).await;
+    let d = draft_with_media(f.account, animated);
+    let report = f
+        .service
+        .posts()
+        .validate_draft(&f.env.scope, d, BTreeMap::new(), None, false)
+        .await
+        .unwrap();
+    assert!(!report.valid());
+    assert_eq!(
+        report.targets[0]
+            .violations
+            .iter()
+            .map(|v| v.code)
+            .collect::<Vec<_>>(),
+        vec![ViolationCode::MediaDimensions]
+    );
+    assert_eq!(
+        report.targets[0].violations[0].params["max_pixels"],
+        json!(4_000_000)
+    );
+    assert!(report.targets[0].notices.is_empty(), "{report:?}");
 }

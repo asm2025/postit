@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 
+use super::notice::will_shrink;
 use super::{measure, pick_format};
 use crate::post::kind_violations;
 use crate::{
@@ -246,8 +247,10 @@ fn check_asset(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mut Vec
                 .param("allowed", rules.mime_types.clone()),
         );
     }
+    let shrink = will_shrink(asset, rules);
     if let Some(max) = rules.max_bytes
         && asset.bytes > max
+        && !shrink
     {
         out.push(
             Violation::new(ViolationCode::MediaTooLarge)
@@ -256,12 +259,18 @@ fn check_asset(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mut Vec
                 .param("actual_bytes", asset.bytes),
         );
     }
-    check_dimensions(asset, rules, path, out);
+    check_dimensions(asset, rules, path, shrink, out);
     check_aspect(asset, rules, path, out);
     check_duration(asset, rules, path, out);
 }
 
-fn check_dimensions(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mut Vec<Violation>) {
+fn check_dimensions(
+    asset: &MediaAsset,
+    rules: &MediaRules,
+    path: &str,
+    shrink: bool,
+    out: &mut Vec<Violation>,
+) {
     let (Some(width), Some(height)) = (asset.width, asset.height) else {
         return;
     };
@@ -269,7 +278,11 @@ fn check_dimensions(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mu
         || rules.max_width.is_some_and(|m| width > m)
         || rules.min_height.is_some_and(|m| height < m)
         || rules.max_height.is_some_and(|m| height > m);
-    if !bad {
+    let over_pixels = !shrink
+        && rules
+            .max_pixels
+            .is_some_and(|max| u64::from(width) * u64::from(height) > max);
+    if !bad && !over_pixels {
         return;
     }
     let mut v = Violation::new(ViolationCode::MediaDimensions).at(path);
@@ -282,6 +295,9 @@ fn check_dimensions(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mu
         if let Some(bound) = bound {
             v = v.param(key, bound);
         }
+    }
+    if let Some(max) = rules.max_pixels {
+        v = v.param("max_pixels", max);
     }
     out.push(v.param("width", width).param("height", height));
 }

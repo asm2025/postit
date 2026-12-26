@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/format_id.dart';
 import '../../accounts/models/violation.dart';
+import 'post_notice.dart';
 
 part 'target_report_dto.g.dart';
 
@@ -18,6 +19,9 @@ class TargetReportDto {
     /// The account.
     required this.accountId,
     this.format,
+
+    /// Facts the user should know that do not block publishing.
+    this.notices,
 
     /// The rules the content breaks for this account.
     required this.violations,
@@ -38,11 +42,20 @@ class TargetReportDto {
   )
   final FormatId? format;
 
+  /// Facts the user should know that do not block publishing.
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final List<PostNotice>? notices;
+
   /// The rules the content breaks for this account.
   @JsonKey(required: true, disallowNullValue: true)
   final List<Violation> violations;
 
-  static const _knownKeys = <String>{"account_id", "format", "violations"};
+  static const _knownKeys = <String>{
+    "account_id",
+    "format",
+    "notices",
+    "violations",
+  };
 
   @JsonKey(
     readValue: TargetReportDto._extras,

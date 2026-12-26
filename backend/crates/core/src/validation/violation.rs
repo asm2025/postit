@@ -152,7 +152,7 @@ violation_codes! {
     MediaTypeNotAllowed => "media_type_not_allowed",
     /// The media file is over the size limit. Params: `max_bytes` (u64), `actual_bytes` (u64).
     MediaTooLarge => "media_too_large",
-    /// The media dimensions are outside the allowed range. Params: `min_width`, `min_height`, `max_width`, `max_height` (u32, each present only when the format sets it), `width`, `height` (u32).
+    /// The media dimensions are outside the allowed range, or its pixel count is over the limit. Params: `min_width`, `min_height`, `max_width`, `max_height` (u32, each present only when the format sets it), `max_pixels` (u64, present only when the format sets it), `width`, `height` (u32).
     MediaDimensions => "media_dimensions",
     /// The media aspect ratio is outside the allowed range. Params: `min` (string), `max` (string), `actual` (string).
     MediaAspectRatio => "media_aspect_ratio",

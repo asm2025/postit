@@ -31916,6 +31916,15 @@
             "description": "Tallest height in pixels.",
             "minimum": 0
           },
+          "max_pixels": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Largest pixel count (width times height) per item.",
+            "minimum": 0
+          },
           "max_width": {
             "type": [
               "integer",
@@ -31971,6 +31980,10 @@
               "$ref": "#/components/schemas/SafeZone"
             },
             "description": "Regions the interface covers."
+          },
+          "shrink_images": {
+            "type": "boolean",
+            "description": "Whether a still JPEG, PNG, or WebP over `max_bytes` or `max_pixels` is sent as a smaller\ncopy instead of being reported as a violation. Absent means `false`."
           }
         }
       },
@@ -32045,6 +32058,13 @@
             "minimum": 0
           }
         }
+      },
+      "NoticeCode": {
+        "type": "string",
+        "description": "A fact about a post the user should know that does not block publishing.",
+        "enum": [
+          "image_will_shrink"
+        ]
       },
       "NotificationDto": {
         "type": "object",
@@ -33125,6 +33145,30 @@
             "type": "integer",
             "format": "int32",
             "description": "Its place among the attachments, counting from 0."
+          }
+        }
+      },
+      "PostNotice": {
+        "type": "object",
+        "description": "One fact the user should know about a post's target, with the data a client needs to\nexplain it. A notice never blocks publishing.",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/NoticeCode",
+            "description": "Which notice."
+          },
+          "params": {
+            "type": "object",
+            "description": "Code-specific parameters (see [`NoticeCode`])."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where in the post, e.g. `media[1]`, `email.blocks[0]`."
           }
         }
       },
@@ -34466,6 +34510,13 @@
                 "type": "null"
               }
             ]
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostNotice"
+            },
+            "description": "Facts the user should know that do not block publishing."
           },
           "violations": {
             "type": "array",

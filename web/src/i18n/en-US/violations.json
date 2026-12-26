@@ -36,5 +36,6 @@
   "option_too_long": "{{name}} can be at most {{max}} characters.",
   "option_out_of_range": "{{name}} is outside the allowed range.",
   "option_consent_required": "Agree to {{name}} to continue.",
-  "agent_rule": "{{message.en}}"
+  "agent_rule": "{{message.en}}",
+  "image_will_shrink": "Photo {{n}} is {{size}}. {{platform}} accepts up to {{limit}}, so a smaller copy will be sent. The photo in your library is not changed."
 }

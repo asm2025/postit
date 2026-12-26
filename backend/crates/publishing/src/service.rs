@@ -14,8 +14,8 @@ use postit_core::{
     AccountId, AgentKind, AuditEventId, DeliveryEvent, DeliveryId, DeliveryState, FormatId,
     MediaAsset, MediaAssetId, MediaItem, PostId, PostKind, PostOverride, PostVersion, PublishJobId,
     PublishReceipt, PublishSnapshot, ReplyTo, ResolvedOutcome, RetryClass, Schedule, UserId,
-    ValidationInput, Variant, Violation, ViolationCode, pick_format, resolve_variant,
-    validate_target,
+    ValidationInput, Variant, Violation, ViolationCode, notices_for_target, pick_format,
+    resolve_variant, validate_target,
 };
 use postit_data::audit::{AuditContext, AuditEvent, AuditEventKind, AuditLog};
 use postit_data::posts::{Post, PostOverrideRow, PostRepo};
@@ -126,12 +126,14 @@ pub(crate) struct Target {
 }
 
 /// The verdict on one requested target: the format its content would go out as, the violations
-/// found (without the `account_id` parameter), and the resolved target when it has none.
+/// found (without the `account_id` parameter), the notices that do not block publishing, and the
+/// resolved target when it has no violations.
 pub(crate) struct TargetCheck {
     pub(crate) account: AccountId,
     pub(crate) format: Option<FormatId>,
     pub(crate) target: Option<Target>,
     pub(crate) violations: Vec<Violation>,
+    pub(crate) notices: Vec<postit_core::PostNotice>,
 }
 
 impl TargetCheck {
@@ -772,6 +774,7 @@ impl PublishingService {
                         format: None,
                         target: None,
                         violations,
+                        notices: Vec::new(),
                     });
                     continue;
                 }
@@ -801,6 +804,14 @@ impl PublishingService {
             };
             violations
                 .extend(validate_with_agent(&bound, &checked, &assets, schedule, now, None).await);
+            let notices = notices_for_target(&ValidationInput {
+                descriptor,
+                options_schema: &descriptor.options_schema,
+                variant: &checked,
+                media: &assets,
+                schedule,
+                now,
+            });
             let media: Vec<&MediaAsset> = checked
                 .media_ids()
                 .iter()
@@ -821,6 +832,7 @@ impl PublishingService {
                     operation,
                 }),
                 violations,
+                notices,
             });
         }
         Ok(checks)

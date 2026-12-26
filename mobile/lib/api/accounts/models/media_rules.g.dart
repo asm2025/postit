@@ -24,6 +24,7 @@ MediaRules _$MediaRulesFromJson(Map<String, dynamic> json) {
       'mime_types',
       'min_count',
       'safe_zones',
+      'shrink_images',
     ],
   );
   return MediaRules(
@@ -35,6 +36,7 @@ MediaRules _$MediaRulesFromJson(Map<String, dynamic> json) {
     maxCount: MediaRules._read_maxCount(json['max_count']),
     maxDurationMs: MediaRules._read_maxDurationMs(json['max_duration_ms']),
     maxHeight: MediaRules._read_maxHeight(json['max_height']),
+    maxPixels: MediaRules._read_maxPixels(json['max_pixels']),
     maxWidth: MediaRules._read_maxWidth(json['max_width']),
     mimeTypes: (json['mime_types'] as List<dynamic>)
         .map((e) => e as String)
@@ -46,6 +48,7 @@ MediaRules _$MediaRulesFromJson(Map<String, dynamic> json) {
     safeZones: (json['safe_zones'] as List<dynamic>)
         .map((e) => SafeZone.fromJson(e as Map<String, dynamic>))
         .toList(),
+    shrinkImages: json['shrink_images'] as bool?,
     additionalProperties:
         MediaRules._extras(json, 'additionalProperties') == null
         ? const {}
@@ -64,6 +67,7 @@ Map<String, dynamic> _$MediaRulesToJson(
   'max_count': ?MediaRules._write_maxCount(instance.maxCount),
   'max_duration_ms': ?MediaRules._write_maxDurationMs(instance.maxDurationMs),
   'max_height': ?MediaRules._write_maxHeight(instance.maxHeight),
+  'max_pixels': ?MediaRules._write_maxPixels(instance.maxPixels),
   'max_width': ?MediaRules._write_maxWidth(instance.maxWidth),
   'mime_types': instance.mimeTypes,
   'min_count': ?MediaRules._write_minCount(instance.minCount),
@@ -71,4 +75,5 @@ Map<String, dynamic> _$MediaRulesToJson(
   'min_height': ?MediaRules._write_minHeight(instance.minHeight),
   'min_width': ?MediaRules._write_minWidth(instance.minWidth),
   'safe_zones': instance.safeZones.map((e) => e.toJson()).toList(),
+  'shrink_images': ?instance.shrinkImages,
 };

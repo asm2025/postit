@@ -36,7 +36,8 @@ fn text_format_json() -> serde_json::Value {
         "text": {"measure": "graphemes", "max": 500, "required": true, "includes_link_and_tags": false},
         "media": {
             "min_count": 0, "max_count": 0, "kinds": [], "mime_types": [],
-            "max_bytes": null, "min_width": null, "max_width": null,
+            "max_bytes": null, "max_pixels": null, "shrink_images": false,
+            "min_width": null, "max_width": null,
             "min_height": null, "max_height": null, "aspect_ratios": [],
             "min_duration_ms": null, "max_duration_ms": null, "safe_zones": []
         },

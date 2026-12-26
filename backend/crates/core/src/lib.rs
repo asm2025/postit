@@ -113,7 +113,10 @@ pub use schema::{
     CredentialFields, CredentialValue, DependsOn, EnumValue, FieldKind, OptionsSchema, SchemaError,
     SchemaField,
 };
-pub use validation::{AspectRatio, AspectRatioError, SuggestedFix, Violation, ViolationCode};
+pub use validation::{
+    AspectRatio, AspectRatioError, NoticeCode, PostNotice, SuggestedFix, Violation, ViolationCode,
+    notices_for_target,
+};
 pub use validation::{Schedule, ValidationInput, pick_format, validate_target};
 pub use validation::{ScheduleInput, parse_zone, resolve_schedule};
 pub use validation::{TextMeasure, mastodon_weighted, measure};
