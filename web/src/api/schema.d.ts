@@ -3932,7 +3932,8 @@ export interface components {
             post_id: components["schemas"]["PostId"];
             /**
              * Format: date-time
-             * @description When the delivery resumes by itself, or `None` when it waits for its owner.
+             * @description When the delivery resumes by itself, or `None` when it waits for its owner. Rows stored
+             *     before this field existed read as `None`.
              */
             resumes_at?: string | null;
         };

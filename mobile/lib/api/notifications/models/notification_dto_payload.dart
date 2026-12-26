@@ -220,7 +220,8 @@ class DeliveryNotice implements NotificationDtoPayload {
     /// Its post.
     required this.postId,
 
-    /// When the delivery resumes by itself, or `None` when it waits for its owner.
+    /// When the delivery resumes by itself, or `None` when it waits for its owner. Rows stored
+    /// before this field existed read as `None`.
     this.resumesAt,
     this.additionalProperties = const {},
   });
@@ -267,7 +268,8 @@ class DeliveryNotice implements NotificationDtoPayload {
   )
   final PostId postId;
 
-  /// When the delivery resumes by itself, or `None` when it waits for its owner.
+  /// When the delivery resumes by itself, or `None` when it waits for its owner. Rows stored
+  /// before this field existed read as `None`.
   @JsonKey(
     name: "resumes_at",
     includeIfNull: false,
