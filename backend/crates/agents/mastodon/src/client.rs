@@ -127,6 +127,12 @@ fn is_processing(status: u16) -> bool {
     matches!(status, 202 | 206)
 }
 
+/// Whether a media status call says the server could not process the file. Mastodon answers that
+/// with `422`, which [`crate::api::hook`] reports as a refused post; a status call posts nothing.
+fn media_processing_failed(error: &AgentError) -> bool {
+    matches!(error, AgentError::Validation(_))
+}
+
 fn media_not_found(error: &AgentError) -> bool {
     matches!(
         error,
@@ -219,7 +225,8 @@ impl MastodonClient {
     }
 
     /// Waits for an uploaded file to be processed, for at most the media poll timeout. A file
-    /// the server no longer has reports `Gone` on the first or any later poll.
+    /// the server no longer has, or could not process, reports `Gone` on the first or any later
+    /// poll: it can never be posted, so it has to be uploaded again.
     async fn wait_media_ready(
         &self,
         api: &Api<'_>,
@@ -237,7 +244,9 @@ impl MastodonClient {
                     Ok((_, body)) => Ok(Some(MediaWait::Ready(
                         media_id(&body).unwrap_or_else(|| id.to_owned()),
                     ))),
-                    Err(error) if media_not_found(&error) => Ok(Some(MediaWait::Gone)),
+                    Err(error) if media_not_found(&error) || media_processing_failed(&error) => {
+                        Ok(Some(MediaWait::Gone))
+                    }
                     Err(error) => Err(error),
                 }
             },
@@ -371,7 +380,8 @@ impl MastodonClient {
                     MediaWait::Ready(ready) => ids.push(ready),
                     MediaWait::Gone => {
                         return Err(AgentError::Transport {
-                            message: "the uploaded Mastodon media is gone".to_owned(),
+                            message: "the uploaded Mastodon media is gone or was not processed"
+                                .to_owned(),
                         });
                     }
                 }

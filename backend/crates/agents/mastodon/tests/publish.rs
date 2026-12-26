@@ -539,6 +539,69 @@ async fn video_upload_is_continued() {
     assert!(fx.status_write_requests().await.is_empty());
 }
 
+/// Mastodon answers `422` for a file it could not process, and keeps answering it: the saved
+/// upload is dropped for a new one, and a fresh upload ends as retryable.
+#[tokio::test]
+async fn video_the_server_could_not_process_is_uploaded_again() {
+    let failed = || {
+        ResponseTemplate::new(422)
+            .set_body_json(json!({"error": "Error processing thumbnail for uploaded media"}))
+    };
+
+    let fx = Fx::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/media/v-failed"))
+        .respond_with(failed())
+        .mount(&fx.tls.mock)
+        .await;
+    fx.mount_media_fn(|_: &Request| {
+        ResponseTemplate::new(200).set_body_json(json!({"id": "v-new"}))
+    })
+    .await;
+    fx.mount_status_write_fn(|_: &Request| status_answer("513"))
+        .await;
+    let clip = video(115, 20, Some((640, 360)));
+    fx.ctx
+        .media_store
+        .insert(clip.id, Bytes::from_static(b"video-bytes"));
+    let v = variant("clip", &[(clip.clone(), None)], json!({}));
+    let mut req = request(&v, std::slice::from_ref(&clip), id(47), PublishMode::Live);
+    req.container_ref = Some("v-failed");
+    let progress = Progress::new();
+    let outcome = fx.client().publish(req, &progress).await.unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    assert_eq!(progress.saved(), ["v-new"]);
+    let posts = fx.status_write_requests().await;
+    assert_eq!(
+        form_values(&form_pairs(&posts[0]), "media_ids[]"),
+        ["v-new"]
+    );
+
+    let fx = Fx::start().await;
+    fx.mount_media_fn(|_: &Request| {
+        ResponseTemplate::new(202).set_body_json(json!({"id": "v-failed"}))
+    })
+    .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/media/v-failed"))
+        .respond_with(failed())
+        .mount(&fx.tls.mock)
+        .await;
+    fx.ctx
+        .media_store
+        .insert(clip.id, Bytes::from_static(b"video-bytes"));
+    let err = fx
+        .client()
+        .publish(
+            request(&v, std::slice::from_ref(&clip), id(48), PublishMode::Live),
+            &Progress::new(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.retry_class(), RetryClass::Retryable, "{err:?}");
+    assert!(fx.status_write_requests().await.is_empty());
+}
+
 #[tokio::test]
 async fn media_poll_timeout_is_retryable() {
     let fx = Fx::start().await;
