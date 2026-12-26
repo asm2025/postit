@@ -114,6 +114,14 @@ Zitadel's HTTP email provider calls `POST /internal/identity-mail` on postit, wh
 | An identity email lost while postit is down | Accepted. Zitadel retries a failed delivery for only about a minute (10 failures), then drops the event; the user asks for a new code or link. Restarts stay short, and planned downtime switches to the SMTP provider ([deployment](deployment.md), identity emails). | | accepted |
 | Zitadel is allowed to call internal addresses | Zitadel's outbound denylist (`ZITADEL_HTTPCLIENT_DENYLIST`) blocks private and loopback addresses by default. A deployment that reaches postit over a private network relaxes it only as far as needed (development blocks only `169.254.0.0/16`). | | documented |
 
+### Zitadel login
+
+In development, Zitadel serves sign-in through its separate Login V2 container (`postit-zitadel-login`).
+
+| Threat | Control | Test | Status |
+| --- | --- | --- | --- |
+| The login container's session cookie secret or its client token leaks | `ZITADEL_SESSION_COOKIE_SECRET` lives only in `!ref/vault/development/zitadel-login.env`, is at least 32 characters, and is read only by `postit-zitadel-login`, which signs its session cookie; the login container never receives the Zitadel master key or the database password. The login client's token is a personal access token for the `IAM_LOGIN_CLIENT` machine user, written by Zitadel's first-instance setup to the `postit-zitadel-login-pat` volume and read only by Zitadel and the login container; postit's server, database, and config never see it. | `tests/scripts/doctor.sh` (`test_development_needs_the_login_cookie_secret`), `tests/scripts/vault_init.sh` | in place |
+
 ### Secrets in output
 
 | Threat | Control | Test | Status |
@@ -156,7 +164,8 @@ Notifications are recorded in-app, and then sent by email and Web Push as the re
 | --- | --- | --- | --- |
 | Script injection steals tokens from web storage | Tokens live in memory only. Sign-in state and the PKCE verifier live in `sessionStorage` (this tab, no token). | `web/src/auth/userManager.test.ts` | fixed in P10 |
 | A stolen refresh token is replayed | Refresh tokens rotate (reuse is refused by the IdP) and are revoked on sign-out. | `web/src/auth/userManager.test.ts`, `web/src/auth/tokenSource.test.ts` | fixed in P10 |
-| Clickjacking, or the app's sign-in running in a frame | The app never uses an iframe: renewal is by refresh token, and a reload restores the session with one top-level `prompt=none` redirect, at most once per tab. That redirect names the user with `login_hint` (the login name, kept in `localStorage` with no token and cleared on sign-out), because Zitadel picks a session for `prompt=none` only when the browser holds exactly one. The CSP forbids framing in both directions. | `web/src/auth/SessionProvider.test.tsx`, `web/src/auth/tokenSource.test.ts` | fixed in P10 |
+| Clickjacking, or the app's sign-in running in a frame | The app never uses an iframe: renewal is by refresh token, and after this browser has signed in once a reload restores the session with one ordinary top-level redirect, at most once per tab. The redirect names the user with `login_hint` (the login name, kept in `localStorage` with no token and cleared on sign-out), because Login V2 ignores `prompt=none` and answers 400 with raw JSON when it holds a session for another user (zitadel/zitadel#12165). A browser without that hint shows postit's own sign-in page instead of redirecting. If the browser restores the login page from its back/forward cache, a `pageshow` listener ends the restore so postit shows its sign-in page instead of a loading state. The CSP forbids framing in both directions. | `web/src/auth/SessionProvider.test.tsx`, `web/src/auth/tokenSource.test.ts` | fixed in P10 |
+| The identity provider is down when a user signs out | postit ends its own local session and says so; the provider's own session may still be open. postit cannot revoke the refresh token or end the provider session while it is unreachable, so that session ends only when it expires or the user signs out at the provider. | `web/src/auth/SessionProvider.test.tsx` | fixed in P10 |
 | Missing or proxy-dependent security headers | The server sends the web app's CSP, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` itself. | `backend/tests/web.rs` | fixed in P10 |
 | API responses cached or content-sniffed | Every API response is `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. | `api/tests/hardening.rs` | fixed in P10 |
 

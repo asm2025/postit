@@ -158,8 +158,9 @@ that name, so it has to resolve.
     `development` is the default environment, so it needs no argument. The script builds
     the compose `-f` chain and refuses to start if the vault files from step 1 or the
     certificate from step 2 are missing.
-    This brings up `postit-postgres`, `postit-zitadel` and
-    `postit-nginx-infra`. Zitadel's first boot takes 15–30 seconds; follow it with
+    This brings up `postit-postgres`, `postit-zitadel`, `postit-zitadel-login` and
+    `postit-nginx-infra`. Zitadel's first boot takes about a minute; `compose up` waits for
+    Zitadel and its login to report healthy. Follow it with
     `compose logs development postit-zitadel`.
 
 4. **Bootstrap Zitadel and write `backend/config/local.toml`.**
@@ -177,8 +178,9 @@ that name, so it has to resolve.
 
     It also:
 
-    - turns off Zitadel's separate login v2 app (this stack serves the built-in login at
-      `/ui/login`);
+    - requires Login V2 (the separate login container at `/ui/v2/login`), restricts the
+      instance to English with no public organization registration, and sets postit's login
+      wording;
     - sends Zitadel's mail through postit's webhook (`identity_mail`, port 44312), which
       renders the branded emails and hands them to your SMTP tool;
     - applies the English message texts and the branding;
@@ -187,12 +189,12 @@ that name, so it has to resolve.
 
     **Re-run it after every database wipe** (`compose down --volumes`): the IDs belong
     to one Zitadel instance, which is why `local.toml` is never shared or put in the vault.
-    Until it runs, signing in ends on a 404 at `/ui/v2/login/login`.
+    Until it runs, no OIDC application exists, so the app and Swagger UI cannot sign in.
 
     The first run also generates the webhook's signing key and writes
     `POSTIT__IDENTITY_MAIL__SIGNING_KEY` into `!ref/vault/development/postit.env`: restart postit
     and ask the maintainer to re-pack `vault.7z`. `cargo xtask zitadel-bootstrap --check` reports
-    the providers and texts without changing anything.
+    the providers, texts and login settings without changing anything.
 
 5. **Sign in** at <https://postit.local:44300/ui/console> with one of the
    [development accounts](#development-accounts). Zitadel's own mail (verification,
@@ -256,8 +258,8 @@ again:
 
 ```powershell
 .\compose.ps1 down -Volumes             # type "development" to confirm
-.\compose.ps1 up
-# wait for Zitadel's first boot: .\compose.ps1 logs development postit-zitadel
+.\compose.ps1 up                        # waits for Zitadel and its login to be healthy
+# follow the first boot: .\compose.ps1 logs development postit-zitadel
 cd backend; cargo xtask zitadel-bootstrap; cd ..
 .\compose.ps1 build development -App    # containers only, when the code changed
 .\compose.ps1 up -App                   # containers; or `cargo run` from backend/ and `pnpm dev` from web/
@@ -273,6 +275,15 @@ Before the first production deployment, schema changes edit one migration file i
 to it, the server refuses to start on an existing development database with `migration 1 was
 previously applied but has been modified`; `doctor` reports it as a `migration` row. Reset
 with `db drop development` (or as above).
+
+## Upgrading from Zitadel v4.19.1
+
+Zitadel v4.23.2 serves sign-in from its own Login V2 container and writes that client's token
+only when the instance is first created, so an existing development database cannot be
+upgraded in place. Get the new vault file (`./vault.sh unpack`, or
+`./vault.sh init development --force` without the password), then
+[reset the development stack](#resetting-the-development-stack). The reset deletes the postit
+development database too, and every user gets a new ID.
 
 ## Development accounts
 
@@ -365,6 +376,7 @@ environment and **one file per project**, holding that project's secrets and not
                           POSTIT__PUSH__VAPID_PRIVATE_KEY, POSTIT__IDENTITY_MAIL__SIGNING_KEY,
                           POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET
         zitadel.env       ZITADEL_MASTERKEY, ZITADEL_DATABASE_POSTGRES_{ADMIN,USER}_{USERNAME,PASSWORD}
+        zitadel-login.env ZITADEL_SESSION_COOKIE_SECRET (at least 32 characters)
     qa/
         postgres.env
         postit.env        the database, audit and push keys above, plus POSTIT__VAULT__KEYS__1,
@@ -397,6 +409,7 @@ project already understands, so nothing translates them:
 | `postgres.env` | `postit-postgres`, through `env_file:` in every environment file                                                                                                                                           |
 | `postit.env`   | `postit-api` and `postit-worker` through `env_file:` (qa, production); a native `cargo run` through `POSTIT_SECRETS_FILE`, which `backend/.cargo/config.toml` points at `!ref/vault/development/postit.env` |
 | `zitadel.env`  | `postit-zitadel`, through `env_file:` (development only — qa and production bundle no IdP)                                                                                                                 |
+| `zitadel-login.env` | `postit-zitadel-login`, through `env_file:` (development only; signs its session cookie and holds no other secret)                                                                                    |
 
 A missing `env_file` is a hard error to Compose, but only for the first one it meets;
 `compose up` checks every file of the environment first and names the missing ones.
@@ -482,14 +495,14 @@ environment.
 ```text
 docker/
     docker-compose.yml               base: postit-postgres, postit-net, the two volumes
-    docker-compose.development.yml   + ports, Zitadel, nginx front doors
+    docker-compose.development.yml   + ports, Zitadel and its Login V2 container, nginx front doors
     docker-compose.qa.yml            + postit-api, postit-worker
     docker-compose.production.yml    + the same, with production hostnames
     server.Dockerfile                the postit-server image
     .env.example                     optional local overrides (copy to docker/.env)
     postgres/init/                   dev only: creates the zitadel database
     shared/nginx/                    dev only: TLS front-door config, certs/ (git-ignored)
-    zitadel/                         dev only: first-instance seed, machinekey/ (git-ignored)
+    zitadel/                         dev only: first-instance seed, login assets, machinekey/ (git-ignored)
 ```
 
 Conventions, all deliberate:
@@ -556,7 +569,7 @@ The React client lives in `web/` (Vite, TypeScript, Tailwind, shadcn/ui; see `we
 - `pnpm dev` in `web/` serves `https://postit.local:44315` with the dev certificate (`cert.ps1` / `cert.sh` first).
 - `cargo xtask openapi` regenerates `backend/openapi.json`, `web/src/api/schema.d.ts` and the mobile client in `mobile/lib/api/`; never edit them by hand. The mobile part needs Flutter; `--skip-dart` skips it.
 - The Docker image includes the web build; `./compose.ps1 up development -App` serves it on 44315 behind `postit-nginx-app`.
-- Tokens live in memory only. A reload restores the session with one top-level `prompt=none` redirect to the IdP (at most once per tab), and renewal uses the rotating refresh token; the app never uses an iframe. See [docs/security.md](docs/security.md).
+- Tokens live in memory only. After this browser has signed in once, a reload restores the session with one top-level redirect to the IdP (at most once per tab), and renewal uses the rotating refresh token; the app never uses an iframe. A browser that never signed in shows postit's own sign-in page. See [docs/security.md](docs/security.md).
 - Playwright smoke (opt-in): `POSTIT_E2E=1 POSTIT_ADMIN_PASSWORD=... POSTIT_MEMBER_PASSWORD=... pnpm e2e` in `web/`. The member test needs `member@postit.com` to be pending, so run it on a freshly reset stack.
 
 ## Mobile app
@@ -754,14 +767,14 @@ then re-run `cargo xtask zitadel-bootstrap`. To confirm first, connect inside th
 container over its network address (not `127.0.0.1`, which the image trusts) with the vault
 password; it fails the same way.
 
-**Signing in through Swagger UI ends on `{"code":5,"message":"Not Found"}` at
-`/ui/v2/login/login`.** Zitadel v4 sends sign-in to a separate `zitadel-login` app that this
-stack does not run. `cargo xtask zitadel-bootstrap` sets the instance feature
-`loginV2.required = false` so Zitadel serves its built-in login at `/ui/login`; re-run it,
-then open `/docs` again (an old auth request still points at the v2 page).
+**`postit-zitadel-login` never becomes healthy.** The database volume was created by a
+Zitadel older than v4.23.2, whose first-instance setup created neither the login client nor its
+token. Reset the development stack (`compose down --volumes`, `compose up`, then
+`cargo xtask zitadel-bootstrap`). A `postit-nginx-infra` still running with the old
+`infra.conf` is reported by `doctor` as an `identity` failure until the reset recreates it.
 
 **`postit.local:44310` and `:44315` do not answer after `compose up`.** Plain `compose up`
-starts only Postgres, Zitadel and its front door. Run the server with `cargo run` (and the web
+starts only Postgres, Zitadel, its login and its front door. Run the server with `cargo run` (and the web
 app with `pnpm dev`), or start the containers with `compose build development -App` and
 `compose up -App` (step 8 of [Getting started](#getting-started)).
 
@@ -774,9 +787,10 @@ configuration`.** The `postit-app` application lacks `https://postit.local:44310
 Re-run `cargo xtask zitadel-bootstrap`: it updates an existing app's redirect URIs.
 
 **`cargo xtask zitadel-bootstrap`: "Zitadel never became reachable".** Zitadel is still on
-its first boot, or the stack is not up. `compose ps` should show `postit-zitadel` and
-`postit-nginx-infra` running; `compose logs development postit-zitadel` shows it reach
-`server is listening`. `doctor` reports the same as its `identity` row.
+its first boot, or the stack is not up. `compose ps` should show `postit-zitadel`,
+`postit-zitadel-login` and `postit-nginx-infra` running; `compose logs development
+postit-zitadel` shows it reach `server is listening`. `doctor` reports the same as its
+`identity` row.
 
 **`cargo xtask zitadel-bootstrap`: "no machine key found in `docker logs postit-zitadel`".**
 Zitadel prints the machine key only on the boot that creates the instance, and the cached

@@ -16,6 +16,8 @@ Things the code will not tell you:
 - Live tests are opt-in: `POSTIT_LIVE_TESTS=1` plus a per-provider key (for example `POSTIT_LIVE_GEMINI_KEY`); C5's live agent tests read `POSTIT_BLUESKY_HANDLE`/`POSTIT_BLUESKY_APP_PASSWORD` and `POSTIT_MASTODON_SERVER`/`POSTIT_MASTODON_TOKEN`.
 - Hosting is undecided; the image is host-neutral.
 
+**UI work.** Before writing or starting any plan or phase that touches the web or mobile UI, read the relevant [design system](docs/design/system/) guidance and apply it to the plan, implementation, and verification.
+
 The contracts live in `docs/contracts/`; the per-phase implementation plans, and their `-deferred.md` and `-verification.md` files, live in `docs/plans/`. The contracts are one consistent set, not layered revisions; read them before starting any feature work:
 
 - `01. vision and architecture.md` — decisions, engineering standards, crate map and dependency order, identity and access model (OIDC, pending approval, delegation), data model, non-goals, definition of done.
@@ -56,7 +58,7 @@ password, create new secrets with `./vault.sh init development --force` (`init` 
 files and keys and never changes an existing value; a new required secret is added to it in
 both halves). `!ref/vault/` itself is git-ignored — never commit the extracted files in the
 clear. Layout: one folder per environment, **one `KEY=value` file per project**
-(`postgres.env`, `postit.env`, and `zitadel.env` in development only), holding **secrets
+(`postgres.env`, `postit.env`, and `zitadel.env` and `zitadel-login.env` in development only), holding **secrets
 only** — usernames, passwords, keys, client secrets. URLs and all other settings are config
 and stay with the project (`backend/config/<environment>.toml`, the compose files);
 `database.url` must not carry credentials. The one exception is `DATABASE_URL` in each `postgres.env`, which

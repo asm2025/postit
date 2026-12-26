@@ -9,7 +9,8 @@ model: sonnet
 Docker lives under `docker/`: base `docker-compose.yml` plus exactly one
 `docker-compose.<environment>.yml` (`development`, `qa`, `production`), project name pinned
 to `postit`, every service/container `postit-`-prefixed (`postit-postgres`, `postit-zitadel`,
-`postit-server`, …) on network `postit-net` with volume `postit-pgdata`, and the image built
+`postit-zitadel-login`, `postit-server`, …) on network `postit-net` with volume `postit-pgdata`,
+and the image built
 from `docker/server.Dockerfile` (context: repo root). Never type the `-f` chain by hand.
 
 Six scripts at the repo root, each a `.sh` / `.ps1` twin with one job; flags are

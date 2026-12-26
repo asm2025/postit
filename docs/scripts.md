@@ -22,9 +22,11 @@ In this order, on a new machine:
 2. `./cert.sh` — generate the development certificate and trust its CA. Then add
    `127.0.0.1 postit.local` to the hosts file (`C:\Windows\System32\drivers\etc\hosts` on
    Windows, `/etc/hosts` elsewhere; it needs an administrator).
-3. `./compose.sh up` — start Postgres, Zitadel, and the nginx front door. Zitadel's first
-   boot takes 15–30 seconds (`./compose.sh logs development postit-zitadel`).
-4. `cargo xtask zitadel-bootstrap`, from `backend/` — create the OIDC applications and write
+3. `./compose.sh up` — start Postgres, Zitadel, its Login V2 container, and the nginx front
+   door. Zitadel's first boot takes about a minute and `compose up` waits for Zitadel and its
+   login to report healthy (`./compose.sh logs development postit-zitadel`).
+4. `cargo xtask zitadel-bootstrap`, from `backend/` — create the OIDC applications, require
+   Login V2, set the login wording and instance restrictions, and write
    `backend/config/local.toml`.
 5. `./doctor.sh` — every row should be `PASS` (a `WARN` is advice); a `FAIL` row names its fix.
 
@@ -71,13 +73,15 @@ Rules every script keeps:
 app in containers), `./compose.sh down`, `./compose.sh ps`.
 
 **Logs.** `./compose.sh logs` follows everything; `./compose.sh logs development
-postit-zitadel --tail=100` one service.
+postit-zitadel --tail=100` one service, and `./compose.sh logs development
+postit-zitadel-login` the Login V2 container.
 
 **Reset the development database.** `./db.sh drop development` empties the postit database
 in place (every schema dropped, the database kept) and keeps Zitadel's; the server migrates it
 again on its next boot. To wipe everything,
-Zitadel's instance included: `./compose.sh down --volumes`, `./compose.sh up`, then
-`cargo xtask zitadel-bootstrap` from `backend/` again.
+Zitadel's instance included: `./compose.sh down --volumes`, `./compose.sh up` (it waits for
+Zitadel and its login to become healthy), then `cargo xtask zitadel-bootstrap` from `backend/`
+again.
 
 **After pulling a change to `0001_InitialSchema.sql`.** `./doctor.sh` reports a `migration` `FAIL`;
 reset as above.
