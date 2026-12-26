@@ -585,6 +585,7 @@ describe('pinned and unpinned sidebar', () => {
     const originalInnerWidth = window.innerWidth
 
     afterEach(() => {
+      vi.restoreAllMocks()
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth })
       document.documentElement.dir = 'ltr'
     })
@@ -695,6 +696,29 @@ describe('pinned and unpinned sidebar', () => {
       })
       expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 45, content: 55 })
       expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()
+    })
+
+    it('docks at the unpinned width after an earlier docked resize', async () => {
+      // The library reports no layout for a group without a size, and jsdom gives every element none.
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(500)
+      localStorage.setItem(SIDEBAR_LAYOUT_KEY, JSON.stringify({ sidebar: 20, content: 80 }))
+      mock('member')
+      renderApp(null, { routes: app() })
+      const docked = await screen.findByRole('separator', { name: 'Resize sidebar' })
+      fireEvent.keyDown(docked, { key: 'ArrowRight' })
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 25, content: 75 })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Unpin sidebar' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.keyDown(within(dialog).getByRole('separator', { name: 'Resize sidebar' }), { key: 'End' })
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 90, content: 10 })
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Pin sidebar' }))
+      await waitFor(() => {
+        expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toHaveAttribute('aria-valuenow', '90')
+      })
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 90, content: 10 })
     })
   })
 })

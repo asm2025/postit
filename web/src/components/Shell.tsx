@@ -245,16 +245,14 @@ export function Shell() {
       stopDragRef.current?.()
     }
   }, [])
+  /**
+   * Set while undocked, until the group reports its first layout after docking. That one is the
+   * layout the library cached when the sidebar was last docked, not a choice the user made.
+   */
+  const redocking = useRef(false)
   useEffect(() => {
-    if (!docked) return
-    const group = groupRef.current
-    if (!group) return
-    const current = group.getLayout()
-    const target = sidebarWidthRef.current
-    if (SIDEBAR_PANEL_ID in current && Math.abs((current[SIDEBAR_PANEL_ID] ?? 0) - target) > 0.01) {
-      group.setLayout({ [SIDEBAR_PANEL_ID]: target, [CONTENT_PANEL_ID]: 100 - target })
-    }
-  }, [docked, groupRef])
+    if (!docked) redocking.current = true
+  }, [docked])
   const startOverlayResize = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -383,12 +381,22 @@ export function Shell() {
           defaultLayout={docked ? defaultLayout : undefined}
           onLayoutChanged={(layout, meta) => {
             // Removing the sidebar panel must not save `{"content":100}` over the saved width.
-            if (SIDEBAR_PANEL_ID in layout) {
-              onLayoutChanged(layout, meta)
-              const next = clampPercent(layout[SIDEBAR_PANEL_ID])
-              sidebarWidthRef.current = next
-              setSidebarWidth(next)
+            if (!(SIDEBAR_PANEL_ID in layout)) return
+            const next = clampPercent(layout[SIDEBAR_PANEL_ID])
+            if (redocking.current && !meta.isUserInteraction) {
+              redocking.current = false
+              const target = sidebarWidthRef.current
+              if (Math.abs(next - target) > 0.01) {
+                // The group is still mounting and ignores changes until its effects have run.
+                queueMicrotask(() => {
+                  groupRef.current?.setLayout({ [SIDEBAR_PANEL_ID]: target, [CONTENT_PANEL_ID]: 100 - target })
+                })
+                return
+              }
             }
+            onLayoutChanged(layout, meta)
+            sidebarWidthRef.current = next
+            setSidebarWidth(next)
           }}
         >
           {docked && [
