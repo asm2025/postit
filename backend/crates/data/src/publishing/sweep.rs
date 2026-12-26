@@ -282,6 +282,48 @@ impl Sweep {
             .collect()
     }
 
+    /// Live, uncanceled `pending` deliveries due by `until` whose smaller-copy question was
+    /// never asked, ordered by `(next_attempt_at, id)` starting after `after`, at most `limit`.
+    /// A read: the preflight stamps `smaller_copies_asked_at` when it asks.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::Sql`] on a database failure.
+    pub async fn unasked_due_deliveries(
+        conn: &mut PgConnection,
+        until: DateTime<Utc>,
+        after: Option<(DateTime<Utc>, DeliveryId)>,
+        limit: i64,
+    ) -> Result<Vec<(DateTime<Utc>, DeliveryId)>, DataError> {
+        let (after_at, after_id) = match after {
+            Some((at, id)) => (Some(at), Some(id.as_uuid())),
+            None => (None, None),
+        };
+        let rows = sqlx::query!(
+            r#"SELECT d.next_attempt_at AS "next_attempt_at!", d.id
+               FROM deliveries d
+               JOIN publish_jobs j ON j.id = d.job_id
+               WHERE d.state = 'pending'
+                 AND NOT j.dry_run AND j.canceled_at IS NULL
+                 AND d.next_attempt_at <= $1
+                 AND d.smaller_copies_asked_at IS NULL
+                 AND ($2::timestamptz IS NULL
+                      OR (d.next_attempt_at, d.id) > ($2::timestamptz, $3::uuid))
+               ORDER BY d.next_attempt_at, d.id
+               LIMIT $4"#,
+            until,
+            after_at,
+            after_id,
+            limit,
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.next_attempt_at, DeliveryId::from_uuid(row.id)))
+            .collect())
+    }
+
     /// The owners and IDs of `active` accounts with a live, uncanceled `pending` delivery due
     /// by `due_by` and no successful check since `checked_before` (or never checked), for the
     /// account preflight. A read: the preflight's check stamps `last_checked_at`.

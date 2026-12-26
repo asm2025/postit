@@ -11,6 +11,8 @@ export const TERMINAL: readonly DeliveryState[] = ['published', 'failed', 'dead_
 export interface Actions {
   cancel: boolean
   retry: boolean
+  /** A photo would be sent as a smaller copy: the user can agree to it. */
+  agree: boolean
   resolve: boolean
   /** The post may already be live: a retry then needs a second, explicit tick. */
   acknowledgeUnknown: boolean
@@ -21,11 +23,15 @@ export interface Actions {
  * has not finished (never while its outcome is unknown: resolve that instead), retry a failure, and mark by hand a
  * delivery whose outcome nobody knows.
  */
-export function actionsFor(d: Pick<Delivery, 'state' | 'parked_reason'>): Actions {
+export function actionsFor(
+  d: Pick<Delivery, 'state' | 'parked_reason'> & { smaller_copies?: readonly unknown[] },
+): Actions {
   const unresolvable = d.state === 'parked' && d.parked_reason === 'outcome_unresolvable'
+  const smallerCopyParked = d.state === 'parked' && d.parked_reason === 'smaller_copy_not_agreed'
   return {
     cancel: ['pending', 'parked', 'claimed', 'in_flight', 'processing'].includes(d.state),
-    retry: ['dead_letter', 'failed', 'parked', 'outcome_unknown'].includes(d.state),
+    retry: ['dead_letter', 'failed', 'parked', 'outcome_unknown'].includes(d.state) && !smallerCopyParked,
+    agree: (d.smaller_copies?.length ?? 0) > 0,
     resolve: d.state === 'outcome_unknown' || unresolvable || d.state === 'dead_letter',
     acknowledgeUnknown: d.state === 'outcome_unknown' || unresolvable,
   }

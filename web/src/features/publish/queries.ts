@@ -53,6 +53,10 @@ export function usePublishCheck(postId: string, request: ValidateRequest | null,
   const paused = useRef<number | null>(null)
   // The post's ETag is part of what is checked: a reloaded post is a new thing to check.
   const key = useMemo(() => (request ? JSON.stringify([request, version]) : null), [request, version])
+  const keyRef = useRef(key)
+  useEffect(() => {
+    keyRef.current = key
+  }, [key])
 
   const run = useCallback(
     async (body: ValidateRequest, forKey: string) => {
@@ -94,6 +98,18 @@ export function usePublishCheck(postId: string, request: ValidateRequest | null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, clock, run, pausedUntil])
 
+  /**
+   * Replaces the current answer with a fresh check the server returned (a `409 smaller_copies_not_confirmed`),
+   * only when it is for the request and version the dialog still shows.
+   */
+  const accept = useCallback((result: Validation, forRequest: ValidateRequest | null, forVersion: string | null) => {
+    if (forRequest === null) return
+    const forKey = JSON.stringify([forRequest, forVersion])
+    if (forKey !== keyRef.current) return
+    setError(null)
+    setAnswer({ key: forKey, result })
+  }, [])
+
   const now = useNow(1000)
   const pausedSeconds = pausedUntil !== null && pausedUntil > now ? Math.ceil((pausedUntil - now) / 1000) : 0
   const current = answer !== null && answer.key === key
@@ -106,5 +122,6 @@ export function usePublishCheck(postId: string, request: ValidateRequest | null,
     checking: key !== null && !current && error === null,
     error,
     pausedSeconds,
+    accept,
   }
 }

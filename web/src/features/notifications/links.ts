@@ -35,6 +35,7 @@ export function linkFor(n: NotificationDto, me: string): NotificationLink | null
     case 'delivery_failed':
     case 'delivery_outcome_unknown':
     case 'delivery_parked':
+    case 'smaller_copy_question':
     case 'delivery_stale':
     case 'delivery_published':
     case 'job_partial': {

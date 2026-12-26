@@ -488,6 +488,150 @@ describe('PublishDialog', () => {
     ).toBeInTheDocument()
   })
 
+  it('sends exactly the photos whose notices it shows', async () => {
+    const chirper = platformFixture('p1', 'Chirper', { formats: [format] })
+    const pixel = platformFixture('p2', 'Pixelfed', { formats: [format] })
+    const notice = (media: string, path: string, bytes: number) => ({
+      code: 'image_will_shrink' as const,
+      path,
+      params: { media_id: media, bytes, max_bytes: 2_000_000 } as never,
+    })
+    const { s, user } = setup({
+      post: draftPost({ targets: ['a2', 'a1'] }),
+      platforms: [chirper, pixel],
+      validations: [
+        {
+          valid: true,
+          violations: [],
+          targets: [
+            { account_id: 'a2', format: 'image', violations: [], notices: [notice('m2', 'media[1]', 3_000_000)] },
+            { account_id: 'a1', format: 'image', violations: [], notices: [notice('m1', 'media[0]', 5_100_000)] },
+          ],
+        },
+      ],
+    })
+    const dialog = await openDialog(user)
+    expect(await within(dialog).findByText(/Photo 1 is 5\.1 MB/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Publish now' }))
+
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(1)
+    })
+    expect(s.calls.publishes[0]?.body).toMatchObject({
+      smaller_copies: [
+        { account_id: 'a2', media_id: 'm2' },
+        { account_id: 'a1', media_id: 'm1' },
+      ],
+    })
+  })
+
+  it('unticking an account drops its photos from the agreement', async () => {
+    const chirper = platformFixture('p1', 'Chirper', { formats: [format] })
+    const pixel = platformFixture('p2', 'Pixelfed', { formats: [format] })
+    const notice = (media: string, path: string, bytes: number) => ({
+      code: 'image_will_shrink' as const,
+      path,
+      params: { media_id: media, bytes, max_bytes: 2_000_000 } as never,
+    })
+    const both = {
+      valid: true,
+      violations: [],
+      targets: [
+        { account_id: 'a1', format: 'image' as const, violations: [], notices: [notice('m1', 'media[0]', 5_100_000)] },
+        { account_id: 'a2', format: 'image' as const, violations: [], notices: [notice('m2', 'media[1]', 3_000_000)] },
+      ],
+    }
+    const { s, user } = setup({
+      post: draftPost({ targets: ['a1', 'a2'] }),
+      platforms: [chirper, pixel],
+      validations: [both, both],
+    })
+    const dialog = await openDialog(user)
+    expect(await within(dialog).findByText(/Photo 2 is 3 MB/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Café' }))
+    await waitFor(() => {
+      expect(s.calls.validates.length).toBeGreaterThanOrEqual(2)
+    })
+    await ready(dialog)
+    expect(within(dialog).queryByText(/Photo 2 is 3 MB/)).toBeNull()
+    await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Publish now' }))
+
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(1)
+    })
+    expect(s.calls.publishes[0]?.body).toMatchObject({
+      targets: ['a1'],
+      smaller_copies: [{ account_id: 'a1', media_id: 'm1' }],
+    })
+  })
+
+  it('a 409 smaller_copies_not_confirmed replaces the check and clears the tick without resending', async () => {
+    const chirper = platformFixture('p1', 'Chirper', { formats: [format] })
+    const pixel = platformFixture('p2', 'Pixelfed', { formats: [format] })
+    const notice = (media: string, path: string, bytes: number) => ({
+      code: 'image_will_shrink' as const,
+      path,
+      params: { media_id: media, bytes, max_bytes: 2_000_000 } as never,
+    })
+    const initial = {
+      valid: true,
+      violations: [],
+      targets: [
+        {
+          account_id: 'a1',
+          format: 'image' as const,
+          violations: [],
+          notices: [notice('m1', 'media[0]', 5_100_000)],
+        },
+      ],
+    }
+    const fresh = {
+      valid: true,
+      violations: [],
+      targets: [
+        {
+          account_id: 'a1',
+          format: 'image' as const,
+          violations: [],
+          notices: [notice('m2', 'media[1]', 6_000_000)],
+        },
+      ],
+    }
+    const { s, user } = setup({
+      platforms: [chirper, pixel],
+      validations: [initial],
+    })
+    s.faults.publish.push({ status: 409, code: 'smaller_copies_not_confirmed', check: fresh })
+    const dialog = await openDialog(user)
+    expect(await within(dialog).findByText(/Photo 1 is 5\.1 MB/)).toBeInTheDocument()
+    const tick = within(dialog).getByRole('checkbox', { name: /publishes for real/ })
+    await user.click(tick)
+    await user.click(within(dialog).getByRole('button', { name: 'Publish now' }))
+
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(1)
+    })
+    expect(await within(dialog).findByText(/Photo 2 is 6 MB/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Photo 1 is 5\.1 MB/)).toBeNull()
+    expect(tick).not.toBeChecked()
+    expect(within(dialog).getByRole('button', { name: 'Publish now' })).toBeDisabled()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(s.calls.publishes).toHaveLength(1)
+    expect(s.calls.validates).toHaveLength(1)
+
+    // A person ticks again; now the fresh photos are sent.
+    await user.click(tick)
+    await user.click(within(dialog).getByRole('button', { name: 'Publish now' }))
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(2)
+    })
+    expect(s.calls.publishes[1]?.body).toMatchObject({
+      smaller_copies: [{ account_id: 'a1', media_id: 'm2' }],
+    })
+  })
+
   describe.each(['ltr', 'rtl'] as const)('in %s', (dir) => {
     beforeEach(() => {
       document.documentElement.dir = dir

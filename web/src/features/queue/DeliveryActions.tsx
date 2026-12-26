@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiError, messageFor } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorText } from '@/components/kit/ErrorText'
+import { NoticeLines } from '@/components/kit/NoticeList'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -15,7 +16,17 @@ import {
 } from '@/components/ui/dialog'
 import { useAccess } from '@/workspace/useAccess'
 import { actionsFor, cancelSummary, type Delivery } from './deliveryStates'
-import { useCancelDelivery, useResolveDelivery, useRetryDelivery } from './jobQueries'
+import { useAgreeSmallerCopies, useCancelDelivery, useResolveDelivery, useRetryDelivery } from './jobQueries'
+
+/** The photo IDs the smaller-copy notices name, in order, without duplicates. */
+function smallerCopyMediaIds(delivery: Delivery): string[] {
+  const ids: string[] = []
+  for (const notice of delivery.smaller_copies) {
+    const media = (notice.params as Record<string, unknown> | undefined)?.media_id
+    if (typeof media === 'string' && !ids.includes(media)) ids.push(media)
+  }
+  return ids
+}
 
 /**
  * What can be done to one delivery in its state: cancel it, send it again (with a tick, and a second one when it may
@@ -24,18 +35,22 @@ import { useCancelDelivery, useResolveDelivery, useRetryDelivery } from './jobQu
 export function DeliveryActions({
   delivery,
   deliveries,
+  platformName = 'the platform',
 }: {
   delivery: Delivery
   /** Every delivery of the job, so a cancel report can say why one could not be canceled. */
   deliveries: readonly Delivery[]
+  /** The platform's display name for the smaller-copy notices. */
+  platformName?: string
 }) {
   const { t } = useTranslation(['queue', 'common'])
   const access = useAccess()
   const actions = actionsFor(delivery)
   const cancel = useCancelDelivery()
   const retry = useRetryDelivery()
+  const agree = useAgreeSmallerCopies()
   const resolve = useResolveDelivery()
-  const [dialog, setDialog] = useState<'cancel' | 'retry' | 'resolve' | null>(null)
+  const [dialog, setDialog] = useState<'cancel' | 'retry' | 'agree' | 'resolve' | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const [askAck, setAskAck] = useState(false)
@@ -43,8 +58,10 @@ export function DeliveryActions({
   const [lines, setLines] = useState<string[]>([])
 
   if (!access.atLeast('publish') || !access.inLimit(delivery.account_id)) return null
-  if (!actions.cancel && !actions.retry && !actions.resolve) return null
+  if (!actions.cancel && !actions.retry && !actions.agree && !actions.resolve) return null
 
+  const smallerCopies = delivery.smaller_copies
+  const mediaIds = smallerCopyMediaIds(delivery)
   const needsAck = actions.acknowledgeUnknown || askAck
   const close = () => {
     setDialog(null)
@@ -64,6 +81,9 @@ export function DeliveryActions({
 
   return (
     <div className="flex flex-col gap-2">
+      {smallerCopies.length > 0 && dialog !== 'agree' && (
+        <NoticeLines notices={smallerCopies} platform={platformName} />
+      )}
       <div className="flex flex-wrap gap-2">
         {actions.cancel && (
           <Button
@@ -87,6 +107,18 @@ export function DeliveryActions({
             }}
           >
             {t('actions.retry')}
+          </Button>
+        )}
+        {actions.agree && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setProblem(null)
+              setDialog('agree')
+            }}
+          >
+            {t('actions.agree')}
           </Button>
         )}
         {actions.resolve && (
@@ -190,6 +222,51 @@ export function DeliveryActions({
               }}
             >
               {t('retry.button')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={dialog === 'agree'}
+        onOpenChange={(o) => {
+          if (!o) close()
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('agree.title')}</DialogTitle>
+            <DialogDescription>{t('agree.body')}</DialogDescription>
+          </DialogHeader>
+          <NoticeLines notices={smallerCopies} platform={platformName} />
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox
+              className="mt-0.5"
+              checked={confirmed}
+              onCheckedChange={(on) => {
+                setConfirmed(on === true)
+              }}
+            />
+            {t('agree.confirm')}
+          </label>
+          <ErrorText error={problem} />
+          <DialogFooter>
+            <Button variant="outline" onClick={close}>
+              {t('common:actions.cancel')}
+            </Button>
+            <Button
+              disabled={!confirmed || agree.isPending}
+              onClick={() => {
+                agree.mutate(
+                  { id: delivery.id, mediaIds },
+                  {
+                    onSuccess: close,
+                    onError: fail,
+                  },
+                )
+              }}
+            >
+              {t('agree.button')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -414,6 +414,56 @@ async fn push_is_in_the_recipients_language_with_normal_urgency_for_info(pool: P
     assert_eq!(payload["tag"], ids[0].to_string());
 }
 
+#[sqlx::test(migrations = "../data/migrations")]
+async fn smaller_copy_question_pushes_title_and_body(pool: PgPool) {
+    let server = MockServer::start().await;
+    mount(&server, "/push/question", 201).await;
+    let user = seed_user(&pool, "active").await;
+    let device = TestSubscriber::generate();
+    register(
+        &pool,
+        user,
+        &format!("{}/push/question", server.uri()),
+        &device,
+    )
+    .await;
+    let notifier = Notifier::for_tests_with_push(pool.clone());
+    let job = PublishJobId::from(Uuid::now_v7());
+    record(
+        &pool,
+        &notifier,
+        user,
+        Notice::SmallerCopyQuestion(DeliveryNotice {
+            delivery_id: DeliveryId::from(Uuid::now_v7()),
+            job_id: job,
+            post_id: PostId::from(Uuid::now_v7()),
+            account: postit_core::AccountLabel {
+                account_id: AccountId::from(Uuid::now_v7()),
+                account_name: "Corner Shop".to_owned(),
+                platform: PlatformId::new("mastodon").unwrap(),
+            },
+            park_reason: None,
+        }),
+    )
+    .await;
+    let job = push_jobs(&pool).await.remove(0);
+    sender(&pool, true).handle(job, ctx()).await.unwrap();
+
+    let req = received(&server, "/push/question").await.remove(0);
+    assert_eq!(
+        req.headers.get("urgency").unwrap().to_str().unwrap(),
+        "high"
+    );
+    let payload: Value = serde_json::from_slice(&device.decrypt(&req.body).unwrap()).unwrap();
+    assert_eq!(payload["kind"], "smaller_copy_question");
+    let title = payload["title"].as_str().unwrap();
+    let body = payload["body"].as_str().unwrap();
+    assert!(!title.is_empty());
+    assert!(body.contains("Corner Shop"), "{body}");
+    assert!(body.contains("smaller copy"), "{body}");
+    assert!(!body.contains("notice-"), "{body}");
+}
+
 /// Review Focus 3: two failure-class notices of one job share one tag and one Topic, so the
 /// push service and the device keep only the latest.
 #[sqlx::test(migrations = "../data/migrations")]

@@ -34425,7 +34425,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryNotice",
-                "description": "`delivery_dead_lettered`, `delivery_failed`, `delivery_outcome_unknown`,\n`delivery_parked`, `delivery_stale`, `delivery_published`."
+                "description": "`delivery_dead_lettered`, `delivery_failed`, `delivery_outcome_unknown`,\n`delivery_parked`, `smaller_copy_question`, `delivery_stale`, `delivery_published`."
               },
               {
                 "$ref": "#/components/schemas/JobNotice",
@@ -34480,6 +34480,7 @@
           "delivery_failed",
           "delivery_outcome_unknown",
           "delivery_parked",
+          "smaller_copy_question",
           "delivery_stale",
           "job_partial",
           "account_needs_reconnect",

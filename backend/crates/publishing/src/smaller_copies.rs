@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use postit_core::{
     AccountId, DeliveryId, DeliveryState, MediaAssetId, NoticeCode, ParkReason, PostNotice,
-    PublishSnapshot, Schedule, ValidationInput, notices_for_target,
+    PublishSnapshot, Schedule, UserId, ValidationInput, notices_for_target,
 };
 use postit_data::audit::{AuditContext, AuditEventKind};
 use postit_data::publishing::{Delivery, DeliveryRepo, JobRepo, Operation};
@@ -173,7 +173,9 @@ impl PublishingService {
         if !may_need_smaller_copies(delivery) {
             return Vec::new();
         }
-        let Ok(mut notices) = notices_with_snapshot(self, scope, snapshot, delivery).await else {
+        let Ok(mut notices) =
+            notices_with_snapshot(self, scope.owner, delivery.account_id, snapshot).await
+        else {
             return Vec::new();
         };
         notices.retain(|notice| {
@@ -269,18 +271,19 @@ async fn notices_for_agreement(
         let mut conn = service.deps.pool.acquire().await?;
         JobRepo::snapshot(&mut conn, delivery.job_id).await?
     };
-    notices_with_snapshot(service, scope, &snapshot, delivery).await
+    notices_with_snapshot(service, scope.owner, delivery.account_id, &snapshot).await
 }
 
-/// The fresh notices of `delivery` against `snapshot` and the account's effective format.
+/// The fresh notices of `account_id` against `snapshot` and the account's effective format,
+/// without filtering by the agreement.
 async fn notices_with_snapshot(
     service: &PublishingService,
-    scope: &OwnerScope,
+    owner: UserId,
+    account_id: AccountId,
     snapshot: &PublishSnapshot,
-    delivery: &Delivery,
 ) -> Result<Vec<PostNotice>, PublishingError> {
     let deps = &service.deps;
-    let bound = service.bind(scope.owner, delivery.account_id).await?;
+    let bound = service.bind(owner, account_id).await?;
     let descriptor = &bound.descriptor;
     if !descriptor
         .formats
@@ -289,12 +292,12 @@ async fn notices_with_snapshot(
     {
         return Ok(Vec::new());
     }
-    let assembled = assemble(snapshot, delivery.account_id, &deps.media, scope.owner)
+    let assembled = assemble(snapshot, account_id, &deps.media, owner)
         .await
         .map_err(|error| match error {
             AssembleError::VariantMissing => PublishingError::NotFound,
             AssembleError::MediaMissing(ids) => PublishingError::ValidationFailed(
-                crate::service::missing_media(snapshot.variant_for(delivery.account_id), &ids),
+                crate::service::missing_media(snapshot.variant_for(account_id), &ids),
             ),
             AssembleError::Data(error) => error.into(),
         })?;
@@ -306,6 +309,20 @@ async fn notices_with_snapshot(
         schedule: Schedule::Now,
         now: deps.clock.now(),
     }))
+}
+
+/// The fresh notices on one delivery that still need the owner's agreement, for the preflight
+/// question. Any lookup failure is returned so the caller can leave the delivery unasked.
+pub(crate) async fn question_notices(
+    service: &PublishingService,
+    owner: UserId,
+    account_id: AccountId,
+    snapshot: &PublishSnapshot,
+    agreed: &[MediaAssetId],
+) -> Result<Vec<PostNotice>, PublishingError> {
+    let mut notices = notices_with_snapshot(service, owner, account_id, snapshot).await?;
+    notices.retain(|notice| notice_media_id(notice).is_some_and(|id| !agreed.contains(&id)));
+    Ok(notices)
 }
 
 /// Maps a repository agreement failure.

@@ -1072,7 +1072,8 @@ CREATE TABLE notifications (
     owner_id UUID REFERENCES users (id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN (
         'delivery_dead_lettered', 'delivery_failed', 'delivery_outcome_unknown', 'delivery_parked',
-        'delivery_stale', 'job_partial', 'account_needs_reconnect', 'account_revoked_by_platform',
+        'smaller_copy_question', 'delivery_stale', 'job_partial', 'account_needs_reconnect',
+        'account_revoked_by_platform',
         'reconnect_by_passed', 'recurrence_skipped', 'delivery_published', 'reconnect_reminder',
         'delegation_changed', 'new_comments', 'user_pending'
     )),

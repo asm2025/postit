@@ -109,7 +109,14 @@
   "actions": {
     "cancel": "Cancel",
     "retry": "Try again",
+    "agree": "Send smaller copy",
     "resolve": "Mark what happened"
+  },
+  "agree": {
+    "title": "Send a smaller copy?",
+    "body": "These photos will be sent as smaller copies. The photos in your library are not changed.",
+    "confirm": "Yes, send the smaller copies for real.",
+    "button": "Send smaller copy"
   },
   "cancel": {
     "canceled_one": "{{count}} canceled.",

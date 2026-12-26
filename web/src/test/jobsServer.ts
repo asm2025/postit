@@ -67,11 +67,13 @@ export function mockJobServer(
     deliveryCancels: [] as string[],
     retries: [] as { id: string; body: unknown }[],
     resolves: [] as { id: string; body: unknown }[],
+    agreements: [] as { id: string; body: unknown }[],
   }
   const faults = {
     patch: [] as JobFault[],
     retry: [] as JobFault[],
     resolve: [] as JobFault[],
+    agree: [] as JobFault[],
     deliveryCancel: [] as JobFault[],
   }
   const answers = {
@@ -132,6 +134,12 @@ export function mockJobServer(
     http.post(`${API}/api/v1/deliveries/:id/retry`, async ({ request, params }) => {
       calls.retries.push({ id: String(params.id), body: await request.json() })
       const fault = faults.retry.shift()
+      if (fault) return problem(fault)
+      return HttpResponse.json(job.deliveries.find((d) => d.id === params.id) ?? deliveryFixture())
+    }),
+    http.post(`${API}/api/v1/deliveries/:id/agree-smaller-copies`, async ({ request, params }) => {
+      calls.agreements.push({ id: String(params.id), body: await request.json() })
+      const fault = faults.agree.shift()
       if (fault) return problem(fault)
       return HttpResponse.json(job.deliveries.find((d) => d.id === params.id) ?? deliveryFixture())
     }),

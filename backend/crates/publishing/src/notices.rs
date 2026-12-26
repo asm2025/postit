@@ -101,6 +101,7 @@ pub(crate) fn delivery_kind(kind: NotificationKind) -> Option<fn(DeliveryNotice)
         NotificationKind::DeliveryDeadLettered => Notice::DeliveryDeadLettered,
         NotificationKind::DeliveryOutcomeUnknown => Notice::DeliveryOutcomeUnknown,
         NotificationKind::DeliveryParked => Notice::DeliveryParked,
+        NotificationKind::SmallerCopyQuestion => Notice::SmallerCopyQuestion,
         _ => return None,
     })
 }

@@ -2,13 +2,17 @@
 //! published to, so a revoked credential is found before the delivery comes due.
 
 use chrono::{DateTime, TimeDelta, Utc};
+use postit_core::{DeliveryId, DeliveryState, Notice};
 use postit_data::OwnerScope;
 use postit_data::audit::AuditContext;
 use postit_data::publishing::sweep::Sweep;
+use postit_data::publishing::{DeliveryRepo, JobRepo, Operation};
 use postit_jobs::JobError;
 
 use crate::PublishingService;
-use crate::worker::{data, sql};
+use crate::notices::{self, NoticeSubject};
+use crate::smaller_copies;
+use crate::worker::{data, notify, sql};
 
 /// How far ahead the preflight looks for due deliveries, and how recent a good check must be
 /// to skip an account.
@@ -59,7 +63,122 @@ pub async fn run_preflight(service: &PublishingService) -> Result<usize, JobErro
             }
         }
     }
+    ask_smaller_copy_questions(service, PREFLIGHT_LIMIT).await?;
     Ok(answered)
+}
+
+/// The question pass of the preflight: every live `pending` delivery due within
+/// [`PREFLIGHT_WINDOW`] with no `smaller_copies_asked_at` stamp is compared with its account's
+/// saved limits, whether or not the account was checked in this run. The first time a photo
+/// needs an agreement, the owner gets `smaller_copy_question` and the delivery is stamped so it
+/// is asked once. A delivery with nothing to ask keeps the stamp empty, so a later limit drop
+/// still asks. No platform is called here. Reads pages of `page_limit` deliveries until one is
+/// empty, so unstamped deliveries cannot hide the ones after them.
+///
+/// # Errors
+///
+/// [`JobError::Retry`] when a page or a question's write cannot reach the database.
+pub async fn ask_smaller_copy_questions(
+    service: &PublishingService,
+    page_limit: i64,
+) -> Result<(), JobError> {
+    let now = service.deps.clock.now();
+    let until = shifted(now, PREFLIGHT_WINDOW);
+    let mut after = None;
+    loop {
+        let page = {
+            let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
+            Sweep::unasked_due_deliveries(&mut conn, until, after, page_limit)
+                .await
+                .map_err(data)?
+        };
+        let Some(last) = page.last() else {
+            break;
+        };
+        after = Some(*last);
+        for (_, id) in page {
+            question_one(service, id, now).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Asks about one delivery's unagreed smaller copies, if it still needs the question.
+async fn question_one(
+    service: &PublishingService,
+    id: DeliveryId,
+    now: DateTime<Utc>,
+) -> Result<(), JobError> {
+    let deps = &service.deps;
+    let target = {
+        let mut conn = deps.pool.acquire().await.map_err(sql)?;
+        DeliveryRepo::check_target(&mut conn, id)
+            .await
+            .map_err(data)?
+    };
+    let Some(target) = target else {
+        return Ok(());
+    };
+    let claimed = target.delivery;
+    if target.state != DeliveryState::Pending || claimed.operation == Operation::Direct {
+        return Ok(());
+    }
+    let snapshot = {
+        let mut conn = deps.pool.acquire().await.map_err(sql)?;
+        match JobRepo::snapshot(&mut conn, claimed.job_id).await {
+            Ok(snapshot) => snapshot,
+            Err(postit_data::DataError::NotFound) => return Ok(()),
+            Err(error) => return Err(data(error)),
+        }
+    };
+    let notices = match smaller_copies::question_notices(
+        service,
+        claimed.owner_id,
+        claimed.account_id,
+        &snapshot,
+        &claimed.smaller_copies_agreed,
+    )
+    .await
+    {
+        Ok(notices) => notices,
+        Err(error) => {
+            tracing::debug!(%id, ?error, "the account preflight could not check smaller copies");
+            return Ok(());
+        }
+    };
+    if notices.is_empty() {
+        return Ok(());
+    }
+    let mut tx = deps.pool.begin().await.map_err(sql)?;
+    let stamped = sqlx::query(
+        "UPDATE deliveries SET smaller_copies_asked_at = $2
+         WHERE id = $1 AND state = 'pending' AND smaller_copies_asked_at IS NULL",
+    )
+    .bind(id.as_uuid())
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .map_err(sql)?
+    .rows_affected();
+    if stamped == 1 {
+        notices::record(
+            &deps.notifier,
+            &mut tx,
+            NoticeSubject {
+                delivery: claimed.id,
+                job: claimed.job_id,
+                post: claimed.post_id,
+                owner: claimed.owner_id,
+                account: claimed.account_id,
+            },
+            None,
+            Notice::SmallerCopyQuestion,
+        )
+        .await
+        .map_err(notify)?;
+    }
+    tx.commit().await.map_err(sql)?;
+    Ok(())
 }
 
 /// `now + delta`, saturating at the ends of chrono's range.

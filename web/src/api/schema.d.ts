@@ -4807,7 +4807,7 @@ export interface components {
          * @description Every kind of notification.
          * @enum {string}
          */
-        NotificationKind: "delivery_dead_lettered" | "delivery_failed" | "delivery_outcome_unknown" | "delivery_parked" | "delivery_stale" | "job_partial" | "account_needs_reconnect" | "account_revoked_by_platform" | "reconnect_by_passed" | "recurrence_skipped" | "delivery_published" | "reconnect_reminder" | "delegation_changed" | "new_comments" | "user_pending";
+        NotificationKind: "delivery_dead_lettered" | "delivery_failed" | "delivery_outcome_unknown" | "delivery_parked" | "smaller_copy_question" | "delivery_stale" | "job_partial" | "account_needs_reconnect" | "account_revoked_by_platform" | "reconnect_by_passed" | "recurrence_skipped" | "delivery_published" | "reconnect_reminder" | "delegation_changed" | "new_comments" | "user_pending";
         /** @description A started OAuth connection. */
         OAuthStartResponse: {
             /** @description Send the user's browser here to sign in to the platform. It carries a one-time `state`. */

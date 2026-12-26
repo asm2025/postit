@@ -1,4 +1,5 @@
 import i18next from 'i18next'
+import type { components } from '@/api/schema'
 import enCommon from '@/i18n/en-US/common.json'
 
 /** One rule a request broke: the code to translate, its parameters, and where (`options.<field>`). */
@@ -41,6 +42,8 @@ export class ApiError extends Error {
   readonly reason?: string
   /** An agent's own message, such as a `credentials_invalid` answer's reason for refusing. */
   readonly agentMessage?: ProblemMessage
+  /** A `smaller_copies_not_confirmed` answer's fresh check. */
+  readonly check?: components['schemas']['ValidationDto']
 
   constructor(
     status: number,
@@ -55,6 +58,7 @@ export class ApiError extends Error {
       limit?: number
       reason?: string
       agentMessage?: ProblemMessage
+      check?: components['schemas']['ValidationDto']
     } = {},
   ) {
     super(detail ?? code)
@@ -70,6 +74,7 @@ export class ApiError extends Error {
     this.limit = extra.limit
     this.reason = extra.reason
     this.agentMessage = extra.agentMessage
+    this.check = extra.check
   }
 
   static from(status: number, body: unknown, retryAfter?: number): ApiError {
@@ -84,6 +89,7 @@ export class ApiError extends Error {
         limit?: unknown
         reason?: unknown
         message?: unknown
+        check?: unknown
       }
       const code = typeof b.code === 'string' ? b.code : 'unknown'
       const detail = typeof b.detail === 'string' ? b.detail : undefined
@@ -101,6 +107,7 @@ export class ApiError extends Error {
         limit: typeof b.limit === 'number' ? b.limit : undefined,
         reason: typeof b.reason === 'string' ? b.reason : undefined,
         agentMessage: problemMessage(b.message),
+        check: b.check && typeof b.check === 'object' ? (b.check as components['schemas']['ValidationDto']) : undefined,
       })
     }
     return new ApiError(status, 'unknown', undefined, retryAfter)

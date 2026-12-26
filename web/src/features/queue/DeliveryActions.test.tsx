@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { accountFixture, delegatedWorkspaceFixture, ownWorkspaceFixture, platformFixture } from '@/test/fixtures'
 import { deliveryFixture, jobFixture, mockJobServer } from '@/test/jobsServer'
 import { renderRouted } from '@/test/render'
 import { actionsFor, type DeliveryState } from './deliveryStates'
@@ -50,7 +51,7 @@ describe('actionsFor', () => {
 
   it('a parked delivery whose outcome cannot be found out can also be resolved, and needs the second tick', () => {
     const a = actionsFor({ state: 'parked', parked_reason: 'outcome_unresolvable' })
-    expect(a).toEqual({ cancel: true, retry: true, resolve: true, acknowledgeUnknown: true })
+    expect(a).toEqual({ cancel: true, retry: true, agree: false, resolve: true, acknowledgeUnknown: true })
     expect(actionsFor({ state: 'parked', parked_reason: 'quota_exceeded' }).resolve).toBe(false)
   })
 })
@@ -141,6 +142,74 @@ describe('DeliveryActions', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(s.calls.gets).toBe(before + 1) // once, not in a loop
     expect(s.calls.retries).toHaveLength(1)
+  })
+
+  it('a delivery parked for a smaller copy offers Send smaller copy, with the photos and sizes, and no Try again', async () => {
+    const smaller = [
+      {
+        code: 'image_will_shrink',
+        path: 'media[0]',
+        params: { media_id: 'm1', bytes: 5_100_000, max_bytes: 2_000_000 },
+      },
+      {
+        code: 'image_will_shrink',
+        path: 'media[1]',
+        params: { media_id: 'm2', bytes: 3_000_000, max_bytes: 2_000_000 },
+      },
+    ]
+    const { s, user } = setup(
+      deliveryFixture({
+        state: 'parked',
+        parked_reason: 'smaller_copy_not_agreed',
+        smaller_copies: smaller as never,
+      }),
+    )
+
+    expect(await screen.findByText(/Photo 1 is 5\.1 MB/)).toBeInTheDocument()
+    expect(screen.getByText(/Photo 2 is 3 MB/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await user.click(await screen.findByRole('button', { name: 'Send smaller copy' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Photo 1 is 5\.1 MB/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Photo 2 is 3 MB/)).toBeInTheDocument()
+    const send = within(dialog).getByRole('button', { name: 'Send smaller copy' })
+    expect(send).toBeDisabled()
+    await user.click(within(dialog).getByRole('checkbox', { name: /send the smaller copies/ }))
+    await user.click(send)
+
+    await waitFor(() => {
+      expect(s.calls.agreements).toEqual([{ id: 'd1', body: { confirm: true, media_ids: ['m1', 'm2'] } }])
+    })
+  })
+
+  it.each(['view', 'edit'] as const)('a %s delegate sees no Send smaller copy button', async (level) => {
+    mockJobServer({
+      accounts: [accountFixture({ id: 'a1', display_name: 'Shop', platform: 'p1' })],
+      platforms: [platformFixture('p1', 'Chirper')],
+      job: jobFixture({
+        deliveries: [
+          deliveryFixture({
+            state: 'parked',
+            parked_reason: 'smaller_copy_not_agreed',
+            smaller_copies: [
+              {
+                code: 'image_will_shrink',
+                path: 'media[0]',
+                params: { media_id: 'm1', bytes: 5_100_000, max_bytes: 2_000_000 },
+              },
+            ] as never,
+          }),
+        ],
+      }),
+    })
+    renderRouted(routes, {
+      route: '/publish-jobs/j1',
+      actAs: 'owner',
+      workspaces: [ownWorkspaceFixture(), delegatedWorkspaceFixture('owner', { level })],
+    })
+
+    await screen.findByText('Shop')
+    expect(screen.queryByRole('button', { name: 'Send smaller copy' })).toBeNull()
   })
 
   it('resolve sends the chosen outcome', async () => {

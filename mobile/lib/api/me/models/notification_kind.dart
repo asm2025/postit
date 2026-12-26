@@ -5,6 +5,7 @@ enum NotificationKindValue {
   deliveryFailed("delivery_failed"),
   deliveryOutcomeUnknown("delivery_outcome_unknown"),
   deliveryParked("delivery_parked"),
+  smallerCopyQuestion("smaller_copy_question"),
   deliveryStale("delivery_stale"),
   jobPartial("job_partial"),
   accountNeedsReconnect("account_needs_reconnect"),
@@ -34,6 +35,9 @@ sealed class NotificationKind {
   );
   static const deliveryParked = NotificationKindKnown(
     NotificationKindValue.deliveryParked,
+  );
+  static const smallerCopyQuestion = NotificationKindKnown(
+    NotificationKindValue.smallerCopyQuestion,
   );
   static const deliveryStale = NotificationKindKnown(
     NotificationKindValue.deliveryStale,

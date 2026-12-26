@@ -89,6 +89,10 @@ fn parked(account: AccountId, name: &str) -> Notice {
     Notice::DeliveryParked(delivery(account, name, Some(ParkReason::QuotaExceeded)))
 }
 
+fn smaller_copy_question(account: AccountId, name: &str) -> Notice {
+    Notice::SmallerCopyQuestion(delivery(account, name, None))
+}
+
 async fn record(pool: &PgPool, owner: UserId, notice: Notice) {
     let notifier = Notifier::for_tests(pool.clone());
     let mut tx = pool.begin().await.unwrap();
@@ -189,6 +193,24 @@ async fn sent_audits(pool: &PgPool) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn smaller_copy_question_is_emailed(pool: PgPool) {
+    let owner = verified_user(&pool).await;
+    let acct = account(&pool, owner).await;
+    record(&pool, owner, smaller_copy_question(acct, "Corner Shop")).await;
+    let jobs = alert_jobs(&pool).await;
+    assert_eq!(jobs.len(), 1);
+    let mailer = MemoryMailer::default();
+    run(&handler(&pool, Arc::new(mailer.clone())), &jobs[0].0)
+        .await
+        .unwrap();
+    let sent = mailer.sent();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].text.contains("Corner Shop"), "{}", sent[0].text);
+    assert!(sent[0].text.contains("smaller copy"), "{}", sent[0].text);
+    assert!(!sent[0].text.contains("notice-"), "{}", sent[0].text);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -503,6 +525,7 @@ fn every_critical_kind() -> Vec<Notice> {
         Notice::DeliveryFailed(delivery(None)),
         Notice::DeliveryOutcomeUnknown(delivery(None)),
         Notice::DeliveryParked(delivery(Some(ParkReason::QuotaExceeded))),
+        Notice::SmallerCopyQuestion(delivery(None)),
         Notice::DeliveryStale(delivery(Some(ParkReason::AccountNeedsReconnect))),
         Notice::JobPartial(JobNotice {
             job_id: PublishJobId::from(fixed_id(3)),

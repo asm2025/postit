@@ -40,6 +40,7 @@ it('sends a delivery or job notice to its job, in the notice owner workspace', (
     'delivery_failed',
     'delivery_outcome_unknown',
     'delivery_parked',
+    'smaller_copy_question',
     'delivery_stale',
     'delivery_published',
     'job_partial',
@@ -50,6 +51,13 @@ it('sends a delivery or job notice to its job, in the notice owner workspace', (
     })
     expect(linkFor(notificationFixture(kind, { owner_id: null }), ME)?.scope).toBe('self')
   }
+})
+
+it('a smaller copy question links to its job page', () => {
+  expect(linkFor(notificationFixture('smaller_copy_question', { owner_id: OTHER }), ME)).toEqual({
+    path: '/publish-jobs/018f0000-0000-7000-8000-0000000000e1',
+    scope: 'owner',
+  })
 })
 
 it('a delivery notice with no job has nowhere to go', () => {

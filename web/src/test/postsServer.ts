@@ -10,6 +10,8 @@ type Platform = components['schemas']['AgentDescriptor']
 export interface PostFault {
   status: number
   code: string
+  /** `smaller_copies_not_confirmed`: the fresh check in the problem body. */
+  check?: components['schemas']['ValidationDto']
 }
 
 interface CreateBody {
@@ -32,7 +34,7 @@ interface Write {
 const page = <T>(data: T[]) => ({ data, page: 1, page_size: 100, total: data.length })
 const problem = (fault: PostFault) =>
   HttpResponse.json(
-    { code: fault.code, status: fault.status },
+    { code: fault.code, status: fault.status, ...(fault.check ? { check: fault.check } : {}) },
     { status: fault.status, headers: { 'Content-Type': 'application/problem+json' } },
   )
 

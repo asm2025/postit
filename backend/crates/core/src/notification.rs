@@ -46,6 +46,8 @@ pub enum NotificationKind {
     DeliveryOutcomeUnknown,
     /// A delivery is waiting on something outside the engine.
     DeliveryParked,
+    /// A photo would be sent as a smaller copy, and the owner has not agreed yet.
+    SmallerCopyQuestion,
     /// A parked delivery stayed blocked past the grace period.
     DeliveryStale,
     /// A job finished with some deliveries published and some failed.
@@ -72,11 +74,12 @@ pub enum NotificationKind {
 
 impl NotificationKind {
     /// Every kind, critical first.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::DeliveryDeadLettered,
         Self::DeliveryFailed,
         Self::DeliveryOutcomeUnknown,
         Self::DeliveryParked,
+        Self::SmallerCopyQuestion,
         Self::DeliveryStale,
         Self::JobPartial,
         Self::AccountNeedsReconnect,
@@ -98,6 +101,7 @@ impl NotificationKind {
             Self::DeliveryFailed => "delivery_failed",
             Self::DeliveryOutcomeUnknown => "delivery_outcome_unknown",
             Self::DeliveryParked => "delivery_parked",
+            Self::SmallerCopyQuestion => "smaller_copy_question",
             Self::DeliveryStale => "delivery_stale",
             Self::JobPartial => "job_partial",
             Self::AccountNeedsReconnect => "account_needs_reconnect",
@@ -307,6 +311,8 @@ pub enum Notice {
     DeliveryOutcomeUnknown(DeliveryNotice),
     /// See [`NotificationKind::DeliveryParked`].
     DeliveryParked(DeliveryNotice),
+    /// See [`NotificationKind::SmallerCopyQuestion`].
+    SmallerCopyQuestion(DeliveryNotice),
     /// See [`NotificationKind::DeliveryStale`].
     DeliveryStale(DeliveryNotice),
     /// See [`NotificationKind::JobPartial`].
@@ -340,6 +346,7 @@ impl Notice {
             Self::DeliveryFailed(_) => NotificationKind::DeliveryFailed,
             Self::DeliveryOutcomeUnknown(_) => NotificationKind::DeliveryOutcomeUnknown,
             Self::DeliveryParked(_) => NotificationKind::DeliveryParked,
+            Self::SmallerCopyQuestion(_) => NotificationKind::SmallerCopyQuestion,
             Self::DeliveryStale(_) => NotificationKind::DeliveryStale,
             Self::JobPartial(_) => NotificationKind::JobPartial,
             Self::AccountNeedsReconnect(_) => NotificationKind::AccountNeedsReconnect,
@@ -362,6 +369,7 @@ impl Notice {
             | Self::DeliveryFailed(n)
             | Self::DeliveryOutcomeUnknown(n)
             | Self::DeliveryParked(n)
+            | Self::SmallerCopyQuestion(n)
             | Self::DeliveryStale(n)
             | Self::DeliveryPublished(n) => Some(n.account.account_id),
             Self::AccountNeedsReconnect(n) | Self::AccountRevokedByPlatform(n) => {
@@ -448,6 +456,7 @@ mod tests {
             Notice::DeliveryFailed(delivery()),
             Notice::DeliveryOutcomeUnknown(delivery()),
             Notice::DeliveryParked(delivery()),
+            Notice::SmallerCopyQuestion(delivery()),
             Notice::DeliveryStale(delivery()),
             Notice::JobPartial(JobNotice {
                 job_id: PublishJobId::from_uuid(id(3)),
@@ -492,6 +501,7 @@ mod tests {
                     | NotificationKind::DeliveryFailed
                     | NotificationKind::DeliveryOutcomeUnknown
                     | NotificationKind::DeliveryParked
+                    | NotificationKind::SmallerCopyQuestion
                     | NotificationKind::DeliveryStale
                     | NotificationKind::DeliveryPublished
                     | NotificationKind::AccountNeedsReconnect
@@ -538,6 +548,7 @@ mod tests {
             (K::DeliveryFailed, Critical, true, true),
             (K::DeliveryOutcomeUnknown, Critical, true, true),
             (K::DeliveryParked, Critical, true, true),
+            (K::SmallerCopyQuestion, Critical, true, true),
             (K::DeliveryStale, Critical, true, true),
             (K::JobPartial, Critical, true, true),
             (K::AccountNeedsReconnect, Critical, true, true),

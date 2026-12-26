@@ -218,6 +218,7 @@ fn notice_label(notice: &Notice) -> Option<&str> {
         | Notice::DeliveryFailed(n)
         | Notice::DeliveryOutcomeUnknown(n)
         | Notice::DeliveryParked(n)
+        | Notice::SmallerCopyQuestion(n)
         | Notice::DeliveryStale(n)
         | Notice::DeliveryPublished(n) => Some(&n.account.account_name),
         Notice::AccountNeedsReconnect(n) | Notice::AccountRevokedByPlatform(n) => {
@@ -248,6 +249,7 @@ fn notice_args(notice: &Notice, locale: Locale, label: &str) -> Args {
         Notice::DeliveryDeadLettered(n)
         | Notice::DeliveryFailed(n)
         | Notice::DeliveryOutcomeUnknown(n)
+        | Notice::SmallerCopyQuestion(n)
         | Notice::DeliveryPublished(n) => account(&n.account),
         Notice::AccountNeedsReconnect(n) | Notice::AccountRevokedByPlatform(n) => {
             account(&n.account)

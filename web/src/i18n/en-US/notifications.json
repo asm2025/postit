@@ -29,6 +29,7 @@
     "delivery_failed": "Post failed",
     "delivery_outcome_unknown": "Post status unknown",
     "delivery_parked": "Post on hold",
+    "smaller_copy_question": "Post needs a smaller copy",
     "delivery_stale": "Post needs you",
     "job_partial": "Post partly published",
     "account_needs_reconnect": "Reconnect an account",
