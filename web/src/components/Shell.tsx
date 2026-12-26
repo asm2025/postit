@@ -16,24 +16,28 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useDefaultLayout } from 'react-resizable-panels'
+import { useDefaultLayout, useGroupRef } from 'react-resizable-panels'
 import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
 import { Logo } from '@/components/Logo'
 import {
   CONTENT_PANEL_ID,
+  SIDEBAR_KEY_STEP,
   SIDEBAR_LAYOUT_ID,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   SIDEBAR_PANEL_ID,
   clampPercent,
+  readSidebarWidth,
   safeStorage,
   useIsDesktop,
   useSidebarPinned,
+  writeSidebarWidth,
 } from '@/components/shell/sidebarLayout'
 import { TrailBar } from '@/components/shell/TrailBar'
 import { UserMenu } from '@/components/shell/UserMenu'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { useConfig } from '@/config/ConfigContext'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useNotification } from '@/features/notifications/queries'
 import { useOpenNotification } from '@/features/notifications/useOpenNotification'
@@ -129,23 +133,32 @@ function Sidebar({
   pinRef?: React.Ref<HTMLButtonElement>
 }) {
   const { t } = useTranslation()
+  const { runtime } = useConfig()
   const PinIcon = pin?.pinned ? PinOff : Pin
   return (
     // Fills its column: the logo row stays at the top and the user card at the bottom, and only the
     // part between them scrolls.
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-none items-center gap-2 px-3 py-1 text-ink">
-        <Logo className="h-[37px] w-[92px]" />
-        {pin && (
-          <button
-            ref={pinRef}
-            type="button"
-            aria-label={t(pin.pinned ? 'shell.unpin' : 'shell.pin')}
-            onClick={pin.onToggle}
-            className="ms-auto flex size-11 flex-none cursor-pointer items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted-foreground hover:border-faint"
-          >
-            <PinIcon className="size-[18px]" aria-hidden="true" />
-          </button>
+      <div className="flex flex-none flex-col gap-1.5">
+        <div className="flex items-center gap-2 px-3 py-1 text-ink">
+          <Logo className="h-[37px] w-[92px]" />
+          {pin && (
+            <button
+              ref={pinRef}
+              type="button"
+              aria-label={t(pin.pinned ? 'shell.unpin' : 'shell.pin')}
+              onClick={pin.onToggle}
+              className="ms-auto flex size-11 flex-none cursor-pointer items-center justify-center rounded-[10px] border border-transparent bg-transparent text-muted-foreground hover:border-faint"
+            >
+              <PinIcon className="size-[18px]" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {runtime.ENV !== 'production' && (
+          <div data-testid="sidebar-env" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
+            <span className="size-[7px] rounded-full bg-warn-icon" aria-hidden="true" />
+            {runtime.ENV}
+          </div>
         )}
       </div>
       {/* Reaches the sidebar's edges, so its scrollbar sits on the border and focus rings are not
@@ -185,6 +198,10 @@ function useOpenFromPush() {
 /** Grace time before an edge-opened overlay hides, so overshooting its edge does not close it. */
 const AUTO_HIDE_MS = 300
 
+function isRtl(): boolean {
+  return document.documentElement.dir === 'rtl' || getComputedStyle(document.documentElement).direction === 'rtl'
+}
+
 export function Shell() {
   const { t } = useTranslation()
   const { workspaceKey } = useWorkspace()
@@ -192,7 +209,12 @@ export function Shell() {
   const [pinned, setPinned] = useSidebarPinned()
   const docked = isDesktop && pinned
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: SIDEBAR_LAYOUT_ID, storage: safeStorage })
-  const saved = clampPercent(defaultLayout?.[SIDEBAR_PANEL_ID])
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
+  const sidebarWidthRef = useRef(sidebarWidth)
+  const [resizingOverlay, setResizingOverlay] = useState(false)
+  const draggingRef = useRef(false)
+  const stopDragRef = useRef<(() => void) | null>(null)
+  const groupRef = useGroupRef()
   const [open, setOpen] = useState(false)
   // A sheet left open when the sidebar docks (pinned, or the window widened) stays closed after.
   if (open && docked) setOpen(false)
@@ -217,7 +239,102 @@ export function Shell() {
     window.clearTimeout(hideTimer.current)
     hideTimer.current = undefined
   }
-  useEffect(() => cancelHide, [])
+  useEffect(() => {
+    return () => {
+      cancelHide()
+      stopDragRef.current?.()
+    }
+  }, [])
+  useEffect(() => {
+    if (!docked) return
+    const group = groupRef.current
+    if (!group) return
+    const current = group.getLayout()
+    const target = sidebarWidthRef.current
+    if (SIDEBAR_PANEL_ID in current && Math.abs((current[SIDEBAR_PANEL_ID] ?? 0) - target) > 0.01) {
+      group.setLayout({ [SIDEBAR_PANEL_ID]: target, [CONTENT_PANEL_ID]: 100 - target })
+    }
+  }, [docked, groupRef])
+  const startOverlayResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    autoHide.current = false
+    cancelHide()
+    stopDragRef.current?.()
+    draggingRef.current = true
+    setResizingOverlay(true)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // jsdom and synthetic pointer events may not support pointer capture.
+    }
+    const prevUserSelect = document.body.style.userSelect
+    const prevCursor = document.body.style.cursor
+    document.body.style.userSelect = 'none'
+    document.body.style.cursor = 'ew-resize'
+
+    const onMove = (e: PointerEvent) => {
+      if (window.innerWidth <= 0) return
+      const raw = isRtl()
+        ? ((window.innerWidth - e.clientX) / window.innerWidth) * 100
+        : (e.clientX / window.innerWidth) * 100
+      const next = clampPercent(raw)
+      sidebarWidthRef.current = next
+      setSidebarWidth(next)
+    }
+
+    const cleanup = (persist: boolean) => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+      document.body.style.userSelect = prevUserSelect
+      document.body.style.cursor = prevCursor
+      draggingRef.current = false
+      stopDragRef.current = null
+      if (persist) {
+        setResizingOverlay(false)
+        const committed = writeSidebarWidth(sidebarWidthRef.current)
+        sidebarWidthRef.current = committed
+        setSidebarWidth(committed)
+      }
+    }
+
+    const onEnd = () => {
+      cleanup(true)
+    }
+
+    stopDragRef.current = () => {
+      cleanup(false)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
+  }
+
+  const onOverlayResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const rtl = isRtl()
+    let target: number
+    switch (event.key) {
+      case 'ArrowRight':
+        target = sidebarWidthRef.current + (rtl ? -SIDEBAR_KEY_STEP : SIDEBAR_KEY_STEP)
+        break
+      case 'ArrowLeft':
+        target = sidebarWidthRef.current + (rtl ? SIDEBAR_KEY_STEP : -SIDEBAR_KEY_STEP)
+        break
+      case 'Home':
+        target = SIDEBAR_MIN
+        break
+      case 'End':
+        target = SIDEBAR_MAX
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const committed = writeSidebarWidth(target)
+    sidebarWidthRef.current = committed
+    setSidebarWidth(committed)
+  }
   const menuButton = useRef<HTMLButtonElement>(null)
   const unpinButton = useRef<HTMLButtonElement>(null)
   /** The button to focus once docking changes: the focused pin button is gone by then. */
@@ -261,18 +378,24 @@ export function Shell() {
         }}
       >
         <ResizablePanelGroup
+          groupRef={groupRef}
           orientation="horizontal"
           defaultLayout={docked ? defaultLayout : undefined}
           onLayoutChanged={(layout, meta) => {
             // Removing the sidebar panel must not save `{"content":100}` over the saved width.
-            if (SIDEBAR_PANEL_ID in layout) onLayoutChanged(layout, meta)
+            if (SIDEBAR_PANEL_ID in layout) {
+              onLayoutChanged(layout, meta)
+              const next = clampPercent(layout[SIDEBAR_PANEL_ID])
+              sidebarWidthRef.current = next
+              setSidebarWidth(next)
+            }
           }}
         >
           {docked && [
             <ResizablePanel
               key={SIDEBAR_PANEL_ID}
               id={SIDEBAR_PANEL_ID}
-              defaultSize={`${String(saved)}%`}
+              defaultSize={`${String(sidebarWidth)}%`}
               minSize={`${String(SIDEBAR_MIN)}%`}
               maxSize={`${String(SIDEBAR_MAX)}%`}
             >
@@ -331,8 +454,11 @@ export function Shell() {
       <SheetContent
         side="inline-start"
         showCloseButton={!isDesktop}
-        style={{ '--sidebar-overlay': `${String(saved)}vw` } as React.CSSProperties}
-        className="p-4 py-6 md:w-(--sidebar-overlay)! md:max-w-none!"
+        style={{ '--sidebar-overlay': `${String(sidebarWidth)}vw` } as React.CSSProperties}
+        className={`p-4 py-6 md:w-(--sidebar-overlay)! md:max-w-none! ${resizingOverlay ? 'transition-none!' : ''}`}
+        onInteractOutside={(event) => {
+          if (draggingRef.current) event.preventDefault()
+        }}
         onOpenAutoFocus={(event) => {
           if (hoverOpened.current) event.preventDefault()
         }}
@@ -359,6 +485,21 @@ export function Shell() {
       >
         <SheetTitle className="sr-only">postit</SheetTitle>
         <Sidebar pin={pin} onNavigate={closeSheet} />
+        {isDesktop && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t('shell.resize')}
+            aria-valuemin={SIDEBAR_MIN}
+            aria-valuemax={SIDEBAR_MAX}
+            aria-valuenow={Math.round(sidebarWidth)}
+            tabIndex={0}
+            data-testid="sidebar-overlay-handle"
+            className="absolute inset-y-0 -end-1.5 z-10 w-3 cursor-ew-resize touch-none after:absolute after:inset-y-0 after:start-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-pink/60 focus-visible:outline-none focus-visible:after:w-0.5 focus-visible:after:bg-ring rtl:after:translate-x-1/2"
+            onPointerDown={startOverlayResize}
+            onKeyDown={onOverlayResizeKeyDown}
+          />
+        )}
       </SheetContent>
     </Sheet>
   )

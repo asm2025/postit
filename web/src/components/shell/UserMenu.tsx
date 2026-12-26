@@ -23,7 +23,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useConfig } from '@/config/ConfigContext'
 import { useAiAvailable } from '@/features/ai/queries'
 import { useFailedJobCount } from '@/features/jobs/queries'
 import { useMe } from '@/features/me/useMe'
@@ -71,14 +70,12 @@ function Count({ value, label }: { value: number | undefined; label?: string }) 
 
 /**
  * The signed-in person's card at the foot of the sidebar. It opens the account menu: the settings
- * pages, the admin pages for an admin, and signing out, last and set apart. The environment shows
- * above it outside production.
+ * pages, the admin pages for an admin, and signing out, last and set apart.
  */
 export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const me = useMe()
   const signOut = useSignOut()
-  const { runtime } = useConfig()
   const isAdmin = me.data?.role === 'admin'
   const pending = usePendingCount(isAdmin)
   const failed = useFailedJobCount(isAdmin)
@@ -91,12 +88,6 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
   const attention = isAdmin && (!!pending.data || !!failed.data)
   return (
     <div className="flex flex-none flex-col gap-3 border-t border-line pt-4">
-      {runtime.ENV !== 'production' && (
-        <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-          <span className="size-[7px] rounded-full bg-warn-icon" aria-hidden="true" />
-          {runtime.ENV}
-        </div>
-      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button

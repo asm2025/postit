@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type { ReactElement } from 'react'
@@ -176,10 +176,29 @@ describe('account menu', () => {
   it('shows the environment outside production only', async () => {
     mock('member')
     const { unmount } = renderApp(null, { routes: app(), env: 'qa' })
-    expect(await screen.findByText('qa')).toBeInTheDocument()
+    const env = await screen.findByTestId('sidebar-env')
+    const scroll = screen.getByTestId('sidebar-scroll')
+    expect(env).toHaveTextContent('qa')
+    expect(env).toHaveClass('px-3')
+    expect(scroll.contains(env)).toBe(false)
+    expect(env.compareDocumentPosition(scroll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     unmount()
+
+    localStorage.setItem(PINNED_KEY, 'false')
+    const overlayView = renderApp(null, { routes: app(), env: 'qa' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    const dialog = await screen.findByRole('dialog')
+    const overlayEnv = within(dialog).getByTestId('sidebar-env')
+    const overlayScroll = within(dialog).getByTestId('sidebar-scroll')
+    expect(overlayEnv).toHaveTextContent('qa')
+    expect(overlayScroll.contains(overlayEnv)).toBe(false)
+    expect(overlayEnv.compareDocumentPosition(overlayScroll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    overlayView.unmount()
+
+    localStorage.removeItem(PINNED_KEY)
     renderApp(null, { routes: app(), env: 'production' })
     await screen.findByRole('button', { name: /^Test User/ })
+    expect(screen.queryByTestId('sidebar-env')).toBeNull()
     expect(screen.queryByText('production')).toBeNull()
   })
 })
@@ -551,6 +570,7 @@ describe('pinned and unpinned sidebar', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
     const sheet = await screen.findByRole('dialog')
     expect(within(sheet).queryByRole('button', { name: /pin sidebar/i })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('separator', { name: 'Resize sidebar' })).not.toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Close' })).toBeInTheDocument()
     act(() => {
       query.set(true)
@@ -559,6 +579,123 @@ describe('pinned and unpinned sidebar', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
     expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()
+  })
+
+  describe('resizing the unpinned overlay', () => {
+    const originalInnerWidth = window.innerWidth
+
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth })
+      document.documentElement.dir = 'ltr'
+    })
+
+    it('renders a resize handle on desktop overlay with bounds', async () => {
+      localStorage.setItem(PINNED_KEY, 'false')
+      localStorage.setItem(SIDEBAR_LAYOUT_KEY, JSON.stringify({ sidebar: 28, content: 72 }))
+      mock('member')
+      renderApp(null, { routes: app() })
+      await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+      const handle = within(await screen.findByRole('dialog')).getByRole('separator', { name: 'Resize sidebar' })
+      expect(handle).toHaveAttribute('aria-valuemin', '15')
+      expect(handle).toHaveAttribute('aria-valuemax', '90')
+      expect(handle).toHaveAttribute('aria-valuenow', '28')
+    })
+
+    it('resizes via pointer drag, clamps, persists, and stops edge auto-hide', async () => {
+      const user = userEvent.setup()
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 })
+      localStorage.setItem(PINNED_KEY, 'false')
+      mock('member')
+      renderApp(null, { routes: app() })
+      await user.hover(await screen.findByTestId('sidebar-edge'))
+      const dialog = await screen.findByRole('dialog')
+      const handle = within(dialog).getByTestId('sidebar-overlay-handle')
+
+      fireEvent.pointerDown(handle, { button: 0, clientX: 200, pointerId: 1 })
+      fireEvent.pointerMove(window, { clientX: 950, pointerId: 1 })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('90vw')
+      fireEvent.pointerMove(window, { clientX: 50, pointerId: 1 })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('15vw')
+      fireEvent.pointerMove(window, { clientX: 400, pointerId: 1 })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('40vw')
+      fireEvent.pointerUp(window, { clientX: 400, pointerId: 1 })
+
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 40, content: 60 })
+      await user.hover(screen.getByText('page body'))
+      await pastAutoHide()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('resizes from the right edge in RTL', async () => {
+      document.documentElement.dir = 'rtl'
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 })
+      localStorage.setItem(PINNED_KEY, 'false')
+      mock('member')
+      renderApp(null, { routes: app() })
+      await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+      const dialog = await screen.findByRole('dialog')
+      const handle = within(dialog).getByTestId('sidebar-overlay-handle')
+
+      fireEvent.pointerDown(handle, { button: 0, clientX: 800, pointerId: 1 })
+      fireEvent.pointerMove(window, { clientX: 650, pointerId: 1 })
+      fireEvent.pointerUp(window, { clientX: 650, pointerId: 1 })
+
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('35vw')
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 35, content: 65 })
+    })
+
+    it('resizes via keyboard arrows, Home, and End in LTR and RTL', async () => {
+      localStorage.setItem(PINNED_KEY, 'false')
+      localStorage.setItem(SIDEBAR_LAYOUT_KEY, JSON.stringify({ sidebar: 30, content: 70 }))
+      mock('member')
+      renderApp(null, { routes: app() })
+      await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+      const dialog = await screen.findByRole('dialog')
+      const handle = within(dialog).getByRole('separator', { name: 'Resize sidebar' })
+
+      fireEvent.keyDown(handle, { key: 'ArrowRight' })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('35vw')
+      expect(handle).toHaveAttribute('aria-valuenow', '35')
+
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('30vw')
+
+      document.documentElement.dir = 'rtl'
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('35vw')
+      fireEvent.keyDown(handle, { key: 'ArrowRight' })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('30vw')
+
+      fireEvent.keyDown(handle, { key: 'End' })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('90vw')
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 90, content: 10 })
+
+      fireEvent.keyDown(handle, { key: 'Home' })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('15vw')
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 15, content: 85 })
+    })
+
+    it('persists the resized unpinned width when pinning', async () => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 })
+      localStorage.setItem(PINNED_KEY, 'false')
+      mock('member')
+      renderApp(null, { routes: app() })
+      await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+      const dialog = await screen.findByRole('dialog')
+      const handle = within(dialog).getByTestId('sidebar-overlay-handle')
+
+      fireEvent.pointerDown(handle, { button: 0, clientX: 200, pointerId: 1 })
+      fireEvent.pointerMove(window, { clientX: 450, pointerId: 1 })
+      fireEvent.pointerUp(window, { clientX: 450, pointerId: 1 })
+      expect(dialog.style.getPropertyValue('--sidebar-overlay')).toBe('45vw')
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Pin sidebar' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 45, content: 55 })
+      expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeInTheDocument()
+    })
   })
 })
 

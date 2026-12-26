@@ -12,6 +12,8 @@ export const PINNED_KEY = 'postit.sidebar.pinned'
 export const SIDEBAR_DEFAULT = 20
 export const SIDEBAR_MIN = 15
 export const SIDEBAR_MAX = 90
+/** Percent step when resizing the unpinned sidebar overlay with the arrow keys. */
+export const SIDEBAR_KEY_STEP = 5
 
 export function clampPercent(value: number | undefined): number {
   if (value === undefined || Number.isNaN(value)) return SIDEBAR_DEFAULT
@@ -57,6 +59,28 @@ export const safeStorage: Pick<Storage, 'getItem' | 'setItem'> = {
     return value !== null && isLayout(value) ? value : null
   },
   setItem: writeStorage,
+}
+
+/** Reads the saved sidebar width, clamped to `[SIDEBAR_MIN, SIDEBAR_MAX]`. */
+export function readSidebarWidth(): number {
+  const raw = safeStorage.getItem(SIDEBAR_LAYOUT_KEY)
+  if (raw === null) return SIDEBAR_DEFAULT
+  try {
+    const layout = JSON.parse(raw) as Record<string, number>
+    return clampPercent(layout[SIDEBAR_PANEL_ID])
+  } catch {
+    return SIDEBAR_DEFAULT
+  }
+}
+
+/** Saves the sidebar width (clamped) as a two-panel layout map and returns the clamped value. */
+export function writeSidebarWidth(percent: number): number {
+  const clamped = clampPercent(percent)
+  safeStorage.setItem(
+    SIDEBAR_LAYOUT_KEY,
+    JSON.stringify({ [SIDEBAR_PANEL_ID]: clamped, [CONTENT_PANEL_ID]: 100 - clamped }),
+  )
+  return clamped
 }
 
 /** Whether the sidebar is pinned; defaults to pinned. */

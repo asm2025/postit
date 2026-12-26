@@ -1,6 +1,14 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
-import { PINNED_KEY, SIDEBAR_LAYOUT_KEY, clampPercent, safeStorage, useSidebarPinned } from './sidebarLayout'
+import {
+  PINNED_KEY,
+  SIDEBAR_LAYOUT_KEY,
+  clampPercent,
+  readSidebarWidth,
+  safeStorage,
+  useSidebarPinned,
+  writeSidebarWidth,
+} from './sidebarLayout'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -66,4 +74,33 @@ it('hides a saved layout that is JSON but not a map of numbers', () => {
     localStorage.setItem(SIDEBAR_LAYOUT_KEY, value)
     expect(safeStorage.getItem(SIDEBAR_LAYOUT_KEY)).toBeNull()
   }
+})
+
+it('reads the saved sidebar width with defaults, clamping, and corruption fallback', () => {
+  expect(readSidebarWidth()).toBe(20)
+  localStorage.setItem(SIDEBAR_LAYOUT_KEY, '{"sidebar":34,"content":66}')
+  expect(readSidebarWidth()).toBe(34)
+  localStorage.setItem(SIDEBAR_LAYOUT_KEY, '{"sidebar":5,"content":95}')
+  expect(readSidebarWidth()).toBe(15)
+  localStorage.setItem(SIDEBAR_LAYOUT_KEY, '{"sidebar":95,"content":5}')
+  expect(readSidebarWidth()).toBe(90)
+  localStorage.setItem(SIDEBAR_LAYOUT_KEY, '{bad')
+  expect(readSidebarWidth()).toBe(20)
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('blocked')
+  })
+  expect(readSidebarWidth()).toBe(20)
+})
+
+it('writes the clamped sidebar width summing to 100 and ignores blocked storage', () => {
+  expect(writeSidebarWidth(42)).toBe(42)
+  expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 42, content: 58 })
+  expect(writeSidebarWidth(99)).toBe(90)
+  expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 90, content: 10 })
+  expect(writeSidebarWidth(2)).toBe(15)
+  expect(JSON.parse(localStorage.getItem(SIDEBAR_LAYOUT_KEY) ?? '{}')).toEqual({ sidebar: 15, content: 85 })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked')
+  })
+  expect(() => writeSidebarWidth(30)).not.toThrow()
 })
