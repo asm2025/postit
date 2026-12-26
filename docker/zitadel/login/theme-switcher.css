@@ -1,0 +1,103 @@
+/* Theme switcher for Zitadel's built-in login pages, matching postit's ThemeToggle.
+   Injected by postit-nginx-infra (infra.conf) and served from the same origin (CSP 'self'). */
+
+:root.lgn-light-theme {
+    color-scheme: light;
+}
+
+:root.lgn-dark-theme {
+    color-scheme: dark;
+}
+
+.postit-theme-switcher {
+    position: fixed;
+    inset-block-start: 1rem;
+    inset-inline-end: 1.25rem;
+    z-index: 100;
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 1.05rem;
+    border: 1px solid #e5ddd9;
+    background: #ffffff;
+    box-sizing: border-box;
+}
+
+.lgn-dark-theme .postit-theme-switcher {
+    border-color: #2f2a2d;
+    background: #1b181a;
+}
+
+@media (min-width: 48rem) {
+    .postit-theme-switcher {
+        inset-inline-end: 3.5rem;
+    }
+}
+
+@media (max-width: 599px) {
+    .lgn-max-width-wrapper {
+        margin-top: 5rem;
+    }
+}
+
+.postit-theme-btn {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font: inherit;
+    box-shadow: none;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 9px;
+    cursor: pointer;
+    color: #6f666b;
+}
+
+@media (min-width: 40rem) {
+    .postit-theme-btn {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+}
+
+.postit-theme-btn:hover {
+    color: #1d1a1c;
+}
+
+.lgn-dark-theme .postit-theme-btn:hover {
+    color: #f4eff1;
+}
+
+.postit-theme-btn[aria-pressed="true"] {
+    background: #f1ece9;
+    color: #1d1a1c;
+}
+
+.lgn-dark-theme .postit-theme-btn[aria-pressed="true"] {
+    background: #242022;
+    color: #f4eff1;
+}
+
+.postit-theme-btn:focus-visible {
+    outline: 2px solid #a8336b;
+    outline-offset: 2px;
+}
+
+.lgn-dark-theme .postit-theme-btn:focus-visible {
+    outline-color: #ec8bb7;
+}
+
+.postit-theme-btn svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
