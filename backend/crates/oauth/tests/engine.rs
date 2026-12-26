@@ -34,7 +34,8 @@ fn handles() -> HttpHandles {
     let standard = postit_http::build_client(&settings).unwrap();
     let public =
         postit_http::build_public_client(&settings, postit_http::AddressPolicy::strict()).unwrap();
-    postit_http::agent_handles(standard, public)
+    let web_pages = postit_http::build_web_pages_client(&settings).unwrap();
+    postit_http::agent_handles(standard, public, web_pages)
 }
 
 fn client() -> ClientCredentials {

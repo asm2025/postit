@@ -385,6 +385,7 @@ csv_max_bytes = 5242880
 csv_max_rows = 1000
 csv_concurrency = 4
 csv_timeout = "5min"
+allow_private_hosts = false
 
 [contacts]
 csv_max_bytes = 52428800
@@ -1419,6 +1420,7 @@ admin_subject = \"sub-1\"
         let dev = ok_settings(load_with(Environment::Development, &dir, secrets.clone()));
         // Papercut on localhost, without TLS.
         assert!(dev.email.allow_private_hosts);
+        assert!(!dev.accounts.allow_private_hosts);
         assert_eq!(
             dev.email.command_timeout,
             std::time::Duration::from_secs(30)
@@ -1435,6 +1437,7 @@ admin_subject = \"sub-1\"
         );
         let qa = ok_settings(load_with(Environment::Qa, &dir, qa_secrets));
         assert!(!qa.email.allow_private_hosts);
+        assert!(!qa.accounts.allow_private_hosts);
     }
 
     #[test]

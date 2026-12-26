@@ -35,7 +35,9 @@ base64 = { workspace = true, optional = true }
 bytes.workspace = true
 chrono = { workspace = true, optional = true }
 emixcrypto = { workspace = true, optional = true }
+encoding_rs.workspace = true
 futures.workspace = true
+html5ever.workspace = true
 postit-config = { workspace = true, optional = true }
 postit-core.workspace = true
 postit-http.workspace = true
@@ -58,11 +60,14 @@ base64.workspace = true
 chrono.workspace = true
 # HttpSettings for the test clients built by the tests.
 postit-config.workspace = true
+# The link-card tests' test-only resolver override and log capture.
+postit-http = { workspace = true, features = ["testkit"] }
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber.workspace = true
 url.workspace = true
 uuid.workspace = true
 wiremock.workspace = true

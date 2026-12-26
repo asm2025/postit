@@ -1,10 +1,20 @@
 //! The compiled-in agents and the production guard for the mock agent.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
+use async_trait::async_trait;
 use postit_config::{Environment, Settings, load_with};
-use postit_core::{AgentKind, ConnectMethod, PlatformId};
+use postit_core::{
+    Agent, AgentClient, AgentContext, AgentDescriptor, AgentError, AgentKind, Capability,
+    ConnectMethod, CredentialCheckContext, CredentialFields, Discovered, FormatId, FormatSpec,
+    MediaRules, OptionsSchema, PlatformId, TextMeasure, TextRules,
+};
+use postit_jobs::JobQueue;
+use postit_mail::MailOutbox;
 use postit_server::compose::{agent_registry, refuse_mock_in_production};
+use sqlx::PgPool;
 
 fn config_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config")
@@ -157,4 +167,137 @@ fn production_refuses_mock() {
     );
     assert!(refuse_mock_in_production(Environment::Development).is_ok());
     assert!(refuse_mock_in_production(Environment::Qa).is_ok());
+}
+
+fn probe_descriptor(platform: PlatformId) -> AgentDescriptor {
+    AgentDescriptor {
+        platform,
+        display_name: "Probe".to_owned(),
+        icon_png: &[0x89, b'P', b'N', b'G'],
+        brand_color: "#112233".to_owned(),
+        kind: AgentKind::Broadcast,
+        connect: ConnectMethod::Credentials(OptionsSchema::empty()),
+        formats: vec![FormatSpec {
+            id: FormatId::Text,
+            text: TextRules {
+                measure: TextMeasure::Graphemes,
+                max: 500,
+                required: true,
+                includes_link_and_tags: false,
+            },
+            media: MediaRules::none(),
+            selected_by: None,
+        }],
+        capabilities: BTreeSet::new(),
+        config_schema_version: 1,
+        native_schedule: None,
+        quota_buckets: Vec::new(),
+        options_schema: OptionsSchema::empty(),
+        guide: postit_core::ConnectGuide::default(),
+    }
+}
+
+/// A credentials agent whose only job is to report the policies of the two user-facing HTTP
+/// handles it receives from the composed account service.
+struct ProbeAgent {
+    descriptor: AgentDescriptor,
+    observed: Arc<Mutex<Option<(bool, bool)>>>,
+}
+
+#[async_trait]
+impl Agent for ProbeAgent {
+    fn descriptor(&self) -> &AgentDescriptor {
+        &self.descriptor
+    }
+
+    fn create_client(&self, _ctx: AgentContext) -> Result<Box<dyn AgentClient>, AgentError> {
+        Err(AgentError::Unsupported {
+            capability: Capability::Commenter,
+        })
+    }
+
+    async fn verify_credentials(
+        &self,
+        ctx: &CredentialCheckContext,
+        _fields: &CredentialFields,
+    ) -> Result<Discovered, AgentError> {
+        let user_hosts = postit_agent_kit::public(&ctx.http)?;
+        let web_pages = postit_agent_kit::web_pages(&ctx.http)?;
+        *self.observed.lock().unwrap() = Some((
+            user_hosts.policy().allow_private,
+            web_pages.policy().allow_private,
+        ));
+        Ok(Discovered {
+            accounts: Vec::new(),
+        })
+    }
+}
+
+/// `accounts.allow_private_hosts` opens `user_hosts` only; the link-card `web_pages` client
+/// stays strict in the real account service composition.
+#[sqlx::test(migrations = "../data/migrations")]
+async fn setting_opens_user_hosts_only(pool: PgPool) {
+    let platform = PlatformId::new("probe").unwrap();
+    postit_data::platforms::PlatformRepo::upsert_registered(
+        &pool,
+        &[(platform.clone(), "Probe".to_owned())],
+    )
+    .await
+    .unwrap();
+    let owner = postit_data::testkit::seed_user(&pool, "active").await;
+    let scope = postit_data::OwnerScope::own(owner);
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut base = development();
+    base.media.storage_root = dir.path().join("media");
+
+    for allow_private_hosts in [false, true] {
+        let mut settings = base.clone();
+        settings.accounts.allow_private_hosts = allow_private_hosts;
+        let observed = Arc::new(Mutex::new(None));
+        let mut agents = postit_core::AgentRegistry::new();
+        agents
+            .register(Arc::new(ProbeAgent {
+                descriptor: probe_descriptor(platform.clone()),
+                observed: Arc::clone(&observed),
+            }))
+            .unwrap();
+        let configs =
+            postit_server::platforms::resolve_platform_configs(&settings, &agents).unwrap();
+        let catalog = Arc::new(postit_oauth::PlatformCatalog::new(agents, configs));
+        let ids = postit_server::compose::system_ids();
+        let clock = postit_server::compose::system_clock();
+        let media = postit_server::compose::media_service(&settings, &pool, &ids, &clock).unwrap();
+        let http = postit_http::build_client(&settings.http).unwrap();
+        let vault = postit_vault::Vault::from_settings(&settings.vault).unwrap();
+        let jobs = JobQueue::new(pool.clone(), Arc::clone(&ids), Arc::clone(&clock));
+        let outbox = MailOutbox::new(jobs.clone());
+        let notifier = postit_server::compose::notifier(&settings, &ids, &clock, &jobs, &outbox);
+        let links = postit_server::compose::email_links(&settings).unwrap();
+        let accounts = postit_server::compose::account_service(
+            &settings,
+            Environment::Development,
+            &pool,
+            &http,
+            &vault,
+            catalog,
+            &media,
+            &links,
+            &notifier,
+            &jobs,
+            &ids,
+            &clock,
+        )
+        .unwrap();
+        accounts
+            .start_credentials(&scope, &platform, serde_json::Map::new())
+            .await
+            .unwrap();
+        let (user_private, pages_private) = observed.lock().unwrap().expect("verify ran");
+        assert_eq!(
+            user_private, allow_private_hosts,
+            "user_hosts policy follows accounts.allow_private_hosts"
+        );
+        assert!(!pages_private, "web_pages stays strict");
+    }
 }

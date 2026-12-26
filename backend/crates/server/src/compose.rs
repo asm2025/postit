@@ -5,7 +5,7 @@ use anyhow::Context;
 use async_trait::async_trait;
 use postit_api::state::Readiness;
 use postit_config::{Environment, Settings};
-use postit_core::{AgentRegistry, Clock, IdGenerator, SystemClock, SystemIdGenerator};
+use postit_core::{AgentRegistry, Clock, HttpHandles, IdGenerator, SystemClock, SystemIdGenerator};
 use postit_data::limits::UserLimitDefaults;
 use postit_identity::auth::{Authenticate, Authenticator, AuthenticatorParts};
 use postit_identity::cache::PrincipalCache;
@@ -137,12 +137,35 @@ pub fn email_links(settings: &Settings) -> anyhow::Result<postit_api::email_link
     )
 }
 
+/// The HTTP handles agents receive: the trusted `standard` client, the `user_hosts` public
+/// client whose policy follows `accounts.allow_private_hosts`, and the `web_pages` public
+/// client, which always uses the strict address policy and the link-card URL rules.
+///
+/// # Errors
+///
+/// Fails when either public HTTP client cannot be built.
+pub fn agent_http_handles(
+    settings: &Settings,
+    standard: reqwest::Client,
+) -> anyhow::Result<HttpHandles> {
+    let user_hosts = postit_http::build_public_client(
+        &settings.http,
+        postit_http::AddressPolicy {
+            allow_private: settings.accounts.allow_private_hosts,
+        },
+    )
+    .context("building the public HTTP client")?;
+    let web_pages = postit_http::build_web_pages_client(&settings.http)
+        .context("building the web-pages HTTP client")?;
+    Ok(postit_http::agent_handles(standard, user_hosts, web_pages))
+}
+
 /// The account service over the compiled-in agents, with the OAuth `return_to` allowlist of
 /// `environment`.
 ///
 /// # Errors
 ///
-/// Fails when the public HTTP client cannot be built.
+/// Fails when the public HTTP clients cannot be built.
 #[allow(clippy::too_many_arguments)] // the composition root names every dependency
 pub fn account_service(
     settings: &Settings,
@@ -158,15 +181,12 @@ pub fn account_service(
     ids: &Arc<dyn IdGenerator>,
     clock: &Arc<dyn Clock>,
 ) -> anyhow::Result<postit_oauth::AccountService> {
-    let public =
-        postit_http::build_public_client(&settings.http, postit_http::AddressPolicy::strict())
-            .context("building the public HTTP client")?;
     Ok(postit_oauth::AccountService::new(
         postit_oauth::AccountServiceDeps {
             pool: pool.clone(),
             vault: vault.clone(),
             catalog,
-            http: postit_http::agent_handles(http.clone(), public),
+            http: agent_http_handles(settings, http.clone())?,
             public_url: settings.server.public_url.clone(),
             return_to: postit_oauth::ReturnToAllowlist::new(
                 &settings.app.public_url,

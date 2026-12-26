@@ -105,6 +105,7 @@ pub fn test_accounts_settings() -> postit_config::AccountsSettings {
         csv_max_rows: 1_000,
         csv_concurrency: 4,
         csv_timeout: Duration::from_secs(300),
+        allow_private_hosts: false,
     }
 }
 
@@ -192,6 +193,8 @@ pub fn account_service_with(
     let public =
         postit_http::build_public_client(&http_settings, postit_http::AddressPolicy::strict())
             .unwrap_or_else(|e| unreachable!("client: {e}"));
+    let web_pages = postit_http::build_web_pages_client(&http_settings)
+        .unwrap_or_else(|e| unreachable!("web-pages client: {e}"));
     // OAuth platforms need a `[platforms.<id>]` table to be available; give them an empty one
     // unless the options say otherwise.
     let mut configs = crate::PlatformConfigs::default();
@@ -216,7 +219,7 @@ pub fn account_service_with(
         pool,
         vault: test_vault(),
         catalog: Arc::new(crate::PlatformCatalog::new(registry, configs)),
-        http: postit_http::agent_handles(standard, public),
+        http: postit_http::agent_handles(standard, public, web_pages),
         public_url: Url::parse("https://postit.test/").unwrap_or_else(|_| unreachable!()),
         return_to: options.return_to,
         callback_deadline: options.callback_deadline,

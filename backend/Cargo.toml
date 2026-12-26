@@ -40,6 +40,7 @@ publish = false
 [workspace.dependencies]
 async-trait = "0"
 emixdb = "0"
+encoding_rs = "0"
 figment = { version = "0", features = ["toml"] }
 secrecy = { version = "0", features = ["serde"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }

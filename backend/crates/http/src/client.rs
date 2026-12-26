@@ -63,6 +63,9 @@ pub fn build_client(settings: &HttpSettings) -> Result<reqwest::Client, HttpErro
 pub struct PublicClient {
     client: reqwest::Client,
     policy: AddressPolicy,
+    /// Whether the link-card URL rules apply: `http`/`https` on their default ports only,
+    /// with no credentials in the URL.
+    web_pages: bool,
 }
 
 impl PublicClient {
@@ -70,6 +73,15 @@ impl PublicClient {
     #[must_use]
     pub fn policy(&self) -> AddressPolicy {
         self.policy
+    }
+
+    /// Applies the link-card URL rules on top of the address policy: `http` and `https` on
+    /// their default ports only, and no credentials in the URL. [`build_web_pages_client`]
+    /// always turns these on.
+    #[must_use]
+    pub fn with_web_page_rules(mut self) -> Self {
+        self.web_pages = true;
+        self
     }
 }
 
@@ -105,6 +117,9 @@ impl<'a> ClientRef<'a> {
             Self::Trusted(client) => Ok(client),
             Self::Public(public) => {
                 check_literal(request, public.policy)?;
+                if public.web_pages {
+                    check_web_page_url(request.url())?;
+                }
                 Ok(&public.client)
             }
         }
@@ -134,7 +149,79 @@ pub fn build_public_client(
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy(),
     )?;
-    Ok(PublicClient { client, policy })
+    Ok(PublicClient {
+        client,
+        policy,
+        web_pages: false,
+    })
+}
+
+/// Builds the **web-pages client** for link cards: always the strict address policy,
+/// whatever `accounts.allow_private_hosts` says, and the link-card URL rules
+/// ([`PublicClient::with_web_page_rules`]).
+///
+/// # Errors
+///
+/// Returns [`HttpError::Permanent`] when an extra CA file can't be read or parsed, or when
+/// the underlying `reqwest` client fails to build.
+pub fn build_web_pages_client(settings: &HttpSettings) -> Result<PublicClient, HttpError> {
+    build_public_client(settings, AddressPolicy::strict()).map(PublicClient::with_web_page_rules)
+}
+
+/// Test-only: a public client where `resolved` hosts connect to the given addresses without
+/// passing through the address policy. It exists so a redirect or embedded-URL test can serve
+/// its first page from a local wiremock server under a name the policy treats as public. The
+/// `reqwest` resolver override runs before the policy resolver.
+///
+/// # Errors
+///
+/// Returns [`HttpError::Permanent`] when an extra CA file can't be read or parsed, or when
+/// the underlying `reqwest` client fails to build.
+#[cfg(feature = "testkit")]
+pub(crate) fn build_public_client_resolving(
+    settings: &HttpSettings,
+    policy: AddressPolicy,
+    resolved: &[(&str, std::net::SocketAddr)],
+) -> Result<PublicClient, HttpError> {
+    let mut builder = base_builder(settings)?
+        .dns_resolver(Arc::new(PolicyResolver::new(policy)))
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy();
+    for (host, addr) in resolved {
+        builder = builder.resolve(host, *addr);
+    }
+    let client = finish(builder)?;
+    Ok(PublicClient {
+        client,
+        policy,
+        web_pages: false,
+    })
+}
+
+/// Refuses a URL outside the link-card rules: only `http` and `https`, on their default ports,
+/// with no credentials in the URL.
+fn check_web_page_url(url: &url::Url) -> Result<(), HttpError> {
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(HttpError::Permanent(
+            "web page URL must use http or https".to_owned(),
+        ));
+    }
+    if url.host_str().is_none() {
+        return Err(HttpError::Permanent(
+            "web page URL must name a host".to_owned(),
+        ));
+    }
+    if url.port().is_some() {
+        return Err(HttpError::Permanent(
+            "web page URL must use its default port".to_owned(),
+        ));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(HttpError::Permanent(
+            "web page URL must not carry credentials".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// Sends a request through a [`PublicClient`]: refuses a URL whose host is an IP literal
@@ -270,12 +357,18 @@ impl postit_core::HttpHandle for PublicClient {
     }
 }
 
-/// The two clients an agent may use: the trusted `standard` client for the platform's own
-/// hosts, and the `public` client for hosts the user supplied.
+/// The three clients an agent may use: the trusted `standard` client for the platform's own
+/// hosts, the `user_hosts` client for hosts the user supplied, and the `web_pages` client for
+/// pages posts link to.
 #[must_use]
-pub fn agent_handles(standard: reqwest::Client, public: PublicClient) -> postit_core::HttpHandles {
+pub fn agent_handles(
+    standard: reqwest::Client,
+    user_hosts: PublicClient,
+    web_pages: PublicClient,
+) -> postit_core::HttpHandles {
     postit_core::HttpHandles {
         default: Arc::new(StandardClient(standard)),
-        user_hosts: Arc::new(public),
+        user_hosts: Arc::new(user_hosts),
+        web_pages: Arc::new(web_pages),
     }
 }

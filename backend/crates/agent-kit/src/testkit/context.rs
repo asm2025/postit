@@ -30,7 +30,8 @@ pub struct TestContext {
     pub credentials: Arc<MemoryCredentialStore>,
     /// Scriptable smaller-copy maker; returns stored bytes unless a result is scripted.
     pub shrinker: Arc<FakeShrinker>,
-    /// The standard client and a public client that allows loopback, so wiremock works.
+    /// The standard client and the two public clients, both allowing loopback so wiremock
+    /// works. In a server, `web_pages` always uses the strict policy.
     pub http: HttpHandles,
 }
 
@@ -64,6 +65,13 @@ impl TestContext {
             },
         )
         .expect("test public client builds");
+        let web_pages = build_public_client(
+            &settings,
+            AddressPolicy {
+                allow_private: true,
+            },
+        )
+        .expect("test web-pages client builds");
         let media_store = Arc::new(MemoryMediaStore::new());
         Self {
             clock: Arc::new(TestClock::new(
@@ -75,7 +83,7 @@ impl TestContext {
             media_store,
             media_host: Arc::new(MemoryMediaHost::new()),
             credentials: Arc::new(MemoryCredentialStore::empty()),
-            http: agent_handles(standard, public),
+            http: agent_handles(standard, public, web_pages),
         }
     }
 

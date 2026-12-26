@@ -582,6 +582,10 @@ pub struct AccountsSettings {
     /// platform checks run afterward in the `account_import` job and are not bound by it.
     #[serde(with = "crate::duration")]
     pub csv_timeout: Duration,
+    /// Whether hosts an account supplies (a Mastodon instance, a Bluesky PDS host) may resolve
+    /// to private or loopback addresses. Link cards never use this setting: their client
+    /// always applies the strict address policy. `https` is still required for account hosts.
+    pub allow_private_hosts: bool,
 }
 
 /// Contact import and export settings.

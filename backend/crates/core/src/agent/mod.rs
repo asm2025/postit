@@ -326,6 +326,7 @@ pub(crate) mod test_support {
         HttpHandles {
             default: Arc::new(FakeHandle),
             user_hosts: Arc::new(FakeHandle),
+            web_pages: Arc::new(FakeHandle),
         }
     }
 
