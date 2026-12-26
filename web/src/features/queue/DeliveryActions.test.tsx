@@ -65,6 +65,15 @@ describe('actionsFor', () => {
     expect(actionsFor({ state: 'pending', smaller_copies: [] }).agree).toBe(false)
     expect(actionsFor({ state: 'pending', smaller_copies: [{ code: 'image_will_shrink' }] }).agree).toBe(true)
   })
+
+  it('a delivery parked for another reason does not offer agreement, which the server would refuse', () => {
+    const a = actionsFor({
+      state: 'parked',
+      parked_reason: 'quota_exceeded',
+      smaller_copies: [{ code: 'image_will_shrink' }],
+    })
+    expect({ retry: a.retry, agree: a.agree }).toEqual({ retry: true, agree: false })
+  })
 })
 
 describe('DeliveryActions', () => {

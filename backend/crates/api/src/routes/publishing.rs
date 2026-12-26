@@ -45,7 +45,8 @@ async fn load_job(
     let mut conn = state.pool.acquire().await.map_err(DataError::from)?;
     let job = JobRepo::summary(&mut conn, scope, id).await?;
     let deliveries = DeliveryRepo::list_for_job(&mut conn, scope, id).await?;
-    let snapshot = if deliveries.iter().any(may_need_smaller_copies) {
+    // A test run sends nothing, so it never needs an agreement to smaller copies.
+    let snapshot = if !job.job.dry_run && deliveries.iter().any(may_need_smaller_copies) {
         Some(JobRepo::snapshot(&mut conn, id).await?)
     } else {
         None

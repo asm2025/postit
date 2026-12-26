@@ -19,6 +19,7 @@ use postit_core::{
 use postit_data::OwnerScope;
 use postit_data::testkit::seed_user;
 use postit_publishing::PublishDelivery;
+use postit_publishing::sweep::run_sweep;
 use postit_publishing::worker::run_publish;
 use serde_json::json;
 use sqlx::PgPool;
@@ -359,6 +360,53 @@ async fn quota_park_waits_for_the_period_and_notifies_once(pool: PgPool) {
                 && n.resumes_at == parked_until),
         "{:?}",
         parked[0]
+    );
+}
+
+/// A reset past the quota grace: the parked notice already says that the post waits for the
+/// owner, so the sweep adds no `delivery_stale`, not even once the quota has reset.
+#[sqlx::test(migrations = "../data/migrations")]
+async fn quota_park_past_the_grace_asks_the_owner_once(pool: PgPool) {
+    let fx = fixture_with(
+        &pool,
+        FixtureOptions {
+            buckets: Some(vec![bucket("posts", QuotaScope::Account, "UTC", 1)]),
+            ..FixtureOptions::default()
+        },
+    )
+    .await;
+    let first = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+    let late = JobSpec {
+        scheduled_at: Utc::now() - Days::new(2),
+        ..JobSpec::live()
+    };
+    let second = create_job(&pool, fx.env.owner, &[fx.account], late).await[0];
+    run(&fx.service, first).await;
+    run(&fx.service, second).await;
+
+    run_sweep(&fx.service).await.unwrap();
+    sqlx::query("UPDATE deliveries SET parked_until = now() WHERE id = $1")
+        .bind(second.delivery.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    run_sweep(&fx.service).await.unwrap();
+
+    assert_eq!(
+        state(&pool, second.delivery).await,
+        DeliveryState::Parked(ParkReason::QuotaExceeded)
+    );
+    let all = notices(&pool, fx.env.owner).await;
+    let parked = parked_notices(&all);
+    assert_eq!(parked.len(), 1);
+    assert!(
+        matches!(parked[0], Notice::DeliveryParked(n) if n.resumes_at.is_none()),
+        "{:?}",
+        parked[0]
+    );
+    assert!(
+        !all.iter().any(|n| matches!(n, Notice::DeliveryStale(_))),
+        "{all:?}"
     );
 }
 

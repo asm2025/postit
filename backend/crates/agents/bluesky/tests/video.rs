@@ -697,6 +697,43 @@ async fn lost_job_is_started_again() {
     );
 }
 
+/// The same video posted before: the service answers the upload itself with
+/// `409 already_exists` and the finished job's ID.
+#[tokio::test]
+async fn video_already_processed_is_followed_to_its_job() {
+    let (fx, client, _calls) = start_video_fx().await;
+    mount_limits_ok(&fx.tls.mock).await;
+    let asset = video_asset(56, 1024);
+    store_video(&fx, &asset, vec![8; 1024]);
+    mount_post_json(&fx.tls.mock, UPLOAD_VIDEO, |_: &Request| {
+        ResponseTemplate::new(409).set_body_json(json!({
+            "jobId": "job-1",
+            "did": DID,
+            "state": "JOB_STATE_COMPLETED",
+            "error": "already_exists",
+            "message": "Video already processed",
+        }))
+    })
+    .await;
+    mount_get_json(&fx.tls.mock, GET_JOB_STATUS, |_: &Request| {
+        ResponseTemplate::new(200).set_body_json(completed_job("job-1", blob_ref("known-video")))
+    })
+    .await;
+    let v = variant(&asset, None);
+    let progress = Progress::new();
+    let outcome = client
+        .publish(request(&v, &asset, delivery(7), None), &progress)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    assert_eq!(progress.saved(), ["job-1"]);
+    let creates = requests_to(&fx.tls.mock, CREATE_RECORD).await;
+    assert_eq!(
+        body_json(&creates[0])["record"]["embed"]["video"],
+        blob_ref("known-video")
+    );
+}
+
 #[tokio::test]
 async fn already_exists_with_a_file_is_success() {
     let (fx, client, _calls) = start_video_fx().await;

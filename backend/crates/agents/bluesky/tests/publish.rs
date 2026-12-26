@@ -480,7 +480,14 @@ async fn facet_ranges_are_bytes() {
 #[tokio::test]
 async fn unknown_handle_stays_text() {
     let text = "hi @nobody.example";
-    for code in ["HandleNotFound", "UnableToResolveHandle", "InvalidHandle"] {
+    // `InvalidRequest` is what bsky.social and its PDS hosts answer for a handle on any domain
+    // that is not their own.
+    for code in [
+        "HandleNotFound",
+        "InvalidRequest",
+        "UnableToResolveHandle",
+        "InvalidHandle",
+    ] {
         let fx = Fx::start().await;
         mount_session(&fx).await;
         mount_absent(&fx).await;
@@ -513,8 +520,62 @@ async fn unknown_handle_stays_text() {
 }
 
 #[tokio::test]
+async fn a_time_after_an_at_sign_is_not_looked_up() {
+    let fx = Fx::start().await;
+    mount_session(&fx).await;
+    mount_absent(&fx).await;
+    mount_create_ok(&fx).await;
+    let v = text_variant("doors open @7.30pm");
+    let outcome = fx
+        .client()
+        .publish(request(&v, &[], id(2), PublishMode::Live), &Progress::new())
+        .await
+        .unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    assert!(requests_to(&fx.tls.mock, RESOLVE_HANDLE).await.is_empty());
+}
+
+/// The user changed their handle, so only the DID still signs in.
+#[tokio::test]
+async fn publish_and_reconcile_sign_in_with_the_did() {
+    let mut v = text_variant("hi");
+    v.target.remote_id = DID.to_owned();
+
+    let fx = Fx::start().await;
+    mount_session(&fx).await;
+    mount_absent(&fx).await;
+    mount_create_ok(&fx).await;
+    fx.client()
+        .publish(request(&v, &[], id(2), PublishMode::Live), &Progress::new())
+        .await
+        .unwrap();
+    let sign_ins = requests_to(&fx.tls.mock, common::CREATE).await;
+    assert_eq!(sign_ins.len(), 1);
+    assert_eq!(body_json(&sign_ins[0])["identifier"], DID);
+
+    let fx = Fx::start().await;
+    mount_session(&fx).await;
+    mount_absent(&fx).await;
+    let now = fx.ctx.clock.now();
+    fx.client()
+        .reconcile(ReconcileRequest {
+            variant: &v,
+            container_ref: None,
+            attempted_at: now,
+            unknown_since: now,
+            idempotency_key: id(2),
+            known_posts: &[],
+        })
+        .await
+        .unwrap();
+    let sign_ins = requests_to(&fx.tls.mock, common::CREATE).await;
+    assert_eq!(sign_ins.len(), 1);
+    assert_eq!(body_json(&sign_ins[0])["identifier"], DID);
+}
+
+#[tokio::test]
 async fn failure_to_resolve_posts_nothing() {
-    for (status, error) in [(500, "InternalServerError"), (400, "InvalidRequest")] {
+    for (status, error) in [(500, "InternalServerError"), (400, "SomethingElse")] {
         let fx = Fx::start().await;
         mount_session(&fx).await;
         mount_absent(&fx).await;

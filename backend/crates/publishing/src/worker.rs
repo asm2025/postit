@@ -472,6 +472,7 @@ async fn park(
             )
             .await
             .map_err(notify)?;
+            note_owner_asked(&mut tx, claimed.id, reason, resumes_at, now).await?;
         }
     }
     tx.commit().await.map_err(sql)?;
@@ -993,6 +994,24 @@ impl Written<'_> {
     }
 }
 
+/// Marks a delivery whose `delivery_parked` notice already said that its quota resets too late
+/// to resume by itself, so the sweep does not ask the owner again with `delivery_stale`. Every
+/// other park depends on a cause that may still clear in time, so its notice asks nothing yet.
+async fn note_owner_asked(
+    tx: &mut PgConnection,
+    delivery: DeliveryId,
+    reason: ParkReason,
+    resumes_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Result<(), JobError> {
+    if reason == ParkReason::QuotaExceeded && resumes_at.is_none() {
+        DeliveryRepo::mark_owner_asked(tx, delivery, now)
+            .await
+            .map_err(data)?;
+    }
+    Ok(())
+}
+
 /// The notices and audit events of a landed write that left `claimed` in `state`; none for a
 /// dry run. A parked state's reason goes into the notice. `job_partial` is recorded only by
 /// the write that first made the job `partial`.
@@ -1038,6 +1057,9 @@ pub(crate) async fn tell(
         )
         .await
         .map_err(notify)?;
+        if let Some(reason) = park_reason {
+            note_owner_asked(tx, claimed.id, reason, resumes_at, now).await?;
+        }
     }
     let audited = match state {
         DeliveryState::Published => Some(AuditEventKind::DeliveryPublished),
