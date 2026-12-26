@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 const CODE: &str = include_str!("fixtures/zitadel/verify_email_code.json");
 const LINK: &str = include_str!("fixtures/zitadel/password_reset_link.json");
-const URL: &str = "https://postit.local:44300/ui/login/mail/verification?userID=1&code=ABCDEF";
+const URL: &str = "https://postit.local:44300/ui/v2/login/verify?code=ABCDEF&userId=1&organization=2&requestId=oidc_V2_3&mailId=4";
 
 fn fixture(raw: &str) -> Value {
     serde_json::from_str(raw).unwrap_or_else(|e| unreachable!("fixture: {e}"))
