@@ -31,6 +31,20 @@ function restoreEligible(): boolean {
   }
 }
 
+/**
+ * Confirms the sign-in service answers its discovery document before redirecting. oidc-client-ts
+ * caches metadata for the page's lifetime, so after a sign-in its redirect would skip discovery
+ * and land on the IdP's 502 page when the service is down.
+ */
+async function signInServiceReachable(userManager: UserManager): Promise<void> {
+  const response = await fetch(userManager.settings.metadataUrl, { cache: 'no-store' })
+  if (!response.ok) throw new Error(`discovery answered ${String(response.status)}`)
+}
+
+function signInFailureNotice(error: unknown): 'failed' | 'unreachable' {
+  return error instanceof DOMException ? 'failed' : 'unreachable'
+}
+
 function Adapter({ userManager, expired, children }: Props) {
   const auth = useAuth()
   const { t } = useTranslation()
@@ -89,7 +103,7 @@ function Adapter({ userManager, expired, children }: Props) {
       })
       .catch((error: unknown) => {
         setRestoring(false)
-        setSignInNotice(error instanceof DOMException ? 'failed' : 'unreachable')
+        setSignInNotice(signInFailureNotice(error))
       })
   }, [auth.isLoading, auth.isAuthenticated, wasSignedIn, onCallback, userManager])
 
@@ -182,10 +196,10 @@ function Adapter({ userManager, expired, children }: Props) {
         } catch {
           /* private mode: fall back to the home page */
         }
-        void userManager
-          .signinRedirect({ extraQueryParams: { ui_locales: currentLocale() } })
+        void signInServiceReachable(userManager)
+          .then(() => userManager.signinRedirect({ extraQueryParams: { ui_locales: currentLocale() } }))
           .catch((error: unknown) => {
-            setSignInNotice(error instanceof DOMException ? 'failed' : 'unreachable')
+            setSignInNotice(signInFailureNotice(error))
           })
       },
       // Ends the IdP session too; post_logout_redirect_uri brings the user back to `/`.
@@ -199,10 +213,13 @@ function Adapter({ userManager, expired, children }: Props) {
         } catch {
           /* ignore */
         }
-        void userManager.signoutRedirect().catch(() => {
+        const endLocalSession = () => {
           setSignInNotice('signOutUnreachable')
           void userManager.removeUser().catch(() => undefined)
-        })
+        }
+        void signInServiceReachable(userManager)
+          .then(() => userManager.signoutRedirect())
+          .catch(endLocalSession)
       },
     }
   }, [

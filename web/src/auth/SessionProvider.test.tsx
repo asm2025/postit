@@ -26,13 +26,20 @@ function fakeEvents() {
 
 beforeEach(() => {
   localStorage.clear()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response('{}', { status: 200 }))),
+  )
 })
 
 function fakeManager({ signedIn = false, profile = { sub: 's' } }: { signedIn?: boolean; profile?: object } = {}) {
   const user = signedIn ? { access_token: 'a', expired: false, profile } : null
   const { events, fire } = fakeEvents()
   return {
-    settings: {},
+    settings: {
+      authority: 'https://idp.test',
+      metadataUrl: 'https://idp.test/.well-known/openid-configuration',
+    },
     events,
     fire,
     getUser: vi.fn(() => Promise.resolve(user)),
@@ -197,6 +204,45 @@ it('the unreachable notice wins over the expired one', async () => {
   expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
 })
 
+it('does not redirect Sign in when discovery is unreachable', async () => {
+  sessionStorage.clear()
+  sessionStorage.setItem('postit.restoreAttempted', '1')
+  const fetchMock = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+  vi.stubGlobal('fetch', fetchMock)
+  const um = fakeManager()
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+      <SignInButton />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedOut|')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'sign in' }))
+  expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
+  expect(fetchMock).toHaveBeenCalledWith('https://idp.test/.well-known/openid-configuration', { cache: 'no-store' })
+  expect(um.signinRedirect).not.toHaveBeenCalled()
+})
+
+it('does not redirect Sign in when discovery answers 502', async () => {
+  sessionStorage.clear()
+  sessionStorage.setItem('postit.restoreAttempted', '1')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response('Bad Gateway', { status: 502 }))),
+  )
+  const um = fakeManager()
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+      <SignInButton />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedOut|')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'sign in' }))
+  expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
+  expect(um.signinRedirect).not.toHaveBeenCalled()
+})
+
 it('says so when Sign in cannot start, and clears it on the next try', async () => {
   sessionStorage.clear()
   sessionStorage.setItem('postit.restoreAttempted', '1')
@@ -283,6 +329,34 @@ it('signing out ends the local session when the sign-in service is down', async 
   ).toBeInTheDocument()
   expect(um.removeUser).toHaveBeenCalledTimes(1)
   expect(um.signinRedirect).not.toHaveBeenCalled()
+})
+
+it('ends the local session without redirecting when discovery is unreachable at sign out', async () => {
+  sessionStorage.clear()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+  )
+  const um = fakeManager({ signedIn: true, profile: { sub: 's', preferred_username: 'member@postit.com' } })
+  um.removeUser.mockImplementation(() => {
+    um.fire('addUserUnloaded')
+    return Promise.resolve(undefined)
+  })
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+      <SignOutButton />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedIn|')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'sign out' }))
+  expect(
+    await screen.findByText(
+      'signedOut|You are signed out of postit, but the sign-in service could not be reached, so its own session may still be open.',
+    ),
+  ).toBeInTheDocument()
+  expect(um.removeUser).toHaveBeenCalledTimes(1)
+  expect(um.signoutRedirect).not.toHaveBeenCalled()
 })
 
 it('remembers the login name of a signed-in user for the next restore', async () => {
