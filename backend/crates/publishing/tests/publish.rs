@@ -1635,15 +1635,29 @@ async fn accepted_risk_covers_one_attempt(pool: PgPool) {
         .await
         .unwrap();
     assert!(risk_accepted(&pool, target.delivery).await);
+
+    // An in-flight attempt that proves the platform was left untouched keeps the acceptance.
+    fx.script.set_error(Some(AgentError::Canceled));
     make_due(&pool, target.delivery).await;
     run(&fx.service, again).await;
+    assert_eq!(state(&pool, target.delivery).await, DeliveryState::Pending);
+    assert!(risk_accepted(&pool, target.delivery).await);
+    assert_eq!(fx.script.seen_publish_requests().len(), 2);
+    fx.script.set_error(None);
+
+    make_due(&pool, target.delivery).await;
+    let next = Dispatch {
+        dispatch_gen: row(&pool, target.delivery).await.dispatch_gen,
+        ..target
+    };
+    run(&fx.service, next).await;
     assert_eq!(
         state(&pool, target.delivery).await,
         DeliveryState::OutcomeUnknown
     );
     assert!(!risk_accepted(&pool, target.delivery).await);
     let seen = fx.script.seen_publish_requests();
-    assert_eq!(seen.len(), 2);
+    assert_eq!(seen.len(), 3);
     assert_eq!(
         seen.last().unwrap().earlier_attempt,
         Some(EarlierAttempt {
@@ -1752,6 +1766,31 @@ async fn accepted_risk_covers_one_attempt(pool: PgPool) {
         DeliveryState::OutcomeUnknown
     );
     assert!(!risk_accepted(&pool, target.delivery).await);
+
+    // An authentication refusal in flight also proves no remote call and keeps it.
+    let retried = fx
+        .service
+        .retry(
+            &fx.env.scope,
+            target.delivery,
+            true,
+            true,
+            AuditContext::default(),
+        )
+        .await
+        .unwrap();
+    assert!(risk_accepted(&pool, target.delivery).await);
+    fx.script.set_error(Some(AgentError::Authentication {
+        message: "the mock platform rejected the token".to_owned(),
+        reason: None,
+    }));
+    make_due(&pool, target.delivery).await;
+    run(&fx.service, retried).await;
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::Parked(ParkReason::AccountNeedsReconnect)
+    );
+    assert!(risk_accepted(&pool, target.delivery).await);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
@@ -1764,6 +1803,12 @@ async fn late_success_still_publishes_once(pool: PgPool) {
         tokio::spawn(async move { run_publish(&service, PublishDelivery::from(dispatch)).await })
     };
     assert!(gate.wait_for_held(1, Duration::from_secs(10)).await);
+    let first_start: DateTime<Utc> =
+        sqlx::query_scalar("SELECT started_at FROM delivery_attempts WHERE delivery_id = $1")
+            .bind(dispatch.delivery.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
     sqlx::query(
         "UPDATE deliveries SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
@@ -1790,23 +1835,39 @@ async fn late_success_still_publishes_once(pool: PgPool) {
         )
         .await
         .unwrap();
-    gate.release();
-    worker.await.unwrap().unwrap();
-    assert_eq!(
-        state(&pool, dispatch.delivery).await,
-        DeliveryState::Pending
-    );
-    assert_eq!(fx.script.posts().len(), 1, "the held call landed");
-
+    // Let the repeat run while the first attempt is still held on the platform gate.
+    gate.stop_holding();
     make_due(&pool, dispatch.delivery).await;
     run(&fx.service, retried).await;
 
+    let seen = fx.script.seen_publish_requests();
+    assert_eq!(
+        seen.last().unwrap().earlier_attempt,
+        Some(EarlierAttempt {
+            started_at: first_start,
+            risk_accepted: true,
+        }),
+        "the repeat names the held attempt"
+    );
     assert_eq!(
         state(&pool, dispatch.delivery).await,
         DeliveryState::Published
     );
-    assert_eq!(fx.script.posts().len(), 1, "the repeat reused the post");
+    assert_eq!(fx.script.posts().len(), 1);
     assert!(!risk_accepted(&pool, dispatch.delivery).await);
+
+    // The held attempt's late success still publishes nothing twice.
+    gate.release();
+    worker.await.unwrap().unwrap();
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    assert_eq!(
+        fx.script.posts().len(),
+        1,
+        "the late success reused the post"
+    );
     assert_eq!(
         kinds(&notices(&pool, fx.env.owner).await),
         ["delivery_published"]

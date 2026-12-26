@@ -37,14 +37,18 @@ enum Verdict {
 ///
 /// A delivery that is not `outcome_unknown` at the job's generation is left alone (a late
 /// receipt may already have published it). The agent's `reconcile` (or `reconcile_comment`
-/// for a comment) is asked with the last attempt's start time and container reference:
-/// `Found` publishes the delivery with the receipt (a direct delivery is `Absent` without
-/// asking: nothing is sent before it reaches `processing`); `Absent` sends it back to `pending` with
-/// the next generation, due after `retry_delay(attempt_count)` (the retry backoff), or ends it
-/// `dead_letter` once `attempt_count` reached
-/// `publishing.max_attempts`; `Unresolvable`, `Unsupported`, and any other permanent error park
-/// it as `outcome_unresolvable`. A transient failure asks again after `poll_delay(attempt + 1)`
-/// (or the platform's `Retry-After`) until `processing_timeout` has passed since the delivery
+/// for a comment) is asked with the first unknown attempt's start (or the latest attempt's
+/// start when none was unknown), when the delivery entered `outcome_unknown`
+/// (`unknown_since`), the container reference, and the other posts on the account around the
+/// first unknown attempt (`known_posts`): `Found` publishes the delivery with the receipt (a
+/// direct delivery is `Absent` without asking: nothing is sent before it reaches `processing`);
+/// `Absent` sends it back to `pending` with the next generation, due after
+/// `retry_delay(attempt_count)` (the retry backoff), or ends it `dead_letter` once
+/// `attempt_count` reached `publishing.max_attempts`; `Unresolvable`, `Unsupported`, and any
+/// other permanent error park it as `outcome_unresolvable`. `TooEarly` asks again at the
+/// earlier of its `until` and `poll_delay(attempt + 1)`, never parking it for
+/// `processing_timeout`. A transient failure asks again after `poll_delay(attempt + 1)` (or
+/// the platform's `Retry-After`) until `processing_timeout` has passed since the delivery
 /// entered `outcome_unknown`, then parks it too.
 ///
 /// # Errors
@@ -112,6 +116,7 @@ pub async fn run_reconcile(
         Some(Err(error)) if error.retry_class() == RetryClass::Permanent => Verdict::Unresolvable,
         // A transient failure asks again until `processing_timeout` has passed since the
         // delivery entered `outcome_unknown` (or since the attempt started, if later).
+        // `TooEarly` is handled above and never reaches this timeout.
         failed @ (Some(Err(_)) | None) => {
             let since = target.state_since.max(attempted_at);
             if now >= later(since, deps.settings.processing_timeout) {

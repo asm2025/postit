@@ -81,6 +81,7 @@ impl Commenter for MockClient {
         request: PublishRequest<'_>,
         progress: &dyn PublishProgress,
     ) -> Result<PublishOutcome, AgentError> {
+        self.script.record_publish_request(&request);
         let options = PostOptions::parse(&self.platform_id, &request.variant.options)
             .map_err(AgentError::Validation)?;
         let reply_to = request.variant.reply_to.as_ref();

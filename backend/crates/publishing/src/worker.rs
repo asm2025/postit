@@ -665,7 +665,7 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
         fence,
     };
     let recorded = written
-        .record(service, &called, progress.cause(), released)
+        .record(service, &called, progress.cause(), released, no_remote_call)
         .await;
     if recorded.is_err() {
         // The release rolled back with the write; give the units back on their own.
@@ -843,13 +843,15 @@ impl Written<'_> {
     /// Ends the attempt, gives back `released`, and applies the mapped result under the
     /// fence with its follow-up work, notices, and audit events, all in one transaction. A
     /// stale fence holding a `Published` receipt records it as a late receipt; anything else
-    /// stale is dropped.
+    /// stale is dropped. The owner's accepted risk is cleared only when the attempt did not
+    /// prove that the platform was left untouched (`!no_remote_call`).
     async fn record(
         &self,
         service: &PublishingService,
         called: &Called,
         cause: CancelCause,
         released: &[ReservedUnit],
+        no_remote_call: bool,
     ) -> Result<(), JobError> {
         let deps = &service.deps;
         let now = deps.clock.now();
@@ -881,7 +883,9 @@ impl Written<'_> {
         quota::release(&mut tx, released).await.map_err(data)?;
         // A lost lease writes nothing: the sweep owns the delivery.
         if let Some(mut mapped) = mapped {
-            mapped.data.risk_accepted = Some(false);
+            if !no_remote_call {
+                mapped.data.risk_accepted = Some(false);
+            }
             let follow_up = mapped.follow_up;
             let notice = mapped.notice;
             let event = mapped.event;
