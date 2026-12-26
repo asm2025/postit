@@ -5,7 +5,10 @@ use serde_json::{Map, Value};
 
 use super::engine::ValidationInput;
 use super::format_pick::pick_format;
-use crate::{MediaAsset, MediaAssetId, MediaAssetState, MediaRules, pixel_count, shrinkable_image};
+use crate::{
+    FormatSpec, MediaAsset, MediaAssetId, MediaAssetState, MediaRules, pixel_count,
+    shrinkable_image,
+};
 
 /// A fact about a post the user should know that does not block publishing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -82,15 +85,24 @@ pub(super) fn will_shrink(asset: &MediaAsset, rules: &MediaRules) -> bool {
 /// it is over the format's byte or pixel limit. Notices never block publishing.
 #[must_use]
 pub fn notices_for_target(input: &ValidationInput<'_>) -> Vec<PostNotice> {
-    let variant = input.variant;
-    let resolved: Vec<&MediaAsset> = variant
+    let resolved: Vec<&MediaAsset> = input
+        .variant
         .media
         .iter()
         .filter_map(|item| find(input.media, item.asset))
         .collect();
-    let Ok(format) = pick_format(input.descriptor, variant, &resolved) else {
+    let Ok(format) = pick_format(input.descriptor, input.variant, &resolved) else {
         return Vec::new();
     };
+    notices_for_format(input, format)
+}
+
+/// The notices for a target already matched to `format`.
+pub(super) fn notices_for_format(
+    input: &ValidationInput<'_>,
+    format: &FormatSpec,
+) -> Vec<PostNotice> {
+    let variant = input.variant;
     let rules = &format.media;
     if !rules.shrink_images {
         return Vec::new();

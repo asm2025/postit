@@ -55,6 +55,15 @@ pub struct ValidationInput<'a> {
 /// valid as far as postit can tell. The publishing engine merges in the agent's own result.
 #[must_use]
 pub fn validate_target(input: &ValidationInput<'_>) -> Vec<Violation> {
+    validate_target_with_notices(input).0
+}
+
+/// [`validate_target`] together with the non-blocking notices for the same target, picking the
+/// format once.
+#[must_use]
+pub fn validate_target_with_notices(
+    input: &ValidationInput<'_>,
+) -> (Vec<Violation>, Vec<super::PostNotice>) {
     let variant = input.variant;
     let mut out = kind_violations(variant.kind, variant.reply_to.as_ref());
     check_schedule(input, &mut out);
@@ -64,13 +73,19 @@ pub fn validate_target(input: &ValidationInput<'_>) -> Vec<Violation> {
         .iter()
         .filter_map(|item| find(input.media, item.asset))
         .collect();
-    match pick_format(input.descriptor, variant, &resolved) {
-        Ok(format) => check_format(input, format, &mut out),
-        Err(violation) => out.push(violation),
-    }
+    let notices = match pick_format(input.descriptor, variant, &resolved) {
+        Ok(format) => {
+            check_format(input, format, &mut out);
+            super::notice::notices_for_format(input, format)
+        }
+        Err(violation) => {
+            out.push(violation);
+            Vec::new()
+        }
+    };
 
     out.extend(input.options_schema.validate(&variant.options));
-    out
+    (out, notices)
 }
 
 fn find(media: &[MediaAsset], id: MediaAssetId) -> Option<&MediaAsset> {

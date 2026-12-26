@@ -5,17 +5,27 @@ use std::collections::BTreeMap;
 
 use postit_core::{
     AccountId, DeliveryId, DeliveryState, MediaAssetId, NoticeCode, ParkReason, PostNotice,
-    Schedule, ValidationInput, notices_for_target,
+    PublishSnapshot, Schedule, ValidationInput, notices_for_target,
 };
 use postit_data::audit::{AuditContext, AuditEventKind};
-use postit_data::publishing::{Delivery, DeliveryRepo, JobRepo};
+use postit_data::publishing::{Delivery, DeliveryRepo, JobRepo, Operation};
 use postit_data::{Capability, OwnerScope};
 use serde_json::json;
 
 use crate::error::PublishingError;
 use crate::posts::{TargetReport, ValidationReport};
 use crate::service::TargetCheck;
-use crate::{PublishDelivery, PublishingService, assemble};
+use crate::{AssembleError, PublishDelivery, PublishingService, assemble};
+
+/// Whether `delivery` can need a smaller-copy lookup at all: a pending or parked non-direct
+/// delivery, whose account's effective format may still turn out to allow shrinking.
+#[must_use]
+pub fn may_need_smaller_copies(delivery: &Delivery) -> bool {
+    matches!(
+        delivery.state,
+        DeliveryState::Pending | DeliveryState::Parked(_)
+    ) && delivery.operation != Operation::Direct
+}
 
 /// The photo a notice is about, when the notice says it will be sent as a smaller copy.
 pub(crate) fn notice_media_id(notice: &PostNotice) -> Option<MediaAssetId> {
@@ -127,20 +137,45 @@ pub(crate) fn agreements_for_checks(
 
 impl PublishingService {
     /// The notices on `delivery` that would send a photo as a smaller copy without the owner's
-    /// agreement, for a pending or parked delivery. Empty for any other state, and best effort:
-    /// a missing snapshot or an unavailable account leaves the list empty.
+    /// agreement, for a pending or parked non-direct delivery. Empty for any other delivery,
+    /// and best effort for the DTO: a missing snapshot or an unavailable account leaves the
+    /// list empty.
     pub async fn smaller_copies_for(
         &self,
         scope: &OwnerScope,
         delivery: &Delivery,
     ) -> Vec<PostNotice> {
-        if !matches!(
-            delivery.state,
-            DeliveryState::Pending | DeliveryState::Parked(_)
-        ) {
+        if !may_need_smaller_copies(delivery) {
             return Vec::new();
         }
-        let mut notices = notices_for_delivery(self, scope, delivery).await;
+        let snapshot = {
+            let Ok(mut conn) = self.deps.pool.acquire().await else {
+                return Vec::new();
+            };
+            let Ok(snapshot) = JobRepo::snapshot(&mut conn, delivery.job_id).await else {
+                return Vec::new();
+            };
+            snapshot
+        };
+        self.smaller_copies_for_snapshot(scope, &snapshot, delivery)
+            .await
+    }
+
+    /// [`Self::smaller_copies_for`] against a snapshot the caller already loaded, for a job's
+    /// deliveries. Best effort: a missing media asset or unavailable account leaves the list
+    /// empty.
+    pub async fn smaller_copies_for_snapshot(
+        &self,
+        scope: &OwnerScope,
+        snapshot: &PublishSnapshot,
+        delivery: &Delivery,
+    ) -> Vec<PostNotice> {
+        if !may_need_smaller_copies(delivery) {
+            return Vec::new();
+        }
+        let Ok(mut notices) = notices_with_snapshot(self, scope, snapshot, delivery).await else {
+            return Vec::new();
+        };
         notices.retain(|notice| {
             notice_media_id(notice).is_some_and(|id| !delivery.smaller_copies_agreed.contains(&id))
         });
@@ -180,7 +215,7 @@ impl PublishingService {
         ) {
             return Err(PublishingError::NotRetryable);
         }
-        let notices = notices_for_delivery(self, scope, &found).await;
+        let notices = notices_for_agreement(self, scope, &found).await?;
         let required = required_photos(&notices);
         let accepted: Vec<MediaAssetId> = photos
             .iter()
@@ -220,38 +255,57 @@ impl PublishingService {
     }
 }
 
-/// The fresh notices of `delivery` against the account's effective format, best effort.
-async fn notices_for_delivery(
+/// The fresh notices of `delivery` against the account's effective format, propagating any
+/// failure so an agreement is never recorded from a lookup that did not finish.
+async fn notices_for_agreement(
     service: &PublishingService,
     scope: &OwnerScope,
     delivery: &Delivery,
-) -> Vec<PostNotice> {
-    let deps = &service.deps;
+) -> Result<Vec<PostNotice>, PublishingError> {
+    if !may_need_smaller_copies(delivery) {
+        return Ok(Vec::new());
+    }
     let snapshot = {
-        let Ok(mut conn) = deps.pool.acquire().await else {
-            return Vec::new();
-        };
-        let Ok(snapshot) = JobRepo::snapshot(&mut conn, delivery.job_id).await else {
-            return Vec::new();
-        };
-        snapshot
+        let mut conn = service.deps.pool.acquire().await?;
+        JobRepo::snapshot(&mut conn, delivery.job_id).await?
     };
-    let Ok(bound) = service.bind(scope.owner, delivery.account_id).await else {
-        return Vec::new();
-    };
-    let Ok(assembled) = assemble(&snapshot, delivery.account_id, &deps.media, scope.owner).await
-    else {
-        return Vec::new();
-    };
+    notices_with_snapshot(service, scope, &snapshot, delivery).await
+}
+
+/// The fresh notices of `delivery` against `snapshot` and the account's effective format.
+async fn notices_with_snapshot(
+    service: &PublishingService,
+    scope: &OwnerScope,
+    snapshot: &PublishSnapshot,
+    delivery: &Delivery,
+) -> Result<Vec<PostNotice>, PublishingError> {
+    let deps = &service.deps;
+    let bound = service.bind(scope.owner, delivery.account_id).await?;
     let descriptor = &bound.descriptor;
-    notices_for_target(&ValidationInput {
+    if !descriptor
+        .formats
+        .iter()
+        .any(|format| format.media.shrink_images)
+    {
+        return Ok(Vec::new());
+    }
+    let assembled = assemble(snapshot, delivery.account_id, &deps.media, scope.owner)
+        .await
+        .map_err(|error| match error {
+            AssembleError::VariantMissing => PublishingError::NotFound,
+            AssembleError::MediaMissing(ids) => PublishingError::ValidationFailed(
+                crate::service::missing_media(snapshot.variant_for(delivery.account_id), &ids),
+            ),
+            AssembleError::Data(error) => error.into(),
+        })?;
+    Ok(notices_for_target(&ValidationInput {
         descriptor,
         options_schema: &descriptor.options_schema,
         variant: &assembled.variant,
         media: &assembled.assets,
         schedule: Schedule::Now,
         now: deps.clock.now(),
-    })
+    }))
 }
 
 /// Maps a repository agreement failure.

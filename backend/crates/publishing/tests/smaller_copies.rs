@@ -658,3 +658,54 @@ async fn agreeing_covers_only_the_photos_shown(pool: PgPool) {
     );
     assert_eq!(agreed(&pool, dispatch.delivery).await, vec![first]);
 }
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn agreement_lookup_failure_leaves_agreement_unchanged(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    save_formats(
+        &fx.env,
+        fx.account,
+        Some(&[image_format(Some(2_000_000), Some(4_000_000), true)]),
+    )
+    .await;
+    let photo = big_photo(&fx, "big.png", 5_100_000).await;
+    let spec = JobSpec {
+        media: vec![photo],
+        ..JobSpec::live()
+    };
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], spec).await[0];
+    run(&fx.service, dispatch).await;
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Parked(ParkReason::SmallerCopyNotAgreed)
+    );
+    let queued_before = queued(&pool, "publish_delivery").await.len();
+    // The stored snapshot can no longer be read, so the fresh notice lookup fails.
+    sqlx::query(
+        "UPDATE publish_jobs SET content_snapshot = '{\"bad\": true}'::jsonb \
+         WHERE id = (SELECT job_id FROM deliveries WHERE id = $1)",
+    )
+    .bind(dispatch.delivery.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let err = fx
+        .service
+        .agree_smaller_copies(&fx.env.scope, dispatch.delivery, &[photo], true, ctx())
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, PublishingError::Data(_)), "{err:?}");
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Parked(ParkReason::SmallerCopyNotAgreed)
+    );
+    assert_eq!(agreed(&pool, dispatch.delivery).await, vec![]);
+    assert_eq!(
+        queued(&pool, "publish_delivery").await.len(),
+        queued_before,
+        "nothing new was enqueued"
+    );
+    assert_eq!(common::audits(&pool, "delivery_retried").await, 0);
+}

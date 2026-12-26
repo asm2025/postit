@@ -120,7 +120,7 @@ pub use schema::{
 };
 pub use validation::{
     AspectRatio, AspectRatioError, NoticeCode, PostNotice, SuggestedFix, Violation, ViolationCode,
-    notices_for_target,
+    notices_for_target, validate_target_with_notices,
 };
 pub use validation::{Schedule, ValidationInput, pick_format, validate_target};
 pub use validation::{ScheduleInput, parse_zone, resolve_schedule};

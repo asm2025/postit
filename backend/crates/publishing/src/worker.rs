@@ -367,7 +367,7 @@ async fn revalidate(
     } else {
         None
     };
-    let violations = crate::service::validate_with_agent(
+    let (violations, notices) = crate::service::validate_with_agent(
         bound,
         &assembled.variant,
         &assembled.assets,
@@ -378,15 +378,6 @@ async fn revalidate(
     )
     .await;
     if violations.is_empty() {
-        let descriptor = &bound.descriptor;
-        let notices = postit_core::notices_for_target(&postit_core::ValidationInput {
-            descriptor,
-            options_schema: &descriptor.options_schema,
-            variant: &assembled.variant,
-            media: &assembled.assets,
-            schedule: Schedule::Now,
-            now,
-        });
         Ok(Ok((assembled, audience, notices)))
     } else {
         let listed: Vec<Value> = violations.iter().map(code_and_path).collect();

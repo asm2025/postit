@@ -14,8 +14,8 @@ use postit_core::{
     AccountId, AgentKind, AuditEventId, DeliveryEvent, DeliveryId, DeliveryState, FormatId,
     MediaAsset, MediaAssetId, MediaItem, ParkReason, PostId, PostKind, PostOverride, PostVersion,
     PublishJobId, PublishReceipt, PublishSnapshot, ReplyTo, ResolvedOutcome, RetryClass, Schedule,
-    UserId, ValidationInput, Variant, Violation, ViolationCode, notices_for_target, pick_format,
-    resolve_variant, validate_target,
+    UserId, ValidationInput, Variant, Violation, ViolationCode, pick_format, resolve_variant,
+    validate_target_with_notices,
 };
 use postit_data::audit::{AuditContext, AuditEvent, AuditEventKind, AuditLog};
 use postit_data::posts::{Post, PostOverrideRow, PostRepo};
@@ -174,8 +174,9 @@ impl PublishingService {
     /// [`PublishingError::Scope`], [`PublishingError::AccountNotInScope`],
     /// [`PublishingError::ConfirmationRequired`], [`PublishingError::NotFound`] (post or
     /// account), [`PublishingError::VersionConflict`], [`PublishingError::PostLocked`],
-    /// [`PublishingError::ValidationFailed`], [`PublishingError::PlatformDisabled`] and
-    /// [`PublishingError::PlatformUnavailable`], and data or queue failures.
+    /// [`PublishingError::ValidationFailed`], [`PublishingError::SmallerCopiesNotConfirmed`],
+    /// [`PublishingError::PlatformDisabled`] and [`PublishingError::PlatformUnavailable`], and
+    /// data or queue failures.
     pub async fn create_job(
         &self,
         scope: &OwnerScope,
@@ -815,16 +816,9 @@ impl PublishingService {
                 },
                 None => Schedule::Now,
             };
-            violations
-                .extend(validate_with_agent(&bound, &checked, &assets, schedule, now, None).await);
-            let notices = notices_for_target(&ValidationInput {
-                descriptor,
-                options_schema: &descriptor.options_schema,
-                variant: &checked,
-                media: &assets,
-                schedule,
-                now,
-            });
+            let (found, notices) =
+                validate_with_agent(&bound, &checked, &assets, schedule, now, None).await;
+            violations.extend(found);
             let media: Vec<&MediaAsset> = checked
                 .media_ids()
                 .iter()
@@ -879,17 +873,16 @@ impl PublishingService {
         {
             violations.push(direct::audience_violation(&before, &entry));
         }
-        violations.extend(
-            validate_with_agent(
-                &bound,
-                &assembled.variant,
-                &assembled.assets,
-                Schedule::Now,
-                deps.clock.now(),
-                Some(delivery.id),
-            )
-            .await,
-        );
+        let (found, _) = validate_with_agent(
+            &bound,
+            &assembled.variant,
+            &assembled.assets,
+            Schedule::Now,
+            deps.clock.now(),
+            Some(delivery.id),
+        )
+        .await;
+        violations.extend(found);
         if violations.is_empty() {
             Ok(())
         } else {
@@ -1280,9 +1273,9 @@ fn receipt_of(delivery: &Delivery) -> PublishReceipt {
     }
 }
 
-/// Runs core `validate_target` followed by the agent's own `validate`, merging the two so an
-/// agent check that refines or repeats a core `(code, path, message_key)` replaces it instead
-/// of showing a duplicate violation.
+/// Runs core `validate_target` (and its notices) followed by the agent's own `validate`, merging
+/// the two so an agent check that refines or repeats a core `(code, path, message_key)`
+/// replaces it instead of showing a duplicate violation.
 pub(crate) async fn validate_with_agent(
     bound: &BoundClient,
     variant: &Variant,
@@ -1290,9 +1283,9 @@ pub(crate) async fn validate_with_agent(
     schedule: Schedule,
     now: DateTime<Utc>,
     delivery: Option<DeliveryId>,
-) -> Vec<Violation> {
+) -> (Vec<Violation>, Vec<postit_core::PostNotice>) {
     let descriptor = &bound.descriptor;
-    let mut violations = validate_target(&ValidationInput {
+    let (mut violations, notices) = validate_target_with_notices(&ValidationInput {
         descriptor,
         options_schema: &descriptor.options_schema,
         variant,
@@ -1323,7 +1316,7 @@ pub(crate) async fn validate_with_agent(
             }
         }
     }
-    violations
+    (violations, notices)
 }
 
 /// The `message.key` of an `agent_rule` violation, if present.
@@ -1381,7 +1374,7 @@ pub(crate) fn tagged(violations: Vec<Violation>, account: AccountId) -> Vec<Viol
 
 /// One `media_missing` violation per missing asset, at its place in the variant (`media[i]`
 /// or `email.blocks[i]`).
-fn missing_media(variant: Option<&Variant>, ids: &[MediaAssetId]) -> Vec<Violation> {
+pub(crate) fn missing_media(variant: Option<&Variant>, ids: &[MediaAssetId]) -> Vec<Violation> {
     if ids.is_empty() {
         return vec![Violation::new(ViolationCode::MediaMissing)];
     }

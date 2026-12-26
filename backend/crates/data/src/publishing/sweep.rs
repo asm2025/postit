@@ -420,7 +420,8 @@ impl Sweep {
     /// platform has an agent in this build, an admin re-enabled the platform, the live-publish
     /// switch is on, or the quota bucket's `parked_until` has come. Staleness still counts from
     /// `next_attempt_at`, the delivery's due time, for every reason. `outcome_unresolvable` is
-    /// never cleared here; only the user settles it.
+    /// never cleared here; only the user settles it. `smaller_copy_not_agreed` is never cleared
+    /// here either; only the owner's agreement, or a delegate with `publish` access, clears it.
     ///
     /// A cleared delivery due within `park_grace` goes back to `pending` (or ends `canceled`
     /// when its job was canceled meanwhile) and is returned in `resumed`. An older one stays

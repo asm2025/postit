@@ -8,7 +8,7 @@ mod schedule;
 mod text;
 mod violation;
 
-pub use engine::{Schedule, ValidationInput, validate_target};
+pub use engine::{Schedule, ValidationInput, validate_target, validate_target_with_notices};
 pub use format_pick::pick_format;
 pub use mastodon::mastodon_weighted;
 pub use notice::{NoticeCode, PostNotice, notices_for_target};

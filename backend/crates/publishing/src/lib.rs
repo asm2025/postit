@@ -44,4 +44,5 @@ pub use request::{AssembleError, Assembled, assemble};
 pub use service::{
     CancelReport, PublishInput, PublishingService, RescheduleOutcome, merge_violations,
 };
+pub use smaller_copies::may_need_smaller_copies;
 pub use worker::run_publish;

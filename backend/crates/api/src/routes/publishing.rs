@@ -10,7 +10,7 @@ use postit_core::{AccountId, DeliveryId, MediaAssetId, PostId, PostVersion, Publ
 use postit_data::publishing::direct::DirectRepo;
 use postit_data::publishing::{DeliveryRepo, JobFilter, JobRepo, Operation};
 use postit_data::{Capability, DataError, OwnerScope};
-use postit_publishing::PublishInput;
+use postit_publishing::{PublishInput, may_need_smaller_copies};
 use uuid::Uuid;
 
 use crate::dto_publishing::{
@@ -45,14 +45,31 @@ async fn load_job(
     let mut conn = state.pool.acquire().await.map_err(DataError::from)?;
     let job = JobRepo::summary(&mut conn, scope, id).await?;
     let deliveries = DeliveryRepo::list_for_job(&mut conn, scope, id).await?;
-    let mut out = Vec::with_capacity(deliveries.len());
-    for delivery in deliveries {
-        let direct = if delivery.operation == Operation::Direct {
+    let snapshot = if deliveries.iter().any(may_need_smaller_copies) {
+        Some(JobRepo::snapshot(&mut conn, id).await?)
+    } else {
+        None
+    };
+    let mut direct = Vec::with_capacity(deliveries.len());
+    for delivery in &deliveries {
+        direct.push(if delivery.operation == Operation::Direct {
             Some(DirectRepo::progress(&mut conn, delivery.id).await?)
         } else {
             None
+        });
+    }
+    drop(conn);
+    let mut out = Vec::with_capacity(deliveries.len());
+    for (delivery, direct) in deliveries.into_iter().zip(direct) {
+        let smaller_copies = match &snapshot {
+            Some(snapshot) => {
+                state
+                    .publishing
+                    .smaller_copies_for_snapshot(scope, snapshot, &delivery)
+                    .await
+            }
+            None => Vec::new(),
         };
-        let smaller_copies = state.publishing.smaller_copies_for(scope, &delivery).await;
         out.push(DeliveryDto::new(delivery, direct, smaller_copies));
     }
     Ok(PublishJobDto {
@@ -67,14 +84,21 @@ async fn load_delivery(
     scope: &OwnerScope,
     id: DeliveryId,
 ) -> Result<DeliveryDto, ApiError> {
-    let mut conn = state.pool.acquire().await.map_err(DataError::from)?;
-    let delivery = DeliveryRepo::get(&mut conn, scope, id).await?;
-    let direct = if delivery.operation == Operation::Direct {
-        Some(DirectRepo::progress(&mut conn, delivery.id).await?)
-    } else {
-        None
+    let (delivery, direct) = {
+        let mut conn = state.pool.acquire().await.map_err(DataError::from)?;
+        let delivery = DeliveryRepo::get(&mut conn, scope, id).await?;
+        let direct = if delivery.operation == Operation::Direct {
+            Some(DirectRepo::progress(&mut conn, delivery.id).await?)
+        } else {
+            None
+        };
+        (delivery, direct)
     };
-    let smaller_copies = state.publishing.smaller_copies_for(scope, &delivery).await;
+    let smaller_copies = if may_need_smaller_copies(&delivery) {
+        state.publishing.smaller_copies_for(scope, &delivery).await
+    } else {
+        Vec::new()
+    };
     Ok(DeliveryDto::new(delivery, direct, smaller_copies))
 }
 
