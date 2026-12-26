@@ -5,9 +5,11 @@
     clippy::cast_precision_loss,
     clippy::cast_sign_loss,
     clippy::panic,
-    clippy::too_many_lines
+    clippy::too_many_lines,
+    clippy::trivially_copy_pass_by_ref
 )]
 
+use std::io::Cursor;
 use std::sync::{Arc, OnceLock};
 
 use bytes::Bytes;
@@ -16,10 +18,12 @@ use image::codecs::gif::{GifEncoder, Repeat};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{
-    ExtendedColorType, Frame, ImageEncoder as _, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage,
+    DynamicImage, ExtendedColorType, Frame, ImageEncoder as _, ImageFormat, Rgb, RgbImage, Rgba,
+    RgbaImage,
 };
 use img_parts::png::Png;
-use img_parts::{Bytes as PartsBytes, ImageICC};
+use img_parts::webp::WebP;
+use img_parts::{Bytes as PartsBytes, ImageEXIF, ImageICC};
 use postit_core::{
     ImageLimits, ImageShrinker as _, MediaAsset, MediaAssetId, MediaAssetState, MediaKind,
     ShrinkError, UserId,
@@ -278,6 +282,245 @@ fn png_profile(bytes: &[u8]) -> Option<Vec<u8>> {
     png.icc_profile().map(|b| b.to_vec())
 }
 
+fn png_with_exif(base: &[u8], orientation: u8) -> Vec<u8> {
+    let mut png = Png::from_bytes(PartsBytes::copy_from_slice(base)).unwrap();
+    png.set_exif(Some(PartsBytes::copy_from_slice(&orientation_tiff(
+        orientation,
+    ))));
+    png.encoder().bytes().to_vec()
+}
+
+fn encode_webp(img: &RgbImage) -> Vec<u8> {
+    let mut out = Cursor::new(Vec::new());
+    DynamicImage::ImageRgb8(img.clone())
+        .write_to(&mut out, ImageFormat::WebP)
+        .unwrap();
+    out.into_inner()
+}
+
+fn webp_with_metadata(base: &[u8], icc: Option<&[u8]>, orientation: Option<u8>) -> Vec<u8> {
+    let mut webp = WebP::from_bytes(PartsBytes::copy_from_slice(base)).unwrap();
+    if let Some(icc) = icc {
+        webp.set_icc_profile(Some(PartsBytes::copy_from_slice(icc)));
+    }
+    if let Some(orientation) = orientation {
+        webp.set_exif(Some(PartsBytes::copy_from_slice(&orientation_tiff(
+            orientation,
+        ))));
+    }
+    webp.encoder().bytes().to_vec()
+}
+
+fn quadrant_rgb(w: u32, h: u32) -> RgbImage {
+    RgbImage::from_fn(w, h, |x, y| {
+        let right = x >= w / 2;
+        let bottom = y >= h / 2;
+        match (right, bottom) {
+            (false, false) => Rgb([255, 0, 0]),
+            (true, false) => Rgb([0, 255, 0]),
+            (false, true) => Rgb([0, 0, 255]),
+            (true, true) => Rgb([255, 255, 255]),
+        }
+    })
+}
+
+fn noisy_quadrants(w: u32, h: u32) -> RgbImage {
+    let mut img = quadrant_rgb(w, h);
+    let mut state = 0x51A7_3C2D_u32;
+    for pixel in img.pixels_mut() {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        let b = state.to_le_bytes();
+        for (channel, noise) in pixel.0.iter_mut().zip(b) {
+            let value = i16::from(*channel) + i16::from(noise % 33) - 16;
+            *channel = u8::try_from(value.clamp(0, 255)).unwrap();
+        }
+    }
+    img
+}
+
+fn riff_chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut chunk = Vec::new();
+    chunk.extend_from_slice(id);
+    chunk.extend_from_slice(&u32::try_from(data.len()).unwrap().to_le_bytes());
+    chunk.extend_from_slice(data);
+    if !data.len().is_multiple_of(2) {
+        chunk.push(0);
+    }
+    chunk
+}
+
+fn webp_file(chunks: &[Vec<u8>]) -> Vec<u8> {
+    let body: Vec<u8> = chunks.concat();
+    let mut out = b"RIFF".to_vec();
+    out.extend_from_slice(&u32::try_from(4 + body.len()).unwrap().to_le_bytes());
+    out.extend_from_slice(b"WEBP");
+    out.extend_from_slice(&body);
+    out
+}
+
+fn riff_chunks(bytes: &[u8]) -> Vec<([u8; 4], Vec<u8>)> {
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WEBP");
+    let mut pos = 12;
+    let mut chunks = Vec::new();
+    while pos + 8 <= bytes.len() {
+        let id: [u8; 4] = bytes[pos..pos + 4].try_into().unwrap();
+        let size = u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()) as usize;
+        chunks.push((id, bytes[pos + 8..pos + 8 + size].to_vec()));
+        pos += 8 + size + (size % 2);
+    }
+    chunks
+}
+
+fn webp_image_chunk(img: &DynamicImage) -> Vec<u8> {
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, ImageFormat::WebP).unwrap();
+    let bytes = out.into_inner();
+    let (id, data) = riff_chunks(&bytes)
+        .into_iter()
+        .find(|(id, _)| *id == *b"VP8 " || *id == *b"VP8L")
+        .unwrap();
+    riff_chunk(&id, &data)
+}
+
+fn vp8x_chunk(flags: u8, width: u32, height: u32) -> Vec<u8> {
+    let mut data = vec![flags, 0, 0, 0];
+    data.extend_from_slice(&(width - 1).to_le_bytes()[..3]);
+    data.extend_from_slice(&(height - 1).to_le_bytes()[..3]);
+    riff_chunk(b"VP8X", &data)
+}
+
+fn anmf_header(duration_ms: u32) -> [u8; 16] {
+    let mut header = [0u8; 16];
+    header[6..9].copy_from_slice(&1u32.to_le_bytes()[..3]);
+    header[9..12].copy_from_slice(&1u32.to_le_bytes()[..3]);
+    header[12..15].copy_from_slice(&duration_ms.to_le_bytes()[..3]);
+    header[15] = 0x02;
+    header
+}
+
+fn animated_webp() -> Vec<u8> {
+    let red = RgbImage::from_pixel(2, 2, Rgb([255, 0, 0]));
+    let blue = RgbImage::from_pixel(2, 2, Rgb([0, 0, 255]));
+    let mut frame0 = anmf_header(100).to_vec();
+    frame0.extend_from_slice(&webp_image_chunk(&DynamicImage::ImageRgb8(red)));
+    let mut frame1 = anmf_header(250).to_vec();
+    frame1.extend_from_slice(&webp_image_chunk(&DynamicImage::ImageRgb8(blue)));
+    webp_file(&[
+        vp8x_chunk(0x02, 2, 2),
+        riff_chunk(b"ANIM", &[0, 0, 0, 0, 0, 0]),
+        riff_chunk(b"ANMF", &frame0),
+        riff_chunk(b"ANMF", &frame1),
+    ])
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &byte in data {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            let mask = 0u32.wrapping_sub(crc & 1);
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+fn adler32(data: &[u8]) -> u32 {
+    let mut a = 1u32;
+    let mut b = 0u32;
+    for &byte in data {
+        a = (a + u32::from(byte)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    (b << 16) | a
+}
+
+fn zlib_stored(data: &[u8]) -> Vec<u8> {
+    let len = u16::try_from(data.len()).unwrap();
+    let mut out = vec![0x78, 0x01, 0x01];
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&(!len).to_le_bytes());
+    out.extend_from_slice(data);
+    out.extend_from_slice(&adler32(data).to_be_bytes());
+    out
+}
+
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut chunk = Vec::new();
+    chunk.extend_from_slice(&u32::try_from(data.len()).unwrap().to_be_bytes());
+    chunk.extend_from_slice(kind);
+    chunk.extend_from_slice(data);
+    let mut crc_input = kind.to_vec();
+    crc_input.extend_from_slice(data);
+    chunk.extend_from_slice(&crc32(&crc_input).to_be_bytes());
+    chunk
+}
+
+fn png_file(chunks: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    for (kind, data) in chunks {
+        out.extend_from_slice(&png_chunk(kind, data));
+    }
+    out
+}
+
+fn fctl(seq: u32, delay_num: u16, delay_den: u16) -> Vec<u8> {
+    let mut data = Vec::new();
+    data.extend_from_slice(&seq.to_be_bytes());
+    data.extend_from_slice(&2u32.to_be_bytes());
+    data.extend_from_slice(&2u32.to_be_bytes());
+    data.extend_from_slice(&0u32.to_be_bytes());
+    data.extend_from_slice(&0u32.to_be_bytes());
+    data.extend_from_slice(&delay_num.to_be_bytes());
+    data.extend_from_slice(&delay_den.to_be_bytes());
+    data.push(0);
+    data.push(0);
+    data
+}
+
+fn rgba_rows(pixels: [[u8; 4]; 4]) -> Vec<u8> {
+    let mut raw = vec![0u8];
+    for pixel in &pixels[..2] {
+        raw.extend_from_slice(pixel);
+    }
+    raw.push(0);
+    for pixel in &pixels[2..] {
+        raw.extend_from_slice(pixel);
+    }
+    raw
+}
+
+fn animated_apng() -> Vec<u8> {
+    let ihdr = vec![0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0];
+    let actl = vec![0, 0, 0, 2, 0, 0, 0, 0];
+    let frame0 = rgba_rows([
+        [255, 0, 0, 255],
+        [0, 255, 0, 255],
+        [0, 0, 255, 255],
+        [255, 255, 0, 255],
+    ]);
+    let frame1 = rgba_rows([
+        [0, 0, 255, 255],
+        [255, 255, 0, 255],
+        [255, 0, 0, 255],
+        [0, 255, 0, 255],
+    ]);
+    let mut fdat = vec![0, 0, 0, 2];
+    fdat.extend_from_slice(&zlib_stored(&frame1));
+    png_file(&[
+        (*b"IHDR", ihdr),
+        (*b"acTL", actl),
+        (*b"fcTL", fctl(0, 1, 10)),
+        (*b"IDAT", zlib_stored(&frame0)),
+        (*b"fcTL", fctl(1, 2, 10)),
+        (*b"fdAT", fdat),
+        (*b"IEND", Vec::new()),
+    ])
+}
+
 fn animated_gif() -> Vec<u8> {
     let mut out = Vec::new();
     {
@@ -355,10 +598,42 @@ async fn image_within_limits_is_sent_as_stored(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn within_limits_oriented_images_keep_displayed_dims(pool: PgPool) {
+    let fx = fixture(&pool);
+    let shrinker = Shrinker::new(Arc::clone(&fx.store), 64_000_000);
+    let base = encode_jpeg(&noisy_rgb(80, 40), 90);
+    let source = with_jpeg_segments(&base, &exif_segment(6));
+    let bytes = shrinker
+        .shrink(
+            postit_core::ImageSource::Bytes(Bytes::from(source.clone())),
+            limits(1_000_000, Some(1_000_000)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bytes.bytes, Bytes::from(source.clone()));
+    assert_eq!((bytes.width, bytes.height), (Some(40), Some(80)));
+
+    let owner = seed_user(&pool, "active").await;
+    let (mut asset, _path) = put(&pool, &fx, owner, "image/jpeg", 80, 40, &source).await;
+    asset.width = None;
+    asset.height = None;
+    let from_asset = shrinker
+        .shrink(
+            postit_core::ImageSource::Asset(&asset),
+            limits(1_000_000, Some(1_000_000)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(from_asset.bytes, Bytes::from(source));
+    assert_eq!((from_asset.width, from_asset.height), (Some(40), Some(80)));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn large_jpeg_fits_both_limits(pool: PgPool) {
     let fx = fixture(&pool);
     let shrinker = Shrinker::new(Arc::clone(&fx.store), 64_000_000);
     let source = large_noisy_jpeg();
+    assert!(source.len() > 2_000_000);
     let source_w = 6000u32;
     let source_h = 4000u32;
     let result = shrinker
@@ -459,6 +734,7 @@ async fn rgb_profile_stays_and_a_cmyk_one_goes(pool: PgPool) {
     let base = encode_jpeg(&noisy_rgb(200, 150), 90);
     let rgb = icc_profile(*b"RGB ");
     let cmyk = icc_profile(*b"CMYK");
+    let gray = icc_profile(*b"GRAY");
     let metadata = [
         exif_segment(1),
         jpeg_segment(
@@ -541,6 +817,171 @@ async fn rgb_profile_stays_and_a_cmyk_one_goes(pool: PgPool) {
         .unwrap();
     assert_eq!(dropped_png.mime, "image/png");
     assert_eq!(png_profile(&dropped_png.bytes), None);
+    let png_gray = png_with_icc(&png, &gray);
+    let dropped_gray = shrinker
+        .shrink(
+            postit_core::ImageSource::Bytes(Bytes::from(png_gray)),
+            limits(png.len() as u64 * 3 / 4, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dropped_gray.mime, "image/png");
+    assert_eq!(png_profile(&dropped_gray.bytes), None);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn webp_is_decoded_and_shrunk(pool: PgPool) {
+    let fx = fixture(&pool);
+    let shrinker = Shrinker::new(Arc::clone(&fx.store), 64_000_000);
+    let source = encode_webp(&noisy_rgb(200, 150));
+    let max_bytes = source.len() as u64 / 2;
+    let result = shrinker
+        .shrink(
+            postit_core::ImageSource::Bytes(Bytes::from(source)),
+            limits(max_bytes, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.mime, "image/jpeg");
+    assert!(result.bytes.len() as u64 <= max_bytes);
+    let decoded = decode_jpeg(&result.bytes);
+    assert_eq!(
+        (result.width, result.height),
+        (Some(decoded.width()), Some(decoded.height()))
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn webp_orientation_is_applied(pool: PgPool) {
+    let fx = fixture(&pool);
+    let shrinker = Shrinker::new(Arc::clone(&fx.store), 64_000_000);
+    let base = encode_webp(&noisy_quadrants(80, 40));
+    let source = webp_with_metadata(&base, None, Some(6));
+    let result = shrinker
+        .shrink(
+            postit_core::ImageSource::Bytes(Bytes::from(source.clone())),
+            limits(source.len() as u64 - 1, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.mime, "image/jpeg");
+    assert_eq!((result.width, result.height), (Some(40), Some(80)));
+    let decoded = decode_jpeg(&result.bytes);
+    assert_eq!((decoded.width(), decoded.height()), (40, 80));
+    let top_left = decoded.get_pixel(2, 2);
+    let top_right = decoded.get_pixel(37, 2);
+    assert!(
+        top_left[2] > 180 && top_left[0] < 80 && top_left[1] < 80,
+        "top-left should be blue after rotation: {top_left:?}"
+    );
+    assert!(
+        top_right[0] > 180 && top_right[1] < 80 && top_right[2] < 80,
+        "top-right should be red after rotation: {top_right:?}"
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn rotated_png_is_upright(pool: PgPool) {
+    let fx = fixture(&pool);
+    let shrinker = Shrinker::new(Arc::clone(&fx.store), 64_000_000);
+    let rgb = noisy_quadrants(80, 40);
+    let rgba = RgbaImage::from_fn(80, 40, |x, y| {
+        let pixel = rgb.get_pixel(x, y);
+        Rgba([pixel[0], pixel[1], pixel[2], 255])
+    });
+    let base = encode_rgba_png(&rgba);
+    let source = png_with_exif(&base, 6);
+    let result = shrinker
+        .shrink(
+            postit_core::ImageSource::Bytes(Bytes::from(source.clone())),
+            limits(source.len() as u64 - 1, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.mime, "image/jpeg");
+    assert_eq!((result.width, result.height), (Some(40), Some(80)));
+    let decoded = decode_jpeg(&result.bytes);
+    assert_eq!((decoded.width(), decoded.height()), (40, 80));
+    let top_left = decoded.get_pixel(2, 2);
+    let top_right = decoded.get_pixel(37, 2);
+    assert!(
+        top_left[2] > 180 && top_left[0] < 80 && top_left[1] < 80,
+        "top-left should be blue after rotation: {top_left:?}"
+    );
+    assert!(
+        top_right[0] > 180 && top_right[1] < 80 && top_right[2] < 80,
+        "top-right should be red after rotation: {top_right:?}"
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn webp_profiles_are_kept_or_dropped(pool: PgPool) {
+    let fx = fixture(&pool);
+    let shrinker = Shrinker::new(Arc::clone(&fx.store), 64_000_000);
+    let base = encode_webp(&noisy_rgb(200, 150));
+    let rgb = icc_profile(*b"RGB ");
+    let with_rgb = webp_with_metadata(&base, Some(&rgb), None);
+    let kept = shrinker
+        .shrink(
+            postit_core::ImageSource::Bytes(Bytes::from(with_rgb.clone())),
+            limits(base.len() as u64, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kept.mime, "image/jpeg");
+    assert_eq!(jpeg_profile(&jpeg_segments(&kept.bytes)), Some(rgb));
+
+    for color_space in [*b"CMYK", *b"GRAY"] {
+        let profile = icc_profile(color_space);
+        let with_profile = webp_with_metadata(&base, Some(&profile), None);
+        let dropped = shrinker
+            .shrink(
+                postit_core::ImageSource::Bytes(Bytes::from(with_profile)),
+                limits(base.len() as u64, None),
+            )
+            .await
+            .unwrap();
+        assert_eq!(dropped.mime, "image/jpeg");
+        assert_eq!(jpeg_profile(&jpeg_segments(&dropped.bytes)), None);
+    }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn animated_assets_over_limits_are_refused(pool: PgPool) {
+    let fx = fixture(&pool);
+    let shrinker = Shrinker::new(Arc::clone(&fx.store), 64_000_000);
+    let owner = seed_user(&pool, "active").await;
+    let webp = animated_webp();
+    let (mut webp_asset, _path) = put(&pool, &fx, owner, "image/webp", 2, 2, &webp).await;
+    webp_asset.animated = true;
+    let err = shrinker
+        .shrink(
+            postit_core::ImageSource::Asset(&webp_asset),
+            limits(1, None),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, ShrinkError::Unreadable);
+
+    let apng = animated_apng();
+    let (mut png_asset, _path) = put(&pool, &fx, owner, "image/png", 2, 2, &apng).await;
+    png_asset.animated = true;
+    let err = shrinker
+        .shrink(postit_core::ImageSource::Asset(&png_asset), limits(1, None))
+        .await
+        .unwrap_err();
+    assert_eq!(err, ShrinkError::Unreadable);
+
+    for bytes in [webp, apng] {
+        let err = shrinker
+            .shrink(
+                postit_core::ImageSource::Bytes(Bytes::from(bytes)),
+                limits(1, None),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err, ShrinkError::Unreadable);
+    }
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

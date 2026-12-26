@@ -86,7 +86,10 @@ pub use ids::{
     OAuthStateId, PendingConnectionId, PostId, PublishJobId, PushEndpointId, RecurrenceId,
     SuppressionId, TargetGroupId, UserId, WritingStyleId,
 };
-pub use image_shrinker::{ImageLimits, ImageShrinker, ImageSource, PreparedImage, ShrinkError};
+pub use image_shrinker::{
+    ImageLimits, ImageShrinker, ImageSource, PreparedImage, ShrinkError, pixel_count,
+    shrinkable_image,
+};
 pub use inbox::{InboxItem, InboxPage};
 pub use media::{
     ByteStream, CONTEXT_MAX_FRAMES, CONTEXT_MAX_SIDE, ContextImage, FrameExtractor, MediaAsset,

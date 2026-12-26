@@ -1,7 +1,8 @@
 //! Helping platforms report images that are too large to shrink and map shrink failures.
 
 use postit_core::{
-    AgentError, ImageShrinker, MediaAsset, MediaKind, MediaRules, Message, ShrinkError, Violation,
+    AgentError, ImageShrinker, MediaAsset, MediaAssetState, MediaRules, Message, ShrinkError,
+    Violation, pixel_count, shrinkable_image,
 };
 
 const TOO_LARGE_KEY: &str = "agent_kit.image_too_large";
@@ -16,28 +17,11 @@ fn rule(key: &'static str, en: &'static str) -> AgentError {
     AgentError::Validation(vec![Violation::agent_rule(Message::new_static(key, en))])
 }
 
-/// A still JPEG, PNG, or WebP, the formats shrinking can make smaller.
-fn shrinkable(asset: &MediaAsset) -> bool {
-    asset.kind == MediaKind::Image
-        && !asset.animated
-        && matches!(
-            asset.mime.to_ascii_lowercase().as_str(),
-            "image/jpeg" | "image/png" | "image/webp"
-        )
-}
-
-fn pixels(asset: &MediaAsset) -> Option<u64> {
-    asset
-        .width
-        .zip(asset.height)
-        .map(|(width, height)| u64::from(width) * u64::from(height))
-}
-
 fn over_limits(asset: &MediaAsset, rules: &MediaRules) -> bool {
     let bytes_over = rules.max_bytes.is_some_and(|max| asset.bytes > max);
     let pixels_over = rules
         .max_pixels
-        .is_some_and(|max| pixels(asset).is_some_and(|count| count > max));
+        .is_some_and(|max| pixel_count(asset).is_some_and(|count| count > max));
     bytes_over || pixels_over
 }
 
@@ -57,10 +41,14 @@ pub fn violations(
         .iter()
         .enumerate()
         .filter_map(|(index, asset)| {
-            if !shrinkable(asset) || !over_limits(asset, rules) {
+            if asset.state != MediaAssetState::Ready
+                || !rules.kinds.contains(&asset.kind)
+                || !shrinkable_image(asset)
+                || !over_limits(asset, rules)
+            {
                 return None;
             }
-            let count = pixels(asset)?;
+            let count = pixel_count(asset)?;
             (count > max_source_pixels).then(|| {
                 Violation::agent_rule(Message::new_static(TOO_LARGE_KEY, TOO_LARGE_EN))
                     .at(format!("media[{index}]"))
@@ -72,12 +60,14 @@ pub fn violations(
 /// Maps a failed shrink to the error the engine reacts to. A storage failure is retryable;
 /// every other failure is permanent and carries a message for the user.
 #[must_use]
-#[allow(clippy::needless_pass_by_value)] // the agent-kit signature takes the error by value
 pub fn error(err: ShrinkError) -> AgentError {
     match err {
-        ShrinkError::Storage(_) => AgentError::Transport {
-            message: "a media file could not be read".to_owned(),
-        },
+        ShrinkError::Storage(error) => {
+            tracing::warn!(error = %error, "a stored media file could not be read");
+            AgentError::Transport {
+                message: "a media file could not be read".to_owned(),
+            }
+        }
         ShrinkError::SourceTooLarge => rule(TOO_LARGE_KEY, TOO_LARGE_EN),
         ShrinkError::Unreadable => rule(UNREADABLE_KEY, UNREADABLE_EN),
         ShrinkError::DoesNotFit => rule(DOES_NOT_FIT_KEY, DOES_NOT_FIT_EN),
@@ -90,7 +80,7 @@ mod tests {
     use async_trait::async_trait;
     use postit_core::{
         ImageLimits, ImageShrinker, ImageSource, MediaAssetId, MediaAssetState, MediaError,
-        PreparedImage, RetryClass, ShrinkError, UserId, ViolationCode,
+        MediaKind, PreparedImage, RetryClass, ShrinkError, UserId, ViolationCode,
     };
     use uuid::Uuid;
 
@@ -136,6 +126,7 @@ mod tests {
 
     fn rules(max_bytes: u64, max_pixels: Option<u64>) -> MediaRules {
         MediaRules {
+            kinds: vec![MediaKind::Image, MediaKind::Video],
             max_bytes: Some(max_bytes),
             max_pixels,
             shrink_images: true,
@@ -189,6 +180,26 @@ mod tests {
         off.shrink_images = false;
         let jpeg = [asset("image/jpeg", Some(100), Some(100), 500)];
         assert_eq!(violations(&jpeg, &off, &shrinker), Vec::new());
+    }
+
+    #[test]
+    fn not_ready_or_disallowed_kinds_are_left_alone() {
+        let shrinker = FixedShrinker(1_000);
+        let mut uploading = asset("image/jpeg", Some(100), Some(100), 500);
+        uploading.state = MediaAssetState::Uploading;
+        assert_eq!(
+            violations(&[uploading], &rules(100, None), &shrinker),
+            Vec::new()
+        );
+
+        let image = [asset("image/jpeg", Some(100), Some(100), 500)];
+        let mut images_only = rules(100, None);
+        images_only.kinds = vec![MediaKind::Video];
+        assert_eq!(violations(&image, &images_only, &shrinker), Vec::new());
+
+        let mut no_kinds = rules(100, None);
+        no_kinds.kinds.clear();
+        assert_eq!(violations(&image, &no_kinds, &shrinker), Vec::new());
     }
 
     #[test]

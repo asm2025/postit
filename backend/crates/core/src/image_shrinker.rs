@@ -3,7 +3,28 @@
 use async_trait::async_trait;
 use bytes::Bytes;
 
-use crate::{MediaAsset, MediaError};
+use crate::{MediaAsset, MediaError, MediaKind};
+
+/// Whether `asset` is a still JPEG, PNG, or WebP that shrinking can handle. GIFs are always
+/// animated here, and animated images and videos would lose their motion.
+#[must_use]
+pub fn shrinkable_image(asset: &MediaAsset) -> bool {
+    asset.kind == MediaKind::Image
+        && !asset.animated
+        && matches!(
+            asset.mime.to_ascii_lowercase().as_str(),
+            "image/jpeg" | "image/png" | "image/webp"
+        )
+}
+
+/// The width times the height of `asset`, when both are known.
+#[must_use]
+pub fn pixel_count(asset: &MediaAsset) -> Option<u64> {
+    asset
+        .width
+        .zip(asset.height)
+        .map(|(width, height)| u64::from(width) * u64::from(height))
+}
 
 /// Where the image to shrink comes from: a stored asset or bytes held in memory.
 #[derive(Debug)]

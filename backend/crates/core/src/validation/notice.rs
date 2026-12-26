@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use super::engine::ValidationInput;
 use super::format_pick::pick_format;
-use crate::{MediaAsset, MediaAssetId, MediaAssetState, MediaKind, MediaRules};
+use crate::{MediaAsset, MediaAssetId, MediaAssetState, MediaRules, pixel_count, shrinkable_image};
 
 /// A fact about a post the user should know that does not block publishing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -73,28 +73,9 @@ impl PostNotice {
     }
 }
 
-/// Whether `asset` is a still JPEG, PNG, or WebP that shrinking can handle. GIFs are always
-/// animated here, and animated images and videos would lose their motion.
-pub(super) fn shrinkable_image(asset: &MediaAsset) -> bool {
-    asset.kind == MediaKind::Image
-        && !asset.animated
-        && matches!(
-            asset.mime.to_ascii_lowercase().as_str(),
-            "image/jpeg" | "image/png" | "image/webp"
-        )
-}
-
 /// Whether `rules` replace a size violation for `asset` with an `image_will_shrink` notice.
 pub(super) fn will_shrink(asset: &MediaAsset, rules: &MediaRules) -> bool {
     rules.shrink_images && shrinkable_image(asset)
-}
-
-/// The width times the height of `asset`, when both are known.
-pub(super) fn pixel_count(asset: &MediaAsset) -> Option<u64> {
-    asset
-        .width
-        .zip(asset.height)
-        .map(|(width, height)| u64::from(width) * u64::from(height))
 }
 
 /// The notices for one target: every still image that will be sent as a smaller copy because
@@ -184,8 +165,8 @@ mod tests {
     use super::*;
     use crate::{
         AccountId, AccountRef, AgentDescriptor, AgentKind, ConnectMethod, FormatId, FormatSpec,
-        MediaItem, OptionsSchema, PlatformId, PostKind, Schedule, TextMeasure, TextRules, UserId,
-        Variant, Violation, ViolationCode, validate_target,
+        MediaItem, MediaKind, OptionsSchema, PlatformId, PostKind, Schedule, TextMeasure,
+        TextRules, UserId, Variant, Violation, ViolationCode, validate_target,
     };
 
     fn descriptor(formats: Vec<FormatSpec>) -> AgentDescriptor {

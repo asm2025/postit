@@ -1,7 +1,7 @@
 //! Making smaller copies of large photos for platforms with tighter limits.
 
 use std::io::Cursor;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -36,7 +36,11 @@ const SIZE_SAFETY: f64 = 0.95;
 const MIN_LONG_SIDE: u32 = 16;
 
 /// One decode at a time per process, so a burst of publishes cannot exhaust the executor.
-static DECODE_PERMIT: Semaphore = Semaphore::const_new(1);
+static DECODE_PERMIT: OnceLock<Arc<Semaphore>> = OnceLock::new();
+
+fn decode_permit() -> Arc<Semaphore> {
+    Arc::clone(DECODE_PERMIT.get_or_init(|| Arc::new(Semaphore::new(1))))
+}
 
 #[cfg(feature = "testkit")]
 mod probe {
@@ -117,12 +121,16 @@ impl Shrinker {
             .map(|(w, h)| u64::from(w) * u64::from(h));
         if within(asset.bytes, known_pixels, limits) {
             let bytes = self.load(asset).await?;
+            let (width, height) = asset_display_dimensions(asset, &bytes)?;
             return Ok(PreparedImage {
                 bytes,
                 mime: asset.mime.clone(),
-                width: asset.width,
-                height: asset.height,
+                width,
+                height,
             });
+        }
+        if asset.animated {
+            return Err(ShrinkError::Unreadable);
         }
         if known_pixels.is_some_and(|pixels| pixels > self.max_source_pixels) {
             return Err(ShrinkError::SourceTooLarge);
@@ -131,11 +139,12 @@ impl Shrinker {
         let (width, height) = image_dimensions(&bytes)?;
         let pixels = u64::from(width) * u64::from(height);
         if within(bytes.len() as u64, Some(pixels), limits) {
+            let (width, height) = asset_display_dimensions(asset, &bytes)?;
             return Ok(PreparedImage {
                 bytes,
                 mime: asset.mime.clone(),
-                width: asset.width.or(Some(width)),
-                height: asset.height.or(Some(height)),
+                width,
+                height,
             });
         }
         if pixels > self.max_source_pixels {
@@ -154,6 +163,7 @@ impl Shrinker {
         let mime = mime_for(format).ok_or(ShrinkError::Unreadable)?;
         let pixels = u64::from(width) * u64::from(height);
         if within(bytes.len() as u64, Some(pixels), limits) {
+            let (width, height) = displayed_dimensions(width, height, orientation_of(&bytes));
             return Ok(PreparedImage {
                 bytes,
                 mime: mime.to_owned(),
@@ -172,13 +182,16 @@ impl Shrinker {
         bytes: Bytes,
         limits: ImageLimits,
     ) -> Result<PreparedImage, ShrinkError> {
-        let _permit = DECODE_PERMIT
-            .acquire()
+        let permit = decode_permit()
+            .acquire_owned()
             .await
             .map_err(|_| ShrinkError::DoesNotFit)?;
-        tokio::task::spawn_blocking(move || shrink_image(&bytes, limits))
-            .await
-            .map_err(|_| ShrinkError::Unreadable)?
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            shrink_image(bytes, limits)
+        })
+        .await
+        .map_err(|_| ShrinkError::Unreadable)?
     }
 }
 
@@ -236,17 +249,59 @@ fn is_rgb_profile(profile: &[u8]) -> bool {
         .is_some_and(|space| space == &b"RGB "[..])
 }
 
-fn shrink_image(bytes: &[u8], limits: ImageLimits) -> Result<PreparedImage, ShrinkError> {
-    let format = image::guess_format(bytes).map_err(|_| ShrinkError::Unreadable)?;
+fn orientation_of(bytes: &Bytes) -> u8 {
+    img_parts::DynImage::from_bytes(bytes.clone())
+        .ok()
+        .flatten()
+        .as_ref()
+        .and_then(img_parts::ImageEXIF::exif)
+        .map_or(1, |tiff| read_orientation(&tiff))
+}
+
+fn displayed_dimensions(width: u32, height: u32, orientation: u8) -> (u32, u32) {
+    if matches!(orientation, 5..=8) {
+        (height, width)
+    } else {
+        (width, height)
+    }
+}
+
+fn asset_display_dimensions(
+    asset: &MediaAsset,
+    bytes: &Bytes,
+) -> Result<(Option<u32>, Option<u32>), ShrinkError> {
+    if let (Some(width), Some(height)) = (asset.width, asset.height) {
+        return Ok((Some(width), Some(height)));
+    }
+    let (width, height) = image_dimensions(bytes)?;
+    let (width, height) = displayed_dimensions(width, height, orientation_of(bytes));
+    Ok((asset.width.or(Some(width)), asset.height.or(Some(height))))
+}
+
+fn shrink_image(bytes: Bytes, limits: ImageLimits) -> Result<PreparedImage, ShrinkError> {
+    let format = image::guess_format(&bytes).map_err(|_| ShrinkError::Unreadable)?;
     if !matches!(
         format,
         ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
     ) {
         return Err(ShrinkError::Unreadable);
     }
-    let meta = img_parts::DynImage::from_bytes(Bytes::copy_from_slice(bytes))
+    let meta = img_parts::DynImage::from_bytes(bytes.clone())
         .ok()
         .flatten();
+    if let Some(meta) = &meta {
+        let animated = match meta {
+            img_parts::DynImage::Png(png) => png.chunk_by_type(*b"acTL").is_some(),
+            img_parts::DynImage::WebP(webp) => {
+                webp.has_chunk(img_parts::webp::CHUNK_ANIM)
+                    || webp.has_chunk(img_parts::webp::CHUNK_ANMF)
+            }
+            img_parts::DynImage::Jpeg(_) => false,
+        };
+        if animated {
+            return Err(ShrinkError::Unreadable);
+        }
+    }
     let orientation = meta
         .as_ref()
         .and_then(img_parts::ImageEXIF::exif)
@@ -409,8 +464,16 @@ fn try_jpeg_qualities(
     if bytes.len() as u64 <= max_bytes {
         return Ok(QualityFit::Fits(bytes));
     }
-    // The estimate overshot; the lowest quality already fits, so use it rather than encode
-    // more copies.
+    // The estimate overshot; step halfway down once to stay closer to the limit, then fall back
+    // to the lowest quality that already fits.
+    let lower = JPEG_MIN_QUALITY + (guess - JPEG_MIN_QUALITY) / 2;
+    if lower <= JPEG_MIN_QUALITY {
+        return Ok(QualityFit::Fits(low));
+    }
+    let bytes = encode_jpeg(image, lower, icc)?;
+    if bytes.len() as u64 <= max_bytes {
+        return Ok(QualityFit::Fits(bytes));
+    }
     Ok(QualityFit::Fits(low))
 }
 
@@ -440,12 +503,19 @@ fn reduction_factor(max_bytes: u64, actual: usize) -> f64 {
     ratio.sqrt().clamp(0.01, 0.9)
 }
 
+/// An encoder or container failure on bytes this crate just produced is permanent. The
+/// [`ShrinkError`] variants have no internal-error case; the image was readable but no fitting
+/// copy could be written, so [`ShrinkError::DoesNotFit`] is the closest match.
+fn encode_failed() -> ShrinkError {
+    ShrinkError::DoesNotFit
+}
+
 fn encode_jpeg(
     image: &DynamicImage,
     quality: u8,
     icc: Option<&[u8]>,
 ) -> Result<Vec<u8>, ShrinkError> {
-    let rgb = image.as_rgb8().ok_or(ShrinkError::DoesNotFit)?;
+    let rgb = image.as_rgb8().ok_or_else(encode_failed)?;
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut out, quality)
         .encode(
@@ -454,11 +524,11 @@ fn encode_jpeg(
             rgb.height(),
             ExtendedColorType::Rgb8,
         )
-        .map_err(|_| ShrinkError::DoesNotFit)?;
+        .map_err(|_| encode_failed())?;
     let Some(icc) = icc else {
         return Ok(out);
     };
-    let mut jpeg = JpegParts::from_bytes(Bytes::from(out)).map_err(|_| ShrinkError::DoesNotFit)?;
+    let mut jpeg = JpegParts::from_bytes(Bytes::from(out)).map_err(|_| encode_failed())?;
     jpeg.set_icc_profile(Some(Bytes::copy_from_slice(icc)));
     Ok(jpeg.encoder().bytes().to_vec())
 }
@@ -472,11 +542,11 @@ fn encode_png(image: &RgbaImage, icc: Option<&[u8]>) -> Result<Vec<u8>, ShrinkEr
             image.height(),
             ExtendedColorType::Rgba8,
         )
-        .map_err(|_| ShrinkError::DoesNotFit)?;
+        .map_err(|_| encode_failed())?;
     let Some(icc) = icc else {
         return Ok(out);
     };
-    let mut png = PngParts::from_bytes(Bytes::from(out)).map_err(|_| ShrinkError::DoesNotFit)?;
+    let mut png = PngParts::from_bytes(Bytes::from(out)).map_err(|_| encode_failed())?;
     png.set_icc_profile(Some(Bytes::copy_from_slice(icc)));
     Ok(png.encoder().bytes().to_vec())
 }
