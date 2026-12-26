@@ -88,6 +88,15 @@ fn production() -> Settings {
 }
 
 #[test]
+fn bluesky_is_registered() {
+    let registry = agent_registry(&development()).unwrap();
+    let bluesky = registry
+        .get(&PlatformId::new("bluesky").unwrap())
+        .expect("the Bluesky agent is registered");
+    assert_eq!(bluesky.descriptor().kind, AgentKind::Broadcast);
+}
+
+#[test]
 fn slack_is_registered() {
     let registry = agent_registry(&development()).unwrap();
     let slack = registry

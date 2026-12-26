@@ -33,6 +33,7 @@ url.workspace = true
 [dev-dependencies]
 base64.workspace = true
 chrono.workspace = true
+image.workspace = true
 postit-agent-kit = { workspace = true, features = ["testkit"] }
 postit-config.workspace = true
 postit-http = { workspace = true, features = ["testkit"] }
