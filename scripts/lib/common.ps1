@@ -46,7 +46,7 @@ function Get-EnvValue([string]$File, [string]$Key) {
 
 # The vault files an environment needs, one per project.
 function Get-VaultFiles([string]$Environment) {
-    if ($Environment -eq 'development') { return @('postgres.env', 'postit.env', 'zitadel.env') }
+    if ($Environment -eq 'development') { return @('postgres.env', 'postit.env', 'zitadel.env', 'zitadel-login.env') }
     return @('postgres.env', 'postit.env')
 }
 

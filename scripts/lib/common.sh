@@ -53,7 +53,7 @@ env_value() {
 # The vault files an environment needs, one per project.
 vault_files() {
     case "$1" in
-        development) echo postgres.env postit.env zitadel.env ;;
+        development) echo postgres.env postit.env zitadel.env zitadel-login.env ;;
         *) echo postgres.env postit.env ;;
     esac
 }

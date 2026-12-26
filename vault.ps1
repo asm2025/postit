@@ -219,6 +219,9 @@ function Invoke-Init {
                 ZITADEL_DATABASE_POSTGRES_USER_USERNAME  = $user
                 ZITADEL_DATABASE_POSTGRES_USER_PASSWORD  = $pass
             })
+        Update-VaultFile "$dir/zitadel-login.env" ([ordered]@{
+                ZITADEL_SESSION_COOKIE_SECRET = New-RandomBase62 43
+            })
     }
     if (-not $script:initChanged) { Write-Say "$environment is complete; nothing changed" }
     if ($environment -ceq 'development' -and -not (Get-EnvValue $app 'POSTIT__IDENTITY_MAIL__SIGNING_KEY')) {

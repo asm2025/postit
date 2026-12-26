@@ -220,6 +220,7 @@ do_init() {
         fill_file "$dir/zitadel.env" ZITADEL_MASTERKEY "$(random_base62 32)" \
             ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME "$user" ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD "$pass" \
             ZITADEL_DATABASE_POSTGRES_USER_USERNAME "$user" ZITADEL_DATABASE_POSTGRES_USER_PASSWORD "$pass"
+        fill_file "$dir/zitadel-login.env" ZITADEL_SESSION_COOKIE_SECRET "$(random_base62 43)"
     fi
     [ "$init_changed" = 1 ] || say "$environment is complete; nothing changed"
     if [ "$environment" = development ] && [ -z "$(env_value "$dir/postit.env" POSTIT__IDENTITY_MAIL__SIGNING_KEY)" ]; then

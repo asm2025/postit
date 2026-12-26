@@ -164,6 +164,9 @@ function Test-Vault {
         }
         if ($environment -eq 'development') {
             if (-not (Get-EnvValue "$vault/zitadel.env" 'ZITADEL_MASTERKEY')) { Fail 'zitadel.env: ZITADEL_MASTERKEY is missing or empty' }
+            $value = Get-EnvValue "$vault/zitadel-login.env" 'ZITADEL_SESSION_COOKIE_SECRET'
+            if (-not $value) { Fail 'zitadel-login.env: ZITADEL_SESSION_COOKIE_SECRET is missing or empty' }
+            elseif ($value.Length -lt 32) { Fail 'zitadel-login.env: ZITADEL_SESSION_COOKIE_SECRET is shorter than 32 characters' }
             if (-not (Get-EnvValue $app 'POSTIT__IDENTITY_MAIL__SIGNING_KEY')) {
                 Fail 'postit.env: POSTIT__IDENTITY_MAIL__SIGNING_KEY is missing or empty' 'run cargo xtask zitadel-bootstrap from backend/'
             }

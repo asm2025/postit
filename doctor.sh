@@ -163,7 +163,7 @@ check_vault() {
         [ -f "$dir/$f" ] || vfail "missing !ref/vault/$environment/$f" "./vault.sh unpack, or ./vault.sh init $environment --force without the password (README: 'Environment files and secrets')"
     done
     if [ "$problems" = 0 ]; then
-        local pg="$dir/postgres.env" app="$dir/postit.env"
+        local pg="$dir/postgres.env" app="$dir/postit.env" value
         for key in POSTGRES_USER POSTGRES_PASSWORD; do
             [ -n "$(env_value "$pg" "$key")" ] || vfail "postgres.env: $key is missing or empty"
         done
@@ -173,12 +173,17 @@ check_vault() {
         if [ "$environment" = development ]; then
             [ -n "$(env_value "$dir/zitadel.env" ZITADEL_MASTERKEY)" ] ||
                 vfail "zitadel.env: ZITADEL_MASTERKEY is missing or empty"
+            value="$(env_value "$dir/zitadel-login.env" ZITADEL_SESSION_COOKIE_SECRET)"
+            if [ -z "$value" ]; then
+                vfail "zitadel-login.env: ZITADEL_SESSION_COOKIE_SECRET is missing or empty"
+            elif [ ${#value} -lt 32 ]; then
+                vfail "zitadel-login.env: ZITADEL_SESSION_COOKIE_SECRET is shorter than 32 characters"
+            fi
             [ -n "$(env_value "$app" POSTIT__IDENTITY_MAIL__SIGNING_KEY)" ] ||
                 vfail "postit.env: POSTIT__IDENTITY_MAIL__SIGNING_KEY is missing or empty" "run cargo xtask zitadel-bootstrap from backend/"
             [ -n "$(env_value "$app" POSTIT__PUSH__VAPID_PRIVATE_KEY)" ] ||
                 vfail "postit.env: POSTIT__PUSH__VAPID_PRIVATE_KEY is missing or empty" "run cargo xtask vapid-keygen from backend/ and put the private key in postit.env"
         fi
-        local value
         value="$(env_value "$app" POSTIT__AUDIT__PSEUDONYM_KEY)"
         if [ -n "$value" ] && [ ${#value} -lt 32 ]; then
             vfail "postit.env: POSTIT__AUDIT__PSEUDONYM_KEY is shorter than 32 characters"

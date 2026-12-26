@@ -41,8 +41,9 @@ test_init_development_writes_every_file() {
         check "$1: master key" matches "$(value development/zitadel.env ZITADEL_MASTERKEY)" '^[0-9A-Za-z]{32}$'
         check "$1: Zitadel admin login" is "$(value development/zitadel.env ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD)" "$pass"
         check "$1: Zitadel user login" is "$(value development/zitadel.env ZITADEL_DATABASE_POSTGRES_USER_PASSWORD)" "$pass"
+        check "$1: login cookie secret" matches "$(value development/zitadel-login.env ZITADEL_SESSION_COOKIE_SECRET)" "$random"
         check "$1: no other environment, nothing left behind" is "$(cd "$vault" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" \
-            "./development/postgres.env ./development/postit.env ./development/zitadel.env "
+            "./development/postgres.env ./development/postit.env ./development/zitadel-login.env ./development/zitadel.env "
         check "$1: LF only" lacks "$(cat "$vault"/development/*.env)" $'\r'
         for f in "$vault"/development/*.env; do
             check "$1: no BOM in $f" matches "$(head -c 1 "$f")" '^[PZ]$'
@@ -50,7 +51,7 @@ test_init_development_writes_every_file() {
         check "$1: no value is printed" lacks "$text" "$pass"
         case "$(uname -s)" in
             MINGW* | MSYS* | CYGWIN*) ;;
-            Linux) check "$1: owner-only" is "$(stat -c %a "$vault/development" "$vault"/development/*.env | tr '\n' ' ')" "700 600 600 600 " ;;
+            Linux) check "$1: owner-only" is "$(stat -c %a "$vault/development" "$vault"/development/*.env | tr '\n' ' ')" "700 600 600 600 600 " ;;
         esac
     }
     twin vault init
@@ -79,6 +80,7 @@ test_init_qa_and_production_keys() {
             check "$1 $env: host placeholder" has "$(value "$env/postgres.env" DATABASE_URL)" "@<${env^^}_DB_HOST>:5432/postit'"
             check "$1 $env: no Zitadel, no mock" lacks "$(ls "$vault/$env")$(keys "$env/postit.env")" "MOCK"
             check "$1 $env: no zitadel.env" test ! -e "$vault/$env/zitadel.env"
+            check "$1 $env: no zitadel-login.env" test ! -e "$vault/$env/zitadel-login.env"
         }
         twin vault init "$env"
         check "$env: exit 0 ($err $ps_err)" is "$code" 0

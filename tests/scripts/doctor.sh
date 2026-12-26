@@ -147,6 +147,18 @@ test_development_needs_the_zitadel_master_key() {
     expect 1 "!ref/vault/development/zitadel.env" "" check development
 }
 
+# Zitadel's Login V2 container signs its session cookie with this; development only.
+test_development_needs_the_login_cookie_secret() {
+    setup; write_vault "$work/vault" development
+    expect 0 "PASS" "$LOGIN_KEY" check development
+    printf 'ZITADEL_SESSION_COOKIE_SECRET=%s\n' "$short31" >"$work/vault/development/zitadel-login.env"
+    expect 1 "ZITADEL_SESSION_COOKIE_SECRET shorter" "$LOGIN_KEY $short31" check development
+    printf 'OTHER=1\n' >"$work/vault/development/zitadel-login.env"
+    expect 1 "ZITADEL_SESSION_COOKIE_SECRET missing" "" check development
+    rm "$work/vault/development/zitadel-login.env"
+    expect 1 "!ref/vault/development/zitadel-login.env" "" check development
+}
+
 # Set by `cargo xtask zitadel-bootstrap`; development only (G1 owns qa and production).
 test_development_identity_mail_signing_key() {
     setup; IDENTITY_KEY=__missing__; write_vault "$work/vault" development

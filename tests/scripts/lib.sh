@@ -179,6 +179,7 @@ HASH_KEY='hash-key-0123456789abcdef0123456789'
 IDENTITY_KEY='identity-key-secret-0123456789abcdef'
 VAPID_KEY='vapid-key-secret-0123456789abcdefghijklmn'
 ZITADEL_KEY='masterkey-secret-0123456789abcdef'
+LOGIN_KEY='login-cookie-secret-0123456789abcdef'
 
 # write_vault <dir> <env> [db password] [pseudonym key] [db user]: a complete fixture vault
 # for <env> under <dir>/<env>. The postgres password contains `$`, single-quoted as the
@@ -209,6 +210,8 @@ write_vault() {
             printf "POSTIT__PUSH__VAPID_PRIVATE_KEY='%s'\n" "$VAPID_KEY" >>"$dir/postit.env"
         [ "$ZITADEL_KEY" = __missing__ ] ||
             printf "ZITADEL_MASTERKEY='%s'\n" "$ZITADEL_KEY" >"$dir/zitadel.env"
+        [ "$LOGIN_KEY" = __missing__ ] ||
+            printf "ZITADEL_SESSION_COOKIE_SECRET='%s'\n" "$LOGIN_KEY" >"$dir/zitadel-login.env"
     fi
 }
 
