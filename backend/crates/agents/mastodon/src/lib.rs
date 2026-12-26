@@ -9,11 +9,14 @@
 
 mod api;
 mod client;
+mod compose;
 pub mod credentials;
 pub mod descriptor;
 pub mod instance;
+mod lookup;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use postit_agent_kit::public;
@@ -28,16 +31,39 @@ pub use instance::{Instance, formats_from};
 
 use crate::api::Api;
 
+/// How long between polls while Mastodon processes an upload.
+pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(2);
+/// How long the status post request may wait for its answer.
+pub(crate) const POST_TIMEOUT: Duration = Duration::from_mins(2);
+/// How long a media upload may take.
+pub(crate) const UPLOAD_TIMEOUT: Duration = Duration::from_mins(10);
+/// How long Mastodon may process an upload before the attempt ends as retryable.
+pub(crate) const MEDIA_POLL_TIMEOUT: Duration = Duration::from_mins(10);
+/// How long an unknown outcome waits before absence is certain.
+pub(crate) const UNKNOWN_WAIT_MINUTES: i64 = 10;
+
 /// What the agent and its clients share.
 #[derive(Clone)]
 pub(crate) struct Shared {
     pub(crate) descriptor: AgentDescriptor,
     pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) poll_interval: Duration,
+    pub(crate) post_timeout: Duration,
+    pub(crate) upload_timeout: Duration,
+    pub(crate) media_poll_timeout: Duration,
 }
 
 /// The Mastodon agent.
 pub struct MastodonAgent {
     shared: Arc<Shared>,
+}
+
+fn with_shared(agent: &MastodonAgent, update: impl FnOnce(&mut Shared)) -> MastodonAgent {
+    let mut shared = (*agent.shared).clone();
+    update(&mut shared);
+    MastodonAgent {
+        shared: Arc::new(shared),
+    }
 }
 
 impl MastodonAgent {
@@ -48,8 +74,30 @@ impl MastodonAgent {
             shared: Arc::new(Shared {
                 descriptor: descriptor::descriptor(),
                 clock,
+                poll_interval: POLL_INTERVAL,
+                post_timeout: POST_TIMEOUT,
+                upload_timeout: UPLOAD_TIMEOUT,
+                media_poll_timeout: MEDIA_POLL_TIMEOUT,
             }),
         }
+    }
+
+    /// How long between polls while Mastodon processes an upload.
+    #[must_use]
+    pub fn with_poll_interval(self, interval: Duration) -> Self {
+        with_shared(&self, |shared| shared.poll_interval = interval)
+    }
+
+    /// How long the status post request may wait for its answer.
+    #[must_use]
+    pub fn with_post_timeout(self, timeout: Duration) -> Self {
+        with_shared(&self, |shared| shared.post_timeout = timeout)
+    }
+
+    /// How long a media upload may take.
+    #[must_use]
+    pub fn with_upload_timeout(self, timeout: Duration) -> Self {
+        with_shared(&self, |shared| shared.upload_timeout = timeout)
     }
 }
 

@@ -75,10 +75,12 @@ pub(crate) enum Call {
     /// A read: safe to repeat inside the call, and a failure never changed the account.
     Read,
     /// A mutating call: one attempt, and an uncertain failure is [`AgentError::OutcomeUnknown`].
-    #[allow(dead_code)] // Used by the publish half.
     Send,
     /// A connection scope proof: one attempt, and a `403` means the token lacks the scope.
     Probe,
+    /// A media upload: one attempt, and an uncertain failure before the post is sent is a
+    /// retryable transport error, since uploading again only leaves an unused file.
+    Upload,
 }
 
 /// Everything one Mastodon call needs besides the client and clock.
@@ -206,7 +208,7 @@ fn rate_limit_headers(call: Call) -> RateLimitHeaders {
     RateLimitHeaders(headers)
 }
 
-fn encode_segment(segment: &str) -> String {
+pub(crate) fn encode_segment(segment: &str) -> String {
     url::form_urlencoded::byte_serialize(segment.as_bytes())
         .collect::<String>()
         .replace('+', "%20")
@@ -227,7 +229,7 @@ fn policy(call: Call) -> (RetryPolicy, Idempotency) {
     let (max_attempts, idempotency) = match call {
         Call::Read => (3, Idempotency::Idempotent),
         Call::Send => (1, Idempotency::NonIdempotent),
-        Call::Probe => (1, Idempotency::Idempotent),
+        Call::Probe | Call::Upload => (1, Idempotency::Idempotent),
     };
     (
         RetryPolicy {
@@ -355,6 +357,16 @@ impl<'a> Api<'a> {
         &self,
         config: RequestConfig<'_>,
     ) -> Result<T, AgentError> {
+        self.request_with_status(config)
+            .await
+            .map(|(_, value)| value)
+    }
+
+    /// Sends one API call and returns its success status with the JSON answer.
+    pub(crate) async fn request_with_status<T: DeserializeOwned>(
+        &self,
+        config: RequestConfig<'_>,
+    ) -> Result<(u16, T), AgentError> {
         let call = config.call;
         let response = match self.send(config).await {
             Ok(response) => response,
@@ -363,16 +375,18 @@ impl<'a> Api<'a> {
         if response.status().is_redirection() {
             return Err(crate::server_moved_error());
         }
-        response.json::<T>().await.map_err(|_| match call {
+        let status = response.status().as_u16();
+        let value = response.json::<T>().await.map_err(|_| match call {
             Call::Send => AgentError::OutcomeUnknown {
                 message: "the Mastodon answer could not be read".to_owned(),
             },
-            Call::Read | Call::Probe => AgentError::Remote {
+            Call::Read | Call::Probe | Call::Upload => AgentError::Remote {
                 status: None,
                 code: None,
                 message: "the Mastodon answer could not be read".to_owned(),
             },
-        })
+        })?;
+        Ok((status, value))
     }
 
     /// A connection scope proof: a scope-carrying `403` means the token lacks the scope; a
@@ -640,7 +654,7 @@ mod tests {
     #[test]
     fn retry_after_is_read_on_reads_not_sends() {
         let shows = |call| format!("{:?}", rate_limit_headers(call));
-        for call in [Call::Read, Call::Probe] {
+        for call in [Call::Read, Call::Probe, Call::Upload] {
             let headers = shows(call);
             assert!(headers.contains("DateTime"), "{call:?}: {headers}");
             assert!(headers.contains("RetryAfter"), "{call:?}: {headers}");

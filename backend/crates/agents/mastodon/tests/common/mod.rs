@@ -242,7 +242,25 @@ impl Fx {
         Self::on(TlsMock::start().await)
     }
 
+    /// A fixture whose post request gives up after `timeout`.
+    pub async fn start_with_post_timeout(timeout: Duration) -> Self {
+        Self::on_with_timeouts(TlsMock::start().await, timeout, Duration::from_mins(10))
+    }
+
+    /// A fixture whose media upload gives up after `timeout`.
+    pub async fn start_with_upload_timeout(timeout: Duration) -> Self {
+        Self::on_with_timeouts(TlsMock::start().await, Duration::from_mins(2), timeout)
+    }
+
     pub fn on(tls: TlsMock) -> Self {
+        Self::on_with_timeouts(tls, Duration::from_mins(2), Duration::from_mins(10))
+    }
+
+    pub fn on_with_timeouts(
+        tls: TlsMock,
+        post_timeout: Duration,
+        upload_timeout: Duration,
+    ) -> Self {
         let mut ca = NamedTempFile::new().unwrap();
         ca.write_all(CA_PEM.as_bytes()).unwrap();
         ca.flush().unwrap();
@@ -250,7 +268,10 @@ impl Fx {
         ctx.http = permissive_handles(ca.path());
         let clock = Arc::clone(&ctx.clock);
         let clock: Arc<dyn postit_core::Clock> = clock;
-        let agent = MastodonAgent::new(clock);
+        let agent = MastodonAgent::new(clock)
+            .with_poll_interval(Duration::from_millis(5))
+            .with_post_timeout(post_timeout)
+            .with_upload_timeout(upload_timeout);
         Self {
             tls,
             ctx,
@@ -419,6 +440,18 @@ impl Fx {
 
     pub async fn statuses_list_requests(&self) -> Vec<Request> {
         requests_to(&self.tls.mock, &statuses_list_path()).await
+    }
+
+    /// Mounts `GET /api/v1/statuses/{id}/source` with the text as written.
+    pub async fn mount_status_source(&self, id: &str, text: &str, spoiler_text: &str) {
+        let body = json!({"id": id, "text": text, "spoiler_text": spoiler_text});
+        mount_json(
+            &self.tls.mock,
+            "GET",
+            &format!("/api/v1/statuses/{id}/source"),
+            move |_: &Request| ResponseTemplate::new(200).set_body_json(body.clone()),
+        )
+        .await;
     }
 
     pub async fn status_write_requests(&self) -> Vec<Request> {
