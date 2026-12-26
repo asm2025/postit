@@ -43,7 +43,8 @@ pub fn agent_registry(
             feature = "telegram",
             feature = "discord",
             feature = "slack",
-            feature = "bluesky"
+            feature = "bluesky",
+            feature = "mastodon"
         )),
         allow(unused_mut)
     )]
@@ -77,6 +78,10 @@ pub fn agent_registry(
     registry.register(Arc::new(postit_agent_bluesky::BlueskyAgent::new(Arc::new(
         postit_core::SystemClock,
     ))))?;
+    #[cfg(feature = "mastodon")]
+    registry.register(Arc::new(postit_agent_mastodon::MastodonAgent::new(
+        Arc::new(postit_core::SystemClock),
+    )))?;
     Ok(registry)
 }
 

@@ -97,6 +97,15 @@ fn bluesky_is_registered() {
 }
 
 #[test]
+fn mastodon_is_registered() {
+    let registry = agent_registry(&development()).unwrap();
+    let mastodon = registry
+        .get(&PlatformId::new("mastodon").unwrap())
+        .expect("the Mastodon agent is registered");
+    assert_eq!(mastodon.descriptor().kind, AgentKind::Broadcast);
+}
+
+#[test]
 fn slack_is_registered() {
     let registry = agent_registry(&development()).unwrap();
     let slack = registry
