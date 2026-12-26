@@ -65,11 +65,13 @@ impl TestContext {
             },
         )
         .expect("test public client builds");
-        let web_pages = build_public_client(
+        let web_pages = postit_http::testkit::build_test_page_client(
             &settings,
             AddressPolicy {
                 allow_private: true,
             },
+            &[],
+            false,
         )
         .expect("test web-pages client builds");
         let media_store = Arc::new(MemoryMediaStore::new());

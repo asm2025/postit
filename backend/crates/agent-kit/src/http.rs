@@ -38,17 +38,23 @@ pub fn public(handles: &HttpHandles) -> Result<&PublicClient, AgentError> {
         .ok_or_else(wrong_handle)
 }
 
-/// The client for pages a post links to; it always enforces the strict address policy.
+/// The client for pages a post links to; it is a page-handle public client built for link
+/// cards (strict address policy and the page URL rules in production).
 ///
 /// # Errors
 ///
-/// A permanent [`AgentError::Validation`] when the web-pages handle is not a public client.
+/// A permanent [`AgentError::Validation`] when the web-pages handle is not a page-handle
+/// public client.
 pub fn web_pages(handles: &HttpHandles) -> Result<&PublicClient, AgentError> {
-    handles
+    let client = handles
         .web_pages
         .as_any()
         .downcast_ref::<PublicClient>()
-        .ok_or_else(wrong_handle)
+        .ok_or_else(wrong_handle)?;
+    if !client.is_web_pages() {
+        return Err(wrong_handle());
+    }
+    Ok(client)
 }
 
 #[cfg(test)]
@@ -100,5 +106,14 @@ mod tests {
         assert_eq!(err.retry_class(), RetryClass::Permanent);
         assert!(public(&swapped).is_err());
         assert!(web_pages(&swapped).is_err());
+    }
+
+    #[test]
+    fn a_plain_public_client_is_refused_as_the_web_pages_handle() {
+        let (standard_client, public_client, _web_pages_client) = parts();
+        let handles = agent_handles(standard_client, public_client.clone(), public_client);
+        assert!(public(&handles).is_ok());
+        let err = web_pages(&handles).unwrap_err();
+        assert_eq!(err.retry_class(), RetryClass::Permanent);
     }
 }

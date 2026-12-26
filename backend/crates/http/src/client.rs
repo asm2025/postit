@@ -63,9 +63,12 @@ pub fn build_client(settings: &HttpSettings) -> Result<reqwest::Client, HttpErro
 pub struct PublicClient {
     client: reqwest::Client,
     policy: AddressPolicy,
+    /// Whether this client was built for the `web_pages` handle: [`build_web_pages_client`] or
+    /// a test-only constructor. A plain public client is refused by `agent_kit::web_pages`.
+    page_handle: bool,
     /// Whether the link-card URL rules apply: `http`/`https` on their default ports only,
     /// with no credentials in the URL.
-    web_pages: bool,
+    page_rules: bool,
 }
 
 impl PublicClient {
@@ -75,13 +78,11 @@ impl PublicClient {
         self.policy
     }
 
-    /// Applies the link-card URL rules on top of the address policy: `http` and `https` on
-    /// their default ports only, and no credentials in the URL. [`build_web_pages_client`]
-    /// always turns these on.
+    /// Whether this client is accepted as the link-card `web_pages` handle. Only
+    /// [`build_web_pages_client`] and the test-only page-client constructor return `true`.
     #[must_use]
-    pub fn with_web_page_rules(mut self) -> Self {
-        self.web_pages = true;
-        self
+    pub fn is_web_pages(&self) -> bool {
+        self.page_handle
     }
 }
 
@@ -117,7 +118,7 @@ impl<'a> ClientRef<'a> {
             Self::Trusted(client) => Ok(client),
             Self::Public(public) => {
                 check_literal(request, public.policy)?;
-                if public.web_pages {
+                if public.page_rules {
                     check_web_page_url(request.url())?;
                 }
                 Ok(&public.client)
@@ -152,36 +153,29 @@ pub fn build_public_client(
     Ok(PublicClient {
         client,
         policy,
-        web_pages: false,
+        page_handle: false,
+        page_rules: false,
     })
 }
 
 /// Builds the **web-pages client** for link cards: always the strict address policy,
-/// whatever `accounts.allow_private_hosts` says, and the link-card URL rules
-/// ([`PublicClient::with_web_page_rules`]).
+/// whatever `accounts.allow_private_hosts` says, with the link-card URL rules: `http` and
+/// `https` on their default ports only, and no credentials in the URL.
 ///
 /// # Errors
 ///
 /// Returns [`HttpError::Permanent`] when an extra CA file can't be read or parsed, or when
 /// the underlying `reqwest` client fails to build.
 pub fn build_web_pages_client(settings: &HttpSettings) -> Result<PublicClient, HttpError> {
-    build_public_client(settings, AddressPolicy::strict()).map(PublicClient::with_web_page_rules)
+    build_page_client(settings, AddressPolicy::strict(), &[], true)
 }
 
-/// Test-only: a public client where `resolved` hosts connect to the given addresses without
-/// passing through the address policy. It exists so a redirect or embedded-URL test can serve
-/// its first page from a local wiremock server under a name the policy treats as public. The
-/// `reqwest` resolver override runs before the policy resolver.
-///
-/// # Errors
-///
-/// Returns [`HttpError::Permanent`] when an extra CA file can't be read or parsed, or when
-/// the underlying `reqwest` client fails to build.
-#[cfg(feature = "testkit")]
-pub(crate) fn build_public_client_resolving(
+/// Builds a public client with an optional resolver override and the page-handle flag.
+fn build_page_client(
     settings: &HttpSettings,
     policy: AddressPolicy,
     resolved: &[(&str, std::net::SocketAddr)],
+    page_rules: bool,
 ) -> Result<PublicClient, HttpError> {
     let mut builder = base_builder(settings)?
         .dns_resolver(Arc::new(PolicyResolver::new(policy)))
@@ -194,8 +188,29 @@ pub(crate) fn build_public_client_resolving(
     Ok(PublicClient {
         client,
         policy,
-        web_pages: false,
+        page_handle: true,
+        page_rules,
     })
+}
+
+/// Test-only: a page-handle public client where `resolved` hosts connect to the given
+/// addresses without passing through the address policy, and `page_rules` optionally turns
+/// on the default-port and URL-credential checks. It lets a test reach a local wiremock
+/// server on a random port, and still exercise the port rule directly when `page_rules` is
+/// true. The `reqwest` resolver override runs before the policy resolver.
+///
+/// # Errors
+///
+/// Returns [`HttpError::Permanent`] when an extra CA file can't be read or parsed, or when
+/// the underlying `reqwest` client fails to build.
+#[cfg(feature = "testkit")]
+pub(crate) fn build_test_page_client_resolving(
+    settings: &HttpSettings,
+    policy: AddressPolicy,
+    resolved: &[(&str, std::net::SocketAddr)],
+    page_rules: bool,
+) -> Result<PublicClient, HttpError> {
+    build_page_client(settings, policy, resolved, page_rules)
 }
 
 /// Refuses a URL outside the link-card rules: only `http` and `https`, on their default ports,

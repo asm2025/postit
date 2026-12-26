@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use postit_config::HttpSettings;
+use postit_http::testkit::build_test_page_client;
 use postit_http::{
     AddressPolicy, HttpError, PublicClient, StandardClient, agent_handles, build_client,
     build_public_client, build_web_pages_client, execute_public,
@@ -80,18 +81,31 @@ async fn web_pages_client_refuses_loopback() {
     assert!(matches!(err, HttpError::AddressRejected { .. }), "{err:?}");
 }
 
+#[test]
+fn only_page_clients_are_accepted_as_web_pages() {
+    let plain = build_public_client(&settings(), AddressPolicy::strict()).unwrap();
+    assert!(!plain.is_web_pages());
+    let page = build_web_pages_client(&settings()).unwrap();
+    assert!(page.is_web_pages());
+    let test_page =
+        build_test_page_client(&settings(), AddressPolicy::strict(), &[], false).unwrap();
+    assert!(test_page.is_web_pages());
+}
+
 #[tokio::test]
-async fn web_page_rules_can_be_added_to_a_public_client() {
-    let client = build_public_client(
+async fn test_page_client_enforces_the_page_url_rules_when_asked() {
+    let client = build_test_page_client(
         &settings(),
         AddressPolicy {
             allow_private: true,
         },
+        &[],
+        true,
     )
-    .unwrap()
-    .with_web_page_rules();
+    .unwrap();
     let err = execute_public(&client, get("http://127.0.0.1:8443/page"))
         .await
         .unwrap_err();
     assert!(matches!(err, HttpError::Permanent(_)), "{err:?}");
+    assert!(err.to_string().contains("default port"), "{err}");
 }

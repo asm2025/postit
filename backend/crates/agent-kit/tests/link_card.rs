@@ -10,12 +10,13 @@ use bytes::Bytes;
 use postit_agent_kit::link_card;
 use postit_config::HttpSettings;
 use postit_core::HttpHandles;
-use postit_http::testkit::build_test_public_client;
+use postit_http::testkit::build_test_page_client;
 use postit_http::testkit::leak::LogCapture;
 use postit_http::{
-    AddressPolicy, PublicClient, agent_handles, build_client, build_public_client,
-    build_web_pages_client,
+    AddressPolicy, HttpError, PublicClient, agent_handles, build_client, build_public_client,
+    build_web_pages_client, execute_public,
 };
+use reqwest::Method;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use url::Url;
@@ -46,7 +47,19 @@ fn handles_with(web_pages: PublicClient) -> HttpHandles {
 }
 
 fn handles() -> HttpHandles {
-    handles_with(permissive())
+    handles_with(test_page_client())
+}
+
+fn test_page_client() -> PublicClient {
+    build_test_page_client(
+        &settings(),
+        AddressPolicy {
+            allow_private: true,
+        },
+        &[],
+        false,
+    )
+    .unwrap()
 }
 
 fn at(server: &MockServer, p: &str) -> Url {
@@ -391,12 +404,22 @@ async fn no_card_for_redirect_loop() {
 
 #[tokio::test]
 async fn no_card_for_port_8443() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:8443").expect("port 8443 is free");
-    let server = MockServer::builder().listener(listener).start().await;
-    mount_html(&server, "/page", "<title>On 8443</title>").await;
-    let http = handles_with(permissive().with_web_page_rules());
-    assert!(link_card(&http, &at(&server, "/page")).await.is_none());
-    assert!(server.received_requests().await.unwrap().is_empty());
+    let client = build_test_page_client(
+        &settings(),
+        AddressPolicy {
+            allow_private: true,
+        },
+        &[],
+        true,
+    )
+    .unwrap();
+    let url = Url::parse("http://127.0.0.1:8443/page").unwrap();
+    let err = execute_public(&client, reqwest::Request::new(Method::GET, url.clone()))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, HttpError::Permanent(_)), "{err:?}");
+    assert!(err.to_string().contains("default port"), "{err}");
+    assert!(link_card(&handles_with(client), &url).await.is_none());
 }
 
 #[tokio::test]
@@ -441,6 +464,7 @@ async fn read_request(socket: &mut TcpStream) -> std::io::Result<()> {
 async fn page_is_read_up_to_one_mebibyte() {
     const CHUNK: usize = 64 * 1024;
     const CHUNKS: usize = 1_024;
+    const PAGE_MAX: usize = 1024 * 1024;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let sent = Arc::new(AtomicUsize::new(0));
@@ -483,10 +507,34 @@ async fn page_is_read_up_to_one_mebibyte() {
     assert_eq!(card.title, "Early Title");
     let downloaded = sent.load(Ordering::SeqCst);
     assert!(
-        downloaded < CHUNK * CHUNKS / 2,
+        downloaded < 8 * PAGE_MAX,
         "the rest was not downloaded: {downloaded} of {}",
         CHUNK * CHUNKS
     );
+}
+
+async fn serve_chunked(listener: TcpListener, chunk_size: usize, chunks: usize) {
+    let Ok((mut socket, _)) = listener.accept().await else {
+        return;
+    };
+    if read_request(&mut socket).await.is_err() {
+        return;
+    }
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: image/png\r\ntransfer-encoding: chunked\r\n\r\n";
+    if socket.write_all(head.as_bytes()).await.is_err() {
+        return;
+    }
+    let chunk = vec![0u8; chunk_size];
+    let frame = format!("{chunk_size:x}\r\n");
+    for _ in 0..chunks {
+        if socket.write_all(frame.as_bytes()).await.is_err()
+            || socket.write_all(&chunk).await.is_err()
+            || socket.write_all(b"\r\n").await.is_err()
+        {
+            return;
+        }
+    }
+    let _ = socket.write_all(b"0\r\n\r\n").await;
 }
 
 #[tokio::test]
@@ -524,8 +572,20 @@ async fn failed_picture_gives_a_card_without_one() {
         .await;
     }
 
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let chunked = listener.local_addr().unwrap();
+    tokio::spawn(serve_chunked(listener, 64 * 1024, 200));
+    mount_html(
+        &server,
+        "/chunked",
+        &format!(
+            r#"<html><head><meta property="og:title" content="Card title"><meta property="og:image" content="http://{chunked}/chunked.png"></head></html>"#
+        ),
+    )
+    .await;
+
     let http = handles();
-    for name in ["big", "bad", "slow"] {
+    for name in ["big", "chunked", "bad", "slow"] {
         let card = link_card(&http, &at(&server, &format!("/{name}")))
             .await
             .unwrap();
@@ -563,10 +623,11 @@ async fn private_addresses_are_never_read() {
         let page_server = MockServer::start().await;
         let blocked = MockServer::start().await;
         mount_raw(&blocked, "/pic.png", b"image".to_vec(), "image/png").await;
-        let strict = build_test_public_client(
+        let strict = build_test_page_client(
             &settings(),
             AddressPolicy::strict(),
             &[("public.test", *page_server.address())],
+            false,
         )
         .unwrap();
         let http = agent_handles(standard, user_hosts, strict);
@@ -641,12 +702,40 @@ async fn log_has_no_page_content() {
         "text/plain",
     )
     .await;
+    mount_html(
+        &server,
+        "/no-title",
+        &format!(
+            r#"<html><head><meta name="description" content="{DESC}"></head><body>{BODY}</body></html>"#
+        ),
+    )
+    .await;
+    mount_status(
+        &server,
+        "/bad.png",
+        500,
+        &format!("<html>{BODY}</html>"),
+        "text/plain",
+    )
+    .await;
+    mount_html(
+        &server,
+        "/pic-fail",
+        &format!(
+            r#"<html><head><meta property="og:title" content="{TITLE}"><meta property="og:description" content="{DESC}"><meta property="og:image" content="/bad.png"></head><body>{BODY}</body></html>"#
+        ),
+    )
+    .await;
 
     let http = handles();
     let card = link_card(&http, &at(&server, "/ok")).await.unwrap();
     assert_eq!(card.title, TITLE);
     assert_eq!(card.description, DESC);
     assert!(link_card(&http, &at(&server, "/fail")).await.is_none());
+    assert!(link_card(&http, &at(&server, "/no-title")).await.is_none());
+    let picture_failed = link_card(&http, &at(&server, "/pic-fail")).await.unwrap();
+    assert_eq!(picture_failed.title, TITLE);
+    assert!(picture_failed.picture.is_none());
 
     let captured = capture.text();
     for planted in [TITLE, DESC, BODY] {
