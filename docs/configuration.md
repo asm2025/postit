@@ -62,7 +62,7 @@ Later phases added more secrets, each marked "yes" in the Secret column of the [
 The `mock-agent` Cargo feature of `postit-server` compiles in `postit-agent-mock`, a scripted fake platform used to try account connection without a real provider. It registers two credential-based agents, `mock` (broadcast) and `mock_direct`; the startup log line `registered agents` lists the platform ids in the build. It has no settings.
 
 - On: `cargo dev` (the `backend/.cargo/config.toml` alias for `cargo run --features mock-agent --`), the test builds, and the development Docker image (`CARGO_FEATURES=mock-agent`, set in the development compose file and the CI docker job).
-- Off: a plain `cargo run`/`cargo build` and the qa and production images (`CARGO_FEATURES` is not set in their compose files, so the Dockerfile default of empty applies). Such a build registers only the real agents, which are on by default: the `email` feature, the email agent (platform id `email`); the `telegram` feature, the Telegram agent (platform id `telegram`, connected with a bot token; it has no settings); the `discord` feature, the Discord agent (platform id `discord`, connected with a webhook URL; it has no settings); and the `slack` feature, the Slack agent (platform id `slack`, connected with a webhook URL and a channel name; it has no settings). `cargo build -p postit-server --no-default-features` builds a server with no agents at all.
+- Off: a plain `cargo run`/`cargo build` and the qa and production images (`CARGO_FEATURES` is not set in their compose files, so the Dockerfile default of empty applies). Such a build registers only the real agents, which are on by default: the `email` feature, the email agent (platform id `email`); the `telegram` feature, the Telegram agent (platform id `telegram`, connected with a bot token; it has no settings); the `discord` feature, the Discord agent (platform id `discord`, connected with a webhook URL; it has no settings); the `slack` feature, the Slack agent (platform id `slack`, connected with a webhook URL and a channel name; it has no settings); the `bluesky` feature, the Bluesky agent (platform id `bluesky`, connected with a handle and app password; it has no settings); and the `mastodon` feature, the Mastodon agent (platform id `mastodon`, connected with a server and access token; it has no settings). `cargo build -p postit-server --no-default-features` builds a server with no agents at all.
 - Guard: a binary built with the feature refuses to start when `POSTIT_ENV` is `production`, after the settings load but before it builds the vault, connects to the database, or binds a port.
 
 ## Required outside development
@@ -343,14 +343,14 @@ The contact CSV import (`POST /contacts/import`). The request reads the file as 
 | `POSTIT__MEDIA__USER_QUOTA_BYTES` | `21474836480` | no | Per-user storage quota in bytes; `0` means unlimited. |
 | `POSTIT__MEDIA__FIT_CONCURRENCY` | `1` | no | How many media fitting jobs run at once. |
 | `POSTIT__MEDIA__FIT_MAX_DURATION` | `10min` | no | Longest a single fitting job may run. |
-| `POSTIT__MEDIA__FFMPEG_PATH` | `ffmpeg` | no | The `ffmpeg` executable used to fit media. |
+| `POSTIT__MEDIA__FFMPEG_PATH` | `ffmpeg` | no | The `ffmpeg` executable used to fit media and to remove hidden data from uploaded videos. A native run needs `ffmpeg`, or video uploads answer 503 `video_uploads_unavailable` (images still upload); the production image carries it. Cleaning does not depend on the `ffprobe` feature. |
 | `POSTIT__MEDIA__FFPROBE_PATH` | `ffprobe` | no | The `ffprobe` executable used to probe videos. |
 | `POSTIT__MEDIA__IMAGE_MAX_BYTES` | `52428800` | no | Largest image accepted, in bytes. |
 | `POSTIT__MEDIA__VIDEO_MAX_BYTES` | `4294967296` | no | Largest video accepted, in bytes. |
 | `POSTIT__MEDIA__THUMBNAIL_MAX_PIXELS` | `40000000` | no | Images with more pixels than this get no thumbnail. |
 | `POSTIT__MEDIA__SHRINK_MAX_PIXELS` | `64000000` | no | Images with more pixels than this cannot be shrunk for a platform whose byte or pixel limit they exceed; the user is asked to upload a smaller version. |
 | `POSTIT__MEDIA__IDLE_TIMEOUT` | `60s` | no | How long an upload or download may sit idle before it is cut off. |
-| `POSTIT__MEDIA__COMPLETE_TIMEOUT` | `10min` | no | Longest the upload-completion request may run, and the deadline for probing and making the thumbnail of any upload. |
+| `POSTIT__MEDIA__COMPLETE_TIMEOUT` | `10min` | no | Longest the upload-completion request may run, and the deadline for cleaning, probing, and making the thumbnail of any upload. |
 
 ### email
 
