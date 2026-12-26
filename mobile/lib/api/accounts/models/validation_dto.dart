@@ -2,8 +2,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../accounts/models/violation.dart';
 import 'target_report_dto.dart';
+import 'violation.dart';
 
 part 'validation_dto.g.dart';
 

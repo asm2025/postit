@@ -15,6 +15,9 @@ PutWritingStyleResponse500 _$PutWritingStyleResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return PutWritingStyleResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: PutWritingStyleResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ PutWritingStyleResponse500 _$PutWritingStyleResponse500FromJson(
 Map<String, dynamic> _$PutWritingStyleResponse500ToJson(
   PutWritingStyleResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?PutWritingStyleResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

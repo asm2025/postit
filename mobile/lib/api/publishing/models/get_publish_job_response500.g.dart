@@ -15,6 +15,9 @@ GetPublishJobResponse500 _$GetPublishJobResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetPublishJobResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetPublishJobResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ GetPublishJobResponse500 _$GetPublishJobResponse500FromJson(
 Map<String, dynamic> _$GetPublishJobResponse500ToJson(
   GetPublishJobResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?GetPublishJobResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

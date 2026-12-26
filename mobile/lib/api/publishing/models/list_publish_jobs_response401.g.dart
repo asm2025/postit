@@ -15,6 +15,9 @@ ListPublishJobsResponse401 _$ListPublishJobsResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ListPublishJobsResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ListPublishJobsResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ ListPublishJobsResponse401 _$ListPublishJobsResponse401FromJson(
 Map<String, dynamic> _$ListPublishJobsResponse401ToJson(
   ListPublishJobsResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ListPublishJobsResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

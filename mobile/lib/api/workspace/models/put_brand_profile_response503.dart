@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'put_brand_profile_response503_violations_item.dart';
 
 part 'put_brand_profile_response503.g.dart';
@@ -16,6 +17,8 @@ part 'put_brand_profile_response503.g.dart';
 )
 class PutBrandProfileResponse503 {
   const PutBrandProfileResponse503({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class PutBrandProfileResponse503 {
 
   factory PutBrandProfileResponse503.fromJson(Map<String, Object?> json) =>
       _$PutBrandProfileResponse503FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class PutBrandProfileResponse503 {
   final List<PutBrandProfileResponse503ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

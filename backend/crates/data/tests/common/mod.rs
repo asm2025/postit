@@ -102,6 +102,7 @@ pub fn new_job(
                 account: *account,
                 operation: Operation::Publish,
                 due_at: None,
+                smaller_copies_agreed: Vec::new(),
             })
             .collect(),
         scheduled_at,

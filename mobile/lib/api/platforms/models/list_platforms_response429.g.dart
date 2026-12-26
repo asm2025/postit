@@ -15,6 +15,9 @@ ListPlatformsResponse429 _$ListPlatformsResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ListPlatformsResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ListPlatformsResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ ListPlatformsResponse429 _$ListPlatformsResponse429FromJson(
 Map<String, dynamic> _$ListPlatformsResponse429ToJson(
   ListPlatformsResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ListPlatformsResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

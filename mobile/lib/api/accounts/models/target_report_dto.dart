@@ -2,9 +2,9 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../accounts/models/format_id.dart';
-import '../../accounts/models/violation.dart';
+import 'format_id.dart';
 import 'post_notice.dart';
+import 'violation.dart';
 
 part 'target_report_dto.g.dart';
 

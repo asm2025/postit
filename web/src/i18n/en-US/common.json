@@ -14,6 +14,8 @@
     "acknowledgment_required": "Confirm that you understand the post may already be live.",
     "not_reschedulable": "This post has already started going out, so its time can't change.",
     "not_retryable": "This delivery can't be sent again.",
+    "agreement_required": "Agree to send a smaller copy before trying again.",
+    "smaller_copies_not_confirmed": "Some photos need a smaller copy. Review them and confirm again.",
     "not_resolvable": "This delivery can't be marked by hand right now.",
     "post_locked": "This post is waiting to go out or going out now. Cancel that first to edit it.",
     "rotation_in_progress": "A vault key rotation is already running.",

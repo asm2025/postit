@@ -764,6 +764,7 @@ bool _matches17(Object? value) =>
       "platform_disabled",
       "live_publish_disabled",
       "quota_exceeded",
+      "smaller_copy_not_agreed",
       "outcome_unresolvable",
     ].contains(value)) &&
     ((value is String));

@@ -15,6 +15,9 @@ GetWritingStyleResponse401 _$GetWritingStyleResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetWritingStyleResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetWritingStyleResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ GetWritingStyleResponse401 _$GetWritingStyleResponse401FromJson(
 Map<String, dynamic> _$GetWritingStyleResponse401ToJson(
   GetWritingStyleResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?GetWritingStyleResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

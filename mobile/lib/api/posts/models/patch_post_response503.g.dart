@@ -13,6 +13,9 @@ PatchPostResponse503 _$PatchPostResponse503FromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return PatchPostResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: PatchPostResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -45,6 +48,7 @@ PatchPostResponse503 _$PatchPostResponse503FromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$PatchPostResponse503ToJson(
   PatchPostResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?PatchPostResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

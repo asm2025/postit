@@ -125,6 +125,10 @@ pub fn v1_router() -> Router<AppState> {
         .route("/deliveries/{id}/cancel", post(publishing::cancel_delivery))
         .route("/deliveries/{id}/retry", post(publishing::retry_delivery))
         .route(
+            "/deliveries/{id}/agree-smaller-copies",
+            post(publishing::agree_smaller_copies),
+        )
+        .route(
             "/deliveries/{id}/resolve",
             post(publishing::resolve_delivery),
         )

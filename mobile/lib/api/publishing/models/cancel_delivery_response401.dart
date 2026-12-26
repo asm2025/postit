@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'cancel_delivery_response401_violations_item.dart';
 
 part 'cancel_delivery_response401.g.dart';
@@ -16,6 +17,8 @@ part 'cancel_delivery_response401.g.dart';
 )
 class CancelDeliveryResponse401 {
   const CancelDeliveryResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class CancelDeliveryResponse401 {
 
   factory CancelDeliveryResponse401.fromJson(Map<String, Object?> json) =>
       _$CancelDeliveryResponse401FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class CancelDeliveryResponse401 {
   final List<CancelDeliveryResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

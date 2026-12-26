@@ -15,6 +15,9 @@ CreateCampaignResponse503 _$CreateCampaignResponse503FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return CreateCampaignResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: CreateCampaignResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ CreateCampaignResponse503 _$CreateCampaignResponse503FromJson(
 Map<String, dynamic> _$CreateCampaignResponse503ToJson(
   CreateCampaignResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?CreateCampaignResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

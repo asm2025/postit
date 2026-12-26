@@ -15,6 +15,9 @@ CancelDeliveryResponse429 _$CancelDeliveryResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return CancelDeliveryResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: CancelDeliveryResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ CancelDeliveryResponse429 _$CancelDeliveryResponse429FromJson(
 Map<String, dynamic> _$CancelDeliveryResponse429ToJson(
   CancelDeliveryResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?CancelDeliveryResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

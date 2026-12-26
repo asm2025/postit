@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'list_posts_response429_violations_item.dart';
 
 part 'list_posts_response429.g.dart';
@@ -16,6 +17,8 @@ part 'list_posts_response429.g.dart';
 )
 class ListPostsResponse429 {
   const ListPostsResponse429({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class ListPostsResponse429 {
 
   factory ListPostsResponse429.fromJson(Map<String, Object?> json) =>
       _$ListPostsResponse429FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class ListPostsResponse429 {
   final List<ListPostsResponse429ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

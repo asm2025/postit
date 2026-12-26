@@ -2,6 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../accounts/models/post_notice.dart';
 import 'delivery_state_dto.dart';
 import 'direct_counts_dto.dart';
 import 'last_error_dto.dart';
@@ -56,6 +57,10 @@ class DeliveryDto {
 
     /// The post's public URL.
     this.remoteUrl,
+
+    /// Notices for photos that would be sent as a smaller copy without the owner's agreement,
+    /// for a pending or parked delivery.
+    required this.smallerCopies,
 
     /// Where it is.
     required this.state,
@@ -156,6 +161,11 @@ class DeliveryDto {
   @JsonKey(name: "remote_url", includeIfNull: false)
   final String? remoteUrl;
 
+  /// Notices for photos that would be sent as a smaller copy without the owner's agreement,
+  /// for a pending or parked delivery.
+  @JsonKey(name: "smaller_copies", required: true, disallowNullValue: true)
+  final List<PostNotice> smallerCopies;
+
   /// Where it is.
   @JsonKey(
     required: true,
@@ -190,6 +200,7 @@ class DeliveryDto {
     "remote_id",
     "remote_publish_at",
     "remote_url",
+    "smaller_copies",
     "state",
     "tries",
   };

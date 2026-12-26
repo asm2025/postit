@@ -15,6 +15,9 @@ ListTargetGroupsResponse401 _$ListTargetGroupsResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ListTargetGroupsResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ListTargetGroupsResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ ListTargetGroupsResponse401 _$ListTargetGroupsResponse401FromJson(
 Map<String, dynamic> _$ListTargetGroupsResponse401ToJson(
   ListTargetGroupsResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ListTargetGroupsResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

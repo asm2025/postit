@@ -196,6 +196,7 @@ fn park_reason_id(reason: Option<ParkReason>) -> &'static str {
         Some(ParkReason::PlatformDisabled) => "park-reason-platform_disabled",
         Some(ParkReason::LivePublishDisabled) => "park-reason-live_publish_disabled",
         Some(ParkReason::QuotaExceeded) => "park-reason-quota_exceeded",
+        Some(ParkReason::SmallerCopyNotAgreed) => "park-reason-smaller_copy_not_agreed",
         Some(ParkReason::OutcomeUnresolvable) => "park-reason-outcome_unresolvable",
         None => "park-reason-unknown",
     }

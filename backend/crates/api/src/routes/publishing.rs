@@ -6,7 +6,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use postit_core::{AccountId, DeliveryId, PostId, PostVersion, PublishJobId};
+use postit_core::{AccountId, DeliveryId, MediaAssetId, PostId, PostVersion, PublishJobId};
 use postit_data::publishing::direct::DirectRepo;
 use postit_data::publishing::{DeliveryRepo, JobFilter, JobRepo, Operation};
 use postit_data::{Capability, DataError, OwnerScope};
@@ -14,9 +14,9 @@ use postit_publishing::PublishInput;
 use uuid::Uuid;
 
 use crate::dto_publishing::{
-    CalendarDto, CalendarItemDto, CalendarQuery, CancelReportDto, DeliveryDto, JobListQuery,
-    PublishJobDto, PublishJobSummaryDto, PublishRequest, RescheduleOutcomeDto, RescheduleRequest,
-    ResolveRequest, RetryRequest,
+    AgreeSmallerCopiesRequest, CalendarDto, CalendarItemDto, CalendarQuery, CancelReportDto,
+    DeliveryDto, JobListQuery, PublishJobDto, PublishJobSummaryDto, PublishRequest,
+    RescheduleOutcomeDto, RescheduleRequest, ResolveRequest, RetryRequest,
 };
 use crate::error::{ApiError, ErrorCode, ProblemDetails};
 use crate::extract::{RequestAudit, Scope};
@@ -52,7 +52,8 @@ async fn load_job(
         } else {
             None
         };
-        out.push(DeliveryDto::new(delivery, direct));
+        let smaller_copies = state.publishing.smaller_copies_for(scope, &delivery).await;
+        out.push(DeliveryDto::new(delivery, direct, smaller_copies));
     }
     Ok(PublishJobDto {
         job: PublishJobSummaryDto::from(job),
@@ -73,7 +74,8 @@ async fn load_delivery(
     } else {
         None
     };
-    Ok(DeliveryDto::new(delivery, direct))
+    let smaller_copies = state.publishing.smaller_copies_for(scope, &delivery).await;
+    Ok(DeliveryDto::new(delivery, direct, smaller_copies))
 }
 
 /// The job's DTO, serialized, with its `ETag` (`"v{version}-{hash}"`: direct-send progress
@@ -122,7 +124,7 @@ async fn expected_job_version(
         (status = 400, description = "`confirmation_required`", body = ProblemDetails, content_type = "application/problem+json"),
         (status = 403, description = "`capability_required` or `account_not_in_scope`, or `account_disabled`, `account_pending`, `delegation_invalid`", body = ProblemDetails, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`", body = ProblemDetails, content_type = "application/problem+json"),
-        (status = 409, description = "`post_locked`, `job_active`, or `platform_disabled`", body = ProblemDetails, content_type = "application/problem+json"),
+        (status = 409, description = "`post_locked`, `job_active`, `platform_disabled`, or `smaller_copies_not_confirmed` (see `check`)", body = ProblemDetails, content_type = "application/problem+json"),
         (status = 412, description = "`version_conflict`", body = ProblemDetails, content_type = "application/problem+json"),
         (status = 422, description = "`validation_failed` (see `violations`)", body = ProblemDetails, content_type = "application/problem+json"),
         (status = 428, description = "`precondition_required`", body = ProblemDetails, content_type = "application/problem+json"),
@@ -150,6 +152,16 @@ pub async fn publish(
         current
     };
     let targets: Vec<AccountId> = body.targets.into_iter().map(AccountId::from).collect();
+    let smaller_copies: Vec<(AccountId, MediaAssetId)> = body
+        .smaller_copies
+        .into_iter()
+        .map(|entry| {
+            (
+                AccountId::from(entry.account_id),
+                MediaAssetId::from(entry.media_id),
+            )
+        })
+        .collect();
     let at = match resolve_input(&state, &scope, body.at.as_ref()).await? {
         Ok(at) => at,
         Err(violation) => {
@@ -177,6 +189,7 @@ pub async fn publish(
                 dry_run: body.dry_run,
                 confirm: body.confirm,
                 if_match: PostVersion(current),
+                smaller_copies,
             },
             audit,
         )
@@ -390,7 +403,7 @@ pub async fn cancel_delivery(
         (status = 400, description = "`confirmation_required` or `acknowledgment_required`", body = ProblemDetails, content_type = "application/problem+json"),
         (status = 403, description = "`capability_required`, `account_disabled`, `account_pending`, or `delegation_invalid`", body = ProblemDetails, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`", body = ProblemDetails, content_type = "application/problem+json"),
-        (status = 409, description = "`not_retryable` or `job_active`", body = ProblemDetails, content_type = "application/problem+json"),
+        (status = 409, description = "`not_retryable`, `job_active`, or `agreement_required`", body = ProblemDetails, content_type = "application/problem+json"),
         CommonProblems))]
 pub async fn retry_delivery(
     State(state): State<AppState>,
@@ -411,6 +424,46 @@ pub async fn retry_delivery(
             body.acknowledge_outcome_unknown,
             audit,
         )
+        .await?;
+    Ok(Json(load_delivery(&state, &scope, id).await?))
+}
+
+/// Records the caller's agreement to send the listed photos as smaller copies on a delivery: a
+/// pending delivery keeps its time, and one held for this reason goes out at once. Needs
+/// `publish`, `confirm: true`, and the delivery's account inside the caller's limit. Answers
+/// the delivery.
+///
+/// # Errors
+///
+/// 400 `confirmation_required`; 403 `capability_required`; 404 for a missing delivery or one
+/// outside a delegate's limit; 409 `not_retryable` in a state that cannot agree.
+#[utoipa::path(post, path = "/api/v1/deliveries/{id}/agree-smaller-copies", operation_id = "agree_smaller_copies", tag = "publishing", security(("oidc" = [])),
+    params(("id" = Uuid, Path, description = "Delivery ID")),
+    request_body = AgreeSmallerCopiesRequest,
+    responses((status = 200, body = DeliveryDto),
+        (status = 400, description = "`confirmation_required`", body = ProblemDetails, content_type = "application/problem+json"),
+        (status = 403, description = "`capability_required`, `account_disabled`, `account_pending`, or `delegation_invalid`", body = ProblemDetails, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`", body = ProblemDetails, content_type = "application/problem+json"),
+        (status = 409, description = "`not_retryable`", body = ProblemDetails, content_type = "application/problem+json"),
+        CommonProblems))]
+pub async fn agree_smaller_copies(
+    State(state): State<AppState>,
+    Scope(scope): Scope,
+    RequestAudit(audit): RequestAudit,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<AgreeSmallerCopiesRequest>,
+) -> Result<Json<DeliveryDto>, ApiError> {
+    scope.require(Capability::Publish)?;
+    state.limits.publish.charge(&scope.actor)?;
+    let id = DeliveryId::from(id);
+    let photos: Vec<MediaAssetId> = body
+        .media_ids
+        .into_iter()
+        .map(MediaAssetId::from_uuid)
+        .collect();
+    state
+        .publishing
+        .agree_smaller_copies(&scope, id, &photos, body.confirm, audit)
         .await?;
     Ok(Json(load_delivery(&state, &scope, id).await?))
 }

@@ -15,6 +15,9 @@ ResolveDeliveryResponse503 _$ResolveDeliveryResponse503FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ResolveDeliveryResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ResolveDeliveryResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ ResolveDeliveryResponse503 _$ResolveDeliveryResponse503FromJson(
 Map<String, dynamic> _$ResolveDeliveryResponse503ToJson(
   ResolveDeliveryResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ResolveDeliveryResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

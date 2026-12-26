@@ -13,6 +13,9 @@ ListPostsResponse503 _$ListPostsResponse503FromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ListPostsResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ListPostsResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -45,6 +48,7 @@ ListPostsResponse503 _$ListPostsResponse503FromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$ListPostsResponse503ToJson(
   ListPostsResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ListPostsResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

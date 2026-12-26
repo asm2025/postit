@@ -15,6 +15,9 @@ PublishPostResponse429 _$PublishPostResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return PublishPostResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: PublishPostResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ PublishPostResponse429 _$PublishPostResponse429FromJson(
 Map<String, dynamic> _$PublishPostResponse429ToJson(
   PublishPostResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?PublishPostResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

@@ -7,6 +7,7 @@ enum ParkReasonValue {
   platformDisabled("platform_disabled"),
   livePublishDisabled("live_publish_disabled"),
   quotaExceeded("quota_exceeded"),
+  smallerCopyNotAgreed("smaller_copy_not_agreed"),
   outcomeUnresolvable("outcome_unresolvable");
 
   const ParkReasonValue(this.value);
@@ -29,6 +30,9 @@ sealed class ParkReason {
     ParkReasonValue.livePublishDisabled,
   );
   static const quotaExceeded = ParkReasonKnown(ParkReasonValue.quotaExceeded);
+  static const smallerCopyNotAgreed = ParkReasonKnown(
+    ParkReasonValue.smallerCopyNotAgreed,
+  );
   static const outcomeUnresolvable = ParkReasonKnown(
     ParkReasonValue.outcomeUnresolvable,
   );

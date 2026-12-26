@@ -15,6 +15,9 @@ ReschedulePublishJobResponse401 _$ReschedulePublishJobResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ReschedulePublishJobResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ReschedulePublishJobResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -51,6 +54,7 @@ ReschedulePublishJobResponse401 _$ReschedulePublishJobResponse401FromJson(
 Map<String, dynamic> _$ReschedulePublishJobResponse401ToJson(
   ReschedulePublishJobResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ReschedulePublishJobResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

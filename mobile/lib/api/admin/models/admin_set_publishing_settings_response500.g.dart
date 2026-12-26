@@ -14,6 +14,9 @@ _$AdminSetPublishingSettingsResponse500FromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminSetPublishingSettingsResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminSetPublishingSettingsResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -53,6 +56,7 @@ _$AdminSetPublishingSettingsResponse500FromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$AdminSetPublishingSettingsResponse500ToJson(
   AdminSetPublishingSettingsResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminSetPublishingSettingsResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

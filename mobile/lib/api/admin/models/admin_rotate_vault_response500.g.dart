@@ -15,6 +15,9 @@ AdminRotateVaultResponse500 _$AdminRotateVaultResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminRotateVaultResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminRotateVaultResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ AdminRotateVaultResponse500 _$AdminRotateVaultResponse500FromJson(
 Map<String, dynamic> _$AdminRotateVaultResponse500ToJson(
   AdminRotateVaultResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminRotateVaultResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

@@ -15,6 +15,9 @@ GetWritingStyleResponse503 _$GetWritingStyleResponse503FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetWritingStyleResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetWritingStyleResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ GetWritingStyleResponse503 _$GetWritingStyleResponse503FromJson(
 Map<String, dynamic> _$GetWritingStyleResponse503ToJson(
   GetWritingStyleResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?GetWritingStyleResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

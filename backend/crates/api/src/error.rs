@@ -95,6 +95,11 @@ pub enum ErrorCode {
     NotReschedulable,
     /// 409: the delivery cannot be sent again.
     NotRetryable,
+    /// 409: the delivery waits for the caller's agreement to send a smaller copy.
+    AgreementRequired,
+    /// 409: a photo would be sent as a smaller copy without the caller's agreement; `check`
+    /// holds the fresh check.
+    SmallerCopiesNotConfirmed,
     /// 409: the delivery cannot be settled by hand from its state.
     NotResolvable,
     /// 409: an active publish job holds the post.
@@ -145,7 +150,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in declaration order.
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 60] = [
         Self::ConsentAttestationRequired,
         Self::ConfirmationRequired,
         Self::AcknowledgmentRequired,
@@ -182,6 +187,8 @@ impl ErrorCode {
         Self::AiProviderRequired,
         Self::NotReschedulable,
         Self::NotRetryable,
+        Self::AgreementRequired,
+        Self::SmallerCopiesNotConfirmed,
         Self::NotResolvable,
         Self::PostLocked,
         Self::RotationInProgress,
@@ -246,6 +253,8 @@ impl ErrorCode {
             Self::AiProviderRequired => "ai_provider_required",
             Self::NotReschedulable => "not_reschedulable",
             Self::NotRetryable => "not_retryable",
+            Self::AgreementRequired => "agreement_required",
+            Self::SmallerCopiesNotConfirmed => "smaller_copies_not_confirmed",
             Self::NotResolvable => "not_resolvable",
             Self::PostLocked => "post_locked",
             Self::RotationInProgress => "rotation_in_progress",
@@ -310,6 +319,8 @@ impl ErrorCode {
             | Self::AiProviderRequired
             | Self::NotReschedulable
             | Self::NotRetryable
+            | Self::AgreementRequired
+            | Self::SmallerCopiesNotConfirmed
             | Self::NotResolvable
             | Self::PostLocked
             | Self::RotationInProgress => StatusCode::CONFLICT,
@@ -375,6 +386,8 @@ impl ErrorCode {
             Self::AiProviderRequired => "An AI provider is required",
             Self::NotReschedulable => "The job can no longer be rescheduled",
             Self::NotRetryable => "The delivery cannot be retried",
+            Self::AgreementRequired => "Agreement to a smaller copy is required",
+            Self::SmallerCopiesNotConfirmed => "Smaller copies are not confirmed",
             Self::NotResolvable => "The delivery cannot be resolved",
             Self::PostLocked => "The post is locked by a publish job",
             Self::RotationInProgress => "A vault rotation is already running",
@@ -430,6 +443,9 @@ pub struct ProblemDetails {
     pub missing_scopes: Option<Vec<String>>,
     /// `credentials_invalid`: the agent's own reason, when it gave one; never a platform's text.
     pub message: Option<Message>,
+    /// `smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not
+    /// agreed to.
+    pub check: Option<crate::dto_posts::ValidationDto>,
 }
 
 /// The data behind a problem response.
@@ -566,6 +582,13 @@ impl From<postit_publishing::PublishingError> for ApiError {
                 ),
             E::NotReschedulable => Self::new(ErrorCode::NotReschedulable),
             E::NotRetryable => Self::new(ErrorCode::NotRetryable),
+            E::AgreementRequired => Self::new(ErrorCode::AgreementRequired),
+            E::SmallerCopiesNotConfirmed(report) => Self::new(ErrorCode::SmallerCopiesNotConfirmed)
+                .with_extension(
+                    "check",
+                    serde_json::to_value(crate::dto_posts::ValidationDto::new(report, None))
+                        .unwrap_or_default(),
+                ),
             E::NotResolvable => Self::new(ErrorCode::NotResolvable),
             E::JobActive => Self::new(ErrorCode::JobActive),
             E::PostLocked => Self::new(ErrorCode::PostLocked),

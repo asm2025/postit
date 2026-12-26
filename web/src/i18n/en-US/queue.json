@@ -57,6 +57,7 @@
     "platform_disabled": "An admin has switched this platform off.",
     "live_publish_disabled": "Live publishing is switched off on this server.",
     "quota_exceeded": "The platform limit for today was reached.",
+    "smaller_copy_not_agreed": "A photo would be sent as a smaller copy, and nobody has agreed to that yet.",
     "outcome_unresolvable": "It may or may not be live, and postit cannot tell."
   },
   "parkHint": {
@@ -66,6 +67,7 @@
     "platform_disabled": "It continues once an admin switches the platform on.",
     "live_publish_disabled": "It continues once an admin turns live publishing on.",
     "quota_exceeded": "It continues when the platform limit resets.",
+    "smaller_copy_not_agreed": "Agree to send a smaller copy, or cancel it.",
     "outcome_unresolvable": "Check the account yourself, then mark what happened."
   },
   "errorClass": {

@@ -2054,6 +2054,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -2163,6 +2174,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -2252,6 +2274,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -2341,6 +2374,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -2601,6 +2645,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -2710,6 +2765,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -2799,6 +2865,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -2888,6 +2965,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -3024,6 +3112,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -3133,6 +3232,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -3222,6 +3332,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -3311,6 +3432,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -4459,6 +4591,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -4558,6 +4701,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -4647,6 +4801,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -4736,6 +4901,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -4873,6 +5049,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -4982,6 +5169,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5071,6 +5269,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5160,6 +5369,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5276,6 +5496,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5375,6 +5606,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5464,6 +5706,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5553,6 +5806,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5677,6 +5941,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5776,6 +6051,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5865,6 +6151,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -5954,6 +6251,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6082,6 +6390,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6191,6 +6510,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6280,6 +6610,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6369,6 +6710,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6505,6 +6857,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6624,6 +6987,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6713,6 +7087,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6802,6 +7187,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -6918,6 +7314,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -7027,6 +7434,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -7116,6 +7534,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -7205,6 +7634,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -8337,6 +8777,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -8436,6 +8887,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -8525,6 +8987,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -8614,6 +9087,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -8738,6 +9222,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -8847,6 +9342,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -8936,6 +9442,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9025,6 +9542,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9174,6 +9702,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9283,6 +9822,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9372,6 +9922,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9461,6 +10022,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9610,6 +10182,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9709,6 +10292,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9798,6 +10392,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -9887,6 +10492,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10011,6 +10627,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10120,6 +10747,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10209,6 +10847,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10298,6 +10947,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10419,6 +11079,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10528,6 +11199,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10617,6 +11299,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10706,6 +11399,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10842,6 +11546,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -10961,6 +11676,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -11050,6 +11776,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -11139,6 +11876,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -13507,6 +14255,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -13616,6 +14375,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -13705,6 +14475,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -13794,6 +14575,506 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "code": {
+                      "$ref": "#/components/schemas/ErrorCode",
+                      "description": "Machine-readable code."
+                    },
+                    "detail": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Explanation specific to this occurrence."
+                    },
+                    "field": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missing_scopes": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "`credentials_invalid`: scopes the credentials lack, when the platform says."
+                    },
+                    "request_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The `X-Request-Id` of the failed request, for support."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "The HTTP status code.",
+                      "minimum": 0
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short summary of the problem type."
+                    },
+                    "type": {
+                      "type": "string",
+                      "description": "Always `about:blank`; `code` is the discriminator."
+                    },
+                    "violations": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "`validation_failed` on account routes: every rule the input broke, by field."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oidc": []
+          }
+        ]
+      }
+    },
+    "/api/v1/deliveries/{id}/agree-smaller-copies": {
+      "post": {
+        "tags": [
+          "publishing"
+        ],
+        "summary": "Records the caller's agreement to send the listed photos as smaller copies on a delivery: a\npending delivery keeps its time, and one held for this reason goes out at once. Needs\n`publish`, `confirm: true`, and the delivery's account inside the caller's limit. Answers\nthe delivery.",
+        "description": "# Errors\n\n400 `confirmation_required`; 403 `capability_required`; 404 for a missing delivery or one\noutside a delegate's limit; 409 `not_retryable` in a state that cannot agree.",
+        "operationId": "agree_smaller_copies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Delivery ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgreeSmallerCopiesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`confirmation_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The RFC 9457 `application/problem+json` body every error response carries.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "code": {
+                      "$ref": "#/components/schemas/ErrorCode",
+                      "description": "Machine-readable code."
+                    },
+                    "detail": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Explanation specific to this occurrence."
+                    },
+                    "field": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missing_scopes": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "`credentials_invalid`: scopes the credentials lack, when the platform says."
+                    },
+                    "request_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The `X-Request-Id` of the failed request, for support."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "The HTTP status code.",
+                      "minimum": 0
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short summary of the problem type."
+                    },
+                    "type": {
+                      "type": "string",
+                      "description": "Always `about:blank`; `code` is the discriminator."
+                    },
+                    "violations": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "`validation_failed` on account routes: every rule the input broke, by field."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`capability_required`, `account_disabled`, `account_pending`, or `delegation_invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_retryable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`; see `Retry-After`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The RFC 9457 `application/problem+json` body every error response carries.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "code": {
+                      "$ref": "#/components/schemas/ErrorCode",
+                      "description": "Machine-readable code."
+                    },
+                    "detail": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Explanation specific to this occurrence."
+                    },
+                    "field": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missing_scopes": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "`credentials_invalid`: scopes the credentials lack, when the platform says."
+                    },
+                    "request_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The `X-Request-Id` of the failed request, for support."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "The HTTP status code.",
+                      "minimum": 0
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short summary of the problem type."
+                    },
+                    "type": {
+                      "type": "string",
+                      "description": "Always `about:blank`; `code` is the discriminator."
+                    },
+                    "violations": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "`validation_failed` on account routes: every rule the input broke, by field."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The RFC 9457 `application/problem+json` body every error response carries.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "code": {
+                      "$ref": "#/components/schemas/ErrorCode",
+                      "description": "Machine-readable code."
+                    },
+                    "detail": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Explanation specific to this occurrence."
+                    },
+                    "field": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missing_scopes": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "`credentials_invalid`: scopes the credentials lack, when the platform says."
+                    },
+                    "request_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The `X-Request-Id` of the failed request, for support."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "The HTTP status code.",
+                      "minimum": 0
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short summary of the problem type."
+                    },
+                    "type": {
+                      "type": "string",
+                      "description": "Always `about:blank`; `code` is the discriminator."
+                    },
+                    "violations": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "`validation_failed` on account routes: every rule the input broke, by field."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable` (signing keys not loaded yet).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The RFC 9457 `application/problem+json` body every error response carries.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -13922,6 +15203,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14031,6 +15323,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14120,6 +15423,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14209,6 +15523,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14347,6 +15672,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14466,6 +15802,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14555,6 +15902,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14644,6 +16002,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14792,6 +16161,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -14888,7 +16268,7 @@
             }
           },
           "409": {
-            "description": "`not_retryable` or `job_active`",
+            "description": "`not_retryable`, `job_active`, or `agreement_required`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14911,6 +16291,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -15000,6 +16391,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -15089,6 +16491,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -17509,6 +18922,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -17598,6 +19022,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -17687,6 +19122,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -17776,6 +19222,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18051,6 +19508,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18150,6 +19618,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18239,6 +19718,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18328,6 +19818,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18576,6 +20077,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18675,6 +20187,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18764,6 +20287,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18853,6 +20387,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -18985,6 +20530,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19104,6 +20660,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19193,6 +20760,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19282,6 +20860,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19408,6 +20997,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19527,6 +21127,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19616,6 +21227,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19705,6 +21327,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19844,6 +21477,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -19953,6 +21597,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20042,6 +21697,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20131,6 +21797,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20250,6 +21927,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20389,6 +22077,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20478,6 +22177,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20567,6 +22277,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20711,6 +22432,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20860,6 +22592,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -20949,6 +22692,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21038,6 +22792,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21194,6 +22959,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21333,6 +23109,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21422,6 +23209,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21511,6 +23309,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21655,6 +23464,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21794,6 +23614,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21883,6 +23714,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -21972,6 +23814,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22134,6 +23987,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22230,7 +24094,7 @@
             }
           },
           "409": {
-            "description": "`post_locked`, `job_active`, or `platform_disabled`",
+            "description": "`post_locked`, `job_active`, `platform_disabled`, or `smaller_copies_not_confirmed` (see `check`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22283,6 +24147,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22372,6 +24247,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22461,6 +24347,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22599,6 +24496,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22708,6 +24616,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22797,6 +24716,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -22886,6 +24816,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23093,6 +25034,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23192,6 +25144,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23281,6 +25244,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23370,6 +25344,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23509,6 +25494,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23618,6 +25614,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23707,6 +25714,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23796,6 +25814,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -23932,6 +25961,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -24081,6 +26121,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -24170,6 +26221,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -24259,6 +26321,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -24387,6 +26460,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -24496,6 +26580,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -24585,6 +26680,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -24674,6 +26780,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25104,6 +27221,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25203,6 +27331,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25292,6 +27431,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25381,6 +27531,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25505,6 +27666,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25614,6 +27786,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25703,6 +27886,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25792,6 +27986,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -25930,6 +28135,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -26039,6 +28255,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -26128,6 +28355,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -26217,6 +28455,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -26336,6 +28585,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -26445,6 +28705,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -26534,6 +28805,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -26623,6 +28905,17 @@
                     "code"
                   ],
                   "properties": {
+                    "check": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ValidationDto",
+                          "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "code": {
                       "$ref": "#/components/schemas/ErrorCode",
                       "description": "Machine-readable code."
@@ -27925,6 +30218,25 @@
           "broadcast",
           "direct"
         ]
+      },
+      "AgreeSmallerCopiesRequest": {
+        "type": "object",
+        "description": "Agreeing to send photos as a smaller copy on a delivery.",
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "description": "The caller's confirmation of the agreement."
+          },
+          "media_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The photos that were shown to the caller."
+          }
+        },
+        "additionalProperties": false
       },
       "AiDelegateProviderDto": {
         "type": "object",
@@ -30045,7 +32357,8 @@
           "operation",
           "state",
           "attempt_count",
-          "tries"
+          "tries",
+          "smaller_copies"
         ],
         "properties": {
           "account_id": {
@@ -30155,6 +32468,13 @@
               "null"
             ],
             "description": "The post's public URL."
+          },
+          "smaller_copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostNotice"
+            },
+            "description": "Notices for photos that would be sent as a smaller copy without the owner's agreement,\nfor a pending or parked delivery."
           },
           "state": {
             "$ref": "#/components/schemas/DeliveryStateDto",
@@ -30738,6 +33058,8 @@
           "ai_provider_required",
           "not_reschedulable",
           "not_retryable",
+          "agreement_required",
+          "smaller_copies_not_confirmed",
           "not_resolvable",
           "post_locked",
           "rotation_in_progress",
@@ -32768,6 +35090,7 @@
           "platform_disabled",
           "live_publish_disabled",
           "quota_exceeded",
+          "smaller_copy_not_agreed",
           "outcome_unresolvable"
         ]
       },
@@ -33426,6 +35749,17 @@
           "code"
         ],
         "properties": {
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ValidationDto",
+                "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "code": {
             "$ref": "#/components/schemas/ErrorCode",
             "description": "Machine-readable code."
@@ -33653,6 +35987,13 @@
           "native_schedule": {
             "type": "boolean",
             "description": "Whether platforms that can hold the post until `at` do so."
+          },
+          "smaller_copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SmallerCopyDto"
+            },
+            "description": "Photos whose smaller-copy notice was on screen when the caller confirmed, per account."
           },
           "targets": {
             "type": "array",
@@ -34330,6 +36671,27 @@
           "rewrite_invalid",
           "job_active"
         ]
+      },
+      "SmallerCopyDto": {
+        "type": "object",
+        "description": "One photo the caller agrees to send as a smaller copy on one account.",
+        "required": [
+          "account_id",
+          "media_id"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account whose limit the photo is over."
+          },
+          "media_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The photo."
+          }
+        },
+        "additionalProperties": false
       },
       "StartOAuthRequest": {
         "type": "object",

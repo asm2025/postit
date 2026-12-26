@@ -15,6 +15,9 @@ GetPlatformIconResponse500 _$GetPlatformIconResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetPlatformIconResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetPlatformIconResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ GetPlatformIconResponse500 _$GetPlatformIconResponse500FromJson(
 Map<String, dynamic> _$GetPlatformIconResponse500ToJson(
   GetPlatformIconResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?GetPlatformIconResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

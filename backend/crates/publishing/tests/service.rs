@@ -101,6 +101,7 @@ fn live(targets: &[AccountId], if_match: PostVersion) -> PublishInput {
         dry_run: false,
         confirm: true,
         if_match,
+        smaller_copies: Vec::new(),
     }
 }
 

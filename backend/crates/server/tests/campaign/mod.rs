@@ -370,6 +370,7 @@ impl Fx {
                     dry_run: false,
                     confirm: true,
                     if_match: PostVersion(2),
+                    smaller_copies: Vec::new(),
                 },
                 AuditContext::default(),
             )

@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'admin_set_platform_enabled_response401_violations_item.dart';
 
 part 'admin_set_platform_enabled_response401.g.dart';
@@ -16,6 +17,8 @@ part 'admin_set_platform_enabled_response401.g.dart';
 )
 class AdminSetPlatformEnabledResponse401 {
   const AdminSetPlatformEnabledResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -50,6 +53,9 @@ class AdminSetPlatformEnabledResponse401 {
   factory AdminSetPlatformEnabledResponse401.fromJson(
     Map<String, Object?> json,
   ) => _$AdminSetPlatformEnabledResponse401FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -102,6 +108,7 @@ class AdminSetPlatformEnabledResponse401 {
   final List<AdminSetPlatformEnabledResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

@@ -15,6 +15,9 @@ AdminSetPlatformEnabledResponse401 _$AdminSetPlatformEnabledResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminSetPlatformEnabledResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminSetPlatformEnabledResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -54,6 +57,7 @@ AdminSetPlatformEnabledResponse401 _$AdminSetPlatformEnabledResponse401FromJson(
 Map<String, dynamic> _$AdminSetPlatformEnabledResponse401ToJson(
   AdminSetPlatformEnabledResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminSetPlatformEnabledResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

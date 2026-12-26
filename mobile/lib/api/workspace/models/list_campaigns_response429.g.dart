@@ -15,6 +15,9 @@ ListCampaignsResponse429 _$ListCampaignsResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ListCampaignsResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ListCampaignsResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ ListCampaignsResponse429 _$ListCampaignsResponse429FromJson(
 Map<String, dynamic> _$ListCampaignsResponse429ToJson(
   ListCampaignsResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ListCampaignsResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

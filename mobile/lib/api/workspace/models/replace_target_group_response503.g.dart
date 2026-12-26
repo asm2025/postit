@@ -15,6 +15,9 @@ ReplaceTargetGroupResponse503 _$ReplaceTargetGroupResponse503FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ReplaceTargetGroupResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ReplaceTargetGroupResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ ReplaceTargetGroupResponse503 _$ReplaceTargetGroupResponse503FromJson(
 Map<String, dynamic> _$ReplaceTargetGroupResponse503ToJson(
   ReplaceTargetGroupResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ReplaceTargetGroupResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

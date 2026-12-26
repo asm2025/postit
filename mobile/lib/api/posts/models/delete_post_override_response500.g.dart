@@ -15,6 +15,9 @@ DeletePostOverrideResponse500 _$DeletePostOverrideResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return DeletePostOverrideResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: DeletePostOverrideResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ DeletePostOverrideResponse500 _$DeletePostOverrideResponse500FromJson(
 Map<String, dynamic> _$DeletePostOverrideResponse500ToJson(
   DeletePostOverrideResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?DeletePostOverrideResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

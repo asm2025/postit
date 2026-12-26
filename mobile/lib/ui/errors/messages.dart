@@ -25,6 +25,8 @@ String messageFor(BuildContext context, Object error) {
           'acknowledgment_required': l.error_acknowledgment_required,
           'not_reschedulable': l.error_not_reschedulable,
           'not_retryable': l.error_not_retryable,
+          'agreement_required': l.error_agreement_required,
+          'smaller_copies_not_confirmed': l.error_smaller_copies_not_confirmed,
           'not_resolvable': l.error_not_resolvable,
           'post_locked': l.error_post_locked,
           'rotation_in_progress': l.error_rotation_in_progress,

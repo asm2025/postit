@@ -15,6 +15,9 @@ GetBrandProfileResponse429 _$GetBrandProfileResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetBrandProfileResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetBrandProfileResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ GetBrandProfileResponse429 _$GetBrandProfileResponse429FromJson(
 Map<String, dynamic> _$GetBrandProfileResponse429ToJson(
   GetBrandProfileResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?GetBrandProfileResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

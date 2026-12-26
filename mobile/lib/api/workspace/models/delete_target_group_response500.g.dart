@@ -15,6 +15,9 @@ DeleteTargetGroupResponse500 _$DeleteTargetGroupResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return DeleteTargetGroupResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: DeleteTargetGroupResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ DeleteTargetGroupResponse500 _$DeleteTargetGroupResponse500FromJson(
 Map<String, dynamic> _$DeleteTargetGroupResponse500ToJson(
   DeleteTargetGroupResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?DeleteTargetGroupResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

@@ -15,6 +15,9 @@ DeletePostResponse401 _$DeletePostResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return DeletePostResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: DeletePostResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ DeletePostResponse401 _$DeletePostResponse401FromJson(
 Map<String, dynamic> _$DeletePostResponse401ToJson(
   DeletePostResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?DeletePostResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

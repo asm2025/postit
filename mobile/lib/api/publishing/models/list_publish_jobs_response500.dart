@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'list_publish_jobs_response500_violations_item.dart';
 
 part 'list_publish_jobs_response500.g.dart';
@@ -16,6 +17,8 @@ part 'list_publish_jobs_response500.g.dart';
 )
 class ListPublishJobsResponse500 {
   const ListPublishJobsResponse500({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class ListPublishJobsResponse500 {
 
   factory ListPublishJobsResponse500.fromJson(Map<String, Object?> json) =>
       _$ListPublishJobsResponse500FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class ListPublishJobsResponse500 {
   final List<ListPublishJobsResponse500ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

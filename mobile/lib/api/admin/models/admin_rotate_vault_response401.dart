@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'admin_rotate_vault_response401_violations_item.dart';
 
 part 'admin_rotate_vault_response401.g.dart';
@@ -16,6 +17,8 @@ part 'admin_rotate_vault_response401.g.dart';
 )
 class AdminRotateVaultResponse401 {
   const AdminRotateVaultResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class AdminRotateVaultResponse401 {
 
   factory AdminRotateVaultResponse401.fromJson(Map<String, Object?> json) =>
       _$AdminRotateVaultResponse401FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class AdminRotateVaultResponse401 {
   final List<AdminRotateVaultResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

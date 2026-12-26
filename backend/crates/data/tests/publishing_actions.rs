@@ -435,6 +435,7 @@ async fn media_referenced_by_active_snapshot_in_use(pool: PgPool) {
             account: a,
             operation: Operation::Publish,
             due_at: None,
+            smaller_copies_agreed: Vec::new(),
         }],
         scheduled_at: later(),
         native_schedule: false,
@@ -768,4 +769,137 @@ async fn cancel_with_status_reports_the_job_change(pool: PgPool) {
         ); 0]
     );
     assert!(!change.became_partial());
+}
+
+async fn agreed_ids(pool: &PgPool, id: DeliveryId) -> Vec<Uuid> {
+    sqlx::query_scalar("SELECT smaller_copies_agreed FROM deliveries WHERE id = $1")
+        .bind(id.as_uuid())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test]
+async fn agree_smaller_copies_keeps_a_pending_due_time(pool: PgPool) {
+    let f = fixture(&pool, 1, 1).await;
+    let id = f.deliveries[0].delivery;
+    let due = later();
+    sqlx::query("UPDATE deliveries SET next_attempt_at = $2 WHERE id = $1")
+        .bind(id.as_uuid())
+        .bind(due)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let first = MediaAssetId::from_uuid(Uuid::now_v7());
+    let second = MediaAssetId::from_uuid(Uuid::now_v7());
+    let now = Utc::now();
+    let mut conn = pool.acquire().await.unwrap();
+
+    let (delivery, dispatch) =
+        DeliveryRepo::agree_smaller_copies(&mut conn, &f.who.owner, id, &[first], now)
+            .await
+            .unwrap();
+    assert_eq!(delivery.state, DeliveryState::Pending);
+    assert!(dispatch.is_none());
+    assert_eq!(delivery.next_attempt_at, Some(due));
+    assert_eq!(agreed_ids(&pool, id).await, vec![first.as_uuid()]);
+
+    // A second agreement adds to the list, without duplicates.
+    let (_, dispatch) = DeliveryRepo::agree_smaller_copies(
+        &mut conn,
+        &f.who.owner,
+        id,
+        &[first, second, second],
+        now,
+    )
+    .await
+    .unwrap();
+    assert!(dispatch.is_none());
+    assert_eq!(
+        agreed_ids(&pool, id).await,
+        vec![first.as_uuid(), second.as_uuid()]
+    );
+    assert_eq!(state_of(&pool, id).await, "pending");
+}
+
+#[sqlx::test]
+async fn agree_smaller_copies_resumes_a_parked_delivery_at_once(pool: PgPool) {
+    let f = fixture(&pool, 1, 1).await;
+    let id = f.deliveries[0].delivery;
+    let old = at(Utc::now() - Duration::days(3));
+    sqlx::query(
+        "UPDATE deliveries SET state = 'parked', parked_reason = 'smaller_copy_not_agreed', \
+         next_attempt_at = $2 WHERE id = $1",
+    )
+    .bind(id.as_uuid())
+    .bind(old)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let photo = MediaAssetId::from_uuid(Uuid::now_v7());
+    let now = at(Utc::now());
+    let mut conn = pool.acquire().await.unwrap();
+
+    let (delivery, dispatch) =
+        DeliveryRepo::agree_smaller_copies(&mut conn, &f.who.owner, id, &[photo], now)
+            .await
+            .unwrap();
+
+    assert_eq!(delivery.state, DeliveryState::Pending);
+    assert_eq!(delivery.next_attempt_at, Some(now));
+    let dispatch = dispatch.unwrap();
+    assert_eq!(dispatch.delivery, id);
+    assert_eq!(dispatch.run_at, now);
+    assert_eq!(dispatch.dispatch_gen, delivery.dispatch_gen);
+    assert_eq!(agreed_ids(&pool, id).await, vec![photo.as_uuid()]);
+}
+
+#[sqlx::test]
+async fn agree_smaller_copies_refuses_other_states_and_other_scopes(pool: PgPool) {
+    let f = fixture(&pool, 1, 1).await;
+    let id = f.deliveries[0].delivery;
+    set_state(&pool, id, "parked", Some("quota_exceeded")).await;
+    let photo = MediaAssetId::from_uuid(Uuid::now_v7());
+    let now = Utc::now();
+    let mut conn = pool.acquire().await.unwrap();
+
+    let err = DeliveryRepo::agree_smaller_copies(&mut conn, &f.who.owner, id, &[photo], now)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, DataError::Conflict(code) if code == "transition_not_allowed"));
+
+    // Someone who does not own the delivery cannot see it.
+    let stranger = OwnerScope::own(seed_user(&pool, "active").await);
+    let err = DeliveryRepo::agree_smaller_copies(&mut conn, &stranger, id, &[photo], now)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, DataError::NotFound));
+}
+
+#[sqlx::test]
+async fn retry_and_unpark_are_refused_for_a_smaller_copy_park(pool: PgPool) {
+    let f = fixture(&pool, 1, 1).await;
+    let id = f.deliveries[0].delivery;
+    set_state(&pool, id, "parked", Some("smaller_copy_not_agreed")).await;
+    let mut conn = pool.acquire().await.unwrap();
+
+    let err = DeliveryRepo::retry(&mut conn, &f.who.owner, id, false, Utc::now())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, DataError::Conflict(code) if code == "transition_not_allowed"));
+
+    let err = DeliveryRepo::apply(
+        &mut conn,
+        postit_data::publishing::Fence {
+            id,
+            dispatch_gen: f.deliveries[0].dispatch_gen,
+            expected: DeliveryState::Parked(postit_core::ParkReason::SmallerCopyNotAgreed),
+        },
+        postit_core::DeliveryEvent::Unpark,
+        postit_data::publishing::TransitionData::default(),
+        Utc::now(),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, DataError::Conflict(code) if code == "transition_not_allowed"));
 }

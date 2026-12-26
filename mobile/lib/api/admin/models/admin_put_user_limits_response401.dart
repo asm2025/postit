@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'admin_put_user_limits_response401_violations_item.dart';
 
 part 'admin_put_user_limits_response401.g.dart';
@@ -16,6 +17,8 @@ part 'admin_put_user_limits_response401.g.dart';
 )
 class AdminPutUserLimitsResponse401 {
   const AdminPutUserLimitsResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class AdminPutUserLimitsResponse401 {
 
   factory AdminPutUserLimitsResponse401.fromJson(Map<String, Object?> json) =>
       _$AdminPutUserLimitsResponse401FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class AdminPutUserLimitsResponse401 {
   final List<AdminPutUserLimitsResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

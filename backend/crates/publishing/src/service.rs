@@ -12,9 +12,9 @@ use std::sync::Arc;
 use chrono::{DateTime, TimeDelta, Utc};
 use postit_core::{
     AccountId, AgentKind, AuditEventId, DeliveryEvent, DeliveryId, DeliveryState, FormatId,
-    MediaAsset, MediaAssetId, MediaItem, PostId, PostKind, PostOverride, PostVersion, PublishJobId,
-    PublishReceipt, PublishSnapshot, ReplyTo, ResolvedOutcome, RetryClass, Schedule, UserId,
-    ValidationInput, Variant, Violation, ViolationCode, notices_for_target, pick_format,
+    MediaAsset, MediaAssetId, MediaItem, ParkReason, PostId, PostKind, PostOverride, PostVersion,
+    PublishJobId, PublishReceipt, PublishSnapshot, ReplyTo, ResolvedOutcome, RetryClass, Schedule,
+    UserId, ValidationInput, Variant, Violation, ViolationCode, notices_for_target, pick_format,
     resolve_variant, validate_target,
 };
 use postit_data::audit::{AuditContext, AuditEvent, AuditEventKind, AuditLog};
@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 
 use crate::error::{PublishingError, reschedule_error, resolve_error, retry_error};
+use crate::smaller_copies;
 use crate::{
     AssembleError, PollDeliveryStatus, PublishDelivery, PublishingDeps, assemble, direct, notices,
 };
@@ -59,6 +60,8 @@ pub struct PublishInput {
     pub confirm: bool,
     /// The post version the caller reviewed (`If-Match`).
     pub if_match: PostVersion,
+    /// Photos whose smaller-copy notice was on screen when the caller confirmed, per account.
+    pub smaller_copies: Vec<(AccountId, MediaAssetId)>,
 }
 
 /// What a reschedule moved.
@@ -207,9 +210,16 @@ impl PublishingService {
             Err(other) => return Err(other),
         };
         let (row, base, overrides) = self.read_post(scope, post, input.if_match).await?;
-        let targets = self
+        let checks = self
             .check_targets(scope, &base, &overrides, &input, at, now, violations)
             .await?;
+        let agreements =
+            smaller_copies::agreements_for_checks(&checks, &input.smaller_copies, input.dry_run)
+                .map_err(PublishingError::SmallerCopiesNotConfirmed)?;
+        let targets: Vec<Target> = checks
+            .into_iter()
+            .filter_map(|check| check.target)
+            .collect();
 
         let scheduled_at = at.unwrap_or(now);
         let snapshot = PublishSnapshot {
@@ -227,6 +237,7 @@ impl PublishingService {
                     account: t.account,
                     operation: t.operation,
                     due_at: t.native.then_some(now),
+                    smaller_copies_agreed: agreements.get(&t.account).cloned().unwrap_or_default(),
                 })
                 .collect(),
             scheduled_at,
@@ -553,6 +564,11 @@ impl PublishingService {
             let snapshot = JobRepo::snapshot(&mut conn, found.job_id).await?;
             (found, snapshot)
         };
+        // A delivery held for an unagreed smaller copy is refused as needing the agreement, not
+        // retried: only the agree route clears that reason.
+        if found.state == DeliveryState::Parked(ParkReason::SmallerCopyNotAgreed) {
+            return Err(PublishingError::AgreementRequired);
+        }
         // A delivery that cannot be retried in its state is refused before its post is
         // validated again: a published delivery with deleted media is not retryable, not
         // invalid. The repository checks the state again under its lock.
@@ -700,7 +716,7 @@ impl PublishingService {
         at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
         mut found: Vec<Violation>,
-    ) -> Result<Vec<Target>, PublishingError> {
+    ) -> Result<Vec<TargetCheck>, PublishingError> {
         let checks = self
             .check_targets_for(
                 scope,
@@ -714,10 +730,7 @@ impl PublishingService {
             .await?;
         found.extend(TargetCheck::flatten(&checks));
         if found.is_empty() {
-            Ok(checks
-                .into_iter()
-                .filter_map(|check| check.target)
-                .collect())
+            Ok(checks)
         } else {
             Err(PublishingError::ValidationFailed(found))
         }
@@ -1142,7 +1155,7 @@ impl PublishingService {
     }
 
     /// A client bound to `account` of `owner`, its errors mapped.
-    async fn bind(
+    pub(crate) async fn bind(
         &self,
         owner: postit_core::UserId,
         account: AccountId,
@@ -1192,7 +1205,7 @@ impl PublishingService {
     }
 
     /// Records an audit event by the caller, carrying IDs and counts only.
-    async fn audit(
+    pub(crate) async fn audit(
         &self,
         tx: &mut PgConnection,
         kind: AuditEventKind,

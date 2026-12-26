@@ -186,6 +186,7 @@ fn new_job(post: PostId, version: i64, accounts: &[AccountId], at: DateTime<Utc>
                 account: *account,
                 operation: Operation::Publish,
                 due_at: None,
+                smaller_copies_agreed: Vec::new(),
             })
             .collect(),
         scheduled_at: at,

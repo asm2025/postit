@@ -361,6 +361,7 @@ pub async fn create_job(
                         Operation::Publish
                     },
                     due_at: None,
+                    smaller_copies_agreed: Vec::new(),
                 })
                 .collect(),
             scheduled_at: spec.scheduled_at,
@@ -680,6 +681,7 @@ pub async fn native_job(
                 dry_run: false,
                 confirm: true,
                 if_match: PostVersion(1),
+                smaller_copies: Vec::new(),
             },
             AuditContext::default(),
         )

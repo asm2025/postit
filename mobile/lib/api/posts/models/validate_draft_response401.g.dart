@@ -15,6 +15,9 @@ ValidateDraftResponse401 _$ValidateDraftResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ValidateDraftResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ValidateDraftResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ ValidateDraftResponse401 _$ValidateDraftResponse401FromJson(
 Map<String, dynamic> _$ValidateDraftResponse401ToJson(
   ValidateDraftResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ValidateDraftResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

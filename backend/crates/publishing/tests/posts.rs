@@ -56,6 +56,7 @@ fn publish_now(targets: &[postit_core::AccountId], version: i64, dry_run: bool) 
         dry_run,
         confirm: !dry_run,
         if_match: PostVersion(version),
+        smaller_copies: Vec::new(),
     }
 }
 

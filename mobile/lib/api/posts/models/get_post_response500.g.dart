@@ -13,6 +13,9 @@ GetPostResponse500 _$GetPostResponse500FromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetPostResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetPostResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -44,6 +47,7 @@ GetPostResponse500 _$GetPostResponse500FromJson(Map<String, dynamic> json) {
 
 Map<String, dynamic> _$GetPostResponse500ToJson(GetPostResponse500 instance) =>
     <String, dynamic>{
+      'check': ?instance.check?.toJson(),
       'code': ?GetPostResponse500._write_code(instance.code),
       'detail': ?instance.detail,
       'field': ?instance.field,

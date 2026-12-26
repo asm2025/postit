@@ -186,6 +186,7 @@ async fn patch_scheduled_post_is_409_post_locked(pool: PgPool) {
                 dry_run: false,
                 confirm: true,
                 if_match: PostVersion(version),
+                smaller_copies: Vec::new(),
             },
             AuditContext::default(),
         )
@@ -393,6 +394,7 @@ async fn post_access(pool: PgPool) {
                 dry_run: false,
                 confirm: true,
                 if_match: PostVersion(version),
+                smaller_copies: Vec::new(),
             },
             AuditContext::default(),
         )
@@ -557,6 +559,7 @@ async fn validate_matches_publish_verdict(pool: PgPool) {
                     dry_run: true,
                     confirm: false,
                     if_match: PostVersion(version),
+                    smaller_copies: Vec::new(),
                 },
                 AuditContext::default(),
             )

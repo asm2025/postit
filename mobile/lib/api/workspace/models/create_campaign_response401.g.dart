@@ -15,6 +15,9 @@ CreateCampaignResponse401 _$CreateCampaignResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return CreateCampaignResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: CreateCampaignResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ CreateCampaignResponse401 _$CreateCampaignResponse401FromJson(
 Map<String, dynamic> _$CreateCampaignResponse401ToJson(
   CreateCampaignResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?CreateCampaignResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

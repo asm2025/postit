@@ -19,6 +19,7 @@ import 'package:retrofit/retrofit.dart'
         Headers,
         Path;
 
+import '../accounts/models/validation_dto.dart' show ValidationDto;
 import '../ai/models/post_kind.dart' as models show PostKind;
 import 'models/create_post_request.dart' show CreatePostRequest;
 import 'models/page_post_summary_dto.dart' as models show PagePostSummaryDto;
@@ -28,7 +29,6 @@ import 'models/post_status_dto.dart' as models show PostStatusDto;
 import 'models/put_override_request.dart' show PutOverrideRequest;
 import 'models/validate_draft_request.dart' show ValidateDraftRequest;
 import 'models/validate_post_request.dart' show ValidatePostRequest;
-import 'models/validation_dto.dart' show ValidationDto;
 
 part 'posts_client.g.dart';
 

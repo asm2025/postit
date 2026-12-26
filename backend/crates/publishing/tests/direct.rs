@@ -298,6 +298,7 @@ async fn direct_job_with(
                     account: *account,
                     operation: Operation::Direct,
                     due_at: None,
+                    smaller_copies_agreed: Vec::new(),
                 })
                 .collect(),
             scheduled_at: Utc::now() - chrono::Duration::seconds(1),
@@ -659,6 +660,7 @@ async fn refused_campaign(fx: &Fx, options: Value) -> Vec<postit_core::Violation
         dry_run: false,
         confirm: true,
         if_match: PostVersion(2),
+        smaller_copies: Vec::new(),
     };
     match fx
         .service

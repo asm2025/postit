@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE deliveries d\n               SET state = 'claimed', lease_expires_at = $4, state_changed_at = $3,\n                   updated_at = $3\n               FROM publish_jobs j\n               WHERE d.id = $1 AND d.dispatch_gen = $2 AND d.state = 'pending'\n                 AND d.next_attempt_at <= $3\n                 AND j.id = d.job_id AND j.canceled_at IS NULL\n               RETURNING d.id, d.job_id, d.post_id, d.owner_id, d.account_id, j.dry_run,\n                         j.native_schedule, d.operation, d.dispatch_gen, d.attempt_count,\n                         d.container_ref, (d.cancel_requested_at IS NOT NULL) AS \"cancel_requested!\"",
+  "query": "UPDATE deliveries d\n               SET state = 'claimed', lease_expires_at = $4, state_changed_at = $3,\n                   updated_at = $3\n               FROM publish_jobs j\n               WHERE d.id = $1 AND d.dispatch_gen = $2 AND d.state = 'pending'\n                 AND d.next_attempt_at <= $3\n                 AND j.id = d.job_id AND j.canceled_at IS NULL\n               RETURNING d.id, d.job_id, d.post_id, d.owner_id, d.account_id, j.dry_run,\n                         j.native_schedule, d.operation, d.dispatch_gen, d.attempt_count,\n                         d.container_ref, (d.cancel_requested_at IS NOT NULL) AS \"cancel_requested!\",\n                         d.smaller_copies_agreed",
   "describe": {
     "columns": [
       {
@@ -129,6 +129,17 @@
         "name": "cancel_requested!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "smaller_copies_agreed",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "smaller_copies_agreed"
+          }
+        }
       }
     ],
     "parameters": {
@@ -151,8 +162,9 @@
       false,
       false,
       true,
-      null
+      null,
+      false
     ]
   },
-  "hash": "d36b0db6037e5ca6fd58ee2b1c6de9df06b1493e1247ff1f82dc4dd4dccb8992"
+  "hash": "666e9f6647b808718b04429e989e5d1677eacf2373f750389e1d47db86925382"
 }

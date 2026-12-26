@@ -15,6 +15,9 @@ CreatePostResponse503 _$CreatePostResponse503FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return CreatePostResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: CreatePostResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ CreatePostResponse503 _$CreatePostResponse503FromJson(
 Map<String, dynamic> _$CreatePostResponse503ToJson(
   CreatePostResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?CreatePostResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

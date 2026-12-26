@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'delete_post_response503_violations_item.dart';
 
 part 'delete_post_response503.g.dart';
@@ -16,6 +17,8 @@ part 'delete_post_response503.g.dart';
 )
 class DeletePostResponse503 {
   const DeletePostResponse503({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class DeletePostResponse503 {
 
   factory DeletePostResponse503.fromJson(Map<String, Object?> json) =>
       _$DeletePostResponse503FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class DeletePostResponse503 {
   final List<DeletePostResponse503ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

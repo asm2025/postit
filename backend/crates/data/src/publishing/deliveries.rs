@@ -10,8 +10,8 @@
 use chrono::{DateTime, Duration, Utc};
 use postit_core::{
     AccountId, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, DeliveryView,
-    JobStatus, PostId, PublishJobId, ResolvedOutcome, TransitionError, UserId, derive_job_status,
-    transition,
+    JobStatus, MediaAssetId, ParkReason, PostId, PublishJobId, ResolvedOutcome, TransitionError,
+    UserId, derive_job_status, transition,
 };
 use serde_json::Value;
 use sqlx::{Connection, PgConnection};
@@ -52,6 +52,8 @@ pub struct ClaimedDelivery {
     pub container_ref: Option<String>,
     /// Whether the owner asked to stop while it ran.
     pub cancel_requested: bool,
+    /// Photos the owner agreed to send as a smaller copy on this delivery.
+    pub smaller_copies_agreed: Vec<MediaAssetId>,
 }
 
 /// A delivery as a poll or reconcile job sees it.
@@ -114,6 +116,8 @@ pub struct TransitionData {
     /// When the next poll or reconcile job is due, written on a move into `processing` or
     /// `outcome_unknown` (now when absent). Every other state change clears it.
     pub check_due_at: Option<DateTime<Utc>>,
+    /// Replaces the photos the owner agreed to send as a smaller copy, when given.
+    pub smaller_copies_agreed: Option<Vec<MediaAssetId>>,
 }
 
 /// The job's status just before and just after a write to one of its deliveries.
@@ -203,6 +207,8 @@ pub struct Delivery {
     pub cancel_requested_at: Option<DateTime<Utc>>,
     /// Progress of a direct send.
     pub direct_counts: Option<Value>,
+    /// Photos the owner agreed to send as a smaller copy on this delivery.
+    pub smaller_copies_agreed: Vec<MediaAssetId>,
     /// When it was created.
     pub created_at: DateTime<Utc>,
     /// When it last changed.
@@ -232,6 +238,7 @@ struct DeliveryRow {
     last_error: Option<Value>,
     cancel_requested_at: Option<DateTime<Utc>>,
     direct_counts: Option<Value>,
+    smaller_copies_agreed: Vec<Uuid>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     created_by: Option<Uuid>,
@@ -260,6 +267,11 @@ impl TryFrom<DeliveryRow> for Delivery {
             last_error: row.last_error,
             cancel_requested_at: row.cancel_requested_at,
             direct_counts: row.direct_counts,
+            smaller_copies_agreed: row
+                .smaller_copies_agreed
+                .into_iter()
+                .map(MediaAssetId::from_uuid)
+                .collect(),
             created_at: row.created_at,
             updated_at: row.updated_at,
             created_by: row.created_by.map(UserId::from_uuid),
@@ -331,7 +343,8 @@ impl DeliveryRepo {
                  AND j.id = d.job_id AND j.canceled_at IS NULL
                RETURNING d.id, d.job_id, d.post_id, d.owner_id, d.account_id, j.dry_run,
                          j.native_schedule, d.operation, d.dispatch_gen, d.attempt_count,
-                         d.container_ref, (d.cancel_requested_at IS NOT NULL) AS "cancel_requested!""#,
+                         d.container_ref, (d.cancel_requested_at IS NOT NULL) AS "cancel_requested!",
+                         d.smaller_copies_agreed"#,
             id.as_uuid(),
             dispatch_gen,
             now,
@@ -358,6 +371,11 @@ impl DeliveryRepo {
             attempt_count: row.attempt_count,
             container_ref: row.container_ref,
             cancel_requested: row.cancel_requested,
+            smaller_copies_agreed: row
+                .smaller_copies_agreed
+                .into_iter()
+                .map(MediaAssetId::from_uuid)
+                .collect(),
         }))
     }
 
@@ -421,6 +439,9 @@ impl DeliveryRepo {
             }
         })?;
         let mut tx = conn.begin().await?;
+        let agreed_uuids: Option<Vec<Uuid>> = data
+            .smaller_copies_agreed
+            .map(|ids| ids.into_iter().map(|id| id.as_uuid()).collect());
         // A job canceled while this delivery was in flight cannot be retried: sending the
         // delivery back to `pending` would strand it, because nothing claims a canceled job's
         // deliveries, and the job would never finish. It ends canceled instead, which is what
@@ -450,6 +471,7 @@ impl DeliveryRepo {
                                         ELSE attempt_count END,
                    parked_notified_at = CASE WHEN $4 = 'parked' THEN parked_notified_at END,
                    parked_until = CASE WHEN $4 = 'parked' THEN $17::timestamptz END,
+                   smaller_copies_agreed = COALESCE($19::uuid[], smaller_copies_agreed),
                    check_seq = 0,
                    state_changed_at = $14::timestamptz,
                    check_due_at = CASE WHEN $4 IN ('processing', 'outcome_unknown')
@@ -477,6 +499,7 @@ impl DeliveryRepo {
             parked_reason(fence.expected),
             data.parked_until,
             data.check_due_at,
+            agreed_uuids.as_deref(),
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -615,6 +638,7 @@ impl DeliveryRepo {
                       j.native_schedule, d.operation, d.state, d.parked_reason, d.dispatch_gen,
                       d.attempt_count, d.container_ref,
                       (d.cancel_requested_at IS NOT NULL) AS "cancel_requested!",
+                      d.smaller_copies_agreed,
                       d.check_seq, d.state_changed_at, d.remote_id, d.remote_url,
                       d.remote_publish_at,
                       (SELECT max(a.started_at) FROM delivery_attempts a
@@ -643,6 +667,11 @@ impl DeliveryRepo {
                 attempt_count: row.attempt_count,
                 container_ref: row.container_ref,
                 cancel_requested: row.cancel_requested,
+                smaller_copies_agreed: row
+                    .smaller_copies_agreed
+                    .into_iter()
+                    .map(MediaAssetId::from_uuid)
+                    .collect(),
             },
             state: DeliveryState::from_parts(&row.state, row.parked_reason.as_deref())
                 .map_err(corrupt)?,
@@ -731,7 +760,7 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by,
+                    smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
              JOIN LATERAL (
@@ -767,7 +796,7 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by,
+                    smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
              JOIN LATERAL (
@@ -901,7 +930,7 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by,
+                    smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
              JOIN LATERAL (
@@ -939,7 +968,7 @@ impl DeliveryRepo {
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                     dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    created_at, updated_at, created_by,
+                    smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
              JOIN LATERAL (
@@ -976,7 +1005,8 @@ impl DeliveryRepo {
             "SELECT d.id, d.job_id, d.post_id, d.account_id, d.operation, d.state,
                     d.parked_reason, d.dispatch_gen, d.attempt_count, d.next_attempt_at,
                     d.remote_id, d.remote_url, d.remote_publish_at, d.last_error,
-                    d.cancel_requested_at, d.direct_counts, d.created_at, d.updated_at, d.created_by,
+                    d.cancel_requested_at, d.direct_counts, d.smaller_copies_agreed,
+                    d.created_at, d.updated_at, d.created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries d
              JOIN LATERAL (
@@ -997,6 +1027,89 @@ impl DeliveryRepo {
         .into_iter()
         .map(Delivery::try_from)
         .collect()
+    }
+
+    /// Records that the caller agreed to send `photos` as smaller copies on `id`. A `pending`
+    /// delivery keeps its due time; a delivery parked as `smaller_copy_not_agreed` goes back to
+    /// `pending` due now, and its dispatch is returned to enqueue. Photos already agreed are not
+    /// duplicated. Any other state is refused (`transition_not_allowed`).
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::NotFound`] when the delivery is missing or outside the account limit, and
+    /// [`DataError::Conflict`] (`transition_not_allowed`, or `delivery_changed` when the delivery
+    /// moved meanwhile) in a state other than `pending` or `parked` for this reason.
+    pub async fn agree_smaller_copies(
+        conn: &mut PgConnection,
+        scope: &OwnerScope,
+        id: DeliveryId,
+        photos: &[MediaAssetId],
+        now: DateTime<Utc>,
+    ) -> Result<(Delivery, Option<Dispatch>), DataError> {
+        scope.require(Capability::Publish)?;
+        let delivery = lock_one(conn, scope, id).await?;
+        let mut agreed = delivery.smaller_copies_agreed.clone();
+        for photo in photos {
+            if !agreed.contains(photo) {
+                agreed.push(*photo);
+            }
+        }
+        match delivery.state {
+            DeliveryState::Pending => {
+                let ids: Vec<Uuid> = agreed.iter().map(MediaAssetId::as_uuid).collect();
+                let mut tx = conn.begin().await?;
+                let Some(job) = sqlx::query_scalar!(
+                    "UPDATE deliveries
+                     SET smaller_copies_agreed = $4, updated_by = $3::uuid, updated_at = $5
+                     WHERE id = $1 AND owner_id = $2 AND state = 'pending'
+                       AND dispatch_gen = $6
+                     RETURNING job_id",
+                    id.as_uuid(),
+                    scope.owner.as_uuid(),
+                    scope.actor.as_uuid(),
+                    &ids,
+                    now,
+                    delivery.dispatch_gen,
+                )
+                .fetch_optional(&mut *tx)
+                .await?
+                else {
+                    return Err(DataError::Conflict("delivery_changed".to_owned()));
+                };
+                touch_job(&mut tx, PublishJobId::from_uuid(job), now).await?;
+                let updated = Self::get(&mut tx, scope, id).await?;
+                tx.commit().await?;
+                Ok((updated, None))
+            }
+            DeliveryState::Parked(ParkReason::SmallerCopyNotAgreed) => {
+                let applied = Self::apply(
+                    conn,
+                    Fence {
+                        id,
+                        dispatch_gen: delivery.dispatch_gen,
+                        expected: delivery.state,
+                    },
+                    DeliveryEvent::SmallerCopiesAgreed,
+                    TransitionData {
+                        next_attempt_at: Some(now),
+                        smaller_copies_agreed: Some(agreed),
+                        actor: Some(scope.actor),
+                        ..TransitionData::default()
+                    },
+                    now,
+                )
+                .await?;
+                let dispatch = match applied {
+                    Applied::Done { redispatch, .. } => redispatch,
+                    Applied::Stale => {
+                        return Err(DataError::Conflict("delivery_changed".to_owned()));
+                    }
+                };
+                let updated = Self::get(conn, scope, id).await?;
+                Ok((updated, dispatch))
+            }
+            _ => Err(DataError::Conflict("transition_not_allowed".to_owned())),
+        }
     }
 
     /// Sends a failed, dead-lettered, parked, or outcome-unknown delivery through again with
@@ -1353,7 +1466,7 @@ async fn lock_one(
         "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                 dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                created_at, updated_at, created_by,
+                smaller_copies_agreed, created_at, updated_at, created_by,
                 attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
              JOIN LATERAL (
@@ -1383,7 +1496,7 @@ pub(crate) async fn lock_job_deliveries(
         "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
                 dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                created_at, updated_at, created_by,
+                smaller_copies_agreed, created_at, updated_at, created_by,
                 attempts.tries AS \"tries!\", attempts.last_tried_at
              FROM deliveries
              JOIN LATERAL (

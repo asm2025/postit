@@ -15,6 +15,9 @@ PutBrandProfileResponse500 _$PutBrandProfileResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return PutBrandProfileResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: PutBrandProfileResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ PutBrandProfileResponse500 _$PutBrandProfileResponse500FromJson(
 Map<String, dynamic> _$PutBrandProfileResponse500ToJson(
   PutBrandProfileResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?PutBrandProfileResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

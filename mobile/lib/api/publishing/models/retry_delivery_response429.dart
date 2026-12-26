@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'retry_delivery_response429_violations_item.dart';
 
 part 'retry_delivery_response429.g.dart';
@@ -16,6 +17,8 @@ part 'retry_delivery_response429.g.dart';
 )
 class RetryDeliveryResponse429 {
   const RetryDeliveryResponse429({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class RetryDeliveryResponse429 {
 
   factory RetryDeliveryResponse429.fromJson(Map<String, Object?> json) =>
       _$RetryDeliveryResponse429FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class RetryDeliveryResponse429 {
   final List<RetryDeliveryResponse429ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

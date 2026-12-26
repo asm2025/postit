@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'get_platform_icon_response503_violations_item.dart';
 
 part 'get_platform_icon_response503.g.dart';
@@ -16,6 +17,8 @@ part 'get_platform_icon_response503.g.dart';
 )
 class GetPlatformIconResponse503 {
   const GetPlatformIconResponse503({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class GetPlatformIconResponse503 {
 
   factory GetPlatformIconResponse503.fromJson(Map<String, Object?> json) =>
       _$GetPlatformIconResponse503FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class GetPlatformIconResponse503 {
   final List<GetPlatformIconResponse503ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

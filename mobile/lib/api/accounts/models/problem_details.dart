@@ -5,6 +5,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'error_code.dart';
 import 'message.dart';
 import 'problem_details_violations_item.dart';
+import 'validation_dto.dart';
 
 part 'problem_details.g.dart';
 
@@ -16,6 +17,8 @@ part 'problem_details.g.dart';
 )
 class ProblemDetails {
   const ProblemDetails({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class ProblemDetails {
 
   factory ProblemDetails.fromJson(Map<String, Object?> json) =>
       _$ProblemDetailsFromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class ProblemDetails {
   final List<ProblemDetailsViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

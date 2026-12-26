@@ -1500,6 +1500,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deliveries/{id}/agree-smaller-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records the caller's agreement to send the listed photos as smaller copies on a delivery: a
+         *     pending delivery keeps its time, and one held for this reason goes out at once. Needs
+         *     `publish`, `confirm: true`, and the delivery's account inside the caller's limit. Answers
+         *     the delivery.
+         * @description # Errors
+         *
+         *     400 `confirmation_required`; 403 `capability_required`; 404 for a missing delivery or one
+         *     outside a delegate's limit; 409 `not_retryable` in a state that cannot agree.
+         */
+        post: operations["agree_smaller_copies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deliveries/{id}/cancel": {
         parameters: {
             query?: never;
@@ -2859,6 +2885,13 @@ export interface components {
          * @enum {string}
          */
         AgentKind: "broadcast" | "direct";
+        /** @description Agreeing to send photos as a smaller copy on a delivery. */
+        AgreeSmallerCopiesRequest: {
+            /** @description The caller's confirmation of the agreement. */
+            confirm?: boolean;
+            /** @description The photos that were shown to the caller. */
+            media_ids?: string[];
+        };
         /** @description A provider as a delegate sees it: names and models only. */
         AiDelegateProviderDto: {
             /** @description The model used when a request names none. */
@@ -3863,6 +3896,11 @@ export interface components {
             remote_publish_at?: string | null;
             /** @description The post's public URL. */
             remote_url?: string | null;
+            /**
+             * @description Notices for photos that would be sent as a smaller copy without the owner's agreement,
+             *     for a pending or parked delivery.
+             */
+            smaller_copies: components["schemas"]["PostNotice"][];
             /** @description Where it is. */
             state: components["schemas"]["DeliveryStateDto"];
             /**
@@ -4127,7 +4165,7 @@ export interface components {
          * @description Machine-readable problem code (the `code` member of every problem+json body).
          * @enum {string}
          */
-        ErrorCode: "consent_attestation_required" | "confirmation_required" | "acknowledgment_required" | "unauthenticated" | "account_pending" | "account_disabled" | "forbidden" | "owner_only" | "capability_required" | "delegation_invalid" | "account_not_in_scope" | "not_found" | "push_disabled" | "request_timeout" | "user_deleting" | "last_admin" | "idempotency_in_progress" | "job_action_not_allowed" | "platform_disabled" | "capability_unsupported" | "sending_method_exists" | "import_not_waiting" | "delegation_exists" | "job_active" | "media_in_use" | "upload_offset_mismatch" | "contact_limit_exceeded" | "suppressed" | "suppression_not_removable" | "status_not_settable" | "email_address_missing" | "live_publish_disabled" | "test_send_refused" | "ai_provider_required" | "not_reschedulable" | "not_retryable" | "not_resolvable" | "post_locked" | "rotation_in_progress" | "version_conflict" | "payload_too_large" | "storage_quota_exceeded" | "csv_too_large" | "unsupported_media_type" | "media_not_cleanable" | "video_uploads_unavailable" | "validation_failed" | "credentials_invalid" | "idempotency_key_reused" | "return_to_invalid" | "push_endpoint_invalid" | "csv_invalid" | "precondition_required" | "rate_limited" | "internal" | "ai_provider_failed" | "unavailable" | "platform_unavailable";
+        ErrorCode: "consent_attestation_required" | "confirmation_required" | "acknowledgment_required" | "unauthenticated" | "account_pending" | "account_disabled" | "forbidden" | "owner_only" | "capability_required" | "delegation_invalid" | "account_not_in_scope" | "not_found" | "push_disabled" | "request_timeout" | "user_deleting" | "last_admin" | "idempotency_in_progress" | "job_action_not_allowed" | "platform_disabled" | "capability_unsupported" | "sending_method_exists" | "import_not_waiting" | "delegation_exists" | "job_active" | "media_in_use" | "upload_offset_mismatch" | "contact_limit_exceeded" | "suppressed" | "suppression_not_removable" | "status_not_settable" | "email_address_missing" | "live_publish_disabled" | "test_send_refused" | "ai_provider_required" | "not_reschedulable" | "not_retryable" | "agreement_required" | "smaller_copies_not_confirmed" | "not_resolvable" | "post_locked" | "rotation_in_progress" | "version_conflict" | "payload_too_large" | "storage_quota_exceeded" | "csv_too_large" | "unsupported_media_type" | "media_not_cleanable" | "video_uploads_unavailable" | "validation_failed" | "credentials_invalid" | "idempotency_key_reused" | "return_to_invalid" | "push_endpoint_invalid" | "csv_invalid" | "precondition_required" | "rate_limited" | "internal" | "ai_provider_failed" | "unavailable" | "platform_unavailable";
         /** @description Crop or pad the media to this aspect ratio. */
         FitFix: {
             /** @description Target ratio. */
@@ -5091,7 +5129,7 @@ export interface components {
          * @description Why a delivery is waiting for something outside the engine.
          * @enum {string}
          */
-        ParkReason: "owner_disabled" | "account_needs_reconnect" | "platform_unavailable" | "platform_disabled" | "live_publish_disabled" | "quota_exceeded" | "outcome_unresolvable";
+        ParkReason: "owner_disabled" | "account_needs_reconnect" | "platform_unavailable" | "platform_disabled" | "live_publish_disabled" | "quota_exceeded" | "smaller_copy_not_agreed" | "outcome_unresolvable";
         /** @description Changes to a campaign. Absent fields stay as they are; `null` clears a date or the color. */
         PatchCampaignRequest: {
             /** @description Archive or restore the campaign. */
@@ -5388,6 +5426,7 @@ export interface components {
         };
         /** @description The RFC 9457 `application/problem+json` body every error response carries. */
         ProblemDetails: {
+            check?: components["schemas"]["ValidationDto"] | null;
             /** @description Machine-readable code. */
             code: components["schemas"]["ErrorCode"];
             /** @description Explanation specific to this occurrence. */
@@ -5494,6 +5533,8 @@ export interface components {
             dry_run?: boolean;
             /** @description Whether platforms that can hold the post until `at` do so. */
             native_schedule?: boolean;
+            /** @description Photos whose smaller-copy notice was on screen when the caller confirmed, per account. */
+            smaller_copies?: components["schemas"]["SmallerCopyDto"][];
             /** @description The accounts to publish to; a client expands target groups itself. */
             targets: string[];
         };
@@ -5834,6 +5875,19 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "ai_provider_missing" | "rewrite_invalid" | "job_active";
+        /** @description One photo the caller agrees to send as a smaller copy on one account. */
+        SmallerCopyDto: {
+            /**
+             * Format: uuid
+             * @description The account whose limit the photo is over.
+             */
+            account_id: string;
+            /**
+             * Format: uuid
+             * @description The photo.
+             */
+            media_id: string;
+        };
         /** @description Where the browser goes back to once the platform's sign-in is over. */
         StartOAuthRequest: {
             /**
@@ -7948,6 +8002,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8001,6 +8056,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8036,6 +8092,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8071,6 +8128,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8235,6 +8293,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8288,6 +8347,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8323,6 +8383,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8358,6 +8419,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8420,6 +8482,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8473,6 +8536,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8508,6 +8572,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -8543,6 +8608,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9345,6 +9411,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9389,6 +9456,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9424,6 +9492,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9459,6 +9528,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9521,6 +9591,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9574,6 +9645,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9609,6 +9681,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9644,6 +9717,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9699,6 +9773,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9743,6 +9818,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9778,6 +9854,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9813,6 +9890,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9872,6 +9950,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9916,6 +9995,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9951,6 +10031,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -9986,6 +10067,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10044,6 +10126,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10097,6 +10180,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10132,6 +10216,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10167,6 +10252,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10229,6 +10315,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10291,6 +10378,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10326,6 +10414,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10361,6 +10450,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10416,6 +10506,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10469,6 +10560,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10504,6 +10596,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -10539,6 +10632,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11395,6 +11489,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11439,6 +11534,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11474,6 +11570,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11509,6 +11606,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11568,6 +11666,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11621,6 +11720,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11656,6 +11756,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11691,6 +11792,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11760,6 +11862,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11813,6 +11916,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11848,6 +11952,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11883,6 +11988,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11945,6 +12051,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -11989,6 +12096,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12024,6 +12132,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12059,6 +12168,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12118,6 +12228,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12171,6 +12282,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12206,6 +12318,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12241,6 +12354,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12297,6 +12411,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12350,6 +12465,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12385,6 +12501,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12420,6 +12537,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12482,6 +12600,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12544,6 +12663,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12579,6 +12699,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -12614,6 +12735,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14371,6 +14493,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14424,6 +14547,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14459,6 +14583,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14494,6 +14619,214 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
+                        /** @description Machine-readable code. */
+                        code: components["schemas"]["ErrorCode"];
+                        /** @description Explanation specific to this occurrence. */
+                        detail?: string | null;
+                        /**
+                         * @description `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
+                         *     `endpoint`, `p256dh`, or `auth`.
+                         */
+                        field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
+                        /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
+                        missing_scopes?: string[] | null;
+                        /** @description The `X-Request-Id` of the failed request, for support. */
+                        request_id?: string | null;
+                        /**
+                         * Format: int32
+                         * @description The HTTP status code.
+                         */
+                        status: number;
+                        /** @description Short summary of the problem type. */
+                        title: string;
+                        /** @description Always `about:blank`; `code` is the discriminator. */
+                        type: string;
+                        /** @description `validation_failed` on account routes: every rule the input broke, by field. */
+                        violations?: Record<string, never>[] | null;
+                    };
+                };
+            };
+        };
+    };
+    agree_smaller_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Delivery ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgreeSmallerCopiesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryDto"];
+                };
+            };
+            /** @description `confirmation_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No valid bearer token (`unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
+                        /** @description Machine-readable code. */
+                        code: components["schemas"]["ErrorCode"];
+                        /** @description Explanation specific to this occurrence. */
+                        detail?: string | null;
+                        /**
+                         * @description `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
+                         *     `endpoint`, `p256dh`, or `auth`.
+                         */
+                        field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
+                        /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
+                        missing_scopes?: string[] | null;
+                        /** @description The `X-Request-Id` of the failed request, for support. */
+                        request_id?: string | null;
+                        /**
+                         * Format: int32
+                         * @description The HTTP status code.
+                         */
+                        status: number;
+                        /** @description Short summary of the problem type. */
+                        title: string;
+                        /** @description Always `about:blank`; `code` is the discriminator. */
+                        type: string;
+                        /** @description `validation_failed` on account routes: every rule the input broke, by field. */
+                        violations?: Record<string, never>[] | null;
+                    };
+                };
+            };
+            /** @description `capability_required`, `account_disabled`, `account_pending`, or `delegation_invalid` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `not_retryable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `rate_limited`; see `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
+                        /** @description Machine-readable code. */
+                        code: components["schemas"]["ErrorCode"];
+                        /** @description Explanation specific to this occurrence. */
+                        detail?: string | null;
+                        /**
+                         * @description `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
+                         *     `endpoint`, `p256dh`, or `auth`.
+                         */
+                        field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
+                        /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
+                        missing_scopes?: string[] | null;
+                        /** @description The `X-Request-Id` of the failed request, for support. */
+                        request_id?: string | null;
+                        /**
+                         * Format: int32
+                         * @description The HTTP status code.
+                         */
+                        status: number;
+                        /** @description Short summary of the problem type. */
+                        title: string;
+                        /** @description Always `about:blank`; `code` is the discriminator. */
+                        type: string;
+                        /** @description `validation_failed` on account routes: every rule the input broke, by field. */
+                        violations?: Record<string, never>[] | null;
+                    };
+                };
+            };
+            /** @description `internal`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
+                        /** @description Machine-readable code. */
+                        code: components["schemas"]["ErrorCode"];
+                        /** @description Explanation specific to this occurrence. */
+                        detail?: string | null;
+                        /**
+                         * @description `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
+                         *     `endpoint`, `p256dh`, or `auth`.
+                         */
+                        field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
+                        /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
+                        missing_scopes?: string[] | null;
+                        /** @description The `X-Request-Id` of the failed request, for support. */
+                        request_id?: string | null;
+                        /**
+                         * Format: int32
+                         * @description The HTTP status code.
+                         */
+                        status: number;
+                        /** @description Short summary of the problem type. */
+                        title: string;
+                        /** @description Always `about:blank`; `code` is the discriminator. */
+                        type: string;
+                        /** @description `validation_failed` on account routes: every rule the input broke, by field. */
+                        violations?: Record<string, never>[] | null;
+                    };
+                };
+            };
+            /** @description `unavailable` (signing keys not loaded yet). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14552,6 +14885,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14605,6 +14939,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14640,6 +14975,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14675,6 +15011,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14737,6 +15074,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14799,6 +15137,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14834,6 +15173,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14869,6 +15209,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14940,6 +15281,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -14986,7 +15328,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `not_retryable` or `job_active` */
+            /** @description `not_retryable`, `job_active`, or `agreement_required` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15002,6 +15344,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -15037,6 +15380,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -15072,6 +15416,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -16967,6 +17312,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17002,6 +17348,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17037,6 +17384,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17072,6 +17420,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17241,6 +17590,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17285,6 +17635,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17320,6 +17671,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17355,6 +17707,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17462,6 +17815,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17506,6 +17860,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17541,6 +17896,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17576,6 +17932,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17637,6 +17994,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17699,6 +18057,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17734,6 +18093,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17769,6 +18129,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17828,6 +18189,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17890,6 +18252,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17925,6 +18288,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -17960,6 +18324,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18027,6 +18392,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18080,6 +18446,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18115,6 +18482,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18150,6 +18518,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18206,6 +18575,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18286,6 +18656,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18321,6 +18692,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18356,6 +18728,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18420,6 +18793,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18509,6 +18883,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18544,6 +18919,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18579,6 +18955,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18645,6 +19022,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18725,6 +19103,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18760,6 +19139,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18795,6 +19175,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18857,6 +19238,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18937,6 +19319,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -18972,6 +19355,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19007,6 +19391,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19082,6 +19467,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19128,7 +19514,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `post_locked`, `job_active`, or `platform_disabled` */
+            /** @description `post_locked`, `job_active`, `platform_disabled`, or `smaller_copies_not_confirmed` (see `check`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19171,6 +19557,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19206,6 +19593,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19241,6 +19629,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19303,6 +19692,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19356,6 +19746,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19391,6 +19782,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19426,6 +19818,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19503,6 +19896,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19547,6 +19941,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19582,6 +19977,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19617,6 +20013,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19684,6 +20081,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19737,6 +20135,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19772,6 +20171,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19807,6 +20207,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19869,6 +20270,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19958,6 +20360,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -19993,6 +20396,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20028,6 +20432,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20086,6 +20491,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20139,6 +20545,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20174,6 +20581,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20209,6 +20617,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20497,6 +20906,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20541,6 +20951,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20576,6 +20987,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20611,6 +21023,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20670,6 +21083,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20723,6 +21137,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20758,6 +21173,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20793,6 +21209,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20855,6 +21272,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20908,6 +21326,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20943,6 +21362,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -20978,6 +21398,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -21034,6 +21455,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -21087,6 +21509,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -21122,6 +21545,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */
@@ -21157,6 +21581,7 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": {
+                        check?: components["schemas"]["ValidationDto"] | null;
                         /** @description Machine-readable code. */
                         code: components["schemas"]["ErrorCode"];
                         /** @description Explanation specific to this occurrence. */

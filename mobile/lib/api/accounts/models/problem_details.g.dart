@@ -13,6 +13,9 @@ ProblemDetails _$ProblemDetailsFromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ProblemDetails(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ProblemDetails._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -43,6 +46,7 @@ ProblemDetails _$ProblemDetailsFromJson(Map<String, dynamic> json) {
 
 Map<String, dynamic> _$ProblemDetailsToJson(ProblemDetails instance) =>
     <String, dynamic>{
+      'check': ?instance.check?.toJson(),
       'code': ?ProblemDetails._write_code(instance.code),
       'detail': ?instance.detail,
       'field': ?instance.field,

@@ -5,6 +5,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'error_code.dart';
 import 'get_publish_options_response503_violations_item.dart';
 import 'message.dart';
+import 'validation_dto.dart';
 
 part 'get_publish_options_response503.g.dart';
 
@@ -16,6 +17,8 @@ part 'get_publish_options_response503.g.dart';
 )
 class GetPublishOptionsResponse503 {
   const GetPublishOptionsResponse503({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class GetPublishOptionsResponse503 {
 
   factory GetPublishOptionsResponse503.fromJson(Map<String, Object?> json) =>
       _$GetPublishOptionsResponse503FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class GetPublishOptionsResponse503 {
   final List<GetPublishOptionsResponse503ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

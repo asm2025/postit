@@ -15,6 +15,9 @@ CreatePostResponse500 _$CreatePostResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return CreatePostResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: CreatePostResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ CreatePostResponse500 _$CreatePostResponse500FromJson(
 Map<String, dynamic> _$CreatePostResponse500ToJson(
   CreatePostResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?CreatePostResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

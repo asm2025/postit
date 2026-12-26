@@ -43,6 +43,7 @@ park-reason-platform_unavailable = the platform is not available
 park-reason-platform_disabled = an administrator turned the platform off
 park-reason-live_publish_disabled = live publishing is turned off
 park-reason-quota_exceeded = the platform's posting limit was reached
+park-reason-smaller_copy_not_agreed = a photo needs to be sent as a smaller copy, and nobody has agreed to that
 park-reason-outcome_unresolvable = postit cannot tell whether it went out, so you need to decide
 park-reason-unknown = something outside postit is blocking it
 

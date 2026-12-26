@@ -37,6 +37,8 @@ enum ErrorCodeValue {
   aiProviderRequired("ai_provider_required"),
   notReschedulable("not_reschedulable"),
   notRetryable("not_retryable"),
+  agreementRequired("agreement_required"),
+  smallerCopiesNotConfirmed("smaller_copies_not_confirmed"),
   notResolvable("not_resolvable"),
   postLocked("post_locked"),
   rotationInProgress("rotation_in_progress"),
@@ -144,6 +146,12 @@ sealed class ErrorCode {
     ErrorCodeValue.notReschedulable,
   );
   static const notRetryable = ErrorCodeKnown(ErrorCodeValue.notRetryable);
+  static const agreementRequired = ErrorCodeKnown(
+    ErrorCodeValue.agreementRequired,
+  );
+  static const smallerCopiesNotConfirmed = ErrorCodeKnown(
+    ErrorCodeValue.smallerCopiesNotConfirmed,
+  );
   static const notResolvable = ErrorCodeKnown(ErrorCodeValue.notResolvable);
   static const postLocked = ErrorCodeKnown(ErrorCodeValue.postLocked);
   static const rotationInProgress = ErrorCodeKnown(

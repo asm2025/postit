@@ -15,6 +15,9 @@ AdminListPlatformsResponse429 _$AdminListPlatformsResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminListPlatformsResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminListPlatformsResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ AdminListPlatformsResponse429 _$AdminListPlatformsResponse429FromJson(
 Map<String, dynamic> _$AdminListPlatformsResponse429ToJson(
   AdminListPlatformsResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminListPlatformsResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

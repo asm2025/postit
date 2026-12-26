@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'put_post_override_response401_violations_item.dart';
 
 part 'put_post_override_response401.g.dart';
@@ -16,6 +17,8 @@ part 'put_post_override_response401.g.dart';
 )
 class PutPostOverrideResponse401 {
   const PutPostOverrideResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class PutPostOverrideResponse401 {
 
   factory PutPostOverrideResponse401.fromJson(Map<String, Object?> json) =>
       _$PutPostOverrideResponse401FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class PutPostOverrideResponse401 {
   final List<PutPostOverrideResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

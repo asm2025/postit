@@ -233,6 +233,7 @@ pub async fn job_for(
             account: account.id,
             operation: Operation::Publish,
             due_at: None,
+            smaller_copies_agreed: Vec::new(),
         }],
         scheduled_at: DateTime::from_timestamp_micros(
             (Utc::now() + Duration::hours(1)).timestamp_micros(),

@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'replace_target_group_response401_violations_item.dart';
 
 part 'replace_target_group_response401.g.dart';
@@ -16,6 +17,8 @@ part 'replace_target_group_response401.g.dart';
 )
 class ReplaceTargetGroupResponse401 {
   const ReplaceTargetGroupResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -49,6 +52,9 @@ class ReplaceTargetGroupResponse401 {
 
   factory ReplaceTargetGroupResponse401.fromJson(Map<String, Object?> json) =>
       _$ReplaceTargetGroupResponse401FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -101,6 +107,7 @@ class ReplaceTargetGroupResponse401 {
   final List<ReplaceTargetGroupResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

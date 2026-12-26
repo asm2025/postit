@@ -30,6 +30,7 @@ use crate::notices::{self, NoticeSubject};
 use crate::outcome::{self, CancelCause, FollowUp, Mapped};
 use crate::progress::DeliveryProgress;
 use crate::quota::{self, QuotaOp, Reservation, ReservedUnit};
+use crate::smaller_copies;
 use crate::{
     AssembleError, Assembled, PollDeliveryStatus, PublishDelivery, PublishingService,
     ReconcileDelivery, assemble, checks, direct,
@@ -148,13 +149,30 @@ pub(crate) async fn prepare(
     };
 
     match revalidate(service, &claimed, &bound, now).await {
-        Ok(Ok((assembled, audience))) => Ok(Some(Prepared {
-            claimed,
-            bound,
-            assembled,
-            reserved,
-            audience,
-        })),
+        Ok(Ok((assembled, audience, notices))) => {
+            if !claimed.dry_run
+                && smaller_copies::needs_agreement(&notices, &claimed.smaller_copies_agreed)
+            {
+                give_back(service, &reserved).await;
+                park(
+                    service,
+                    &claimed,
+                    ParkReason::SmallerCopyNotAgreed,
+                    None,
+                    None,
+                    now,
+                )
+                .await?;
+                return Ok(None);
+            }
+            Ok(Some(Prepared {
+                claimed,
+                bound,
+                assembled,
+                reserved,
+                audience,
+            }))
+        }
         Ok(Err(error)) => {
             fail(service, &claimed, error, &reserved, now).await?;
             Ok(None)
@@ -306,14 +324,15 @@ fn quota_op(operation: Operation) -> Option<QuotaOp> {
 }
 
 /// Assembles the request and runs postit's checks and the agent's. `Ok(Err(last_error))` when
-/// the post is no longer valid. A direct delivery's audience is taken out of the variant's
-/// options first: it is postit's, not the agent's.
+/// the post is no longer valid; otherwise the assembled request, a direct delivery's audience,
+/// and the smaller-copy notices the run must check against the agreement. A direct delivery's
+/// audience is taken out of the variant's options first: it is postit's, not the agent's.
 async fn revalidate(
     service: &PublishingService,
     claimed: &ClaimedDelivery,
     bound: &BoundClient,
     now: DateTime<Utc>,
-) -> Result<Result<(Assembled, Option<Audience>), Value>, JobError> {
+) -> Result<Result<(Assembled, Option<Audience>, Vec<postit_core::PostNotice>), Value>, JobError> {
     let snapshot = {
         let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
         JobRepo::snapshot(&mut conn, claimed.job_id)
@@ -359,7 +378,16 @@ async fn revalidate(
     )
     .await;
     if violations.is_empty() {
-        Ok(Ok((assembled, audience)))
+        let descriptor = &bound.descriptor;
+        let notices = postit_core::notices_for_target(&postit_core::ValidationInput {
+            descriptor,
+            options_schema: &descriptor.options_schema,
+            variant: &assembled.variant,
+            media: &assembled.assets,
+            schedule: Schedule::Now,
+            now,
+        });
+        Ok(Ok((assembled, audience, notices)))
     } else {
         let listed: Vec<Value> = violations.iter().map(code_and_path).collect();
         Ok(Err(revalidation_failed(&listed)))

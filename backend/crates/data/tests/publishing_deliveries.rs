@@ -239,7 +239,7 @@ async fn canceled_job_not_claimable(pool: PgPool) {
     assert!(!claim(&pool, f.deliveries[0].delivery, 0).await);
 }
 
-const STATES: [DeliveryState; 17] = [
+const STATES: [DeliveryState; 18] = [
     DeliveryState::Pending,
     DeliveryState::Claimed,
     DeliveryState::InFlight,
@@ -251,6 +251,7 @@ const STATES: [DeliveryState; 17] = [
     DeliveryState::Parked(ParkReason::PlatformDisabled),
     DeliveryState::Parked(ParkReason::LivePublishDisabled),
     DeliveryState::Parked(ParkReason::QuotaExceeded),
+    DeliveryState::Parked(ParkReason::SmallerCopyNotAgreed),
     DeliveryState::Parked(ParkReason::OutcomeUnresolvable),
     DeliveryState::Published,
     DeliveryState::Failed,
@@ -280,6 +281,7 @@ fn events() -> Vec<DeliveryEvent> {
         E::ReconcileAbsent,
         E::ReconcileUnresolvable,
         E::Unpark,
+        E::SmallerCopiesAgreed,
         E::UserRetry {
             acknowledged_outcome_unknown: false,
         },
@@ -296,6 +298,7 @@ fn events() -> Vec<DeliveryEvent> {
         ParkReason::PlatformDisabled,
         ParkReason::LivePublishDisabled,
         ParkReason::QuotaExceeded,
+        ParkReason::SmallerCopyNotAgreed,
         ParkReason::OutcomeUnresolvable,
     ] {
         all.push(E::Park(reason));

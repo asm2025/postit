@@ -15,6 +15,9 @@ DeletePostOverrideResponse429 _$DeletePostOverrideResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return DeletePostOverrideResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: DeletePostOverrideResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ DeletePostOverrideResponse429 _$DeletePostOverrideResponse429FromJson(
 Map<String, dynamic> _$DeletePostOverrideResponse429ToJson(
   DeletePostOverrideResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?DeletePostOverrideResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

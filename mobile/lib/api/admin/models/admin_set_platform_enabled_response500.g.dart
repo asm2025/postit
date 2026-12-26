@@ -15,6 +15,9 @@ AdminSetPlatformEnabledResponse500 _$AdminSetPlatformEnabledResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminSetPlatformEnabledResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminSetPlatformEnabledResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -54,6 +57,7 @@ AdminSetPlatformEnabledResponse500 _$AdminSetPlatformEnabledResponse500FromJson(
 Map<String, dynamic> _$AdminSetPlatformEnabledResponse500ToJson(
   AdminSetPlatformEnabledResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminSetPlatformEnabledResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

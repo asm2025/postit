@@ -18,6 +18,8 @@ import 'package:retrofit/retrofit.dart'
         Path,
         Query;
 
+import 'models/agree_smaller_copies_request.dart'
+    show AgreeSmallerCopiesRequest;
 import 'models/calendar_dto.dart' show CalendarDto;
 import 'models/cancel_report_dto.dart' show CancelReportDto;
 import 'models/delivery_dto.dart' show DeliveryDto;
@@ -206,6 +208,97 @@ abstract class PublishingClient {
 
     /// Delivery ID
     @Path('id') required String id,
+  });
+  Future<DeliveryDto> _agreeSmallerCopiesWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.security": [
+        {"oidc": []},
+      ],
+      "openapi.securitySchemes": {
+        "oidc": {
+          "type": "oauth2",
+          "flows": {
+            "authorizationCode": {
+              "scopes": {
+                "email": "Email address",
+                "offline_access": "Refresh tokens",
+                "openid": "OpenID Connect sign-in",
+                "profile": "Name and username",
+              },
+              "authorizationUrl": "https://idp.invalid/authorize",
+              "tokenUrl": "https://idp.invalid/token",
+            },
+          },
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    required AgreeSmallerCopiesRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/deliveries/" + id.toString() + "/agree-smaller-copies",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return DeliveryDto.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Records the caller's agreement to send the listed photos as smaller copies on a delivery: a
+  /// pending delivery keeps its time, and one held for this reason goes out at once. Needs
+  /// `publish`, `confirm: true`, and the delivery's account inside the caller's limit. Answers
+  /// the delivery.
+  ///
+  /// # Errors
+  ///
+  /// 400 `confirmation_required`; 403 `capability_required`; 404 for a missing delivery or one
+  /// outside a delegate's limit; 409 `not_retryable` in a state that cannot agree.
+  @POST('/api/v1/deliveries/{id}/agree-smaller-copies')
+  @Headers({'Content-Type': 'application/json'})
+  Future<DeliveryDto> agreeSmallerCopies({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.security": [
+        {"oidc": []},
+      ],
+      "openapi.securitySchemes": {
+        "oidc": {
+          "type": "oauth2",
+          "flows": {
+            "authorizationCode": {
+              "scopes": {
+                "email": "Email address",
+                "offline_access": "Refresh tokens",
+                "openid": "OpenID Connect sign-in",
+                "profile": "Name and username",
+              },
+              "authorizationUrl": "https://idp.invalid/authorize",
+              "tokenUrl": "https://idp.invalid/token",
+            },
+          },
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+
+    /// Delivery ID
+    @Path('id') required String id,
+    @Body() required AgreeSmallerCopiesRequest body,
   });
   Future<CancelReportDto> _cancelDeliveryWithOptions({
     Map<String, Object?> extra = const {
@@ -979,6 +1072,52 @@ class _PublishingClientWithOptions extends _PublishingClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+          );
+  }
+
+  @override
+  Future<DeliveryDto> agreeSmallerCopies({
+    Map<String, Object?> extra = const {
+      "openapi.security": [
+        {"oidc": []},
+      ],
+      "openapi.securitySchemes": {
+        "oidc": {
+          "type": "oauth2",
+          "flows": {
+            "authorizationCode": {
+              "scopes": {
+                "email": "Email address",
+                "offline_access": "Refresh tokens",
+                "openid": "OpenID Connect sign-in",
+                "profile": "Name and username",
+              },
+              "authorizationUrl": "https://idp.invalid/authorize",
+              "tokenUrl": "https://idp.invalid/token",
+            },
+          },
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    required AgreeSmallerCopiesRequest body,
+  }) {
+    return options == null
+        ? super.agreeSmallerCopies(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            body: body,
+          )
+        : _agreeSmallerCopiesWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            body: body,
           );
   }
 

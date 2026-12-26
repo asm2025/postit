@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
 import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'admin_set_publishing_settings_response503_violations_item.dart';
 
 part 'admin_set_publishing_settings_response503.g.dart';
@@ -16,6 +17,8 @@ part 'admin_set_publishing_settings_response503.g.dart';
 )
 class AdminSetPublishingSettingsResponse503 {
   const AdminSetPublishingSettingsResponse503({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -50,6 +53,9 @@ class AdminSetPublishingSettingsResponse503 {
   factory AdminSetPublishingSettingsResponse503.fromJson(
     Map<String, Object?> json,
   ) => _$AdminSetPublishingSettingsResponse503FromJson(json);
+
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
 
   /// Machine-readable code.
   @JsonKey(
@@ -102,6 +108,7 @@ class AdminSetPublishingSettingsResponse503 {
   final List<AdminSetPublishingSettingsResponse503ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",

@@ -19,6 +19,7 @@ export function deliveryFixture(over: Partial<Delivery> = {}): Delivery {
     attempt_count: 0,
     tries: 0,
     last_tried_at: null,
+    smaller_copies: [],
     ...over,
   }
 }

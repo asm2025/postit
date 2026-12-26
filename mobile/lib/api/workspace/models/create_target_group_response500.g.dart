@@ -15,6 +15,9 @@ CreateTargetGroupResponse500 _$CreateTargetGroupResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return CreateTargetGroupResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: CreateTargetGroupResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ CreateTargetGroupResponse500 _$CreateTargetGroupResponse500FromJson(
 Map<String, dynamic> _$CreateTargetGroupResponse500ToJson(
   CreateTargetGroupResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?CreateTargetGroupResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

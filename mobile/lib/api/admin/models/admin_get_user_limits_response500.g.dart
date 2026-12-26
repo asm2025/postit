@@ -15,6 +15,9 @@ AdminGetUserLimitsResponse500 _$AdminGetUserLimitsResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminGetUserLimitsResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminGetUserLimitsResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -48,6 +51,7 @@ AdminGetUserLimitsResponse500 _$AdminGetUserLimitsResponse500FromJson(
 Map<String, dynamic> _$AdminGetUserLimitsResponse500ToJson(
   AdminGetUserLimitsResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminGetUserLimitsResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

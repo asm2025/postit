@@ -6,8 +6,8 @@
 use chrono::{DateTime, Utc};
 use emixdb::dto::{Pagination, ResultSet};
 use postit_core::{
-    AccountId, CampaignId, DeliveryId, DeliveryState, JobStatus, PostId, PublishJobId,
-    PublishSnapshot, RecurrenceId, UserId,
+    AccountId, CampaignId, DeliveryId, DeliveryState, JobStatus, MediaAssetId, PostId,
+    PublishJobId, PublishSnapshot, RecurrenceId, UserId,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection};
@@ -62,6 +62,8 @@ pub struct NewDelivery {
     /// When it becomes due, when not at the job's time: a natively scheduled upload goes to
     /// the platform at once and waits there. `None` is the job's time.
     pub due_at: Option<DateTime<Utc>>,
+    /// Photos the owner agreed to send as a smaller copy on this delivery.
+    pub smaller_copies_agreed: Vec<MediaAssetId>,
 }
 
 /// A job to create.
@@ -961,11 +963,16 @@ pub(crate) async fn insert(
     for target in &new.targets {
         let key = delivery_idempotency_key(new.id, target.account);
         let due_at = target.due_at.unwrap_or(new.scheduled_at);
+        let agreed: Vec<Uuid> = target
+            .smaller_copies_agreed
+            .iter()
+            .map(MediaAssetId::as_uuid)
+            .collect();
         sqlx::query!(
             "INSERT INTO deliveries
                  (id, owner_id, job_id, post_id, account_id, operation, idempotency_key,
-                  next_attempt_at, created_by, updated_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
+                  next_attempt_at, created_by, updated_by, smaller_copies_agreed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)",
             target.id.as_uuid(),
             owner.as_uuid(),
             new.id.as_uuid(),
@@ -975,6 +982,7 @@ pub(crate) async fn insert(
             &key[..],
             due_at,
             actor,
+            &agreed,
         )
         .execute(&mut *tx)
         .await

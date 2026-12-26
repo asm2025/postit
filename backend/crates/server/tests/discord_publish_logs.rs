@@ -198,6 +198,7 @@ async fn publish(fx: &Fx, text: &str, account: postit_core::AccountId) -> Dispat
                 dry_run: false,
                 confirm: true,
                 if_match: PostVersion(version),
+                smaller_copies: Vec::new(),
             },
             AuditContext::default(),
         )

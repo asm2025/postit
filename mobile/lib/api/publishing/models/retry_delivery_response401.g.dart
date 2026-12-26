@@ -15,6 +15,9 @@ RetryDeliveryResponse401 _$RetryDeliveryResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return RetryDeliveryResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: RetryDeliveryResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ RetryDeliveryResponse401 _$RetryDeliveryResponse401FromJson(
 Map<String, dynamic> _$RetryDeliveryResponse401ToJson(
   RetryDeliveryResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?RetryDeliveryResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,

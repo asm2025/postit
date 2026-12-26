@@ -25,6 +25,7 @@ pub mod quota;
 pub mod reconcile;
 pub mod request;
 mod service;
+mod smaller_copies;
 pub mod sweep;
 pub mod worker;
 

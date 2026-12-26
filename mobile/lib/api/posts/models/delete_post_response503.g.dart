@@ -15,6 +15,9 @@ DeletePostResponse503 _$DeletePostResponse503FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return DeletePostResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: DeletePostResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
@@ -47,6 +50,7 @@ DeletePostResponse503 _$DeletePostResponse503FromJson(
 Map<String, dynamic> _$DeletePostResponse503ToJson(
   DeletePostResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?DeletePostResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
