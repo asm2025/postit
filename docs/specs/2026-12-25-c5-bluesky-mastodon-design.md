@@ -600,7 +600,7 @@ repeat.
 
 ## Left to the person
 
-Written to `docs/plans/2026-12-25-c5-bluesky-mastodon-verification.md`, before merging:
+Written to `docs/plans/2026-12-25-c5-bluesky-mastodon-verification-done.md`, before merging:
 
 - Reset the development database.
 

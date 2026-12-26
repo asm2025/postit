@@ -22,4 +22,9 @@ Each entry names the item, why an agent cannot do it, and its trigger.
   Postgres recorded migration 1 on December 25 with a checksum different from the current
   migration under both LF and CRLF. The running instance therefore does not verify C5.
   No database reset or server restart was performed during this check.
+- **Resolved 2026-12-26.** The development stack was reset at 22:06 local time, and the server,
+  run natively on the new database, applied migration 1 at 22:28. Its checksum matches the
+  current `0001_InitialSchema.sql`, `/ready` answers `ready`, and the `platforms` table lists
+  Bluesky and Mastodon as enabled. This was checked in the database, not in the account picker.
+  The `postit-server:local` image still predates C5 and was not part of this check.
 - **Trigger:** before merging.
