@@ -190,6 +190,9 @@ fn connect_error(error: AgentError) -> AgentError {
     let moved = error
         .reason()
         .is_some_and(|message| message.key == "mastodon.server_moved");
+    let address_rejected = error
+        .reason()
+        .is_some_and(|message| message.key == "agent_kit.address_rejected");
     match error {
         AgentError::Authentication { reason, .. } => AgentError::InvalidCredentials {
             field: Some("access_token".to_owned()),
@@ -198,6 +201,13 @@ fn connect_error(error: AgentError) -> AgentError {
         AgentError::Validation(_) if moved => {
             credentials::invalid_with_reason("server", server_moved_message())
         }
+        AgentError::Validation(_) if address_rejected => credentials::invalid_with_reason(
+            "server",
+            message(
+                "server_unreachable",
+                "postit could not reach this server. Check the server name and try again.",
+            ),
+        ),
         other => other,
     }
 }

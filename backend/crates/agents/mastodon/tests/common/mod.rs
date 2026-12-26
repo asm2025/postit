@@ -54,7 +54,10 @@ pub fn statuses_list_path() -> String {
     format!("/api/v1/accounts/{ACCOUNT_ID}/statuses")
 }
 
+pub mod mock_server;
+
 include!("test_tls.rs");
+include!("images.rs");
 
 fn pem_der(pem: &str) -> Vec<u8> {
     let body: String = pem

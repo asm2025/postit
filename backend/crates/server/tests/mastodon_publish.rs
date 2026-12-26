@@ -457,10 +457,16 @@ async fn private_server_needs_the_setting(pool: PgPool) {
     let world = world().await;
     let closed = fixture(&pool, &world, false, noon(), None).await;
     let err = closed.start_credentials().await.unwrap_err();
-    assert!(
-        matches!(err, AccountError::PlatformUnavailable),
-        "a private Mastodon server must be refused by default: {err:?}"
-    );
+    match err {
+        AccountError::CredentialsInvalid { field, reason, .. } => {
+            assert_eq!(field.as_deref(), Some("server"));
+            assert_eq!(
+                reason.expect("the agent's message").en.as_ref(),
+                "postit could not reach this server. Check the server name and try again."
+            );
+        }
+        other => panic!("a private Mastodon server must be refused by default: {other:?}"),
+    }
     assert!(
         world
             .tls

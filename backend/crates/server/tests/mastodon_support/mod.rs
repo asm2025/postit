@@ -5,7 +5,6 @@
 //! so a helper used by only one binary carries a targeted `#[allow(dead_code)]`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -13,9 +12,8 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
-use postit_agent_kit::testkit::responders;
 use postit_agent_mastodon::MastodonAgent;
 use postit_api::dto_publishing::DeliveryDto;
 use postit_config::{Environment, Settings};
@@ -45,21 +43,17 @@ use tempfile::NamedTempFile;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
-use wiremock::matchers::{method, path, path_regex};
-use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+use wiremock::MockServer;
 
-pub const SERVER_DOMAIN: &str = "social.example";
-pub const ACCOUNT_ID: &str = "42";
-pub const USERNAME: &str = "ann";
-pub const ACCT: &str = "ann@social.example";
-pub const DISPLAY_NAME: &str = "Ann Example";
-pub const ACCESS_TOKEN: &str = "mastodon-access-token-abc123";
-pub const AVATAR: &str = "https://cdn.example/ann.png";
+mod mock_server {
+    include!("../../../agents/mastodon/tests/common/mock_server.rs");
+}
 
-const SOURCE_PATH: &str = r"^/api/v1/statuses/[^/]+/source$";
-const MEDIA_ITEM_PATH: &str = r"^/api/v1/media/[^/]+$";
+#[allow(unused_imports)]
+pub use mock_server::{ACCESS_TOKEN, MockMastodon, StatusBehavior, StatusView, Uploaded};
 
 include!("../../../agents/mastodon/tests/common/test_tls.rs");
+include!("../../../agents/mastodon/tests/common/images.rs");
 
 fn pem_der(pem: &str) -> Vec<u8> {
     let body: String = pem
@@ -129,557 +123,16 @@ impl TlsMock {
     }
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StatusBehavior {
-    Ok,
-    LostAfterStore,
-    LostBeforeStore,
-    Refused,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub struct Uploaded {
-    pub bytes: usize,
-    pub mime: String,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub struct StatusView {
-    pub id: String,
-    pub text: String,
-    pub spoiler_text: String,
-    pub url: String,
-    pub media_count: usize,
-    pub created_at: DateTime<Utc>,
-    pub visible: bool,
-}
-
-#[derive(Clone)]
-struct StatusRecord {
-    id: String,
-    text: String,
-    spoiler_text: String,
-    media_count: usize,
-    url: String,
-    created_at: DateTime<Utc>,
-    visible: bool,
-}
-
-struct KeyRecord {
-    status_id: String,
-    url: String,
-    expires_at: DateTime<Utc>,
-    finished: bool,
-}
-
-struct State {
-    max_characters: u32,
-    max_media_attachments: u32,
-    image_size_limit: u64,
-    image_matrix_limit: u64,
-    video_size_limit: u64,
-    video_matrix_limit: u64,
-    supported_mime_types: Vec<String>,
-    key_lock: bool,
-    statuses: Vec<StatusRecord>,
-    next_id: u64,
-    media: HashSet<String>,
-    next_media: u64,
-    uploads: Vec<Uploaded>,
-    behavior: StatusBehavior,
-    status_posts: usize,
-    keys: HashMap<String, KeyRecord>,
-}
-
-/// A small Mastodon server keeping statuses, media, and idempotency keys, with switches for
-/// lost answers, refused posts, and the server's limits.
-pub struct Mastodon {
-    state: Mutex<State>,
-    clock: Mutex<Option<Arc<dyn Clock>>>,
-}
-
-impl Mastodon {
-    pub fn new(key_lock: bool) -> Self {
-        Self {
-            state: Mutex::new(State {
-                max_characters: 500,
-                max_media_attachments: 4,
-                image_size_limit: 16_777_216,
-                image_matrix_limit: 33_177_600,
-                video_size_limit: 103_809_024,
-                video_matrix_limit: 8_294_400,
-                supported_mime_types: vec![
-                    "image/jpeg",
-                    "image/png",
-                    "image/webp",
-                    "image/gif",
-                    "video/mp4",
-                    "video/quicktime",
-                    "audio/mpeg",
-                ]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-                key_lock,
-                statuses: Vec::new(),
-                next_id: 0,
-                media: HashSet::new(),
-                next_media: 0,
-                uploads: Vec::new(),
-                behavior: StatusBehavior::Ok,
-                status_posts: 0,
-                keys: HashMap::new(),
-            }),
-            clock: Mutex::new(None),
-        }
-    }
-
-    pub fn set_clock(&self, clock: Arc<dyn Clock>) {
-        *self.clock.lock().unwrap_or_else(PoisonError::into_inner) = Some(clock);
-    }
-
-    fn now(&self) -> DateTime<Utc> {
-        self.clock
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .map_or_else(Utc::now, |clock| clock.now())
-    }
-
-    #[allow(dead_code)]
-    pub fn set_text_limit(&self, max_characters: u32) {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .max_characters = max_characters;
-    }
-
-    #[allow(dead_code)]
-    pub fn set_image_size_limit(&self, bytes: u64) {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .image_size_limit = bytes;
-    }
-
-    #[allow(dead_code)]
-    pub fn set_status_behavior(&self, behavior: StatusBehavior) {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .behavior = behavior;
-    }
-
-    /// Adds a status the tests place directly, as one that appeared on the server.
-    #[allow(dead_code)]
-    pub fn add_status(&self, text: &str, attachments: usize, created_at: DateTime<Utc>) -> String {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.next_id += 1;
-        let id = state.next_id.to_string();
-        let url = format!("https://{SERVER_DOMAIN}/@ann/{id}");
-        state.statuses.push(StatusRecord {
-            id: id.clone(),
-            text: text.to_owned(),
-            spoiler_text: String::new(),
-            media_count: attachments,
-            url,
-            created_at,
-            visible: true,
-        });
-        id
-    }
-
-    #[allow(dead_code)]
-    pub fn set_visible(&self, id: &str, visible: bool) {
-        if let Some(status) = self
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .statuses
-            .iter_mut()
-            .find(|status| status.id == id)
-        {
-            status.visible = visible;
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn statuses(&self) -> Vec<StatusView> {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .statuses
-            .iter()
-            .map(|status| StatusView {
-                id: status.id.clone(),
-                text: status.text.clone(),
-                spoiler_text: status.spoiler_text.clone(),
-                url: status.url.clone(),
-                media_count: status.media_count,
-                created_at: status.created_at,
-                visible: status.visible,
-            })
-            .collect()
-    }
-
-    #[allow(dead_code)]
-    pub fn uploads(&self) -> Vec<Uploaded> {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .uploads
-            .clone()
-    }
-
-    #[allow(dead_code)]
-    pub fn status_post_count(&self) -> usize {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .status_posts
-    }
-
-    fn authorized(request: &Request) -> bool {
-        let expected = format!("Bearer {ACCESS_TOKEN}");
-        request
-            .headers
-            .get("authorization")
-            .and_then(|value| value.to_str().ok())
-            == Some(expected.as_str())
-    }
-
-    fn unauthorized() -> ResponseTemplate {
-        ResponseTemplate::new(401).set_body_json(json!({"error": "The access token is invalid"}))
-    }
-
-    fn handle_instance(&self) -> ResponseTemplate {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        ResponseTemplate::new(200).set_body_json(json!({
-            "domain": SERVER_DOMAIN,
-            "version": "4.2.1",
-            "configuration": {
-                "statuses": {
-                    "max_characters": state.max_characters,
-                    "max_media_attachments": state.max_media_attachments,
-                    "characters_reserved_per_url": 23,
-                },
-                "media_attachments": {
-                    "description_limit": 1_500,
-                    "image_size_limit": state.image_size_limit,
-                    "image_matrix_limit": state.image_matrix_limit,
-                    "video_size_limit": state.video_size_limit,
-                    "video_matrix_limit": state.video_matrix_limit,
-                    "supported_mime_types": state.supported_mime_types,
-                },
-            },
-        }))
-    }
-
-    fn handle_verify(request: &Request) -> ResponseTemplate {
-        if !Self::authorized(request) {
-            return Self::unauthorized();
-        }
-        ResponseTemplate::new(200).set_body_json(json!({
-            "id": ACCOUNT_ID,
-            "username": USERNAME,
-            "acct": ACCT,
-            "display_name": DISPLAY_NAME,
-            "avatar": AVATAR,
-        }))
-    }
-
-    fn status_json(status: &StatusRecord) -> Value {
-        json!({
-            "id": status.id,
-            "created_at": status.created_at.to_rfc3339_opts(SecondsFormat::Millis, true),
-            "url": status.url,
-            "spoiler_text": status.spoiler_text,
-            "media_attachments": (0..status.media_count)
-                .map(|i| json!({"id": format!("a{i}")}))
-                .collect::<Vec<_>>(),
-            "content": format!("<p>{}</p>", status.text),
-            "reblog": Value::Null,
-        })
-    }
-
-    fn handle_list(&self, request: &Request) -> ResponseTemplate {
-        if !Self::authorized(request) {
-            return Self::unauthorized();
-        }
-        let max_id = query_param(request, "max_id").and_then(|value| value.parse::<u64>().ok());
-        let limit = query_param(request, "limit")
-            .and_then(|value| value.parse::<usize>().ok())
-            .unwrap_or(20);
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut statuses: Vec<&StatusRecord> = state
-            .statuses
-            .iter()
-            .filter(|status| status.visible)
-            .filter(|status| {
-                max_id.is_none_or(|max| status.id.parse::<u64>().is_ok_and(|id| id < max))
-            })
-            .collect();
-        statuses.sort_by(|a, b| {
-            b.created_at.cmp(&a.created_at).then_with(|| {
-                b.id.parse::<u64>()
-                    .unwrap_or_default()
-                    .cmp(&a.id.parse::<u64>().unwrap_or_default())
-            })
-        });
-        let body: Vec<Value> = statuses
-            .into_iter()
-            .take(limit)
-            .map(Self::status_json)
-            .collect();
-        ResponseTemplate::new(200).set_body_json(Value::Array(body))
-    }
-
-    fn handle_source(&self, request: &Request) -> ResponseTemplate {
-        if !Self::authorized(request) {
-            return Self::unauthorized();
-        }
-        let segments: Vec<&str> = request.url.path().split('/').collect();
-        let id = segments
-            .get(segments.len().saturating_sub(2))
-            .copied()
-            .unwrap_or_default();
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        match state.statuses.iter().find(|status| status.id == id) {
-            Some(status) => ResponseTemplate::new(200).set_body_json(json!({
-                "id": status.id,
-                "text": status.text,
-                "spoiler_text": status.spoiler_text,
-            })),
-            None => ResponseTemplate::new(404).set_body_json(json!({"error": "Record not found"})),
-        }
-    }
-
-    fn handle_upload(&self, request: &Request) -> ResponseTemplate {
-        if !Self::authorized(request) {
-            return Self::unauthorized();
-        }
-        let Some((bytes, mime)) = multipart_file(&request.body) else {
-            return ResponseTemplate::new(422)
-                .set_body_json(json!({"error": "Validation failed: File can't be blank"}));
-        };
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.next_media += 1;
-        let id = format!("m{}", state.next_media);
-        state.media.insert(id.clone());
-        state.uploads.push(Uploaded { bytes, mime });
-        drop(state);
-        ResponseTemplate::new(202).set_body_json(json!({"id": id, "url": Value::Null}))
-    }
-
-    fn handle_media_item(&self, request: &Request) -> ResponseTemplate {
-        if !Self::authorized(request) {
-            return Self::unauthorized();
-        }
-        let segments: Vec<&str> = request.url.path().split('/').collect();
-        let id = segments.last().copied().unwrap_or_default();
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.media.contains(id) {
-            ResponseTemplate::new(200).set_body_json(json!({"id": id, "url": Value::Null}))
-        } else {
-            ResponseTemplate::new(404).set_body_json(json!({"error": "Record not found"}))
-        }
-    }
-
-    fn store_status(
-        &self,
-        pairs: &[(String, String)],
-        now: DateTime<Utc>,
-        key: Option<&str>,
-        finished: bool,
-    ) -> (String, String) {
-        let text = pairs
-            .iter()
-            .find(|(name, _)| name == "status")
-            .map_or_default(|(_, value)| value.clone());
-        let spoiler_text = pairs
-            .iter()
-            .find(|(name, _)| name == "spoiler_text")
-            .map_or_default(|(_, value)| value.clone());
-        let media_count = pairs
-            .iter()
-            .filter(|(name, _)| name == "media_ids[]")
-            .count();
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.next_id += 1;
-        let id = state.next_id.to_string();
-        let url = format!("https://{SERVER_DOMAIN}/@ann/{id}");
-        state.statuses.push(StatusRecord {
-            id: id.clone(),
-            text,
-            spoiler_text,
-            media_count,
-            url: url.clone(),
-            created_at: now,
-            visible: true,
-        });
-        if let Some(key) = key {
-            // Kept for one hour from the first request's finish.
-            state.keys.insert(
-                key.to_owned(),
-                KeyRecord {
-                    status_id: id.clone(),
-                    url: url.clone(),
-                    expires_at: now + chrono::Duration::hours(1),
-                    finished,
-                },
-            );
-        }
-        (id, url)
-    }
-
-    fn handle_post_status(&self, request: &Request) -> ResponseTemplate {
-        if !Self::authorized(request) {
-            return Self::unauthorized();
-        }
-        let pairs: Vec<(String, String)> = url::form_urlencoded::parse(&request.body)
-            .into_owned()
-            .collect();
-        if !pairs.iter().any(|(name, _)| name == "status") {
-            return ResponseTemplate::new(422)
-                .set_body_json(json!({"error": "Validation failed: Status can't be blank"}));
-        }
-        let now = self.now();
-        let key = header(request, "idempotency-key").map(str::to_owned);
-        let behavior = {
-            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            state.status_posts += 1;
-            state.behavior
-        };
-        if behavior == StatusBehavior::Refused {
-            return ResponseTemplate::new(422)
-                .set_body_json(json!({"error": "Validation failed: Status is too long"}));
-        }
-        if let Some(key) = &key {
-            let found = {
-                let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-                state.keys.get(key).and_then(|record| {
-                    let usable = now <= record.expires_at && (state.key_lock || record.finished);
-                    usable.then(|| (record.status_id.clone(), record.url.clone()))
-                })
-            };
-            if let Some((id, url)) = found {
-                return ResponseTemplate::new(200).set_body_json(json!({"id": id, "url": url}));
-            }
-        }
-        match behavior {
-            StatusBehavior::LostBeforeStore => responders::dropped(),
-            StatusBehavior::LostAfterStore => {
-                let _ = self.store_status(&pairs, now, key.as_deref(), false);
-                responders::dropped()
-            }
-            StatusBehavior::Ok => {
-                let (id, url) = self.store_status(&pairs, now, key.as_deref(), true);
-                ResponseTemplate::new(200).set_body_json(json!({"id": id, "url": url}))
-            }
-            StatusBehavior::Refused => unreachable!(),
-        }
-    }
-
-    async fn mount(self: &Arc<Self>, server: &MockServer) {
-        let mastodon = Arc::clone(self);
-        Mock::given(method("GET"))
-            .and(path("/api/v2/instance"))
-            .respond_with(move |_: &Request| mastodon.handle_instance())
-            .mount(server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path("/api/v1/accounts/verify_credentials"))
-            .respond_with(|request: &Request| Mastodon::handle_verify(request))
-            .mount(server)
-            .await;
-        let mastodon = Arc::clone(self);
-        Mock::given(method("GET"))
-            .and(path(format!("/api/v1/accounts/{ACCOUNT_ID}/statuses")))
-            .respond_with(move |request: &Request| mastodon.handle_list(request))
-            .mount(server)
-            .await;
-        let mastodon = Arc::clone(self);
-        Mock::given(method("GET"))
-            .and(path_regex(SOURCE_PATH))
-            .respond_with(move |request: &Request| mastodon.handle_source(request))
-            .mount(server)
-            .await;
-        let mastodon = Arc::clone(self);
-        Mock::given(method("GET"))
-            .and(path_regex(MEDIA_ITEM_PATH))
-            .respond_with(move |request: &Request| mastodon.handle_media_item(request))
-            .mount(server)
-            .await;
-        let mastodon = Arc::clone(self);
-        Mock::given(method("POST"))
-            .and(path("/api/v2/media"))
-            .respond_with(move |request: &Request| mastodon.handle_upload(request))
-            .mount(server)
-            .await;
-        let mastodon = Arc::clone(self);
-        Mock::given(method("POST"))
-            .and(path("/api/v1/statuses"))
-            .respond_with(move |request: &Request| mastodon.handle_post_status(request))
-            .mount(server)
-            .await;
-    }
-}
-
-fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
-    request
-        .headers
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-}
-
-fn query_param(request: &Request, name: &str) -> Option<String> {
-    request
-        .url
-        .query_pairs()
-        .find(|(key, _)| key == name)
-        .map(|(_, value)| value.into_owned())
-}
-
-fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
-/// The bytes and MIME type of the multipart form's `file` part.
-fn multipart_file(body: &[u8]) -> Option<(usize, String)> {
-    let marker = b"name=\"file\"";
-    let at = find_bytes(body, marker)?;
-    let after = &body[at..];
-    let headers_end = find_bytes(after, b"\r\n\r\n")?;
-    let headers = String::from_utf8_lossy(&after[..headers_end]).to_ascii_lowercase();
-    let mime = headers
-        .lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("content-type:")
-                .map(|value| value.trim().to_owned())
-        })
-        .unwrap_or_else(|| "application/octet-stream".to_owned());
-    let content_start = at + headers_end + 4;
-    let rest = &body[content_start..];
-    let content_len = find_bytes(rest, b"\r\n--").unwrap_or(rest.len());
-    Some((content_len, mime))
-}
-
 /// Everything a Mastodon test needs to keep alive: the TLS proxy, the server, and its CA file.
 pub struct World {
     pub tls: TlsMock,
-    pub mastodon: Arc<Mastodon>,
+    pub mastodon: Arc<MockMastodon>,
     pub ca: NamedTempFile,
 }
 
 pub async fn world() -> World {
     let tls = TlsMock::start().await;
-    let mastodon = Arc::new(Mastodon::new(false));
+    let mastodon = Arc::new(MockMastodon::new(false));
     mastodon.mount(&tls.mock).await;
     let mut ca = NamedTempFile::new().unwrap();
     ca.write_all(CA_PEM.as_bytes()).unwrap();
@@ -716,57 +169,9 @@ fn mastodon() -> PlatformId {
     PlatformId::new("mastodon").unwrap()
 }
 
-fn noisy_rgb(w: u32, h: u32) -> image::RgbImage {
-    const TILE: usize = 256;
-    let mut state = 0x9E37_79B9_u32;
-    let mut tile = Vec::with_capacity(TILE * TILE * 3);
-    for _ in 0..TILE * TILE {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        let b = state.to_le_bytes();
-        tile.extend_from_slice(&[b[0], b[1], b[2]]);
-    }
-    let row_bytes = usize::try_from(w).unwrap() * 3;
-    let mut data = Vec::with_capacity(row_bytes * usize::try_from(h).unwrap());
-    for y in 0..usize::try_from(h).unwrap() {
-        let row_start = (y % TILE) * TILE * 3;
-        let row = &tile[row_start..row_start + TILE * 3];
-        let mut remaining = row_bytes;
-        while remaining > 0 {
-            let take = remaining.min(row.len());
-            data.extend_from_slice(&row[..take]);
-            remaining -= take;
-        }
-    }
-    image::RgbImage::from_raw(w, h, data).unwrap()
-}
-
-/// A real JPEG over 2,000,000 bytes, so the agent has to send a smaller copy when the server
-/// lowers its limit.
-#[allow(dead_code)]
-pub fn large_noisy_jpeg() -> Vec<u8> {
-    let img = noisy_rgb(2000, 1500);
-    let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95)
-        .encode(
-            img.as_raw(),
-            img.width(),
-            img.height(),
-            image::ExtendedColorType::Rgb8,
-        )
-        .unwrap();
-    assert!(
-        out.len() > 2_000_000,
-        "the large JPEG is {} bytes",
-        out.len()
-    );
-    out
-}
-
 pub struct Fx {
     pub pool: PgPool,
-    pub mastodon: Arc<Mastodon>,
+    pub mastodon: Arc<MockMastodon>,
     pub clock: Arc<ManualClock>,
     pub accounts: AccountService,
     pub publishing: PublishingService,
@@ -1086,5 +491,29 @@ impl Fx {
             .into_iter()
             .map(|row| row.notice)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mock_server::multipart_part;
+
+    #[test]
+    fn multipart_file_content_ends_at_the_named_boundary() {
+        let boundary = "postit-boundary";
+        let content = b"prefix\r\n--not-the-boundary\r\nsuffix";
+        let mut body = Vec::new();
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; \
+                 filename=\"x.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(content);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        let (len, mime) = multipart_part(&body, boundary, "file").unwrap();
+        assert_eq!(len, content.len());
+        assert_eq!(mime, "image/jpeg");
     }
 }

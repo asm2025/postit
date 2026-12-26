@@ -21,15 +21,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use image::codecs::jpeg::JpegEncoder;
-use image::{ExtendedColorType, RgbImage};
 use postit_agent_kit::testkit::{FakeShrinker, TestContext};
 use postit_agent_mastodon::{Instance, MastodonAgent, credentials};
 use postit_config::HttpSettings;
 use postit_core::{
-    Agent, AgentClient, AgentError, CredentialFields, Credentials, DeliveryId, HttpHandles,
-    MediaAsset, MediaAssetId, MediaAssetState, MediaItem, MediaKind, PostKind, PreparedImage,
-    PublishMode, PublishOutcome, PublishProgress, PublishRequest, SystemClock, UserId, Variant,
+    Agent, AgentClient, AgentError, CredentialFields, Credentials, DeliveryId, FormatSpec,
+    HttpHandles, MediaAsset, MediaAssetId, MediaAssetState, MediaItem, MediaKind, PostKind,
+    PreparedImage, PublishMode, PublishOutcome, PublishProgress, PublishRequest, SystemClock,
+    UserId, Variant,
 };
 use postit_http::{AddressPolicy, agent_handles, build_client, build_public_client};
 use secrecy::{ExposeSecret as _, SecretString};
@@ -62,45 +61,6 @@ fn fields(server: &str, token: &str) -> CredentialFields {
         SecretString::from(token.to_owned()),
     )]);
     CredentialFields::from_parts(plain, secret)
-}
-
-fn noisy_rgb(w: u32, h: u32) -> RgbImage {
-    const TILE: usize = 256;
-    let mut state = 0x9E37_79B9_u32;
-    let mut tile = Vec::with_capacity(TILE * TILE * 3);
-    for _ in 0..TILE * TILE {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        let b = state.to_le_bytes();
-        tile.extend_from_slice(&[b[0], b[1], b[2]]);
-    }
-    let row_bytes = usize::try_from(w).unwrap() * 3;
-    let mut data = Vec::with_capacity(row_bytes * usize::try_from(h).unwrap());
-    for y in 0..usize::try_from(h).unwrap() {
-        let row_start = (y % TILE) * TILE * 3;
-        let row = &tile[row_start..row_start + TILE * 3];
-        let mut remaining = row_bytes;
-        while remaining > 0 {
-            let take = remaining.min(row.len());
-            data.extend_from_slice(&row[..take]);
-            remaining -= take;
-        }
-    }
-    RgbImage::from_raw(w, h, data).unwrap()
-}
-
-fn encode_jpeg(img: &RgbImage, quality: u8) -> Vec<u8> {
-    let mut out = Vec::new();
-    JpegEncoder::new_with_quality(&mut out, quality)
-        .encode(
-            img.as_raw(),
-            img.width(),
-            img.height(),
-            ExtendedColorType::Rgb8,
-        )
-        .unwrap();
-    out
 }
 
 fn handles() -> HttpHandles {
@@ -184,6 +144,7 @@ struct Live {
     client: Box<dyn AgentClient>,
     target: String,
     mention: String,
+    formats: Vec<FormatSpec>,
 }
 
 impl Live {
@@ -229,9 +190,10 @@ impl Live {
         test.http = http;
         let store = Arc::clone(&test.media_store);
         let shrinker = Arc::new(FakeShrinker::for_store(store));
-        // The large photo's smaller copy: well under a small server limit and upright.
+        // When the account's server limit is below the large photo, the shrinker sends this
+        // smaller JPEG in its place.
         shrinker.set_result(PreparedImage {
-            bytes: Bytes::from(encode_jpeg(&noisy_rgb(1000, 750), 80)),
+            bytes: Bytes::from(common::encode_jpeg(&common::noisy_rgb(1000, 750), 80)),
             mime: "image/jpeg".to_owned(),
             width: Some(1000),
             height: Some(750),
@@ -264,6 +226,10 @@ impl Live {
         } else {
             format!("@{handle}")
         };
+        let formats = discovered
+            .formats
+            .clone()
+            .unwrap_or_else(|| agent.descriptor().formats.clone());
         let client = agent
             .create_client(test.agent_context(Value::Null))
             .unwrap();
@@ -272,6 +238,7 @@ impl Live {
             client,
             target: discovered.remote_id.clone(),
             mention,
+            formats,
         })
     }
 
@@ -325,7 +292,7 @@ impl Live {
                     native_publish_at: None,
                     container_ref: None,
                     idempotency_key: key,
-                    formats: &[],
+                    formats: &self.formats,
                     earlier_attempt: None,
                     known_posts: &[],
                 },
@@ -351,7 +318,7 @@ async fn live_formats() {
     let Some(live) = Live::connect().await else {
         return;
     };
-    let large_source = encode_jpeg(&noisy_rgb(2000, 1500), 95);
+    let large_source = common::large_noisy_jpeg();
     println!("large photo source: {} bytes", large_source.len());
     let large_photo = live.store(
         MediaKind::Image,
