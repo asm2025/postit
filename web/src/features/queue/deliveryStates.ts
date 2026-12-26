@@ -11,7 +11,7 @@ export const TERMINAL: readonly DeliveryState[] = ['published', 'failed', 'dead_
 export interface Actions {
   cancel: boolean
   retry: boolean
-  /** A photo would be sent as a smaller copy: the user can agree to it. */
+  /** A photo would be sent as a smaller copy: the user can agree while it waits for its time or for that answer. */
   agree: boolean
   resolve: boolean
   /** The post may already be live: a retry then needs a second, explicit tick. */
@@ -31,7 +31,7 @@ export function actionsFor(
   return {
     cancel: ['pending', 'parked', 'claimed', 'in_flight', 'processing'].includes(d.state),
     retry: ['dead_letter', 'failed', 'parked', 'outcome_unknown'].includes(d.state) && !smallerCopyParked,
-    agree: smallerCopyParked || (d.smaller_copies?.length ?? 0) > 0,
+    agree: smallerCopyParked || (d.state === 'pending' && (d.smaller_copies?.length ?? 0) > 0),
     resolve: d.state === 'outcome_unknown' || unresolvable || d.state === 'dead_letter',
     acknowledgeUnknown: d.state === 'outcome_unknown' || unresolvable,
   }

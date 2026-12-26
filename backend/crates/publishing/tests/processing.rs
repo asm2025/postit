@@ -9,7 +9,7 @@ mod common;
 use chrono::{DateTime, TimeDelta, Utc};
 use common::{
     Fixture, FixtureOptions, JobSpec, attempts, audits, connect, create_job, fixture, fixture_with,
-    last_error, native_job, notices, publishing_settings, queued, row, run, state,
+    last_error, make_due, native_job, notices, publishing_settings, queued, row, run, state,
 };
 use postit_config::PublishingSettings;
 use postit_core::{
@@ -421,15 +421,6 @@ async fn state_changed_at(pool: &PgPool, delivery: DeliveryId) -> DateTime<Utc> 
         .fetch_one(pool)
         .await
         .unwrap()
-}
-
-/// Skips the rest of a backoff: the delivery is due now.
-async fn make_due(pool: &PgPool, delivery: DeliveryId) {
-    sqlx::query("UPDATE deliveries SET next_attempt_at = now() WHERE id = $1")
-        .bind(delivery.as_uuid())
-        .execute(pool)
-        .await
-        .unwrap();
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

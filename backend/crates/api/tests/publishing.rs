@@ -1477,6 +1477,29 @@ async fn delivery_shows_unagreed_smaller_copies(pool: PgPool) {
     assert_eq!(notices[0]["params"]["media_id"], json!(media));
 }
 
+/// A test run sends nothing, so neither answer asks for an agreement.
+#[sqlx::test(migrations = "../data/migrations")]
+async fn a_test_run_shows_no_smaller_copies(pool: PgPool) {
+    let w = world(pool).await;
+    let (delivery, _) = pending_with_smaller_copy(&w).await;
+    let job: uuid::Uuid = sqlx::query_scalar(
+        "UPDATE publish_jobs SET dry_run = TRUE \
+         WHERE id = (SELECT job_id FROM deliveries WHERE id = $1::uuid) RETURNING id",
+    )
+    .bind(&delivery)
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+
+    let get = async |path: String| w.call(Who::Owner, Method::GET, &path, None).await;
+    let one = get(format!("/api/v1/deliveries/{delivery}")).await;
+    assert_eq!(one.status, 200, "{:?}", one.body);
+    assert_eq!(one.body["smaller_copies"], json!([]));
+    let whole = get(format!("/api/v1/publish-jobs/{job}")).await;
+    assert_eq!(whole.status, 200, "{:?}", whole.body);
+    assert_eq!(whole.body["deliveries"][0]["smaller_copies"], json!([]));
+}
+
 #[sqlx::test(migrations = "../data/migrations")]
 async fn agree_smaller_copies_without_confirm_is_400(pool: PgPool) {
     let w = world(pool).await;

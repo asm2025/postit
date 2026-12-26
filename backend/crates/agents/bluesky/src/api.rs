@@ -85,6 +85,8 @@ impl SessionResponse {
 struct XrpcError {
     #[serde(default)]
     error: Option<String>,
+    #[serde(default)]
+    message: Value,
 }
 
 fn is_pds_type(value: Option<&Value>) -> bool {
@@ -147,10 +149,22 @@ fn account_state_reason(code: &str) -> Option<Message> {
     }
 }
 
+/// The error's code. Bluesky answers a profile that does not exist with the general
+/// `InvalidRequest` and says which in the message, so that one answer gets its own code.
+fn error_code(body: &XrpcError) -> Option<&str> {
+    let code = body.error.as_deref()?;
+    let no_profile = code == "InvalidRequest"
+        && body
+            .message
+            .as_str()
+            .is_some_and(|message| message.eq_ignore_ascii_case("Profile not found"));
+    Some(if no_profile { "ProfileNotFound" } else { code })
+}
+
 /// The one error hook every call uses, from the HTTP status and the XRPC error code.
 pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
     let body = excerpt.and_then(|text| serde_json::from_str::<XrpcError>(text).ok());
-    let code = body.as_ref().and_then(|body| body.error.as_deref());
+    let code = body.as_ref().and_then(error_code);
     if let Some(code) = code {
         if let Some(reason) = account_state_reason(code) {
             return Some(AgentError::AccountUnreachable {
@@ -218,7 +232,8 @@ pub(crate) fn server_unreachable(err: &AgentError) -> bool {
     }
 }
 
-/// Whether a profile call says the account has no profile.
+/// Whether a profile call says the account has no profile (see [`error_code`] for the form of
+/// Bluesky's own answer).
 pub(crate) fn profile_missing(err: &AgentError) -> bool {
     match err {
         AgentError::Remote {
@@ -310,9 +325,11 @@ pub(crate) fn record_missing(err: &AgentError) -> bool {
     }
 }
 
-/// Whether `err` says the handle cannot be resolved. Bluesky answers a missing handle with
-/// `400 HandleNotFound` (other servers may use `UnableToResolveHandle` or `InvalidHandle`);
-/// a `404`, or one of those codes, leaves the mention as text. Another `400` is an error.
+/// Whether `err` says the handle cannot be resolved. A Bluesky server answers a missing handle
+/// on its own domains with `400 HandleNotFound`, and any other handle it cannot resolve or
+/// parse with `400 InvalidRequest`; other servers may use `UnableToResolveHandle` or
+/// `InvalidHandle`. A `404`, or one of those codes, leaves the mention as text. Another `400`
+/// is an error.
 fn handle_unknown(err: &AgentError) -> bool {
     match err {
         AgentError::Remote {
@@ -324,7 +341,7 @@ fn handle_unknown(err: &AgentError) -> bool {
             ..
         } => matches!(
             code.to_ascii_lowercase().as_str(),
-            "handlenotfound" | "unabletoresolvehandle" | "invalidhandle"
+            "handlenotfound" | "invalidrequest" | "unabletoresolvehandle" | "invalidhandle"
         ),
         _ => false,
     }
@@ -720,8 +737,17 @@ mod tests {
 
         let gone = hook(404, Some("not found")).unwrap();
         assert!(profile_missing(&gone));
-        let not_profile = hook(400, Some(r#"{"error":"ProfileNotFound"}"#)).unwrap();
-        assert!(profile_missing(&not_profile));
+        for code in ["InvalidRequest", "ProfileNotFound", "ActorNotFound"] {
+            let body = json!({"error": code, "message": "Profile not found"}).to_string();
+            assert!(profile_missing(&hook(400, Some(&body)).unwrap()), "{code}");
+        }
+        for body in [
+            r#"{"error":"SomethingElse","message":"Profile not found"}"#,
+            r#"{"error":"InvalidRequest","message":"Invalid cursor"}"#,
+            r#"{"error":"InvalidRequest"}"#,
+        ] {
+            assert!(!profile_missing(&hook(400, Some(body)).unwrap()), "{body}");
+        }
     }
 
     #[test]
@@ -769,12 +795,17 @@ mod tests {
 
     #[test]
     fn unknown_handle_codes_only() {
-        for code in ["HandleNotFound", "UnableToResolveHandle", "InvalidHandle"] {
+        for code in [
+            "HandleNotFound",
+            "InvalidRequest",
+            "UnableToResolveHandle",
+            "InvalidHandle",
+        ] {
             let body = json!({"error": code}).to_string();
             let err = hook(400, Some(&body)).unwrap();
             assert!(handle_unknown(&err), "{code}");
         }
-        let odd = hook(400, Some(r#"{"error":"InvalidRequest"}"#)).unwrap();
+        let odd = hook(400, Some(r#"{"error":"SomethingElse"}"#)).unwrap();
         assert!(!handle_unknown(&odd));
         let bare = hook(400, None).unwrap();
         assert!(!handle_unknown(&bare));

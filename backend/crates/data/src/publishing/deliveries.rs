@@ -454,6 +454,27 @@ impl DeliveryRepo {
         )
     }
 
+    /// Records that the owner was asked about the parked delivery `id`, so the sweep does not
+    /// ask again while it stays parked. The caller holds the row's lock.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::Sql`] on a database failure.
+    pub async fn mark_owner_asked(
+        conn: &mut PgConnection,
+        id: DeliveryId,
+        now: DateTime<Utc>,
+    ) -> Result<(), DataError> {
+        sqlx::query!(
+            "UPDATE deliveries SET parked_notified_at = $2 WHERE id = $1",
+            id.as_uuid(),
+            now,
+        )
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+
     /// Moves the delivery from `fence.expected` by `event`, as core's transition table allows,
     /// writing `data`'s payload columns, bumping the job's version, and refreshing the job and
     /// post status, all in the caller's transaction.

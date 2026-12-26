@@ -71,12 +71,21 @@ fn tidy_handle(raw: &str) -> String {
     rest.to_owned()
 }
 
+/// Whether `handle` has the form of a Bluesky handle: a domain name of two or more labels whose
+/// last one starts with a letter, so `7.30pm` is not a handle.
 pub(crate) fn valid_handle(handle: &str) -> bool {
     if handle.is_empty() || handle.len() > 253 || !handle.is_ascii() {
         return false;
     }
     let labels: Vec<&str> = handle.split('.').collect();
     if labels.len() < 2 {
+        return false;
+    }
+    if !labels
+        .last()
+        .and_then(|label| label.bytes().next())
+        .is_some_and(|first| first.is_ascii_alphabetic())
+    {
         return false;
     }
     labels.iter().all(|label| {
@@ -231,5 +240,15 @@ mod tests {
         let shown = format!("{parsed:?}");
         assert!(!shown.contains("abcd-efgh-ijkl-mnop"), "{shown}");
         assert!(shown.contains("[redacted]"), "{shown}");
+    }
+
+    #[test]
+    fn a_handle_ends_in_a_label_that_starts_with_a_letter() {
+        for handle in ["ann.bsky.social", "7eleven.com", "shop.x1"] {
+            assert!(valid_handle(handle), "{handle}");
+        }
+        for text in ["7.30", "7.30pm", "ann.bsky.1st", "ann", "ann."] {
+            assert!(!valid_handle(text), "{text}");
+        }
     }
 }

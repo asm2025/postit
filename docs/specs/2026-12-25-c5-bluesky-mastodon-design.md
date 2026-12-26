@@ -410,8 +410,9 @@ the limit of Bluesky's own app. Text over 3,000 bytes is a violation. Alt text o
 **Options:** `no_link_preview`, off by default.
 
 **Text.** The post is `post_text`. URLs that start with `http://` or `https://` become links, `#tags` become tags, and
-`@handle.domain` becomes a mention when the handle resolves. A handle that does not exist stays plain text. A failure to
-ask is retried before anything is posted.
+`@handle.domain` becomes a mention when the handle resolves. A handle that does not exist stays plain text; Bluesky says so
+with `400 HandleNotFound` for its own domains and with `400 InvalidRequest` for any other. Text whose last part does not
+start with a letter (`@7.30pm`) is never looked up. A failure to ask is retried before anything is posted.
 
 **Link card.** With no media, the card is made for the post's link, else for the first URL in its text. The URL stays in
 the text, so a post without its card still works.
@@ -426,8 +427,8 @@ the text, so a post without its card still works.
    are checked, the file is streamed with a timeout of 30 minutes **(call)**, which is also the token's life, its job ID
    is saved as the container reference, and the job is polled for at most 10 minutes **(call)**. After that the attempt
    ends as a retryable error, and the next one continues the saved job. A saved job that failed or is gone is started
-   again. A job that ends with a file is a success even when it reports `already_exists`. A card's picture is shrunk to
-   1,000,000 bytes.
+   again. A job that ends with a file is a success even when it reports `already_exists`, and an upload answered with a job
+   ID is followed to that job whatever its HTTP status. A card's picture is shrunk to 1,000,000 bytes.
 5. `createRecord` sends the post with that key. Each image and video carries its `aspectRatio`, from the dimensions as
    displayed of what was sent; it is left out when they are unknown. After any answer but a success, `getRecord`
    decides. This includes a `4xx`, because an earlier request that arrived late may have taken the key. Found is
@@ -502,8 +503,8 @@ saves its own server's:
 2. Images over the limits in `PublishRequest.formats` become smaller copies (shared part 4). Each file is uploaded with
    its alt text, with a timeout of 10 minutes, video streamed, and polled until it is ready, for at most 10 more
    **(call)**. A video's media ID is saved as the container reference. A file that is not ready in time ends the attempt
-   as a retryable error, and the next one continues it, or uploads again if the server no longer has it. Images are
-   uploaded again.
+   as a retryable error, and the next one continues it, or uploads again if the server no longer has it or could
+   not process it (`422` from the file's status call). Images are uploaded again.
 3. When the request names an earlier attempt, the agent looks for its post first, as in Reconcile but from that
    attempt's start. Exactly one match becomes the receipt, and nothing is sent. No match goes on to step 4. When it
    cannot tell (several matches, or the list does not reach back far enough), it goes on only if the owner accepted the
@@ -542,7 +543,7 @@ repeat.
 | `401` | `Authentication` |
 | `403` for a missing scope | while connecting, `InvalidCredentials` as above; while publishing, `Authentication` with the same message, so the post waits for a new token |
 | other `403` | `AccountUnreachable`, "This Mastodon server does not let the account post." |
-| `422` | permanent, "The server refused this post. Check the account in postit to read the server's current limits, then try again." |
+| `422` to the post | permanent, "The server refused this post. Check the account in postit to read the server's current limits, then try again." |
 | `429` | `RateLimited`, from the `X-RateLimit-Reset` header |
 | a redirect | permanent, "this server has moved; connect the account again with its new address" |
 | `5xx` or a timeout before the post is sent | `Transport`, retried |
@@ -566,7 +567,8 @@ repeat.
   ask again. A photo missing from the publish request's list is refused with the fresh check. A `view` or `edit`
   delegate cannot agree.
 - **Daily limit:** a parked delivery resumes when the limit resets, also when that is exactly 24 hours after the due
-  time and the sweep comes a little later. Past 24 hours, or after a long outage, it stays parked and asks the owner.
+  time and the sweep comes a little later. Past 24 hours, or after a long outage, it stays parked and asks the owner,
+  once: past 24 hours the parked notice already asks.
   `resumes_at` is present exactly when it will resume. Other parking reasons keep 15 minutes.
 - **Repeats:** after a repeat that could not tell, reconcile still looks from the first unknown attempt; `TooEarly` asks
   again no later than its time and never counts an attempt; a retry carries the first unknown attempt; an accepted risk
@@ -598,7 +600,7 @@ repeat.
 
 ## Left to the person
 
-Written to `docs/plans/2026-12-25-c5-bluesky-mastodon-verification.md`, before merging:
+Written to `docs/plans/2026-12-25-c5-bluesky-mastodon-verification-done.md`, before merging:
 
 - Reset the development database.
 

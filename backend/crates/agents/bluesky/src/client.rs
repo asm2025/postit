@@ -109,9 +109,9 @@ fn authentication_failed(err: &AgentError) -> bool {
     matches!(err, AgentError::Authentication { .. })
 }
 
-/// A handle lookup that failed is retried before posting, never turned into a permanent post
-/// refusal: the mention simply is not marked if the lookup keeps failing for a non-transient
-/// answer.
+/// A handle lookup that failed is retried before anything is posted, never turned into a
+/// permanent refusal of the post. A handle that does not exist is not a failure: it stays plain
+/// text (see [`Api::resolve_handle`]).
 fn resolve_failure(err: AgentError) -> AgentError {
     match err {
         AgentError::Remote {
@@ -121,6 +121,16 @@ fn resolve_failure(err: AgentError) -> AgentError {
             message: "Bluesky could not resolve a handle".to_owned(),
         },
         other => other,
+    }
+}
+
+/// What to sign in with: the account's DID once it is known, so a changed handle still reaches
+/// the same account, else the handle the user typed.
+fn sign_in_identifier<'a>(parsed: &'a Parsed, account: &'a AccountRef) -> &'a str {
+    if account.remote_id.is_empty() {
+        parsed.handle.as_str()
+    } else {
+        account.remote_id.as_str()
     }
 }
 
@@ -377,7 +387,8 @@ impl BlueskyClient {
     }
 
     /// Refreshes or signs in again after `attempted` was refused. If another call already
-    /// replaced the session, its newer session is used on the next try.
+    /// replaced the session, its newer session is used on the next try. If the cache dropped the
+    /// session meanwhile, the next try signs in again, which uses up the one sign-in allowed.
     async fn renew_locked(
         &self,
         api: &Api<'_>,
@@ -389,7 +400,11 @@ impl BlueskyClient {
     ) -> Result<(), AgentError> {
         let mut slot = self.shared.sessions.lock(key.clone()).await;
         let Some(current) = slot.as_ref().cloned() else {
-            return Err(authentication_expired());
+            if *signed_in {
+                return Err(authentication_expired());
+            }
+            *signed_in = true;
+            return Ok(());
         };
         if !same_session(&current, attempted) {
             return Ok(());
@@ -799,11 +814,7 @@ impl AgentClient for BlueskyClient {
         let parsed = self.parsed().await?;
         let user_hosts = self.user_hosts()?;
         let api = self.api(user_hosts);
-        let actor = if account.remote_id.is_empty() {
-            parsed.handle.as_str()
-        } else {
-            account.remote_id.as_str()
-        };
+        let actor = sign_in_identifier(&parsed, account);
         let (session, profile) = self
             .authed_get_optional::<Profile>(
                 &api,
@@ -903,6 +914,7 @@ impl AgentClient for BlueskyClient {
         let parsed = self.parsed().await?;
         let user_hosts = self.user_hosts()?;
         let api = self.api(user_hosts);
+        let identifier = sign_in_identifier(&parsed, &variant.target);
         let op = PublishOp {
             client: self,
             request,
@@ -911,9 +923,7 @@ impl AgentClient for BlueskyClient {
             key: &key,
             progress,
         };
-        let (_, outcome) = self
-            .with_session(&api, &parsed, &parsed.handle, &op)
-            .await?;
+        let (_, outcome) = self.with_session(&api, &parsed, identifier, &op).await?;
         Ok(outcome)
     }
 
@@ -941,10 +951,9 @@ impl AgentClient for BlueskyClient {
         let parsed = self.parsed().await?;
         let user_hosts = self.user_hosts()?;
         let api = self.api(user_hosts);
+        let identifier = sign_in_identifier(&parsed, &request.variant.target);
         let op = ReconcileOp { key: &key };
-        let (_, outcome) = self
-            .with_session(&api, &parsed, &parsed.handle, &op)
-            .await?;
+        let (_, outcome) = self.with_session(&api, &parsed, identifier, &op).await?;
         Ok(outcome)
     }
 }
