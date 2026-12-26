@@ -8,18 +8,22 @@ mod common;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use common::{
-    Fixture, FixtureOptions, JobSpec, audits, connect, create_job, fixture, fixture_with,
+    Fixture, FixtureOptions, JobSpec, attempts, audits, connect, create_job, fixture, fixture_with,
     last_error, native_job, notices, publishing_settings, queued, row, run, state,
 };
 use postit_config::PublishingSettings;
-use postit_core::{DeliveryId, DeliveryState, Notice, ParkReason};
-use postit_data::publishing::Dispatch;
+use postit_core::{
+    DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, Notice, ParkReason,
+};
+use postit_data::publishing::sweep::Sweep;
+use postit_data::publishing::{AttemptRepo, DeliveryRepo, Dispatch, Fence, TransitionData};
 use postit_publishing::backoff::{poll_delay, retry_ceiling};
 use postit_publishing::poll::run_poll;
 use postit_publishing::reconcile::run_reconcile;
 use postit_publishing::{PollDeliveryStatus, ReconcileDelivery};
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 fn kinds(all: &[Notice]) -> Vec<&'static str> {
     all.iter().map(|n| n.kind().as_str()).collect()
@@ -137,6 +141,29 @@ async fn set_remote_publish_at(pool: &PgPool, id: DeliveryId, at: DateTime<Utc>)
         .execute(pool)
         .await
         .unwrap();
+}
+
+/// The start times of the delivery's attempts, oldest first.
+async fn attempt_starts(pool: &PgPool, id: DeliveryId) -> Vec<DateTime<Utc>> {
+    sqlx::query_scalar(
+        "SELECT started_at FROM delivery_attempts WHERE delivery_id = $1 ORDER BY started_at, id",
+    )
+    .bind(id.as_uuid())
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// When the successor reconcile job for `attempt` is due.
+fn successor_time(
+    jobs: &[(serde_json::Value, DateTime<Utc>)],
+    dispatch: Dispatch,
+    attempt: i32,
+) -> DateTime<Utc> {
+    let want = reconcile_payload(dispatch, attempt);
+    jobs.iter()
+        .find(|(payload, _)| *payload == want)
+        .map_or_else(|| panic!("no successor job for {want}"), |(_, at)| *at)
 }
 
 fn poll_payload(dispatch: Dispatch, poll: i32) -> serde_json::Value {
@@ -870,4 +897,267 @@ async fn native_target_without_native_scheduling_waits_for_the_job_time(pool: Pg
         .collect();
     assert_eq!(next.len(), 1);
     assert_eq!(micros(next[0].1), at);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn too_early_asks_again_at_its_time(pool: PgPool) {
+    let fx = fixture(&pool).await;
+
+    // At `until` when that comes before the usual poll delay.
+    let first = unknown(&fx, JobSpec::outcome("outcome_unknown_lost")).await;
+    let early = micros(Utc::now() + TimeDelta::seconds(10));
+    fx.script.set_too_early(Some(early));
+    reconcile(&fx, first, 0).await;
+    assert_eq!(
+        state(&pool, first.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    assert_eq!(row(&pool, first.delivery).await.attempt_count, 1);
+    assert_eq!(attempts(&pool, first.delivery).await, 1);
+    let run_at = successor_time(&queued(&pool, "reconcile_delivery").await, first, 1);
+    assert_eq!(micros(run_at), early);
+    assert_eq!(check_columns(&pool, first.delivery).await, (1, Some(early)));
+
+    // After the usual delay when `until` is later.
+    let second = unknown(&fx, JobSpec::outcome("outcome_unknown_lost")).await;
+    let late = micros(Utc::now() + TimeDelta::seconds(120));
+    fx.script.set_too_early(Some(late));
+    let before = micros(Utc::now());
+    reconcile(&fx, second, 0).await;
+    assert_eq!(
+        state(&pool, second.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    assert_eq!(row(&pool, second.delivery).await.attempt_count, 1);
+    assert_eq!(attempts(&pool, second.delivery).await, 1);
+    let run_at = successor_time(&queued(&pool, "reconcile_delivery").await, second, 1);
+    let wait = run_at - before;
+    let usual = TimeDelta::from_std(poll_delay(1)).unwrap();
+    assert!(
+        wait >= usual && wait <= usual + TimeDelta::seconds(5),
+        "{wait} vs {usual}"
+    );
+    assert_eq!(
+        check_columns(&pool, second.delivery).await,
+        (1, Some(micros(run_at)))
+    );
+
+    // It never reaches the processing timeout branch, however old the unknown state is.
+    let stale = unknown(&fx, JobSpec::outcome("outcome_unknown_lost")).await;
+    backdate_attempts(&pool, stale.delivery, 25).await;
+    backdate_state_change(&pool, stale.delivery, 25).await;
+    let before = micros(Utc::now());
+    reconcile(&fx, stale, 0).await;
+    assert_eq!(
+        state(&pool, stale.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    let run_at = successor_time(&queued(&pool, "reconcile_delivery").await, stale, 1);
+    let wait = run_at - before;
+    assert!(
+        wait >= usual && wait <= usual + TimeDelta::seconds(5),
+        "{wait} vs {usual}"
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn unknown_since_is_when_the_state_began(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let dispatch = unknown(&fx, JobSpec::outcome("outcome_unknown_lost")).await;
+    backdate_attempts(&pool, dispatch.delivery, 2).await;
+    backdate_state_change(&pool, dispatch.delivery, 1).await;
+    let began = state_changed_at(&pool, dispatch.delivery).await;
+    let started = attempt_starts(&pool, dispatch.delivery).await[0];
+    assert!(started < began, "{started} vs {began}");
+
+    reconcile(&fx, dispatch, 0).await;
+
+    let seen = fx.script.seen_reconcile_requests();
+    let request = seen.last().unwrap();
+    assert_eq!(request.unknown_since, began);
+    assert_ne!(request.unknown_since, started);
+    assert_eq!(request.attempted_at, started);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn reconcile_looks_back_to_the_first_unknown_attempt(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let dispatch = unknown(&fx, JobSpec::outcome("outcome_unknown_lost")).await;
+    backdate_attempts(&pool, dispatch.delivery, 2).await;
+    let first = attempt_starts(&pool, dispatch.delivery).await[0];
+
+    reconcile(&fx, dispatch, 0).await;
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Pending
+    );
+    let next_gen = row(&pool, dispatch.delivery).await.dispatch_gen;
+    let next = Dispatch {
+        dispatch_gen: next_gen,
+        ..dispatch
+    };
+    make_due(&pool, dispatch.delivery).await;
+    run(&fx.service, next).await;
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    let starts = attempt_starts(&pool, dispatch.delivery).await;
+    assert_eq!(starts.len(), 2);
+    assert!(starts[1] > first);
+
+    let current = Dispatch {
+        dispatch_gen: row(&pool, dispatch.delivery).await.dispatch_gen,
+        ..dispatch
+    };
+    reconcile(&fx, current, 0).await;
+
+    let seen = fx.script.seen_reconcile_requests();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[1].attempted_at, first);
+    assert!(seen[1].attempted_at < starts[1]);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn an_expired_lease_counts_as_unknown(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let dispatch = create_job(
+        &pool,
+        fx.env.owner,
+        &[fx.account],
+        JobSpec {
+            reconcile: Some("absent"),
+            ..JobSpec::live()
+        },
+    )
+    .await[0];
+    let started = micros(Utc::now() - TimeDelta::minutes(30));
+    let attempt = DeliveryAttemptId::from_uuid(Uuid::now_v7());
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(
+            DeliveryRepo::claim(
+                &mut conn,
+                dispatch.delivery,
+                0,
+                Utc::now(),
+                TimeDelta::minutes(5),
+            )
+            .await
+            .unwrap()
+            .is_some()
+        );
+        DeliveryRepo::apply(
+            &mut conn,
+            Fence {
+                id: dispatch.delivery,
+                dispatch_gen: 0,
+                expected: DeliveryState::Claimed,
+            },
+            DeliveryEvent::StartRemote,
+            TransitionData::default(),
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        AttemptRepo::start(&mut conn, attempt, dispatch.delivery, started)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "UPDATE deliveries SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(dispatch.delivery.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let swept = {
+        let mut conn = pool.acquire().await.unwrap();
+        Sweep::expired_in_flight(&mut conn, Utc::now(), 10)
+            .await
+            .unwrap()
+    };
+    assert_eq!(swept.len(), 1);
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    let finished: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT finished_at FROM delivery_attempts WHERE delivery_id = $1")
+            .bind(dispatch.delivery.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(finished, None, "the attempt never finished");
+
+    reconcile(&fx, dispatch, 0).await;
+
+    let seen = fx.script.seen_reconcile_requests();
+    assert_eq!(seen.last().unwrap().attempted_at, started);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn known_posts_are_the_accounts_other_posts(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let other_account = connect(&fx.accounts, &fx.env.scope, "other").await;
+
+    let same = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+    run(&fx.service, same).await;
+    let same_post = fx.script.posts()[0].remote_id.clone();
+
+    let other = create_job(&pool, fx.env.owner, &[other_account], JobSpec::live()).await[0];
+    run(&fx.service, other).await;
+    let other_post = fx.script.posts()[1].remote_id.clone();
+    assert_ne!(same_post, other_post);
+
+    let old = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+    run(&fx.service, old).await;
+
+    let target = create_job(
+        &pool,
+        fx.env.owner,
+        &[fx.account],
+        JobSpec::outcome("outcome_unknown_lost"),
+    )
+    .await[0];
+    run(&fx.service, target).await;
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    let started = attempt_starts(&pool, target.delivery).await[0];
+    // Two hours before the attempt: before the one-hour lookback.
+    sqlx::query("UPDATE deliveries SET state_changed_at = $2 - interval '2 hours' WHERE id = $1")
+        .bind(old.delivery.as_uuid())
+        .bind(started)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // The delivery's own post is never named.
+    sqlx::query("UPDATE deliveries SET remote_id = 'post-own' WHERE id = $1")
+        .bind(target.delivery.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    reconcile(&fx, target, 0).await;
+    let reconciles = fx.script.seen_reconcile_requests();
+    let request = reconciles.last().unwrap();
+    assert_eq!(request.known_posts, vec![same_post.clone()]);
+    assert_eq!(request.attempted_at, started);
+
+    assert_eq!(state(&pool, target.delivery).await, DeliveryState::Pending);
+    make_due(&pool, target.delivery).await;
+    let next = Dispatch {
+        dispatch_gen: row(&pool, target.delivery).await.dispatch_gen,
+        ..target
+    };
+    run(&fx.service, next).await;
+
+    let publishes = fx.script.seen_publish_requests();
+    let repeat = publishes.last().unwrap();
+    assert_eq!(repeat.known_posts, vec![same_post]);
+    let earlier = repeat.earlier_attempt.unwrap();
+    assert_eq!(earlier.started_at, started);
+    assert!(!earlier.risk_accepted);
 }

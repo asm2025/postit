@@ -161,6 +161,8 @@ impl Live {
                     container_ref: None,
                     idempotency_key: DeliveryId::from_uuid(Uuid::now_v7()),
                     formats: &[],
+                    earlier_attempt: None,
+                    known_posts: &[],
                 },
                 &NoCancel,
             )

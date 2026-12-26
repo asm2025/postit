@@ -158,7 +158,10 @@ pub(crate) async fn start(
             claimed,
             in_flight,
             DeliveryEvent::Simulated,
-            TransitionData::default(),
+            TransitionData {
+                risk_accepted: Some(false),
+                ..TransitionData::default()
+            },
             None,
             now,
         )
@@ -185,6 +188,7 @@ pub(crate) async fn start(
             DeliveryEvent::Published,
             TransitionData {
                 direct_counts: Some(counts),
+                risk_accepted: Some(false),
                 ..TransitionData::default()
             },
             Some(NotificationKind::DeliveryPublished),
@@ -206,7 +210,10 @@ pub(crate) async fn start(
         claimed,
         in_flight,
         DeliveryEvent::Accepted,
-        TransitionData::default(),
+        TransitionData {
+            risk_accepted: Some(false),
+            ..TransitionData::default()
+        },
         None,
         now,
     )

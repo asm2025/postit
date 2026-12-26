@@ -27,6 +27,7 @@ use crate::{Capability, OwnerScope};
 
 /// A delivery a worker claimed, with what it needs to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // independent switches from the delivery's state
 pub struct ClaimedDelivery {
     /// The delivery.
     pub id: DeliveryId,
@@ -58,6 +59,8 @@ pub struct ClaimedDelivery {
     pub scheduled_at: DateTime<Utc>,
     /// When a quota park's bucket resets, while it is parked.
     pub parked_until: Option<DateTime<Utc>>,
+    /// Whether the owner accepted the risk that the post may already be live.
+    pub risk_accepted: bool,
 }
 
 /// A delivery as a poll or reconcile job sees it.
@@ -122,6 +125,8 @@ pub struct TransitionData {
     pub check_due_at: Option<DateTime<Utc>>,
     /// Replaces the photos the owner agreed to send as a smaller copy, when given.
     pub smaller_copies_agreed: Option<Vec<MediaAssetId>>,
+    /// Replaces whether the owner accepted the risk that the post may already be live.
+    pub risk_accepted: Option<bool>,
 }
 
 /// The job's status just before and just after a write to one of its deliveries.
@@ -379,7 +384,7 @@ impl DeliveryRepo {
                RETURNING d.id, d.job_id, d.post_id, d.owner_id, d.account_id, j.dry_run,
                          j.native_schedule, d.operation, d.dispatch_gen, d.attempt_count,
                          d.container_ref, (d.cancel_requested_at IS NOT NULL) AS "cancel_requested!",
-                         d.smaller_copies_agreed, j.scheduled_at, d.parked_until"#,
+                         d.smaller_copies_agreed, j.scheduled_at, d.parked_until, d.risk_accepted"#,
             id.as_uuid(),
             dispatch_gen,
             now,
@@ -413,6 +418,7 @@ impl DeliveryRepo {
                 .collect(),
             scheduled_at: row.scheduled_at,
             parked_until: row.parked_until,
+            risk_accepted: row.risk_accepted,
         }))
     }
 
@@ -509,6 +515,7 @@ impl DeliveryRepo {
                    parked_notified_at = CASE WHEN $4 = 'parked' THEN parked_notified_at END,
                    parked_until = CASE WHEN $4 = 'parked' THEN $17::timestamptz END,
                    smaller_copies_agreed = COALESCE($19::uuid[], smaller_copies_agreed),
+                   risk_accepted = COALESCE($20::bool, risk_accepted),
                    check_seq = 0,
                    state_changed_at = $14::timestamptz,
                    check_due_at = CASE WHEN $4 IN ('processing', 'outcome_unknown')
@@ -537,6 +544,7 @@ impl DeliveryRepo {
             data.parked_until,
             data.check_due_at,
             agreed_uuids.as_deref(),
+            data.risk_accepted,
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -660,6 +668,33 @@ impl DeliveryRepo {
         Ok(moved > 0)
     }
 
+    /// The `remote_id` of every other delivery to `account` whose `state_changed_at` is at or
+    /// after `since`.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::Sql`] on a database failure.
+    pub async fn known_posts(
+        conn: &mut PgConnection,
+        account: AccountId,
+        except: DeliveryId,
+        since: DateTime<Utc>,
+    ) -> Result<Vec<String>, DataError> {
+        let posts = sqlx::query_scalar!(
+            r#"SELECT remote_id AS "remote_id!"
+               FROM deliveries
+               WHERE account_id = $1 AND id <> $2 AND remote_id IS NOT NULL
+                 AND state_changed_at >= $3
+               ORDER BY remote_id"#,
+            account.as_uuid(),
+            except.as_uuid(),
+            since,
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(posts)
+    }
+
     /// The delivery as a poll or reconcile job sees it, without a scope: a system read.
     /// `None` when there is no such delivery.
     ///
@@ -676,7 +711,7 @@ impl DeliveryRepo {
                       d.attempt_count, d.container_ref,
                       (d.cancel_requested_at IS NOT NULL) AS "cancel_requested!",
                       d.smaller_copies_agreed, j.scheduled_at, d.parked_until,
-                      d.check_seq, d.state_changed_at, d.remote_id, d.remote_url,
+                      d.risk_accepted, d.check_seq, d.state_changed_at, d.remote_id, d.remote_url,
                       d.remote_publish_at,
                       (SELECT max(a.started_at) FROM delivery_attempts a
                        WHERE a.delivery_id = d.id) AS attempt_started_at
@@ -711,6 +746,7 @@ impl DeliveryRepo {
                     .collect(),
                 scheduled_at: row.scheduled_at,
                 parked_until: row.parked_until,
+                risk_accepted: row.risk_accepted,
             },
             state: DeliveryState::from_parts(&row.state, row.parked_reason.as_deref())
                 .map_err(corrupt)?,
@@ -1178,6 +1214,13 @@ impl DeliveryRepo {
             },
             TransitionData {
                 reset_attempts: true,
+                risk_accepted: (acknowledged
+                    && matches!(
+                        delivery.state,
+                        DeliveryState::OutcomeUnknown
+                            | DeliveryState::Parked(ParkReason::OutcomeUnresolvable)
+                    ))
+                .then_some(true),
                 actor: Some(scope.actor),
                 ..TransitionData::default()
             },
@@ -1360,6 +1403,35 @@ impl DeliveryRepo {
 pub struct AttemptRepo;
 
 impl AttemptRepo {
+    /// The start of the earliest attempt whose outcome was unknown (`ambiguous`) or that never
+    /// finished, leaving out the delivery's current in-flight attempt.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::Sql`] on a database failure.
+    pub async fn first_unknown(
+        conn: &mut PgConnection,
+        delivery: DeliveryId,
+    ) -> Result<Option<DateTime<Utc>>, DataError> {
+        let first = sqlx::query_scalar!(
+            r#"SELECT min(a.started_at)
+               FROM delivery_attempts a
+               JOIN deliveries d ON d.id = a.delivery_id
+               WHERE a.delivery_id = $1
+                 AND (a.outcome = 'ambiguous'
+                      OR (a.finished_at IS NULL
+                          AND NOT (d.state = 'in_flight'
+                                   AND a.id = (SELECT id FROM delivery_attempts
+                                               WHERE delivery_id = $1
+                                               ORDER BY started_at DESC, id DESC
+                                               LIMIT 1))))"#,
+            delivery.as_uuid(),
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        Ok(first)
+    }
+
     /// Starts an attempt of the delivery at `now`.
     ///
     /// # Errors

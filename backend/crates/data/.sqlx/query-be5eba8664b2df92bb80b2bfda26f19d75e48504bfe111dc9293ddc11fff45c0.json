@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT remote_id AS \"remote_id!\"\n               FROM deliveries\n               WHERE account_id = $1 AND id <> $2 AND remote_id IS NOT NULL\n                 AND state_changed_at >= $3\n               ORDER BY remote_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "remote_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "remote_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "be5eba8664b2df92bb80b2bfda26f19d75e48504bfe111dc9293ddc11fff45c0"
+}

@@ -1401,3 +1401,306 @@ async fn state_changed_at_moves_only_with_the_state_and_set_check_due_is_fenced(
     assert_eq!(check_columns(&pool, id).await, (1, Some(later_due)));
     assert_eq!(changed_at().await, entered, "chain steps leave it alone");
 }
+
+async fn add_attempt(
+    pool: &PgPool,
+    delivery: DeliveryId,
+    started_at: DateTime<Utc>,
+    outcome: Option<&str>,
+    finished_at: Option<DateTime<Utc>>,
+) {
+    sqlx::query(
+        "INSERT INTO delivery_attempts (id, owner_id, delivery_id, started_at, finished_at, outcome) \
+         SELECT $1, owner_id, id, $2, $3, $4 FROM deliveries WHERE id = $5",
+    )
+    .bind(Uuid::now_v7())
+    .bind(started_at)
+    .bind(finished_at)
+    .bind(outcome)
+    .bind(delivery.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn set_attempt_delivery_state(pool: &PgPool, delivery: DeliveryId, state: &str) {
+    sqlx::query("UPDATE deliveries SET state = $2 WHERE id = $1")
+        .bind(delivery.as_uuid())
+        .bind(state)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn first_unknown_returns_the_earliest_unknown_attempt(pool: PgPool) {
+    let f = fixture(&pool, 1).await;
+    let id = f.deliveries[0].delivery;
+    set_attempt_delivery_state(&pool, id, "outcome_unknown").await;
+    let base = at(Utc::now() - Duration::hours(5));
+    add_attempt(
+        &pool,
+        id,
+        base,
+        Some("retryable"),
+        Some(base + Duration::minutes(1)),
+    )
+    .await;
+    let unknown = base + Duration::hours(1);
+    add_attempt(
+        &pool,
+        id,
+        unknown,
+        Some("ambiguous"),
+        Some(unknown + Duration::minutes(1)),
+    )
+    .await;
+    let unfinished = base + Duration::hours(2);
+    add_attempt(&pool, id, unfinished, None, None).await;
+    add_attempt(
+        &pool,
+        id,
+        base + Duration::hours(3),
+        Some("permanent"),
+        Some(base + Duration::hours(3)),
+    )
+    .await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert_eq!(
+        AttemptRepo::first_unknown(&mut conn, id).await.unwrap(),
+        Some(unknown)
+    );
+}
+
+#[sqlx::test]
+async fn first_unknown_counts_an_unfinished_attempt(pool: PgPool) {
+    let f = fixture(&pool, 1).await;
+    let id = f.deliveries[0].delivery;
+    set_attempt_delivery_state(&pool, id, "outcome_unknown").await;
+    let started = at(Utc::now() - Duration::minutes(30));
+    add_attempt(&pool, id, started, None, None).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert_eq!(
+        AttemptRepo::first_unknown(&mut conn, id).await.unwrap(),
+        Some(started)
+    );
+}
+
+#[sqlx::test]
+async fn first_unknown_ignores_finished_failures(pool: PgPool) {
+    let f = fixture(&pool, 1).await;
+    let id = f.deliveries[0].delivery;
+    let base = at(Utc::now() - Duration::hours(2));
+    add_attempt(
+        &pool,
+        id,
+        base,
+        Some("retryable"),
+        Some(base + Duration::seconds(1)),
+    )
+    .await;
+    add_attempt(
+        &pool,
+        id,
+        base + Duration::minutes(5),
+        Some("permanent"),
+        Some(base + Duration::minutes(6)),
+    )
+    .await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert_eq!(
+        AttemptRepo::first_unknown(&mut conn, id).await.unwrap(),
+        None
+    );
+}
+
+#[sqlx::test]
+async fn first_unknown_leaves_out_the_current_attempt(pool: PgPool) {
+    let f = fixture(&pool, 2).await;
+    let (earlier_delivery, current_delivery) = (f.deliveries[0].delivery, f.deliveries[1].delivery);
+    let earlier = at(Utc::now() - Duration::hours(2));
+    let current = at(Utc::now());
+    for id in [earlier_delivery, current_delivery] {
+        set_attempt_delivery_state(&pool, id, "in_flight").await;
+    }
+    add_attempt(
+        &pool,
+        earlier_delivery,
+        earlier,
+        Some("ambiguous"),
+        Some(earlier + Duration::seconds(1)),
+    )
+    .await;
+    add_attempt(&pool, earlier_delivery, current, None, None).await;
+    add_attempt(&pool, current_delivery, current, None, None).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert_eq!(
+        AttemptRepo::first_unknown(&mut conn, earlier_delivery)
+            .await
+            .unwrap(),
+        Some(earlier),
+        "the current attempt is left out"
+    );
+    assert_eq!(
+        AttemptRepo::first_unknown(&mut conn, current_delivery)
+            .await
+            .unwrap(),
+        None,
+        "an unfinished current attempt is not an earlier unknown one"
+    );
+}
+
+async fn set_known_post(
+    pool: &PgPool,
+    delivery: DeliveryId,
+    remote_id: Option<&str>,
+    changed: DateTime<Utc>,
+) {
+    sqlx::query("UPDATE deliveries SET remote_id = $2, state_changed_at = $3 WHERE id = $1")
+        .bind(delivery.as_uuid())
+        .bind(remote_id)
+        .bind(changed)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn known_posts_lists_the_accounts_others_since(pool: PgPool) {
+    let f = fixture(&pool, 2).await;
+    let own = f.deliveries[0].delivery;
+    let other_account_delivery = f.deliveries[1].delivery;
+    let account_a = account_of(&pool, own).await;
+    let since = at(Utc::now() - Duration::hours(1));
+
+    let sibling = create_job(
+        &pool,
+        &f.scope,
+        post(&pool, f.owner, "sibling").await,
+        &[account_a],
+        due(),
+    )
+    .await
+    .deliveries[0]
+        .delivery;
+    let old = create_job(
+        &pool,
+        &f.scope,
+        post(&pool, f.owner, "old").await,
+        &[account_a],
+        due(),
+    )
+    .await
+    .deliveries[0]
+        .delivery;
+    let boundary = create_job(
+        &pool,
+        &f.scope,
+        post(&pool, f.owner, "boundary").await,
+        &[account_a],
+        due(),
+    )
+    .await
+    .deliveries[0]
+        .delivery;
+    let no_id = create_job(
+        &pool,
+        &f.scope,
+        post(&pool, f.owner, "no id").await,
+        &[account_a],
+        due(),
+    )
+    .await
+    .deliveries[0]
+        .delivery;
+
+    set_known_post(&pool, own, Some("own"), since).await;
+    set_known_post(&pool, sibling, Some("sibling"), since).await;
+    set_known_post(&pool, old, Some("old"), since - Duration::seconds(1)).await;
+    set_known_post(
+        &pool,
+        boundary,
+        Some("boundary"),
+        since + Duration::seconds(1),
+    )
+    .await;
+    set_known_post(&pool, no_id, None, since + Duration::seconds(1)).await;
+    set_known_post(
+        &pool,
+        other_account_delivery,
+        Some("other-account"),
+        since + Duration::seconds(1),
+    )
+    .await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert_eq!(
+        DeliveryRepo::known_posts(&mut conn, account_a, own, since)
+            .await
+            .unwrap(),
+        vec!["boundary".to_owned(), "sibling".to_owned()]
+    );
+}
+
+#[sqlx::test]
+async fn retry_acknowledgment_sets_risk_accepted(pool: PgPool) {
+    let f = fixture(&pool, 2).await;
+    let unknown = f.deliveries[0].delivery;
+    let failed = f.deliveries[1].delivery;
+    set_attempt_delivery_state(&pool, unknown, "outcome_unknown").await;
+    set_attempt_delivery_state(&pool, failed, "failed").await;
+    let now = at(Utc::now());
+    let mut conn = pool.acquire().await.unwrap();
+
+    let refused = DeliveryRepo::retry(&mut conn, &f.scope, unknown, false, now)
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, DataError::Conflict(code) if code == "acknowledgment_required"));
+    let risk = || async {
+        sqlx::query_scalar::<_, bool>("SELECT risk_accepted FROM deliveries WHERE id = $1")
+            .bind(unknown.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert!(!risk().await);
+
+    DeliveryRepo::retry(&mut conn, &f.scope, unknown, true, now)
+        .await
+        .unwrap();
+    assert!(risk().await);
+
+    // An acknowledgment from a state where the post was never live is ignored.
+    DeliveryRepo::retry(&mut conn, &f.scope, failed, true, now)
+        .await
+        .unwrap();
+    let failed_risk: bool =
+        sqlx::query_scalar("SELECT risk_accepted FROM deliveries WHERE id = $1")
+            .bind(failed.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!failed_risk);
+}
+
+#[sqlx::test]
+async fn claim_returns_risk_accepted(pool: PgPool) {
+    let f = fixture(&pool, 1).await;
+    let id = f.deliveries[0].delivery;
+    sqlx::query("UPDATE deliveries SET risk_accepted = TRUE WHERE id = $1")
+        .bind(id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    let claimed = DeliveryRepo::claim(&mut conn, id, 0, Utc::now(), LEASE)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(claimed.risk_accepted);
+}

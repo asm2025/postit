@@ -274,6 +274,9 @@ impl MockClient {
                 message: "the mock platform's lookup timed out".to_owned(),
             });
         }
+        if let Some(until) = self.script.too_early() {
+            return Ok(ReconcileOutcome::TooEarly { until });
+        }
         Ok(match options.reconcile {
             ReconcileAnswer::Found => lookup(&self.platform().lock(), key)
                 .map_or(ReconcileOutcome::Absent, ReconcileOutcome::Found),
@@ -399,6 +402,7 @@ impl AgentClient for MockClient {
         request: PublishRequest<'_>,
         progress: &dyn PublishProgress,
     ) -> Result<PublishOutcome, AgentError> {
+        self.script.record_publish_request(&request);
         self.script.record_publish_formats(request.formats);
         if let Some(error) = self.script.error() {
             self.platform().call(Call::Mutating).await;
@@ -507,6 +511,7 @@ impl AgentClient for MockClient {
         &self,
         request: ReconcileRequest<'_>,
     ) -> Result<ReconcileOutcome, AgentError> {
+        self.script.record_reconcile_request(&request);
         self.answer_reconcile(request.variant, request.idempotency_key, |state, key| {
             state.receipt_for(key)
         })

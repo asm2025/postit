@@ -45,6 +45,11 @@ pub enum ReconcileOutcome {
     Found(PublishReceipt),
     /// The platform has no such post; it is safe to publish again.
     Absent,
+    /// The agent cannot tell yet; ask again at `until`.
+    TooEarly {
+        /// When asking again may give an answer.
+        until: DateTime<Utc>,
+    },
     /// The agent cannot tell; the user must decide.
     Unresolvable,
 }

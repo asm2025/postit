@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use postit_core::{
-    AgentError, CredentialFields, DiscoveredAccount, FormatSpec, MediaAsset, MediaAssetId,
+    AgentError, CredentialFields, DeliveryId, DiscoveredAccount, EarlierAttempt, FormatSpec,
+    MediaAsset, MediaAssetId, PublishRequest, ReconcileRequest,
 };
 
 use crate::platform::{MockComment, MockPlatform, MockPost, MockSend};
@@ -97,6 +98,34 @@ pub struct DiscoveryScript {
     pub fail: bool,
 }
 
+/// One publish call the mock received, without its variant or assets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeenPublish {
+    /// The delivery's idempotency key.
+    pub idempotency_key: DeliveryId,
+    /// The earlier attempt the engine named, if any.
+    pub earlier_attempt: Option<EarlierAttempt>,
+    /// The other posts on the account the engine named.
+    pub known_posts: Vec<String>,
+    /// The container reference the request resumed from.
+    pub container_ref: Option<String>,
+}
+
+/// One reconcile call the mock received, without its variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeenReconcile {
+    /// The delivery's idempotency key.
+    pub idempotency_key: DeliveryId,
+    /// When the first unknown attempt started.
+    pub attempted_at: DateTime<Utc>,
+    /// When the delivery entered `outcome_unknown`.
+    pub unknown_since: DateTime<Utc>,
+    /// The other posts on the account the engine named.
+    pub known_posts: Vec<String>,
+    /// The container reference the request resumed from.
+    pub container_ref: Option<String>,
+}
+
 /// What [`MockScript::set_formats`] asked discovery and `account_info` to report.
 #[derive(Clone, Default)]
 enum FormatsOverride {
@@ -125,6 +154,7 @@ struct Overrides {
     keep_processing: bool,
     omit_receipt_id: bool,
     fail_reconcile: bool,
+    too_early: Option<DateTime<Utc>>,
     delete_failures: usize,
     delete_gate: Option<PublishGate>,
     retry_after: Option<Duration>,
@@ -147,6 +177,8 @@ pub(crate) struct Shared {
     publish_assets: Mutex<Vec<Vec<MediaAsset>>>,
     validate_formats: Mutex<Vec<Vec<FormatSpec>>>,
     publish_formats: Mutex<Vec<Vec<FormatSpec>>>,
+    publish_requests: Mutex<Vec<SeenPublish>>,
+    reconcile_requests: Mutex<Vec<SeenReconcile>>,
 }
 
 /// Holds live publishes just before they land (or native deletes before they remove the
@@ -307,6 +339,11 @@ impl MockScript {
     /// the platform counts the call), unless the `reconcile` option is `unsupported`.
     pub fn fail_reconcile(&self, fail: bool) {
         self.overrides().fail_reconcile = fail;
+    }
+
+    /// While set, `reconcile` and `reconcile_comment` answer `TooEarly { until }`.
+    pub fn set_too_early(&self, until: Option<DateTime<Utc>>) {
+        self.overrides().too_early = until;
     }
 
     /// Makes the next `count` calls to `NativeScheduler::delete` fail with a transport error
@@ -530,6 +567,53 @@ impl MockScript {
             .clone()
     }
 
+    /// The publish requests the client received, in order.
+    #[must_use]
+    pub fn seen_publish_requests(&self) -> Vec<SeenPublish> {
+        self.0
+            .publish_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The reconcile requests the client received, in order.
+    #[must_use]
+    pub fn seen_reconcile_requests(&self) -> Vec<SeenReconcile> {
+        self.0
+            .reconcile_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn record_publish_request(&self, request: &PublishRequest<'_>) {
+        self.0
+            .publish_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(SeenPublish {
+                idempotency_key: request.idempotency_key,
+                earlier_attempt: request.earlier_attempt,
+                known_posts: request.known_posts.to_vec(),
+                container_ref: request.container_ref.map(str::to_owned),
+            });
+    }
+
+    pub(crate) fn record_reconcile_request(&self, request: &ReconcileRequest<'_>) {
+        self.0
+            .reconcile_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(SeenReconcile {
+                idempotency_key: request.idempotency_key,
+                attempted_at: request.attempted_at,
+                unknown_since: request.unknown_since,
+                known_posts: request.known_posts.to_vec(),
+                container_ref: request.container_ref.map(str::to_owned),
+            });
+    }
+
     pub(crate) fn record_validate_formats(&self, formats: &[FormatSpec]) {
         self.0
             .validate_formats
@@ -565,6 +649,10 @@ impl MockScript {
 
     pub(crate) fn fails_reconcile(&self) -> bool {
         self.overrides().fail_reconcile
+    }
+
+    pub(crate) fn too_early(&self) -> Option<DateTime<Utc>> {
+        self.overrides().too_early
     }
 
     pub(crate) fn omits_receipt_id(&self) -> bool {

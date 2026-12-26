@@ -138,6 +138,7 @@ impl Commenter for MockClient {
         &self,
         request: ReconcileRequest<'_>,
     ) -> Result<ReconcileOutcome, AgentError> {
+        self.script.record_reconcile_request(&request);
         self.answer_reconcile(request.variant, request.idempotency_key, |state, key| {
             state.comment_receipt_for(key)
         })

@@ -24,6 +24,8 @@ fn request(variant: &Variant, key: DeliveryId) -> PublishRequest<'_> {
         container_ref: None,
         idempotency_key: key,
         formats: &[],
+        earlier_attempt: None,
+        known_posts: &[],
     }
 }
 
@@ -59,7 +61,9 @@ async fn reconcile(
             variant,
             container_ref: None,
             attempted_at: chrono::Utc::now(),
+            unknown_since: chrono::Utc::now(),
             idempotency_key: key,
+            known_posts: &[],
         })
         .await
         .unwrap()

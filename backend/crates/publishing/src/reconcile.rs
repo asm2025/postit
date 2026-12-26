@@ -10,7 +10,9 @@ use postit_core::{
     AgentError, Capability, DeliveryEvent, DeliveryId, DeliveryState, NotificationKind,
     PublishReceipt, ReconcileOutcome, ReconcileRequest, RetryClass,
 };
-use postit_data::publishing::{CheckTarget, Fence, JobRepo, Operation, TransitionData};
+use postit_data::publishing::{
+    AttemptRepo, CheckTarget, DeliveryRepo, Fence, JobRepo, Operation, TransitionData,
+};
 use postit_jobs::JobError;
 
 use crate::backoff::{poll_delay, retry_delay};
@@ -26,7 +28,8 @@ enum Verdict {
     Absent,
     /// Nobody can tell; the owner decides.
     Unresolvable,
-    /// Ask again later: at the platform's `Retry-After` time when it gave one.
+    /// Ask again later: at the platform's `Retry-After` time or `TooEarly` time when it gave
+    /// one.
     Retry(Option<DateTime<Utc>>),
 }
 
@@ -68,7 +71,6 @@ pub async fn run_reconcile(
     if !worker::take_check(service, fence, job.attempt, next_due).await? {
         return Ok(());
     }
-    let attempted_at = target.attempt_started_at.unwrap_or(now);
     if claimed.operation == Operation::Direct {
         // A direct delivery sends nothing before it reaches `processing`, so an ambiguous one
         // left nothing on the platform: no agent is asked.
@@ -83,11 +85,28 @@ pub async fn run_reconcile(
         )
         .await;
     }
-    let asked = ask(service, &target, attempted_at).await?;
+    let (attempted_at, unknown_since, known_posts) = {
+        let mut conn = deps.pool.acquire().await.map_err(sql)?;
+        let first = AttemptRepo::first_unknown(&mut conn, claimed.id)
+            .await
+            .map_err(data)?;
+        let attempted_at = first.or(target.attempt_started_at).unwrap_or(now);
+        let known_posts = DeliveryRepo::known_posts(
+            &mut conn,
+            claimed.account_id,
+            claimed.id,
+            worker::known_since(first.unwrap_or(attempted_at)),
+        )
+        .await
+        .map_err(data)?;
+        (attempted_at, target.state_since, known_posts)
+    };
+    let asked = ask(service, &target, attempted_at, unknown_since, &known_posts).await?;
     let now = deps.clock.now();
     let verdict = match asked {
         Some(Ok(ReconcileOutcome::Found(receipt))) => Verdict::Found(receipt),
         Some(Ok(ReconcileOutcome::Absent)) => Verdict::Absent,
+        Some(Ok(ReconcileOutcome::TooEarly { until })) => Verdict::Retry(Some(until.min(next_due))),
         Some(Ok(ReconcileOutcome::Unresolvable)) => Verdict::Unresolvable,
         // `Unsupported` is permanent: the platform has no way to look the post up.
         Some(Err(error)) if error.retry_class() == RetryClass::Permanent => Verdict::Unresolvable,
@@ -114,6 +133,8 @@ async fn ask(
     service: &PublishingService,
     target: &CheckTarget,
     attempted_at: DateTime<Utc>,
+    unknown_since: DateTime<Utc>,
+    known_posts: &[String],
 ) -> Result<Option<Result<ReconcileOutcome, AgentError>>, JobError> {
     let claimed = &target.delivery;
     let snapshot = {
@@ -137,7 +158,9 @@ async fn ask(
         variant,
         container_ref: claimed.container_ref.as_deref(),
         attempted_at,
+        unknown_since,
         idempotency_key: claimed.id,
+        known_posts,
     };
     let answer = match claimed.operation {
         Operation::Comment => match bound.client.commenter() {

@@ -643,6 +643,10 @@ CREATE TABLE deliveries (
     lease_expires_at TIMESTAMPTZ,
     cancel_requested_at TIMESTAMPTZ,
     attempt_count INTEGER NOT NULL DEFAULT 0,
+    -- Whether the owner accepted the risk that the post may already be live on the next
+    -- attempt. Set by a retry with acknowledgment; cleared once that attempt reaches the
+    -- platform or loses its lease.
+    risk_accepted BOOLEAN NOT NULL DEFAULT FALSE,
     next_attempt_at TIMESTAMPTZ,
     remote_id TEXT,
     remote_url TEXT,

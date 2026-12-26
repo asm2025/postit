@@ -95,7 +95,8 @@ pub use client::MockClient;
 pub use options::{Outcome, ReconcileAnswer};
 pub use platform::{MockComment, MockPost, MockSend};
 pub use script::{
-    Decide, DiscoveryScript, ExchangeScript, InfoScript, MockScript, PublishGate, VerifyScript,
+    Decide, DiscoveryScript, ExchangeScript, InfoScript, MockScript, PublishGate, SeenPublish,
+    SeenReconcile, VerifyScript,
 };
 
 use platform::Call;

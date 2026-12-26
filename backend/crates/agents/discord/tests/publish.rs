@@ -102,6 +102,8 @@ fn request<'a>(
         container_ref: None,
         idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
         formats: &[],
+        earlier_attempt: None,
+        known_posts: &[],
     }
 }
 
@@ -391,7 +393,9 @@ async fn reconcile_is_unsupported() {
             variant: &v,
             container_ref: None,
             attempted_at: Utc::now(),
+            unknown_since: Utc::now(),
             idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
+            known_posts: &[],
         })
         .await
         .unwrap_err();

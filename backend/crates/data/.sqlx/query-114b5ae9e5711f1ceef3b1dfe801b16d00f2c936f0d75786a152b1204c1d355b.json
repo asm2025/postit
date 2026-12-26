@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE deliveries d\n               SET state = 'claimed', lease_expires_at = $4, state_changed_at = $3,\n                   updated_at = $3\n               FROM publish_jobs j\n               WHERE d.id = $1 AND d.dispatch_gen = $2 AND d.state = 'pending'\n                 AND d.next_attempt_at <= $3\n                 AND j.id = d.job_id AND j.canceled_at IS NULL\n               RETURNING d.id, d.job_id, d.post_id, d.owner_id, d.account_id, j.dry_run,\n                         j.native_schedule, d.operation, d.dispatch_gen, d.attempt_count,\n                         d.container_ref, (d.cancel_requested_at IS NOT NULL) AS \"cancel_requested!\",\n                         d.smaller_copies_agreed, j.scheduled_at, d.parked_until",
+  "query": "SELECT d.id, d.job_id, d.post_id, d.owner_id, d.account_id, j.dry_run,\n                      j.native_schedule, d.operation, d.state, d.parked_reason, d.dispatch_gen,\n                      d.attempt_count, d.container_ref,\n                      (d.cancel_requested_at IS NOT NULL) AS \"cancel_requested!\",\n                      d.smaller_copies_agreed, j.scheduled_at, d.parked_until,\n                      d.risk_accepted, d.check_seq, d.state_changed_at, d.remote_id, d.remote_url,\n                      d.remote_publish_at,\n                      (SELECT max(a.started_at) FROM delivery_attempts a\n                       WHERE a.delivery_id = d.id) AS attempt_started_at\n               FROM deliveries d\n               JOIN publish_jobs j ON j.id = d.job_id\n               WHERE d.id = $1",
   "describe": {
     "columns": [
       {
@@ -93,6 +93,28 @@
       },
       {
         "ordinal": 8,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "parked_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "parked_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "dispatch_gen",
         "type_info": "Int4",
         "origin": {
@@ -103,7 +125,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "attempt_count",
         "type_info": "Int4",
         "origin": {
@@ -114,7 +136,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "container_ref",
         "type_info": "Text",
         "origin": {
@@ -125,13 +147,13 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "cancel_requested!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "smaller_copies_agreed",
         "type_info": "UuidArray",
         "origin": {
@@ -142,7 +164,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "scheduled_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -153,7 +175,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "parked_until",
         "type_info": "Timestamptz",
         "origin": {
@@ -162,14 +184,83 @@
             "name": "parked_until"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "risk_accepted",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "risk_accepted"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "check_seq",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "check_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "state_changed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "state_changed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "remote_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "remote_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "remote_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "remote_url"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "remote_publish_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "remote_publish_at"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "attempt_started_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Int4",
-        "Timestamptz",
-        "Timestamptz"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -182,13 +273,22 @@
       false,
       false,
       false,
+      true,
+      false,
       false,
       true,
       null,
       false,
       false,
-      true
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null
     ]
   },
-  "hash": "00ecc17606882b81672aee65b78d9f26f692b5ee69c0a48eae35c54e190639fd"
+  "hash": "114b5ae9e5711f1ceef3b1dfe801b16d00f2c936f0d75786a152b1204c1d355b"
 }

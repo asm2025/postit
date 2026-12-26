@@ -30,6 +30,8 @@ fn request(variant: &Variant, key: DeliveryId) -> PublishRequest<'_> {
         container_ref: None,
         idempotency_key: key,
         formats: &[],
+        earlier_attempt: None,
+        known_posts: &[],
     }
 }
 
@@ -127,7 +129,9 @@ async fn comment_on_resolved_target() {
             variant: &answer,
             container_ref: None,
             attempted_at: ctx.clock.now(),
+            unknown_since: ctx.clock.now(),
             idempotency_key: k,
+            known_posts: &[],
         })
         .await
         .unwrap();
@@ -168,7 +172,9 @@ async fn comment_follows_outcome_and_faults() {
             variant: &landed,
             container_ref: None,
             attempted_at: ctx.clock.now(),
+            unknown_since: ctx.clock.now(),
             idempotency_key: k,
+            known_posts: &[],
         })
         .await
         .unwrap();
@@ -190,7 +196,9 @@ async fn comment_follows_outcome_and_faults() {
             variant: &lost,
             container_ref: None,
             attempted_at: ctx.clock.now(),
+            unknown_since: ctx.clock.now(),
             idempotency_key: k,
+            known_posts: &[],
         })
         .await
         .unwrap();

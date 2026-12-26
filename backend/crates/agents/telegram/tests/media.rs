@@ -199,6 +199,8 @@ async fn publish_with(
                 container_ref: None,
                 idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
                 formats: &[],
+                earlier_attempt: None,
+                known_posts: &[],
             },
             &NoCancel(AtomicBool::new(false)),
         )

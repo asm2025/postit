@@ -19,7 +19,8 @@ pub use capability::{
     TEST_SEND_ID, is_dkim_selector, merge_value_text,
 };
 pub use client::{
-    Agent, AgentClient, PublishMode, PublishProgress, PublishRequest, ReconcileRequest,
+    Agent, AgentClient, EarlierAttempt, PublishMode, PublishProgress, PublishRequest,
+    ReconcileRequest,
 };
 pub use context::{
     AgentContext, CredentialCheckContext, CredentialStore, Credentials, EventContext, HttpHandle,
@@ -399,6 +400,8 @@ mod tests {
                     container_ref: None,
                     idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
                     formats: &[],
+                    earlier_attempt: None,
+                    known_posts: &[],
                 },
                 &NoProgress,
             )

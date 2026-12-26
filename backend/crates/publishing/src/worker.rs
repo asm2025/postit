@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use postit_core::{
-    AgentError, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, GrantId, Notice,
-    NotificationKind, ParkReason, PlatformId, PublishMode, PublishOutcome, PublishRequest,
-    Schedule, Variant, Violation,
+    AgentError, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, EarlierAttempt,
+    GrantId, Notice, NotificationKind, ParkReason, PlatformId, PublishMode, PublishOutcome,
+    PublishRequest, Schedule, Variant, Violation,
 };
 use postit_data::accounts::AccountRepo;
 use postit_data::app_settings::AppSettingsRepo;
@@ -607,6 +607,7 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
             return Err(error);
         }
     };
+    let (earlier, known_posts) = repeat_details(service, &claimed, &reserved).await?;
     let attempt = DeliveryAttemptId::from(deps.ids.generate());
     match start_remote(service, &claimed, attempt, deps.clock.now()).await {
         Ok(true) => {}
@@ -642,6 +643,8 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
             container_ref: claimed.container_ref.as_deref(),
             idempotency_key: claimed.id,
             formats: &bound.descriptor.formats,
+            earlier_attempt: earlier,
+            known_posts: &known_posts,
         };
         match claimed.operation {
             Operation::Comment => match bound.client.commenter() {
@@ -749,6 +752,57 @@ async fn retime(
     tx.commit().await.map_err(sql)
 }
 
+/// [`earlier_attempt`], giving `reserved` back when the read fails.
+async fn repeat_details(
+    service: &PublishingService,
+    claimed: &ClaimedDelivery,
+    reserved: &[ReservedUnit],
+) -> Result<(Option<EarlierAttempt>, Vec<String>), JobError> {
+    match earlier_attempt(service, claimed).await {
+        Ok(found) => Ok(found),
+        Err(error) => {
+            give_back(service, reserved).await;
+            Err(error)
+        }
+    }
+}
+
+/// The repeat details for `claimed`, read before its current attempt starts: the start of the
+/// first attempt whose outcome was unknown, and the other posts on the account around it.
+async fn earlier_attempt(
+    service: &PublishingService,
+    claimed: &ClaimedDelivery,
+) -> Result<(Option<EarlierAttempt>, Vec<String>), JobError> {
+    let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
+    let Some(started_at) = AttemptRepo::first_unknown(&mut conn, claimed.id)
+        .await
+        .map_err(data)?
+    else {
+        return Ok((None, Vec::new()));
+    };
+    let known_posts = DeliveryRepo::known_posts(
+        &mut conn,
+        claimed.account_id,
+        claimed.id,
+        known_since(started_at),
+    )
+    .await
+    .map_err(data)?;
+    Ok((
+        Some(EarlierAttempt {
+            started_at,
+            risk_accepted: claimed.risk_accepted,
+        }),
+        known_posts,
+    ))
+}
+
+/// An hour before `at`, covering clock differences between the platform and postit.
+pub(crate) fn known_since(at: DateTime<Utc>) -> DateTime<Utc> {
+    at.checked_sub_signed(TimeDelta::hours(1))
+        .unwrap_or(DateTime::<Utc>::MIN_UTC)
+}
+
 /// `StartRemote` and the attempt's row, in one transaction. `false` when the fence is stale.
 pub(crate) async fn start_remote(
     service: &PublishingService,
@@ -826,7 +880,8 @@ impl Written<'_> {
             .map_err(data)?;
         quota::release(&mut tx, released).await.map_err(data)?;
         // A lost lease writes nothing: the sweep owns the delivery.
-        if let Some(mapped) = mapped {
+        if let Some(mut mapped) = mapped {
+            mapped.data.risk_accepted = Some(false);
             let follow_up = mapped.follow_up;
             let notice = mapped.notice;
             let event = mapped.event;

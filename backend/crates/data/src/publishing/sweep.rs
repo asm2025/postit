@@ -224,6 +224,7 @@ impl Sweep {
                 DeliveryEvent::LeaseExpired,
                 TransitionData {
                     count_attempt: true,
+                    risk_accepted: Some(false),
                     ..TransitionData::default()
                 },
                 now,
