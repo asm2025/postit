@@ -56,3 +56,4 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 - Identity mails from Papercut: all four (sign-up and reset, each in a second tab and another browser) had postit's HTML layout. The sign-up link in another browser ended at Login V2's "User verified" page; see the entry above.
 - Mobile return on the real stack: both the Android and iOS client IDs returned `postit-dev://auth/callback?code=...`.
 - Throwaway users deleted: 9 Zitadel users and 3 pending postit rows.
+- Not exercised: `compose up` against an existing v4.19.1 database volume (the old volume was removed by the approved reset). `doctor`'s old-nginx failure path is covered by `tests/scripts/doctor.sh`; a developer still on v4.19.1 should reset as the README says.
