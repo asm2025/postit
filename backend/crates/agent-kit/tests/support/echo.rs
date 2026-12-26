@@ -288,6 +288,7 @@ impl Agent for EchoAgent {
     ) -> Result<Discovered, AgentError> {
         let invalid = || AgentError::InvalidCredentials {
             field: Some("token".to_owned()),
+            reason: None,
         };
         let token = fields.get_secret("token").ok_or_else(invalid)?;
         let base = base_url(&ctx.config)?;
@@ -371,10 +372,12 @@ impl EchoClient {
                     .cloned()
                     .ok_or_else(|| AgentError::Authentication {
                         message: "no token stored".to_owned(),
+                        reason: None,
                     })
             }
             Credentials::OAuth(_) => Err(AgentError::Authentication {
                 message: "unexpected OAuth grant".to_owned(),
+                reason: None,
             }),
         }
     }
@@ -509,8 +512,9 @@ impl EchoClient {
         }
         let with = |message: String| format!("{message} (token {})", token.expose_secret());
         match err {
-            AgentError::Authentication { message } => AgentError::Authentication {
+            AgentError::Authentication { message, reason } => AgentError::Authentication {
                 message: with(message),
+                reason,
             },
             AgentError::OutcomeUnknown { message } => AgentError::OutcomeUnknown {
                 message: with(message),

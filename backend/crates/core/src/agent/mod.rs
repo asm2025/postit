@@ -257,6 +257,7 @@ pub(crate) mod test_support {
         async fn credentials(&self) -> Result<Credentials, AgentError> {
             Err(AgentError::Authentication {
                 message: "no credentials".to_owned(),
+                reason: None,
             })
         }
 

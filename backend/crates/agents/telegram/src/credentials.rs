@@ -28,6 +28,7 @@ pub struct Parsed {
 pub(crate) fn invalid(field: &str) -> AgentError {
     AgentError::InvalidCredentials {
         field: Some(field.to_owned()),
+        reason: None,
     }
 }
 
@@ -119,7 +120,7 @@ mod tests {
 
     fn field_of(err: AgentError) -> Option<String> {
         match err {
-            AgentError::InvalidCredentials { field } => field,
+            AgentError::InvalidCredentials { field, .. } => field,
             other => panic!("{other:?}"),
         }
     }

@@ -10,8 +10,9 @@ use postit_agent_mock::{MockAgent, MockScript, VerifyScript};
 use postit_api::testkit::{ADMIN_SUB, TestApp, TestResponse};
 use postit_config::RateBucket;
 use postit_core::{
-    AccountId, Agent, DiscoveredAccount, FormatId, FormatSpec, MediaAssetId, MediaRules,
-    PlatformId, TEST_SEND_ID, TextMeasure, TextRules, UserId,
+    AccountId, Agent, AgentError, Capability, DiscoveredAccount, FormatId, FormatSpec,
+    MediaAssetId, MediaRules, Message, PlatformId, TEST_SEND_ID, TextMeasure, TextRules, UserId,
+    Violation, ViolationCode,
 };
 use postit_data::app_settings::AppSettingsRepo;
 use postit_data::platforms::PlatformRepo;
@@ -279,6 +280,149 @@ async fn rejected_credentials_name_the_field(pool: PgPool) {
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(res.body["code"], "credentials_invalid");
     assert_eq!(res.body["field"], "token");
+    assert!(
+        res.body.get("message").is_none(),
+        "no message without a reason"
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn rejected_credentials_carry_the_agents_reason(pool: PgPool) {
+    let f = fixture(pool, &["a"]).await;
+    f.script
+        .set_verify(VerifyScript::Error(AgentError::InvalidCredentials {
+            field: Some("token".to_owned()),
+            reason: Some(Message::new_static(
+                "fake.token_scope",
+                "This token lacks a permission.",
+            )),
+        }));
+
+    let res = f
+        .app
+        .call(
+            Method::POST,
+            "/api/v1/accounts/credentials/fake",
+            Some(&f.token),
+            Some(creds(SECRET)),
+        )
+        .await;
+
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.body["code"], "credentials_invalid");
+    assert_eq!(res.body["field"], "token");
+    assert_eq!(
+        res.body["message"],
+        json!({"key": "fake.token_scope", "en": "This token lacks a permission."})
+    );
+}
+
+const PLANTED: &str = "PLANTED-7f3a";
+
+/// Every agent error with `PLANTED` in each field that can hold the platform's words.
+fn planted_errors() -> Vec<AgentError> {
+    let reason = || Some(Message::new_static("fake.reason", "A fixed reason."));
+    vec![
+        AgentError::Authentication {
+            message: PLANTED.to_owned(),
+            reason: None,
+        },
+        AgentError::Authentication {
+            message: PLANTED.to_owned(),
+            reason: reason(),
+        },
+        AgentError::AccountUnreachable {
+            message: PLANTED.to_owned(),
+            reason: None,
+        },
+        AgentError::AccountUnreachable {
+            message: PLANTED.to_owned(),
+            reason: reason(),
+        },
+        AgentError::Authorization {
+            missing_scopes: vec!["read".to_owned()],
+        },
+        AgentError::InvalidCredentials {
+            field: Some("token".to_owned()),
+            reason: None,
+        },
+        AgentError::InvalidCredentials {
+            field: Some("token".to_owned()),
+            reason: reason(),
+        },
+        AgentError::Validation(vec![Violation::new(ViolationCode::TextRequired)]),
+        AgentError::RateLimited { retry_after: None },
+        AgentError::Quota {
+            bucket: "posts".to_owned(),
+            resets_at: None,
+        },
+        AgentError::Transport {
+            message: PLANTED.to_owned(),
+        },
+        AgentError::Unsupported {
+            capability: Capability::Commenter,
+        },
+        AgentError::Remote {
+            status: Some(400),
+            code: Some(PLANTED.to_owned()),
+            message: PLANTED.to_owned(),
+        },
+        AgentError::OutcomeUnknown {
+            message: PLANTED.to_owned(),
+        },
+        AgentError::Canceled,
+    ]
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn platform_text_reaches_nobody(pool: PgPool) {
+    let f = fixture(pool, &["a"]).await;
+    let connect_id = start(&f).await;
+    let confirmed = confirm(&f, &connect_id).await;
+    assert_eq!(confirmed.status, StatusCode::OK, "{}", confirmed.body);
+    let id = confirmed.body["connected"][0]["account"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let check_path = format!("/api/v1/accounts/{id}/check");
+
+    for error in planted_errors() {
+        f.script.set_verify(VerifyScript::Error(error.clone()));
+        let connect = f
+            .app
+            .call(
+                Method::POST,
+                "/api/v1/accounts/credentials/fake",
+                Some(&f.token),
+                Some(creds(SECRET)),
+            )
+            .await;
+        let text = format!(
+            "{:?} {}",
+            connect.headers,
+            String::from_utf8_lossy(&connect.bytes)
+        );
+        assert!(
+            !text.contains(PLANTED),
+            "connect answer: {error:?} -> {text}"
+        );
+
+        f.script.set_error(Some(error.clone()));
+        let answer = f
+            .app
+            .call(Method::POST, &check_path, Some(&f.token), None)
+            .await;
+        let text = format!(
+            "{:?} {}",
+            answer.headers,
+            String::from_utf8_lossy(&answer.bytes)
+        );
+        assert!(
+            !text.contains(PLANTED),
+            "account answer: {error:?} -> {text}"
+        );
+    }
+    f.script.set_error(None);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

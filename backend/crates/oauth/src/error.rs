@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use postit_core::{AgentError, Violation};
+use postit_core::{AgentError, Message, Violation};
 use postit_data::{DataError, ScopeError};
 use postit_vault::VaultError;
 
@@ -31,6 +31,8 @@ pub enum AccountError {
         field: Option<String>,
         /// Scopes the credentials lack, when the platform says.
         missing_scopes: Vec<String>,
+        /// The agent's own explanation for the user, when it gave one; never the platform's text.
+        reason: Option<Message>,
     },
     /// The platform asked the caller to slow down.
     #[error("rate limited")]
@@ -120,17 +122,20 @@ impl AccountError {
     #[must_use]
     pub fn from_agent(error: AgentError) -> Self {
         match error {
-            AgentError::InvalidCredentials { field } => Self::CredentialsInvalid {
+            AgentError::InvalidCredentials { field, reason } => Self::CredentialsInvalid {
                 field,
                 missing_scopes: Vec::new(),
+                reason,
             },
-            AgentError::Authentication { .. } => Self::CredentialsInvalid {
+            AgentError::Authentication { reason, .. } => Self::CredentialsInvalid {
                 field: None,
                 missing_scopes: Vec::new(),
+                reason,
             },
             AgentError::Authorization { missing_scopes } => Self::CredentialsInvalid {
                 field: None,
                 missing_scopes,
+                reason: None,
             },
             AgentError::RateLimited { retry_after } => Self::RateLimited { retry_after },
             other => {

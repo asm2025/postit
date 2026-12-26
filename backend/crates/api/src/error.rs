@@ -9,6 +9,7 @@ use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use postit_core::Message;
 use postit_data::DataError;
 use postit_identity::IdentityError;
 use postit_identity::auth::AuthError;
@@ -427,6 +428,8 @@ pub struct ProblemDetails {
     pub field: Option<String>,
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     pub missing_scopes: Option<Vec<String>>,
+    /// `credentials_invalid`: the agent's own reason, when it gave one; never a platform's text.
+    pub message: Option<Message>,
 }
 
 /// The data behind a problem response.
@@ -590,6 +593,7 @@ impl From<postit_oauth::AccountError> for ApiError {
             E::CredentialsInvalid {
                 field,
                 missing_scopes,
+                reason,
             } => {
                 let mut error = Self::new(ErrorCode::CredentialsInvalid);
                 if let Some(field) = field {
@@ -597,6 +601,12 @@ impl From<postit_oauth::AccountError> for ApiError {
                 }
                 if !missing_scopes.is_empty() {
                     error = error.with_extension("missing_scopes", missing_scopes);
+                }
+                if let Some(reason) = reason {
+                    error = error.with_extension(
+                        "message",
+                        serde_json::to_value(reason).unwrap_or(serde_json::Value::Null),
+                    );
                 }
                 error
             }

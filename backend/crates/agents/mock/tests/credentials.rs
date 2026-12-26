@@ -33,7 +33,8 @@ async fn keywords_pick_results() {
     assert_eq!(
         verify(&agent, "shop", "invalid").await,
         Err(AgentError::InvalidCredentials {
-            field: Some("token".to_owned())
+            field: Some("token".to_owned()),
+            reason: None,
         })
     );
     assert_eq!(
@@ -58,7 +59,8 @@ async fn keywords_ignore_case_and_space() {
     assert_eq!(
         verify(&agent, "shop", " Invalid ").await,
         Err(AgentError::InvalidCredentials {
-            field: Some("token".to_owned())
+            field: Some("token".to_owned()),
+            reason: None,
         })
     );
     assert!(matches!(
@@ -93,7 +95,8 @@ async fn account_names_trimmed_deduped() {
     assert_eq!(
         verify(&agent, " , ,", TOKEN).await,
         Err(AgentError::InvalidCredentials {
-            field: Some("account_name".to_owned())
+            field: Some("account_name".to_owned()),
+            reason: None,
         })
     );
 }
@@ -139,7 +142,8 @@ async fn script_overrides_keywords() {
     assert_eq!(
         verify(&agent, "shop", TOKEN).await,
         Err(AgentError::InvalidCredentials {
-            field: Some("account_name".to_owned())
+            field: Some("account_name".to_owned()),
+            reason: None,
         })
     );
     script.set_verify(VerifyScript::RateLimited);
@@ -201,7 +205,10 @@ async fn by_fields_delays() {
     let started = tokio::time::Instant::now();
     assert_eq!(
         verify(&agent, "fast", TOKEN).await,
-        Err(AgentError::InvalidCredentials { field: None })
+        Err(AgentError::InvalidCredentials {
+            field: None,
+            reason: None,
+        })
     );
     assert!(started.elapsed() < Duration::from_secs(1));
     let started = tokio::time::Instant::now();

@@ -4,7 +4,7 @@ mod common;
 
 use common::{SECRET, mock_agent, platform, platforms};
 use postit_agent_mock::VerifyScript;
-use postit_core::DiscoveredAccount;
+use postit_core::{AgentError, Capability, DiscoveredAccount, Message, Violation, ViolationCode};
 use postit_data::OwnerScope;
 use postit_data::audit::AuditContext;
 use postit_data::testkit::seed_user;
@@ -13,6 +13,63 @@ use postit_oauth::AccountImportJob;
 use postit_oauth::testkit::{account_service, test_accounts_settings};
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
+
+const PLANTED: &str = "PLANTED-7f3a";
+
+/// Every agent error with `PLANTED` in each field that can hold the platform's words.
+fn planted_errors() -> Vec<AgentError> {
+    let reason = Some(Message::new_static("fake.reason", "A fixed reason."));
+    vec![
+        AgentError::Authentication {
+            message: PLANTED.to_owned(),
+            reason: None,
+        },
+        AgentError::Authentication {
+            message: PLANTED.to_owned(),
+            reason,
+        },
+        AgentError::AccountUnreachable {
+            message: PLANTED.to_owned(),
+            reason: None,
+        },
+        AgentError::AccountUnreachable {
+            message: PLANTED.to_owned(),
+            reason: Some(Message::new_static("fake.reason", "A fixed reason.")),
+        },
+        AgentError::Authorization {
+            missing_scopes: vec!["read".to_owned()],
+        },
+        AgentError::InvalidCredentials {
+            field: Some("token".to_owned()),
+            reason: None,
+        },
+        AgentError::InvalidCredentials {
+            field: Some("token".to_owned()),
+            reason: Some(Message::new_static("fake.reason", "A fixed reason.")),
+        },
+        AgentError::Validation(vec![Violation::new(ViolationCode::TextRequired)]),
+        AgentError::RateLimited { retry_after: None },
+        AgentError::Quota {
+            bucket: "posts".to_owned(),
+            resets_at: None,
+        },
+        AgentError::Transport {
+            message: PLANTED.to_owned(),
+        },
+        AgentError::Unsupported {
+            capability: Capability::Commenter,
+        },
+        AgentError::Remote {
+            status: Some(400),
+            code: Some(PLANTED.to_owned()),
+            message: PLANTED.to_owned(),
+        },
+        AgentError::OutcomeUnknown {
+            message: PLANTED.to_owned(),
+        },
+        AgentError::Canceled,
+    ]
+}
 
 fn values() -> Map<String, Value> {
     let Value::Object(map) = json!({"account_name": "test-account", "token": SECRET}) else {
@@ -87,6 +144,30 @@ async fn secrets_never_leak(pool: PgPool) {
         ],
     );
     assert!(!format!("{:?}", check.pending.as_ref().unwrap().0).contains(&connect_text));
+}
+
+/// Platform text in any field of any agent error never reaches a connect or account answer;
+/// only the agent's own fixed reason may.
+#[sqlx::test(migrations = "../data/migrations")]
+async fn platform_text_reaches_nobody(pool: PgPool) {
+    platforms(&pool, &["fake"]).await;
+    let (agent, script) = mock_agent("fake");
+    let service = account_service(pool.clone(), vec![agent], test_accounts_settings());
+    let owner = seed_user(&pool, "active").await;
+    let scope = OwnerScope::own(owner);
+
+    for error in planted_errors() {
+        let mapped = postit_oauth::AccountError::from_agent(error.clone());
+        let shown = format!("{mapped} {mapped:?}");
+        assert!(!shown.contains(PLANTED), "{error:?} -> {shown}");
+
+        script.set_verify(VerifyScript::Error(error));
+        let answer = service
+            .start_credentials(&scope, &platform("fake"), values())
+            .await;
+        let shown = format!("{answer:?}");
+        assert!(!shown.contains(PLANTED), "connect answer: {shown}");
+    }
 }
 
 /// A secret pasted into a column that does not look secret (`display_name`) must not reach the

@@ -308,6 +308,7 @@ fn next_midnight(now: DateTime<Utc>) -> Option<DateTime<Utc>> {
 fn unreachable_account() -> AgentError {
     AgentError::AccountUnreachable {
         message: "the mock platform can no longer reach the account".to_owned(),
+        reason: None,
     }
 }
 
@@ -316,6 +317,9 @@ impl AgentClient for MockClient {
     async fn account_info(&self, account: &AccountRef) -> Result<AccountInfo, AgentError> {
         self.platform().call(Call::Read).await;
         self.script.record_seen(&account.remote_id);
+        if let Some(error) = self.script.error() {
+            return Err(error);
+        }
         if self.script.is_unreachable(&account.remote_id) {
             return Err(unreachable_account());
         }
@@ -396,6 +400,10 @@ impl AgentClient for MockClient {
         progress: &dyn PublishProgress,
     ) -> Result<PublishOutcome, AgentError> {
         self.script.record_publish_formats(request.formats);
+        if let Some(error) = self.script.error() {
+            self.platform().call(Call::Mutating).await;
+            return Err(error);
+        }
         let options = PostOptions::parse(&self.platform_id, &request.variant.options)
             .map_err(AgentError::Validation)?;
         let publish_at = request.native_publish_at;

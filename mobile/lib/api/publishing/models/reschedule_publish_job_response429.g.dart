@@ -18,6 +18,9 @@ ReschedulePublishJobResponse429 _$ReschedulePublishJobResponse429FromJson(
     code: ReschedulePublishJobResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -51,6 +54,7 @@ Map<String, dynamic> _$ReschedulePublishJobResponse429ToJson(
   'code': ?ReschedulePublishJobResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?ReschedulePublishJobResponse429._write_status(instance.status),

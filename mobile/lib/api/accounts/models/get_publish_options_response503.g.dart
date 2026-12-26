@@ -18,6 +18,9 @@ GetPublishOptionsResponse503 _$GetPublishOptionsResponse503FromJson(
     code: GetPublishOptionsResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -48,6 +51,7 @@ Map<String, dynamic> _$GetPublishOptionsResponse503ToJson(
   'code': ?GetPublishOptionsResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?GetPublishOptionsResponse503._write_status(instance.status),

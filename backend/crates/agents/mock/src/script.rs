@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use postit_core::{CredentialFields, DiscoveredAccount, FormatSpec, MediaAsset, MediaAssetId};
+use postit_core::{
+    AgentError, CredentialFields, DiscoveredAccount, FormatSpec, MediaAsset, MediaAssetId,
+};
 
 use crate::platform::{MockComment, MockPlatform, MockPost, MockSend};
 
@@ -26,6 +28,9 @@ pub enum VerifyScript {
     RateLimited,
     /// A retryable platform failure (HTTP 500).
     Fail,
+    /// Verification fails with this exact agent error, for tests that need a reason or
+    /// planted platform text.
+    Error(AgentError),
     /// Decide per call from the pasted values, after a delay.
     ByFields(Decide),
 }
@@ -124,6 +129,7 @@ struct Overrides {
     delete_gate: Option<PublishGate>,
     retry_after: Option<Duration>,
     unreachable: HashSet<String>,
+    error: Option<AgentError>,
 }
 
 /// The state one agent and all its clients share.
@@ -242,6 +248,12 @@ impl MockScript {
     /// Makes `account_info` follow `script` instead of the token keywords.
     pub fn set_account_info(&self, script: InfoScript) {
         self.overrides().account_info = Some(script);
+    }
+
+    /// While set, `account_info` and live `publish` fail with this exact agent error, for
+    /// tests that need a reason or planted platform text.
+    pub fn set_error(&self, error: Option<AgentError>) {
+        self.overrides().error = error;
     }
 
     /// Makes discovery and `account_info` report `formats` as the account's own limits;
@@ -473,6 +485,10 @@ impl MockScript {
 
     pub(crate) fn account_info(&self) -> Option<InfoScript> {
         self.overrides().account_info
+    }
+
+    pub(crate) fn error(&self) -> Option<AgentError> {
+        self.overrides().error.clone()
     }
 
     /// The formats `account_info` reports: the scripted ones when [`Self::set_formats`] was

@@ -16,6 +16,9 @@ GetPostResponse500 _$GetPostResponse500FromJson(Map<String, dynamic> json) {
     code: GetPostResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -44,6 +47,7 @@ Map<String, dynamic> _$GetPostResponse500ToJson(GetPostResponse500 instance) =>
       'code': ?GetPostResponse500._write_code(instance.code),
       'detail': ?instance.detail,
       'field': ?instance.field,
+      'message': ?instance.message?.toJson(),
       'missing_scopes': ?instance.missingScopes,
       'request_id': ?instance.requestId,
       'status': ?GetPostResponse500._write_status(instance.status),

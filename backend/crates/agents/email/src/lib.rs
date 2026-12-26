@@ -173,6 +173,7 @@ fn verify_error(err: TransportError) -> AgentError {
     match err {
         TransportError::Authentication => AgentError::InvalidCredentials {
             field: Some("password".to_owned()),
+            reason: None,
         },
         other => client::open_error(other),
     }

@@ -2072,6 +2072,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -2170,6 +2181,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -2248,6 +2270,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -2325,6 +2358,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -2575,6 +2619,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -2673,6 +2728,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -2751,6 +2817,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -2828,6 +2905,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -2954,6 +3042,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -3052,6 +3151,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -3130,6 +3240,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -3207,6 +3328,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -4345,6 +4477,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -4433,6 +4576,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -4511,6 +4665,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -4588,6 +4753,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -4715,6 +4891,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -4813,6 +5000,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -4891,6 +5089,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -4968,6 +5177,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -5074,6 +5294,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5162,6 +5393,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5240,6 +5482,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5317,6 +5570,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -5431,6 +5695,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5519,6 +5794,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5597,6 +5883,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5674,6 +5971,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -5792,6 +6100,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5890,6 +6209,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -5968,6 +6298,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -6045,6 +6386,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -6171,6 +6523,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -6279,6 +6642,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -6357,6 +6731,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -6434,6 +6819,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -6540,6 +6936,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -6638,6 +7045,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -6716,6 +7134,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -6793,6 +7222,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -7915,6 +8355,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8003,6 +8454,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8081,6 +8543,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8158,6 +8631,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -8272,6 +8756,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8370,6 +8865,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8448,6 +8954,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8525,6 +9042,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -8664,6 +9192,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8762,6 +9301,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8840,6 +9390,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -8917,6 +9478,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -9056,6 +9628,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9144,6 +9727,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9222,6 +9816,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9299,6 +9904,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -9413,6 +10029,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9511,6 +10138,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9589,6 +10227,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9666,6 +10315,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -9777,6 +10437,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9875,6 +10546,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -9953,6 +10635,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -10030,6 +10723,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -10156,6 +10860,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -10264,6 +10979,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -10342,6 +11068,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -10419,6 +11156,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -12777,6 +13525,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -12875,6 +13634,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -12953,6 +13723,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -13030,6 +13811,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -13148,6 +13940,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -13246,6 +14049,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -13324,6 +14138,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -13401,6 +14226,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -13529,6 +14365,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -13637,6 +14484,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -13715,6 +14573,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -13792,6 +14661,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -13930,6 +14810,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -14038,6 +14929,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -14116,6 +15018,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -14193,6 +15106,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -16603,6 +17527,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -16680,6 +17615,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -16759,6 +17705,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -16836,6 +17793,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -17101,6 +18069,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -17189,6 +18168,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -17267,6 +18257,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -17344,6 +18345,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -17582,6 +18594,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -17670,6 +18693,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -17748,6 +18782,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -17825,6 +18870,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -17947,6 +19003,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18055,6 +19122,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18133,6 +19211,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18210,6 +19299,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -18326,6 +19426,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18434,6 +19545,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18512,6 +19634,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18589,6 +19722,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -18718,6 +19862,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18816,6 +19971,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18894,6 +20060,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -18971,6 +20148,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -19079,6 +20267,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -19208,6 +20407,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -19286,6 +20496,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -19363,6 +20584,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -19497,6 +20729,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -19635,6 +20878,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -19713,6 +20967,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -19790,6 +21055,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -19936,6 +21212,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -20064,6 +21351,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -20142,6 +21440,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -20219,6 +21528,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -20353,6 +21673,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -20481,6 +21812,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -20559,6 +21901,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -20636,6 +21989,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -20788,6 +22152,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -20926,6 +22301,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21004,6 +22390,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21081,6 +22478,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -21209,6 +22617,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21307,6 +22726,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21385,6 +22815,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21462,6 +22903,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -21659,6 +23111,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21747,6 +23210,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21825,6 +23299,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -21902,6 +23387,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -22031,6 +23527,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -22129,6 +23636,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -22207,6 +23725,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -22284,6 +23813,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -22409,6 +23949,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -22548,6 +24099,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -22626,6 +24188,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -22703,6 +24276,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -22821,6 +24405,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -22919,6 +24514,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -22997,6 +24603,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -23074,6 +24691,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -23494,6 +25122,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -23582,6 +25221,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -23660,6 +25310,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -23737,6 +25398,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -23851,6 +25523,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -23949,6 +25632,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24027,6 +25721,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24104,6 +25809,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -24232,6 +25948,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24330,6 +26057,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24408,6 +26146,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24485,6 +26234,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -24594,6 +26354,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24692,6 +26463,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24770,6 +26552,17 @@
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
                     },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "missing_scopes": {
                       "type": [
                         "array",
@@ -24847,6 +26640,17 @@
                         "null"
                       ],
                       "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Message",
+                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "missing_scopes": {
                       "type": [
@@ -29756,6 +31560,17 @@
           "code": {
             "type": "string",
             "description": "The error's code, such as `rate_limited`."
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Message",
+                "description": "The agent's own explanation for the user, when it gave one; never a platform's text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -31584,6 +33399,17 @@
               "null"
             ],
             "description": "`credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:\n`endpoint`, `p256dh`, or `auth`."
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Message",
+                "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "missing_scopes": {
             "type": [

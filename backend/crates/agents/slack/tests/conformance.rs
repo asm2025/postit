@@ -303,6 +303,7 @@ impl AgentClient for LeakyClient {
                 },
                 AgentError::Authentication { .. } => AgentError::Authentication {
                     message: format!("{WEBHOOK_URL} was refused"),
+                    reason: None,
                 },
                 other => other,
             })

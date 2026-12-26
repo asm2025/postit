@@ -357,6 +357,10 @@ pub struct Violation {
     /// A change that would resolve it, when one exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<SuggestedFix>,
+    /// For an `agent_rule`, its message as a typed value. Its wire form is `params["message"]`;
+    /// this copy lets the engine hand the message out without parsing JSON again.
+    #[serde(skip)]
+    message: Option<Message>,
 }
 
 impl Violation {
@@ -368,6 +372,7 @@ impl Violation {
             path: None,
             params: Map::new(),
             fix: None,
+            message: None,
         }
     }
 
@@ -395,10 +400,22 @@ impl Violation {
     /// A rule only the agent knows, carrying its own message.
     #[must_use]
     pub fn agent_rule(message: Message) -> Self {
-        Self::new(ViolationCode::AgentRule).param(
-            "message",
-            serde_json::json!({"key": message.key.into_owned(), "en": message.en.into_owned()}),
-        )
+        Self::new(ViolationCode::AgentRule)
+            .param(
+                "message",
+                serde_json::json!({"key": message.key.as_ref(), "en": message.en.as_ref()}),
+            )
+            .with_message(message)
+    }
+
+    /// The message of an `agent_rule` violation, when it has one.
+    pub(crate) fn agent_message(&self) -> Option<&Message> {
+        self.message.as_ref()
+    }
+
+    fn with_message(mut self, message: Message) -> Self {
+        self.message = Some(message);
+        self
     }
 }
 

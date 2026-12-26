@@ -16,7 +16,7 @@ use common::{
 };
 use postit_config::{JobSchedules, PublishingSettings};
 use postit_core::Capability;
-use postit_core::{DeliveryEvent, DeliveryState, Notice, ParkReason};
+use postit_core::{AgentError, DeliveryEvent, DeliveryState, Message, Notice, ParkReason};
 use postit_data::publishing::sweep::Sweep;
 use postit_data::publishing::{CancelOutcome, DeliveryRepo, Dispatch, Fence, TransitionData};
 use postit_jobs::testkit::{RunningWorker, wait_until_async};
@@ -290,6 +290,47 @@ async fn permanent_failure_fails(pool: PgPool) {
         kinds(&notices(&pool, fx.env.owner).await),
         ["delivery_failed"]
     );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn last_error_keeps_the_reason(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let reason = Message::new_static("mock.refused", "The platform does not accept this post.");
+    fx.script.set_error(Some(AgentError::InvalidCredentials {
+        field: Some("token".to_owned()),
+        reason: Some(reason),
+    }));
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+
+    run(&fx.service, dispatch).await;
+
+    assert_eq!(state(&pool, dispatch.delivery).await, DeliveryState::Failed);
+    assert_eq!(
+        last_error(&pool, dispatch.delivery).await.unwrap(),
+        json!({
+            "code": "invalid_credentials",
+            "class": "permanent",
+            "message": {
+                "key": "mock.refused",
+                "en": "The platform does not accept this post.",
+            },
+        })
+    );
+
+    // Without a reason there is no `message` key, and no platform text.
+    fx.script.set_error(Some(AgentError::Remote {
+        status: Some(400),
+        code: Some("PLANTED-7f3a".to_owned()),
+        message: "PLANTED-7f3a".to_owned(),
+    }));
+    let other = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+
+    run(&fx.service, other).await;
+
+    let error = last_error(&pool, other.delivery).await.unwrap();
+    assert_eq!(error, json!({"code": "remote", "class": "permanent"}));
+    assert!(error.get("message").is_none(), "no message key without one");
+    assert!(!error.to_string().contains("PLANTED-7f3a"));
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

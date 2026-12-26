@@ -367,6 +367,7 @@ impl AgentClient for LeakyClient {
                 },
                 AgentError::Authentication { .. } => AgentError::Authentication {
                     message: format!("bot{TOKEN} was refused"),
+                    reason: None,
                 },
                 other => other,
             })

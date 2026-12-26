@@ -56,6 +56,7 @@ impl DiscordClient {
             Credentials::Fields(fields) => credentials::parse(&fields),
             Credentials::OAuth(_) => Err(AgentError::Authentication {
                 message: "this grant holds no webhook URL".to_owned(),
+                reason: None,
             }),
         }
     }
@@ -80,6 +81,7 @@ impl AgentClient for DiscordClient {
         if info.kind != 1 || info.channel_id != account.remote_id {
             return Err(AgentError::AccountUnreachable {
                 message: "the webhook posts to another channel".to_owned(),
+                reason: None,
             });
         }
         let found = discovered_account(&info);
@@ -144,6 +146,7 @@ impl AgentClient for DiscordClient {
         if info.kind != 1 || info.channel_id != variant.target.remote_id {
             return Err(AgentError::AccountUnreachable {
                 message: "the webhook posts to another channel".to_owned(),
+                reason: None,
             });
         }
         if progress.cancel_requested() {

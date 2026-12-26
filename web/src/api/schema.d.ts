@@ -4481,6 +4481,7 @@ export interface components {
             class: string;
             /** @description The error's code, such as `rate_limited`. */
             code: string;
+            message?: components["schemas"]["Message"] | null;
         };
         /** @description The version and time of the newest live delivery to an account. */
         LastPublishedDto: {
@@ -5369,6 +5370,7 @@ export interface components {
              *     `endpoint`, `p256dh`, or `auth`.
              */
             field?: string | null;
+            message?: components["schemas"]["Message"] | null;
             /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
             missing_scopes?: string[] | null;
             /** @description The `X-Request-Id` of the failed request, for support. */
@@ -7926,6 +7928,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -7978,6 +7981,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8012,6 +8016,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8046,6 +8051,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8209,6 +8215,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8261,6 +8268,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8295,6 +8303,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8329,6 +8338,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8390,6 +8400,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8442,6 +8453,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8476,6 +8488,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -8510,6 +8523,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9311,6 +9325,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9354,6 +9369,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9388,6 +9404,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9422,6 +9439,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9483,6 +9501,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9535,6 +9554,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9569,6 +9589,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9603,6 +9624,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9657,6 +9679,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9700,6 +9723,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9734,6 +9758,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9768,6 +9793,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9826,6 +9852,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9869,6 +9896,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9903,6 +9931,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9937,6 +9966,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -9994,6 +10024,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10046,6 +10077,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10080,6 +10112,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10114,6 +10147,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10175,6 +10209,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10236,6 +10271,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10270,6 +10306,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10304,6 +10341,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10358,6 +10396,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10410,6 +10449,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10444,6 +10484,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -10478,6 +10519,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11333,6 +11375,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11376,6 +11419,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11410,6 +11454,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11444,6 +11489,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11502,6 +11548,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11554,6 +11601,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11588,6 +11636,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11622,6 +11671,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11690,6 +11740,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11742,6 +11793,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11776,6 +11828,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11810,6 +11863,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11871,6 +11925,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11914,6 +11969,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11948,6 +12004,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -11982,6 +12039,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12040,6 +12098,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12092,6 +12151,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12126,6 +12186,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12160,6 +12221,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12215,6 +12277,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12267,6 +12330,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12301,6 +12365,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12335,6 +12400,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12396,6 +12462,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12457,6 +12524,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12491,6 +12559,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -12525,6 +12594,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14281,6 +14351,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14333,6 +14404,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14367,6 +14439,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14401,6 +14474,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14458,6 +14532,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14510,6 +14585,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14544,6 +14620,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14578,6 +14655,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14639,6 +14717,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14700,6 +14779,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14734,6 +14814,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14768,6 +14849,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14838,6 +14920,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14899,6 +14982,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14933,6 +15017,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -14967,6 +15052,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -16861,6 +16947,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -16895,6 +16982,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -16929,6 +17017,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -16963,6 +17052,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17131,6 +17221,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17174,6 +17265,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17208,6 +17300,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17242,6 +17335,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17348,6 +17442,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17391,6 +17486,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17425,6 +17521,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17459,6 +17556,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17519,6 +17617,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17580,6 +17679,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17614,6 +17714,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17648,6 +17749,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17706,6 +17808,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17767,6 +17870,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17801,6 +17905,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17835,6 +17940,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17901,6 +18007,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17953,6 +18060,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -17987,6 +18095,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18021,6 +18130,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18076,6 +18186,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18155,6 +18266,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18189,6 +18301,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18223,6 +18336,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18286,6 +18400,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18374,6 +18489,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18408,6 +18524,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18442,6 +18559,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18507,6 +18625,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18586,6 +18705,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18620,6 +18740,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18654,6 +18775,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18715,6 +18837,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18794,6 +18917,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18828,6 +18952,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18862,6 +18987,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -18936,6 +19062,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19024,6 +19151,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19058,6 +19186,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19092,6 +19221,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19153,6 +19283,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19205,6 +19336,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19239,6 +19371,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19273,6 +19406,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19349,6 +19483,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19392,6 +19527,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19426,6 +19562,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19460,6 +19597,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19526,6 +19664,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19578,6 +19717,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19612,6 +19752,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19646,6 +19787,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19707,6 +19849,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19795,6 +19938,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19829,6 +19973,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19863,6 +20008,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19920,6 +20066,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -19972,6 +20119,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20006,6 +20154,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20040,6 +20189,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20327,6 +20477,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20370,6 +20521,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20404,6 +20556,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20438,6 +20591,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20496,6 +20650,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20548,6 +20703,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20582,6 +20738,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20616,6 +20773,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20677,6 +20835,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20729,6 +20888,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20763,6 +20923,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20797,6 +20958,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20852,6 +21014,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20904,6 +21067,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20938,6 +21102,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */
@@ -20972,6 +21137,7 @@ export interface operations {
                          *     `endpoint`, `p256dh`, or `auth`.
                          */
                         field?: string | null;
+                        message?: components["schemas"]["Message"] | null;
                         /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
                         missing_scopes?: string[] | null;
                         /** @description The `X-Request-Id` of the failed request, for support. */

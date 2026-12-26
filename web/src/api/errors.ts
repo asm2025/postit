@@ -8,6 +8,20 @@ export interface ProblemViolation {
   path?: string | null
 }
 
+/** An agent's own message: a stable key and its English text. */
+export interface ProblemMessage {
+  key: string
+  en: string
+}
+
+function problemMessage(value: unknown): ProblemMessage | undefined {
+  if (value && typeof value === 'object') {
+    const m = value as { key?: unknown; en?: unknown }
+    if (typeof m.key === 'string' && typeof m.en === 'string') return { key: m.key, en: m.en }
+  }
+  return undefined
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -25,6 +39,8 @@ export class ApiError extends Error {
   readonly limit?: number
   /** The answer's `reason`: a cause the code alone does not name, such as `account_disconnected`. */
   readonly reason?: string
+  /** An agent's own message, such as a `credentials_invalid` answer's reason for refusing. */
+  readonly agentMessage?: ProblemMessage
 
   constructor(
     status: number,
@@ -38,6 +54,7 @@ export class ApiError extends Error {
       maxBytes?: number
       limit?: number
       reason?: string
+      agentMessage?: ProblemMessage
     } = {},
   ) {
     super(detail ?? code)
@@ -52,6 +69,7 @@ export class ApiError extends Error {
     this.maxBytes = extra.maxBytes
     this.limit = extra.limit
     this.reason = extra.reason
+    this.agentMessage = extra.agentMessage
   }
 
   static from(status: number, body: unknown, retryAfter?: number): ApiError {
@@ -65,6 +83,7 @@ export class ApiError extends Error {
         max_bytes?: unknown
         limit?: unknown
         reason?: unknown
+        message?: unknown
       }
       const code = typeof b.code === 'string' ? b.code : 'unknown'
       const detail = typeof b.detail === 'string' ? b.detail : undefined
@@ -81,6 +100,7 @@ export class ApiError extends Error {
         maxBytes: typeof b.max_bytes === 'number' ? b.max_bytes : undefined,
         limit: typeof b.limit === 'number' ? b.limit : undefined,
         reason: typeof b.reason === 'string' ? b.reason : undefined,
+        agentMessage: problemMessage(b.message),
       })
     }
     return new ApiError(status, 'unknown', undefined, retryAfter)

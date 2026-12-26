@@ -33,6 +33,7 @@ fn map(err: HttpError, hook: Option<&ErrorHook>) -> AgentError {
             match status {
                 401 => AgentError::Authentication {
                     message: "http status 401".to_owned(),
+                    reason: None,
                 },
                 403 => AgentError::Authorization {
                     missing_scopes: Vec::new(),
@@ -101,7 +102,8 @@ mod tests {
         assert_eq!(
             e,
             AgentError::Authentication {
-                message: "http status 401".to_owned()
+                message: "http status 401".to_owned(),
+                reason: None,
             }
         );
         assert_eq!(e.retry_class(), RetryClass::NeedsReconnect);
@@ -184,6 +186,7 @@ mod tests {
         let hook = |code: u16, body: Option<&str>| {
             (code == 400 && body == Some("token_revoked")).then(|| AgentError::Authentication {
                 message: "revoked".to_owned(),
+                reason: None,
             })
         };
         let e = classify(

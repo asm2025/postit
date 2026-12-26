@@ -1182,6 +1182,7 @@ mod tests {
             unbound(AccountError::CredentialsInvalid {
                 field: None,
                 missing_scopes: Vec::new(),
+                reason: None,
             }),
             Unbound::Park(ParkReason::AccountNeedsReconnect)
         );

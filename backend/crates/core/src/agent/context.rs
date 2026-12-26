@@ -94,6 +94,7 @@ pub trait CredentialStore: Send + Sync {
         let _ = stale;
         Err(AgentError::Authentication {
             message: "this credential cannot be refreshed; reconnect the account".to_owned(),
+            reason: None,
         })
     }
 

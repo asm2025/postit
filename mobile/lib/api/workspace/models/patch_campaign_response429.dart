@@ -3,6 +3,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
+import '../../accounts/models/message.dart';
 import 'patch_campaign_response429_violations_item.dart';
 
 part 'patch_campaign_response429.g.dart';
@@ -24,6 +25,7 @@ class PatchCampaignResponse429 {
     /// `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
     /// `endpoint`, `p256dh`, or `auth`.
     this.field,
+    this.message,
 
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     this.missingScopes,
@@ -66,6 +68,9 @@ class PatchCampaignResponse429 {
   @JsonKey(includeIfNull: false)
   final String? field;
 
+  @JsonKey(includeIfNull: false)
+  final Message? message;
+
   /// `credentials_invalid`: scopes the credentials lack, when the platform says.
   @JsonKey(name: "missing_scopes", includeIfNull: false)
   final List<String>? missingScopes;
@@ -99,6 +104,7 @@ class PatchCampaignResponse429 {
     "code",
     "detail",
     "field",
+    "message",
     "missing_scopes",
     "request_id",
     "status",

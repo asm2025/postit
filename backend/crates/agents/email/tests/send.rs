@@ -910,7 +910,8 @@ async fn private_host_refused() {
     assert_eq!(
         err,
         AgentError::InvalidCredentials {
-            field: Some("host".into())
+            field: Some("host".into()),
+            reason: None,
         }
     );
     assert_eq!(sink.connections(), 0);
@@ -966,7 +967,8 @@ async fn starttls_missing_is_an_error() {
     assert_eq!(
         err,
         AgentError::InvalidCredentials {
-            field: Some("tls".into())
+            field: Some("tls".into()),
+            reason: None,
         }
     );
     // It never fell back to sending in the clear.
@@ -989,7 +991,8 @@ async fn tls_none_refused_without_allow_private() {
     assert_eq!(
         err,
         AgentError::InvalidCredentials {
-            field: Some("tls".into())
+            field: Some("tls".into()),
+            reason: None,
         }
     );
     assert_eq!(lookup.calls(), 0);
@@ -1078,7 +1081,8 @@ async fn verify_credentials_authenticates() {
     assert_eq!(
         err,
         AgentError::InvalidCredentials {
-            field: Some("password".into())
+            field: Some("password".into()),
+            reason: None,
         }
     );
     assert_eq!(sink.auths(), 1);
@@ -1102,7 +1106,8 @@ async fn header_fields_refuse_line_breaks() {
         assert_eq!(
             err,
             AgentError::InvalidCredentials {
-                field: Some(field.into())
+                field: Some(field.into()),
+                reason: None,
             },
             "{field}"
         );
@@ -1324,7 +1329,8 @@ async fn starttls_missing_never_sends_the_login() {
     assert_eq!(
         err,
         AgentError::InvalidCredentials {
-            field: Some("tls".into())
+            field: Some("tls".into()),
+            reason: None,
         }
     );
     assert!(!sink.commands().iter().any(|(_, v)| v == "AUTH"));

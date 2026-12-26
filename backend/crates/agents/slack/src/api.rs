@@ -77,11 +77,13 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
     if DEAD_CODES.contains(&body) {
         return Some(AgentError::Authentication {
             message: "the webhook URL was revoked or is wrong".to_owned(),
+            reason: None,
         });
     }
     if CHANNEL_CODES.contains(&body) {
         return Some(AgentError::AccountUnreachable {
             message: "the webhook's channel is gone or archived".to_owned(),
+            reason: None,
         });
     }
     if ACTION_CODES.contains(&body) {
@@ -94,6 +96,7 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
     if status == 404 {
         return Some(AgentError::Authentication {
             message: "the webhook URL was revoked or is wrong".to_owned(),
+            reason: None,
         });
     }
     if (400..500).contains(&status) {

@@ -1,8 +1,8 @@
-//! Wire types of the publish, job, and delivery routes. A delivery's last error carries a code
-//! and a retry class only, never a platform's message.
+//! Wire types of the publish, job, and delivery routes. A delivery's last error carries a code,
+//! a retry class, and the agent's own reason when it gave one, never a platform's message.
 
 use chrono::{DateTime, Utc};
-use postit_core::{DeliveryState, JobStatus, ParkReason, ResolvedOutcome, ScheduleInput};
+use postit_core::{DeliveryState, JobStatus, Message, ParkReason, ResolvedOutcome, ScheduleInput};
 use postit_data::publishing::direct::DirectCounts;
 use postit_data::publishing::{CalendarJob, Delivery, JobPhase, JobSummary, Operation};
 use postit_publishing::{CancelReport, RescheduleOutcome};
@@ -85,6 +85,9 @@ pub struct LastErrorDto {
     pub code: String,
     /// How the engine treated it, such as `retryable`.
     pub class: String,
+    /// The agent's own explanation for the user, when it gave one; never a platform's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
 }
 
 /// How far a direct (email) delivery has got.
@@ -165,9 +168,13 @@ impl DeliveryDto {
             _ => None,
         };
         let last_error = delivery.last_error.as_ref().and_then(|value| {
+            let message = value
+                .get("message")
+                .and_then(|raw| serde_json::from_value::<Message>(raw.clone()).ok());
             Some(LastErrorDto {
                 code: value.get("code")?.as_str()?.to_owned(),
                 class: value.get("class")?.as_str()?.to_owned(),
+                message,
             })
         });
         Self {

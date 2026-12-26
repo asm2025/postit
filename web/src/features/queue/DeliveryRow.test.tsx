@@ -22,3 +22,21 @@ it.each([0, 1])('shows nothing for %i tries', async (tries) => {
   await screen.findByText('a1')
   expect(screen.queryByText(/^Tried /)).toBeNull()
 })
+
+it("shows the agent's message in place of the class text", async () => {
+  renderRow({
+    state: 'failed',
+    last_error: {
+      class: 'permanent',
+      code: 'validation',
+      message: { key: 'p1.refused', en: 'The platform refused this post.' },
+    },
+  })
+  expect(await screen.findByText('Last error: The platform refused this post.')).toBeInTheDocument()
+  expect(screen.queryByText('Last error: Will not work as is')).toBeNull()
+})
+
+it('shows the class text without a message', async () => {
+  renderRow({ state: 'failed', last_error: { class: 'permanent', code: 'remote' } })
+  expect(await screen.findByText('Last error: Will not work as is')).toBeInTheDocument()
+})

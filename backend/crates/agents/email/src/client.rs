@@ -71,14 +71,17 @@ pub(crate) fn open_error(err: TransportError) -> AgentError {
     match err {
         TransportError::AddressRejected => AgentError::InvalidCredentials {
             field: Some("host".to_owned()),
+            reason: None,
         },
         TransportError::PlainRefused | TransportError::StarttlsMissing => {
             AgentError::InvalidCredentials {
                 field: Some("tls".to_owned()),
+                reason: None,
             }
         }
         TransportError::Authentication => AgentError::Authentication {
             message: err.to_string(),
+            reason: None,
         },
         TransportError::Lookup
         | TransportError::Connect
@@ -102,6 +105,7 @@ fn failed(retryable: bool, reason: &str) -> DirectSendOutcome {
 fn sender_refused() -> AgentError {
     AgentError::Authentication {
         message: "the mail server refused the sender".to_owned(),
+        reason: None,
     }
 }
 

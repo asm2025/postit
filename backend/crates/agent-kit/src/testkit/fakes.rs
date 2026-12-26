@@ -175,6 +175,7 @@ impl CredentialStore for MemoryCredentialStore {
             .clone()
             .ok_or_else(|| AgentError::Authentication {
                 message: "no credentials stored".to_owned(),
+                reason: None,
             })
     }
 
@@ -196,6 +197,7 @@ impl CredentialStore for MemoryCredentialStore {
             .pop_front()
             .ok_or_else(|| AgentError::Authentication {
                 message: "no refreshed tokens scripted".to_owned(),
+                reason: None,
             })
     }
 

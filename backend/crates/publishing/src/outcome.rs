@@ -212,10 +212,15 @@ pub fn retry_after_at(error: &AgentError, now: DateTime<Utc>) -> Option<DateTime
     }
 }
 
-/// The error as `last_error` keeps it: its code and retry class, never the platform's text.
+/// The error as `last_error` keeps it: its code, retry class, and the agent's own reason when
+/// it gave one, never the platform's text.
 #[must_use]
 pub fn last_error(error: &AgentError) -> Value {
-    json!({"code": error.code(), "class": error.retry_class().as_str()})
+    let mut value = json!({"code": error.code(), "class": error.retry_class().as_str()});
+    if let Some(reason) = error.reason() {
+        value["message"] = json!({"key": reason.key.as_ref(), "en": reason.en.as_ref()});
+    }
+    value
 }
 
 /// The payload columns a receipt writes.

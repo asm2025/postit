@@ -7,7 +7,7 @@ use common::{
     SECRET, found, mock_agent, mock_oauth_agent, platform, platforms, text_format, values,
 };
 use postit_agent_mock::{MockScript, VerifyScript};
-use postit_core::{PendingConnectionId, UserId, ViolationCode};
+use postit_core::{AgentError, Message, PendingConnectionId, UserId, ViolationCode};
 use postit_data::OwnerScope;
 use postit_data::ScopeError;
 use postit_data::accounts::{AccountRepo, AccountStatus, GrantRepo};
@@ -118,12 +118,60 @@ async fn start_invalid_credentials_names_field(pool: PgPool) {
     let Err(AccountError::CredentialsInvalid {
         field,
         missing_scopes,
+        reason,
     }) = result
     else {
         panic!("expected credentials_invalid");
     };
     assert_eq!(field.as_deref(), Some("token"));
     assert_eq!(missing_scopes, [] as [std::string::String; 0]);
+    assert_eq!(reason, None);
+    assert_eq!(count(&pool, "pending_connections").await, 0);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn credentials_invalid_carries_the_reason(pool: PgPool) {
+    let f = fixture(&pool, "fake", &["a"]).await;
+    let reason = Message::new_static("fake.token_scope", "This token lacks a permission.");
+
+    for error in [
+        AgentError::InvalidCredentials {
+            field: Some("token".to_owned()),
+            reason: Some(reason.clone()),
+        },
+        AgentError::Authentication {
+            message: "PLANTED-7f3a".to_owned(),
+            reason: Some(reason.clone()),
+        },
+    ] {
+        let expected_field = match &error {
+            AgentError::InvalidCredentials { field, .. } => field.clone(),
+            _ => None,
+        };
+        f.script.set_verify(VerifyScript::Error(error));
+
+        let result = f
+            .service
+            .start_credentials(&f.scope, &platform("fake"), values(SECRET))
+            .await;
+
+        let Err(error) = result else {
+            panic!("expected credentials_invalid");
+        };
+        let shown = format!("{error} {error:?}");
+        let AccountError::CredentialsInvalid {
+            field,
+            missing_scopes,
+            reason: got,
+        } = error
+        else {
+            panic!("expected credentials_invalid, got {shown}");
+        };
+        assert_eq!(field, expected_field);
+        assert_eq!(missing_scopes, [] as [std::string::String; 0]);
+        assert_eq!(got, Some(reason.clone()));
+        assert!(!shown.contains("PLANTED-7f3a"), "{shown}");
+    }
     assert_eq!(count(&pool, "pending_connections").await, 0);
 }
 

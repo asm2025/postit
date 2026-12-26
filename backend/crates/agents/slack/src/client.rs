@@ -59,6 +59,7 @@ impl SlackClient {
             Credentials::Fields(fields) => credentials::parse(&fields),
             Credentials::OAuth(_) => Err(AgentError::Authentication {
                 message: "this grant holds no webhook URL".to_owned(),
+                reason: None,
             }),
         }
     }
