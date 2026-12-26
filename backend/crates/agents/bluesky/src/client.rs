@@ -16,6 +16,7 @@ use postit_core::{
     PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, Variant, Violation,
     ViolationCode, post_text,
 };
+use secrecy::ExposeSecret as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use url::Url;
@@ -106,6 +107,27 @@ fn authentication_expired() -> AgentError {
 
 fn authentication_failed(err: &AgentError) -> bool {
     matches!(err, AgentError::Authentication { .. })
+}
+
+/// A handle lookup that failed is retried before posting, never turned into a permanent post
+/// refusal: the mention simply is not marked if the lookup keeps failing for a non-transient
+/// answer.
+fn resolve_failure(err: AgentError) -> AgentError {
+    match err {
+        AgentError::Remote {
+            status: Some(400..=499),
+            ..
+        } => AgentError::Transport {
+            message: "Bluesky could not resolve a handle".to_owned(),
+        },
+        other => other,
+    }
+}
+
+fn same_session(left: &Session, right: &Session) -> bool {
+    left.did == right.did
+        && left.host == right.host
+        && left.access.expose_secret() == right.access.expose_secret()
 }
 
 fn media_violation(index: usize, code: ViolationCode, id: postit_core::MediaAssetId) -> AgentError {
@@ -326,8 +348,58 @@ impl BlueskyClient {
         }
     }
 
-    /// Runs `op` with the account's session. The per-key lock covers the whole operation, so
-    /// concurrent calls share one sign-in and one refresh.
+    /// The current session, signing in or refreshing while the per-key lock is held. The lock
+    /// is released before the operation runs, so a long upload does not block other calls.
+    async fn session_locked(
+        &self,
+        api: &Api<'_>,
+        parsed: &Parsed,
+        key: &SessionKey,
+        initial_identifier: &str,
+        refreshed: &mut bool,
+        signed_in: &mut bool,
+    ) -> Result<Session, AgentError> {
+        let mut slot = self.shared.sessions.lock(key.clone()).await;
+        if slot.is_none() {
+            let session = self.sign_in(api, parsed, initial_identifier).await?;
+            *slot = Some(session);
+        }
+        let Some(current) = slot.as_ref().cloned() else {
+            return Err(authentication_expired());
+        };
+        if session::access_expired(&current, self.shared.clock.now()) {
+            self.recover(api, parsed, &mut slot, &current, refreshed, signed_in)
+                .await?;
+            return slot.as_ref().cloned().ok_or_else(authentication_expired);
+        }
+        Ok(current)
+    }
+
+    /// Refreshes or signs in again after `attempted` was refused. If another call already
+    /// replaced the session, its newer session is used on the next try.
+    async fn renew_locked(
+        &self,
+        api: &Api<'_>,
+        parsed: &Parsed,
+        key: &SessionKey,
+        attempted: &Session,
+        refreshed: &mut bool,
+        signed_in: &mut bool,
+    ) -> Result<(), AgentError> {
+        let mut slot = self.shared.sessions.lock(key.clone()).await;
+        let Some(current) = slot.as_ref().cloned() else {
+            return Err(authentication_expired());
+        };
+        if !same_session(&current, attempted) {
+            return Ok(());
+        }
+        self.recover(api, parsed, &mut slot, &current, refreshed, signed_in)
+            .await
+    }
+
+    /// Runs `op` with the account's session. The per-key lock covers only acquiring and
+    /// renewing the session, so concurrent calls share one sign-in and one refresh without
+    /// holding the account while a long upload runs.
     async fn with_session<T, O>(
         &self,
         api: &Api<'_>,
@@ -340,42 +412,24 @@ impl BlueskyClient {
         O: SessionOp<T>,
     {
         let key = SessionKey::new(&parsed.server, account_key, &parsed.app_password);
-        let mut slot = self.shared.sessions.lock(key).await;
-        if slot.is_none() {
-            let session = self.sign_in(api, parsed, initial_identifier).await?;
-            *slot = Some(session);
-        }
-
         let mut refreshed = false;
         let mut signed_in = false;
         loop {
-            let Some(current) = slot.as_ref().cloned() else {
-                return Err(authentication_expired());
-            };
-            if session::access_expired(&current, self.shared.clock.now()) {
-                self.recover(
+            let current = self
+                .session_locked(
                     api,
                     parsed,
-                    &mut slot,
-                    &current,
+                    &key,
+                    initial_identifier,
                     &mut refreshed,
                     &mut signed_in,
                 )
                 .await?;
-                continue;
-            }
             match op.run(api, &current).await {
                 Ok(value) => return Ok((current, value)),
                 Err(err) if authentication_failed(&err) => {
-                    self.recover(
-                        api,
-                        parsed,
-                        &mut slot,
-                        &current,
-                        &mut refreshed,
-                        &mut signed_in,
-                    )
-                    .await?;
+                    self.renew_locked(api, parsed, &key, &current, &mut refreshed, &mut signed_in)
+                        .await?;
                 }
                 Err(err) => return Err(err),
             }
@@ -681,7 +735,7 @@ impl BlueskyClient {
                 let did = api
                     .resolve_handle(session, handle)
                     .await
-                    .map_err(crate::refusal_or)?;
+                    .map_err(resolve_failure)?;
                 resolved.insert(handle.clone(), did);
             }
         }

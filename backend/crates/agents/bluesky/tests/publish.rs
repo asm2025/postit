@@ -26,10 +26,10 @@ use postit_agent_bluesky::descriptor::descriptor;
 use postit_agent_bluesky::{FacetKind, RawFacet, find_facets, record_key};
 use postit_agent_kit::testkit::responders;
 use postit_core::{
-    AgentError, Clock as _, DeliveryId, ImageLimits, MediaAsset, MediaAssetId, MediaAssetState,
-    MediaError, MediaItem, MediaKind, PostKind, PreparedImage, PublishMode, PublishOutcome,
-    PublishProgress, PublishRequest, ReconcileOutcome, ReconcileRequest, RetryClass, ShrinkError,
-    TextMeasure, UserId, Variant, ViolationCode, measure,
+    Agent as _, AgentError, Clock as _, DeliveryId, ImageLimits, MediaAsset, MediaAssetId,
+    MediaAssetState, MediaError, MediaItem, MediaKind, PostKind, PreparedImage, PublishMode,
+    PublishOutcome, PublishProgress, PublishRequest, ReconcileOutcome, ReconcileRequest,
+    RetryClass, ShrinkError, TextMeasure, UserId, Variant, ViolationCode, measure,
 };
 use serde_json::{Value, json};
 use url::Url;
@@ -378,6 +378,10 @@ async fn facet_ranges_are_bytes() {
             "See https://en.wikipedia.org/wiki/Foo_(bar), next",
             "https://en.wikipedia.org/wiki/Foo_(bar)",
         ),
+        ("https://example.com/x日本語", "https://example.com/x"),
+        ("https://example.com/x，あと", "https://example.com/x"),
+        ("https://example.com/x）", "https://example.com/x"),
+        ("https://example.com/x'", "https://example.com/x"),
     ] {
         assert_eq!(one_link(text), want, "{text:?}");
     }
@@ -475,34 +479,37 @@ async fn facet_ranges_are_bytes() {
 
 #[tokio::test]
 async fn unknown_handle_stays_text() {
-    let fx = Fx::start().await;
-    mount_session(&fx).await;
-    mount_absent(&fx).await;
-    mount_resolve(&fx, |_: &Request| {
-        ResponseTemplate::new(400).set_body_json(json!({
-            "error": "UnableToResolveHandle",
-            "message": "unable to resolve handle",
-        }))
-    })
-    .await;
-    mount_create_ok(&fx).await;
     let text = "hi @nobody.example";
-    let v = text_variant(text);
-    let outcome = fx
-        .client()
-        .publish(request(&v, &[], id(2), PublishMode::Live), &Progress::new())
-        .await
-        .unwrap();
-    assert!(matches!(outcome, PublishOutcome::Published(_)));
-    let creates = requests_to(&fx.tls.mock, CREATE_RECORD).await;
-    assert_eq!(creates.len(), 1);
-    let record = &body_json(&creates[0])["record"];
-    assert_eq!(record["text"], text);
-    assert!(
-        record.get("facets").is_none(),
-        "unexpected facets: {}",
-        record["facets"]
-    );
+    for code in ["HandleNotFound", "UnableToResolveHandle", "InvalidRequest"] {
+        let fx = Fx::start().await;
+        mount_session(&fx).await;
+        mount_absent(&fx).await;
+        let error = code.to_owned();
+        mount_resolve(&fx, move |_: &Request| {
+            ResponseTemplate::new(400).set_body_json(json!({
+                "error": error,
+                "message": "unable to resolve handle",
+            }))
+        })
+        .await;
+        mount_create_ok(&fx).await;
+        let v = text_variant(text);
+        let outcome = fx
+            .client()
+            .publish(request(&v, &[], id(2), PublishMode::Live), &Progress::new())
+            .await
+            .unwrap_or_else(|err| panic!("{code}: {err:?}"));
+        assert!(matches!(outcome, PublishOutcome::Published(_)), "{code}");
+        let creates = requests_to(&fx.tls.mock, CREATE_RECORD).await;
+        assert_eq!(creates.len(), 1, "{code}");
+        let record = &body_json(&creates[0])["record"];
+        assert_eq!(record["text"], text, "{code}");
+        assert!(
+            record.get("facets").is_none(),
+            "{code}: unexpected facets: {}",
+            record["facets"]
+        );
+    }
 }
 
 #[tokio::test]
@@ -1085,6 +1092,73 @@ async fn link_card_is_made_once() {
     let record = &body_json(&creates[0])["record"];
     assert!(record.get("embed").is_none(), "{record}");
     assert!(record["text"].as_str().unwrap().contains(&page_url));
+
+    // A card whose picture upload fails still posts, without the picture.
+    let fx = Fx::start().await;
+    let (pages, page_url) = start_page_server().await;
+    mount_page(&pages, "/page", html).await;
+    Mock::given(method("GET"))
+        .and(path("/pic.jpg"))
+        .respond_with(|_: &Request| {
+            ResponseTemplate::new(200).set_body_raw(b"picture-bytes".to_vec(), "image/jpeg")
+        })
+        .mount(&pages)
+        .await;
+    mount_session(&fx).await;
+    mount_absent(&fx).await;
+    mount_upload_blob(&fx, |_: &Request| {
+        ResponseTemplate::new(500).set_body_json(json!({"error": "InternalServerError"}))
+    })
+    .await;
+    mount_create_ok(&fx).await;
+    let v = variant("look", &[], Some(Url::parse(&page_url).unwrap()), json!({}));
+    let outcome = fx
+        .client()
+        .publish(
+            request(&v, &[], id(96), PublishMode::Live),
+            &Progress::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    let creates = requests_to(&fx.tls.mock, CREATE_RECORD).await;
+    assert_eq!(creates.len(), 1);
+    let external = &body_json(&creates[0])["record"]["embed"]["external"];
+    assert_eq!(external["title"], "Page title");
+    assert!(external.get("thumb").is_none(), "{external}");
+
+    // The web_pages handle is the one that fetches the card: a strict handle refuses a
+    // private address, and the link is only sent to Bluesky in the record.
+    let fx = Fx::start().await;
+    let pages = MockServer::start().await;
+    mount_page(&pages, "/page", html).await;
+    let page_url = format!("{}/page", pages.uri());
+    mount_session(&fx).await;
+    mount_absent(&fx).await;
+    mount_create_ok(&fx).await;
+    let strict = common::strict_handles_with(fx.ca_path(), &[]);
+    let mut handles = fx.ctx.http.clone();
+    handles.web_pages = strict.web_pages;
+    let mut ctx = fx.context_with(fx.fields());
+    ctx.http = handles;
+    let client = fx
+        .agent
+        .create_client(ctx.agent_context(Value::Null))
+        .unwrap();
+    let v = variant("look", &[], Some(Url::parse(&page_url).unwrap()), json!({}));
+    let outcome = client
+        .publish(
+            request(&v, &[], id(95), PublishMode::Live),
+            &Progress::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    assert!(pages.received_requests().await.unwrap().is_empty());
+    let creates = requests_to(&fx.tls.mock, CREATE_RECORD).await;
+    let record = &body_json(&creates[0])["record"];
+    assert!(record.get("embed").is_none(), "{record}");
+    assert_eq!(record["text"], format!("look\n\n{page_url}"));
 }
 
 #[tokio::test]

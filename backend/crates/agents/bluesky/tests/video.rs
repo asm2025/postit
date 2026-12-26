@@ -25,9 +25,9 @@ use common::{
 };
 use postit_agent_bluesky::BlueskyAgent;
 use postit_core::{
-    Agent as _, AgentClient, AgentError, Clock as _, DeliveryId, MediaAsset, MediaAssetId,
-    MediaAssetState, MediaItem, MediaKind, PostKind, PublishMode, PublishOutcome, PublishProgress,
-    PublishRequest, RetryClass, UserId, Variant,
+    Agent as _, AgentClient, AgentContext, AgentError, Clock as _, DeliveryId, MediaAsset,
+    MediaAssetId, MediaAssetState, MediaItem, MediaKind, PostKind, PublishMode, PublishOutcome,
+    PublishProgress, PublishRequest, RetryClass, UserId, Variant,
 };
 use serde_json::{Value, json};
 use url::Url;
@@ -260,14 +260,52 @@ fn video_client(fx: &Fx) -> Box<dyn AgentClient> {
     video_client_on(fx, &fx.tls.mock.uri())
 }
 
-fn timed_video_client(fx: &Fx, interval: Duration, timeout: Duration) -> Box<dyn AgentClient> {
-    let clock: Arc<dyn postit_core::Clock> =
-        Arc::clone(&fx.ctx.clock) as Arc<dyn postit_core::Clock>;
-    let agent = BlueskyAgent::new(clock)
+/// A clock that advances two seconds on every read, so a ten-minute poll timeout passes in a
+/// few dozen polls without real waiting.
+struct AdvancingClock {
+    now: Mutex<chrono::DateTime<Utc>>,
+    step: chrono::Duration,
+}
+
+impl AdvancingClock {
+    fn new() -> Self {
+        Self {
+            now: Mutex::new(Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()),
+            step: chrono::Duration::seconds(2),
+        }
+    }
+}
+
+impl postit_core::Clock for AdvancingClock {
+    fn now(&self) -> chrono::DateTime<Utc> {
+        let mut guard = self.now.lock().unwrap();
+        let current = *guard;
+        *guard = current + self.step;
+        current
+    }
+}
+
+fn clocked_video_client(
+    fx: &Fx,
+    interval: Duration,
+    clock: Arc<AdvancingClock>,
+) -> Box<dyn AgentClient> {
+    let clock_trait: Arc<dyn postit_core::Clock> = clock;
+    let agent = BlueskyAgent::new(Arc::clone(&clock_trait))
         .with_video_host(Url::parse(&fx.tls.mock.uri()).unwrap())
-        .with_video_poll_timing(interval, timeout);
-    let ctx = fx.context_with(fx.fields());
-    agent.create_client(ctx.agent_context(Value::Null)).unwrap()
+        .with_video_poll_interval(interval);
+    let base = fx.context_with(fx.fields());
+    let ctx = AgentContext {
+        config: Value::Null,
+        http: base.http.clone(),
+        credentials: base.credentials.clone(),
+        media_store: base.media_store.clone(),
+        media_host: base.media_host.clone(),
+        link_signer: Arc::new(postit_agent_kit::testkit::FakeLinkSigner),
+        shrinker: base.shrinker.clone(),
+        clock: clock_trait,
+    };
+    agent.create_client(ctx).unwrap()
 }
 
 async fn video_fx_setup() -> (Fx, Arc<Mutex<Vec<ServiceAuthCall>>>) {
@@ -286,13 +324,18 @@ async fn start_video_fx() -> (Fx, Box<dyn AgentClient>, Arc<Mutex<Vec<ServiceAut
     (fx, client, calls)
 }
 
-async fn start_timed_video_fx(
+async fn start_clocked_video_fx(
     interval: Duration,
-    timeout: Duration,
-) -> (Fx, Box<dyn AgentClient>, Arc<Mutex<Vec<ServiceAuthCall>>>) {
+) -> (
+    Fx,
+    Box<dyn AgentClient>,
+    Arc<AdvancingClock>,
+    Arc<Mutex<Vec<ServiceAuthCall>>>,
+) {
     let (fx, calls) = video_fx_setup().await;
-    let client = timed_video_client(&fx, interval, timeout);
-    (fx, client, calls)
+    let clock = Arc::new(AdvancingClock::new());
+    let client = clocked_video_client(&fx, interval, Arc::clone(&clock));
+    (fx, client, clock, calls)
 }
 
 async fn mount_limits_ok(mock: &MockServer) {
@@ -464,8 +507,7 @@ async fn video_is_streamed() {
 
 #[tokio::test]
 async fn job_is_saved_and_continued() {
-    let (fx, client, _calls) =
-        start_timed_video_fx(Duration::from_millis(1), Duration::from_millis(30)).await;
+    let (fx, client, _clock, calls) = start_clocked_video_fx(Duration::from_millis(1)).await;
     mount_limits_ok(&fx.tls.mock).await;
     let asset = video_asset(53, 1024);
     store_video(&fx, &asset, vec![5; 1024]);
@@ -509,6 +551,22 @@ async fn job_is_saved_and_continued() {
     assert_eq!(
         body_json(&creates[0])["record"]["embed"]["video"],
         blob_ref("video-1")
+    );
+    let recorded = calls.lock().unwrap().clone();
+    let job_tokens = calls_for(&recorded, "app.bsky.video.getJobStatus");
+    assert!(!job_tokens.is_empty(), "{recorded:?}");
+    assert!(
+        job_tokens
+            .iter()
+            .all(|call| call.aud == "did:web:video.bsky.app"),
+        "{job_tokens:?}"
+    );
+    let job_requests = requests_to(&fx.tls.mock, GET_JOB_STATUS).await;
+    let last_bearer = bearer(job_requests.last().unwrap()).unwrap();
+    let last_token = last_bearer.strip_prefix("Bearer ").unwrap();
+    assert!(
+        job_tokens.iter().any(|call| call.token == last_token),
+        "last poll did not use a job-status token: {last_token}"
     );
 }
 
@@ -594,8 +652,7 @@ async fn already_exists_with_a_file_is_success() {
 
 #[tokio::test]
 async fn slow_job_ends_as_retryable() {
-    let (fx, client, _calls) =
-        start_timed_video_fx(Duration::from_millis(1), Duration::from_millis(60)).await;
+    let (fx, client, clock, _calls) = start_clocked_video_fx(Duration::from_millis(1)).await;
     mount_limits_ok(&fx.tls.mock).await;
     let asset = video_asset(56, 1024);
     store_video(&fx, &asset, vec![8; 1024]);
@@ -609,17 +666,22 @@ async fn slow_job_ends_as_retryable() {
     .await;
     let v = variant(&asset, None);
     let progress = Progress::new();
-    let started = tokio::time::Instant::now();
+    let started = clock.now();
     let err = client
         .publish(request(&v, &asset, delivery(7), None), &progress)
         .await
         .unwrap_err();
+    let finished = clock.now();
+    let elapsed = finished - started;
     assert_eq!(err.retry_class(), RetryClass::Retryable, "{err:?}");
     assert!(matches!(err, AgentError::Transport { .. }), "{err:?}");
     assert!(
-        started.elapsed() >= Duration::from_millis(50),
-        "{:?}",
-        started.elapsed()
+        elapsed >= chrono::Duration::seconds(600),
+        "the ten-minute poll timeout passed too early: {elapsed:?}"
+    );
+    assert!(
+        elapsed < chrono::Duration::seconds(625),
+        "the ten-minute poll timeout passed too late: {elapsed:?}"
     );
     assert_eq!(progress.saved(), ["job-1"]);
     assert!(requests_to(&fx.tls.mock, CREATE_RECORD).await.is_empty());
@@ -689,6 +751,34 @@ async fn cannot_upload_is_never_authentication() {
             "{label}: uploaded anyway"
         );
     }
+
+    // The upload endpoint itself can say canUpload: false on a 401; it is never Authentication.
+    let (fx, client, _calls) = start_video_fx().await;
+    mount_limits_ok(&fx.tls.mock).await;
+    mount_post_json(&fx.tls.mock, UPLOAD_VIDEO, |_: &Request| {
+        ResponseTemplate::new(401).set_body_json(json!({
+            "canUpload": false,
+            "message": "this account may not upload",
+        }))
+    })
+    .await;
+    let asset = video_asset(58, 1024);
+    store_video(&fx, &asset, vec![4; 1024]);
+    let v = variant(&asset, None);
+    let err = client
+        .publish(request(&v, &asset, delivery(82), None), &Progress::new())
+        .await
+        .unwrap_err();
+    assert!(!matches!(err, AgentError::Authentication { .. }), "{err:?}");
+    assert_eq!(err.retry_class(), RetryClass::Permanent, "{err:?}");
+    assert_eq!(
+        err.reason().map(|message| message.en.as_ref()),
+        Some(
+            "Bluesky does not let this account upload videos. Check that its email address is verified."
+        )
+    );
+    assert!(requests_to(&fx.tls.mock, GET_JOB_STATUS).await.is_empty());
+    assert!(requests_to(&fx.tls.mock, CREATE_RECORD).await.is_empty());
 }
 
 #[tokio::test]
@@ -789,6 +879,47 @@ async fn refused_service_token_is_renewed_once() {
         2
     );
     assert!(requests_to(&fx.tls.mock, UPLOAD_VIDEO).await.is_empty());
+
+    // A refused job-status token is renewed once, and the renewed token is used.
+    let (fx, client, calls) = start_video_fx().await;
+    mount_limits_ok(&fx.tls.mock).await;
+    mount_post_json(&fx.tls.mock, UPLOAD_VIDEO, |_: &Request| {
+        ResponseTemplate::new(200).set_body_json(running_job("job-1"))
+    })
+    .await;
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&attempts);
+    mount_get_json(&fx.tls.mock, GET_JOB_STATUS, move |_: &Request| {
+        if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+            ResponseTemplate::new(401).set_body_json(json!({
+                "error": "invalid_token",
+                "message": "invalid token",
+            }))
+        } else {
+            ResponseTemplate::new(200).set_body_json(completed_job("job-1", blob_ref("video-1")))
+        }
+    })
+    .await;
+    let asset = video_asset(63, 1024);
+    store_video(&fx, &asset, vec![4; 1024]);
+    let v = variant(&asset, None);
+    let outcome = client
+        .publish(request(&v, &asset, delivery(14), None), &Progress::new())
+        .await
+        .unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    let job_requests = requests_to(&fx.tls.mock, GET_JOB_STATUS).await;
+    assert_eq!(job_requests.len(), 2);
+    assert_ne!(bearer(&job_requests[0]), bearer(&job_requests[1]));
+    let recorded = calls.lock().unwrap().clone();
+    let job_tokens = calls_for(&recorded, "app.bsky.video.getJobStatus");
+    assert_eq!(job_tokens.len(), 2, "{recorded:?}");
+    assert!(
+        job_tokens
+            .iter()
+            .all(|call| call.aud == "did:web:video.bsky.app"),
+        "{job_tokens:?}"
+    );
 }
 
 #[tokio::test]

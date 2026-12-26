@@ -47,9 +47,6 @@ pub(crate) struct Shared {
     pub(crate) video_host: Url,
     /// How long to wait between video job status polls; overridden in tests.
     pub(crate) video_poll_interval: Duration,
-    /// How long to poll a video job before ending the attempt as retryable; overridden in
-    /// tests.
-    pub(crate) video_poll_timeout: Duration,
 }
 
 /// The Bluesky agent.
@@ -69,7 +66,6 @@ impl BlueskyAgent {
                 video_host: Url::parse(VIDEO_HOST)
                     .unwrap_or_else(|e| unreachable!("the video host URL parses: {e}")),
                 video_poll_interval: video::POLL_INTERVAL,
-                video_poll_timeout: video::POLL_TIMEOUT,
             }),
         }
     }
@@ -84,12 +80,13 @@ impl BlueskyAgent {
         }
     }
 
-    /// The same agent with a shorter video job poll interval and timeout, for tests.
+    /// The same agent with `interval` between video job status polls. For tests only; the
+    /// poll timeout stays the agent's ten minutes. Not part of the agent API.
+    #[doc(hidden)]
     #[must_use]
-    pub fn with_video_poll_timing(self, interval: Duration, timeout: Duration) -> Self {
+    pub fn with_video_poll_interval(self, interval: Duration) -> Self {
         let mut shared = (*self.shared).clone();
         shared.video_poll_interval = interval;
-        shared.video_poll_timeout = timeout;
         Self {
             shared: Arc::new(shared),
         }

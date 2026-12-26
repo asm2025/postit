@@ -223,9 +223,13 @@ async fn service_token(
     v: &VideoUpload<'_, '_>,
     aud: &str,
     lxm: &str,
-    now: DateTime<Utc>,
 ) -> Result<SecretString, AgentError> {
-    let exp = now.timestamp().saturating_add(TOKEN_LIFETIME_SECS);
+    let exp = v
+        .shared
+        .clock
+        .now()
+        .timestamp()
+        .saturating_add(TOKEN_LIFETIME_SECS);
     v.api
         .get_service_auth(v.session, aud, lxm, exp)
         .await
@@ -247,23 +251,23 @@ fn check_limits(body: &Value, file_bytes: u64, now: DateTime<Utc>) -> Result<(),
     Ok(())
 }
 
-async fn get_upload_limits(v: &VideoUpload<'_, '_>, now: DateTime<Utc>) -> Result<(), AgentError> {
-    let mut token = service_token(v, LIMITS_AUDIENCE, LIMITS_METHOD, now).await?;
+async fn get_upload_limits(v: &VideoUpload<'_, '_>) -> Result<(), AgentError> {
+    let mut token = service_token(v, LIMITS_AUDIENCE, LIMITS_METHOD).await?;
     let mut renewed = false;
     loop {
         let url = video_url(&v.shared.video_host, "app.bsky.video.getUploadLimits", &[])?;
         let request = get_request(url, &token)?;
-        let raw = video_send(v.standard, request, now).await?;
+        let raw = video_send(v.standard, request, v.shared.clock.now()).await?;
         if token_refused(raw.status, &raw.body) {
             if renewed {
                 return Err(token_refused_error());
             }
             renewed = true;
-            token = service_token(v, LIMITS_AUDIENCE, LIMITS_METHOD, now).await?;
+            token = service_token(v, LIMITS_AUDIENCE, LIMITS_METHOD).await?;
             continue;
         }
         if raw.body.get("canUpload").and_then(Value::as_bool).is_some() {
-            return check_limits(&raw.body, v.asset.bytes, now);
+            return check_limits(&raw.body, v.asset.bytes, v.shared.clock.now());
         }
         if !(200..300).contains(&raw.status) {
             return Err(map_status(raw.status));
@@ -433,28 +437,27 @@ fn is_job_gone(status: u16, body: &Value) -> bool {
         || message.contains("not found")
 }
 
-async fn poll_job(
-    v: &VideoUpload<'_, '_>,
-    job_id: &str,
-    now: DateTime<Utc>,
-) -> Result<PollOutcome, AgentError> {
-    let mut token = service_token(v, LIMITS_AUDIENCE, JOB_STATUS_METHOD, now).await?;
+async fn poll_job(v: &VideoUpload<'_, '_>, job_id: &str) -> Result<PollOutcome, AgentError> {
+    let mut token = service_token(v, LIMITS_AUDIENCE, JOB_STATUS_METHOD).await?;
     let mut renewed = false;
     let url = video_url(
         &v.shared.video_host,
         "app.bsky.video.getJobStatus",
         &[("jobId", job_id)],
     )?;
-    let started = tokio::time::Instant::now();
+    let timeout = chrono::Duration::from_std(POLL_TIMEOUT).unwrap_or(chrono::Duration::MAX);
+    let deadline = v.shared.clock.now() + timeout;
+    let interval = v.shared.video_poll_interval;
+    let step = chrono::Duration::from_std(interval).unwrap_or_default();
     loop {
         let request = get_request(url.clone(), &token)?;
-        let raw = video_send(v.standard, request, now).await?;
+        let raw = video_send(v.standard, request, v.shared.clock.now()).await?;
         if token_refused(raw.status, &raw.body) {
             if renewed {
                 return Err(token_refused_error());
             }
             renewed = true;
-            token = service_token(v, LIMITS_AUDIENCE, JOB_STATUS_METHOD, now).await?;
+            token = service_token(v, LIMITS_AUDIENCE, JOB_STATUS_METHOD).await?;
             continue;
         }
         if is_job_gone(raw.status, &raw.body) {
@@ -465,7 +468,7 @@ async fn poll_job(
             return Ok(PollOutcome::Done(blob));
         }
         if raw.body.get("canUpload").and_then(Value::as_bool) == Some(false) {
-            check_limits(&raw.body, v.asset.bytes, now)?;
+            check_limits(&raw.body, v.asset.bytes, v.shared.clock.now())?;
             return Err(cannot_upload_error());
         }
         if !(200..300).contains(&raw.status) {
@@ -487,8 +490,7 @@ async fn poll_job(
         if v.progress.cancel_requested() {
             return Err(AgentError::Canceled);
         }
-        let interval = v.shared.video_poll_interval;
-        if started.elapsed().saturating_add(interval) > v.shared.video_poll_timeout {
+        if v.shared.clock.now() + step > deadline {
             return Err(AgentError::Transport {
                 message: "Bluesky is still processing the video".to_owned(),
             });
@@ -497,13 +499,10 @@ async fn poll_job(
     }
 }
 
-async fn upload_new_video(
-    v: &VideoUpload<'_, '_>,
-    now: DateTime<Utc>,
-) -> Result<Value, AgentError> {
-    get_upload_limits(v, now).await?;
+async fn upload_new_video(v: &VideoUpload<'_, '_>) -> Result<Value, AgentError> {
+    get_upload_limits(v).await?;
     let aud = real_server_audience(v.session)?;
-    let mut token = service_token(v, &aud, UPLOAD_METHOD, now).await?;
+    let mut token = service_token(v, &aud, UPLOAD_METHOD).await?;
     let mut renewed = false;
     let url = video_url(
         &v.shared.video_host,
@@ -512,13 +511,13 @@ async fn upload_new_video(
     )?;
     let raw = loop {
         let request = upload_request(v, &url, &token).await?;
-        let raw = video_send(v.standard, request, now).await?;
+        let raw = video_send(v.standard, request, v.shared.clock.now()).await?;
         if token_refused(raw.status, &raw.body) {
             if renewed {
                 return Err(token_refused_error());
             }
             renewed = true;
-            token = service_token(v, &aud, UPLOAD_METHOD, now).await?;
+            token = service_token(v, &aud, UPLOAD_METHOD).await?;
             continue;
         }
         break raw;
@@ -528,7 +527,7 @@ async fn upload_new_video(
         return Ok(blob);
     }
     if raw.body.get("canUpload").and_then(Value::as_bool) == Some(false) {
-        check_limits(&raw.body, v.asset.bytes, now)?;
+        check_limits(&raw.body, v.asset.bytes, v.shared.clock.now())?;
         return Err(cannot_upload_error());
     }
     if !(200..300).contains(&raw.status) {
@@ -544,7 +543,7 @@ async fn upload_new_video(
         message: "Bluesky's video service returned no job ID".to_owned(),
     })?;
     v.progress.save_container_ref(&job_id).await?;
-    match poll_job(v, &job_id, now).await? {
+    match poll_job(v, &job_id).await? {
         PollOutcome::Done(blob) => Ok(blob),
         PollOutcome::Gone => Err(AgentError::Transport {
             message: "Bluesky's video job is gone".to_owned(),
@@ -555,16 +554,15 @@ async fn upload_new_video(
 
 /// Uploads the video and returns the blob to embed, continuing a saved job when it exists.
 pub(crate) async fn upload_video(v: &VideoUpload<'_, '_>) -> Result<Value, AgentError> {
-    let now = v.shared.clock.now();
     if let Some(job_id) = v.container_ref {
-        match poll_job(v, job_id, now).await? {
+        match poll_job(v, job_id).await? {
             PollOutcome::Done(blob) => return Ok(blob),
             PollOutcome::Gone | PollOutcome::Failed(_) => {
                 tracing::warn!("Bluesky's saved video job cannot be continued; starting again");
             }
         }
     }
-    upload_new_video(v, now).await
+    upload_new_video(v).await
 }
 
 #[cfg(test)]
@@ -574,6 +572,7 @@ mod tests {
 
     #[test]
     fn poll_defaults_are_ten_minutes_and_two_seconds() {
+        assert_eq!(UPLOAD_TIMEOUT, Duration::from_mins(30));
         assert_eq!(POLL_TIMEOUT, Duration::from_mins(10));
         assert_eq!(POLL_INTERVAL, Duration::from_secs(2));
     }

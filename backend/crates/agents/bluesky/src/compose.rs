@@ -17,16 +17,31 @@ const TID_ALPHABET: &[u8; 32] = b"234567abcdefghijklmnopqrstuvwxyz";
 
 /// The record key for a delivery: a TID carrying the delivery ID's `UUIDv7` time and ten
 /// random bits derived from the rest of the ID.
+///
+/// Delivery IDs are created with `Uuid::now_v7`, so the top 48 bits of the UUID are its
+/// millisecond timestamp. A non-v7 UUID gets a stable pseudo-timestamp from the hash instead,
+/// so it still produces a valid, distinct key.
 #[must_use]
 pub fn record_key(delivery: DeliveryId) -> String {
     let uuid = delivery.as_uuid();
     let bytes = uuid.as_bytes();
-    let millis = bytes[..6]
-        .iter()
-        .fold(0_u64, |value, &byte| (value << 8) | u64::from(byte));
-    let micros = millis.saturating_mul(1_000) & ((1_u64 << 53) - 1);
     let digest = Sha256::digest(&bytes[6..]);
     let clock_id = u64::from(u16::from_be_bytes([digest[0], digest[1]])) & 0x3ff;
+    let micros = if bytes[6] >> 4 == 7 {
+        let millis = bytes[..6]
+            .iter()
+            .fold(0_u64, |value, &byte| (value << 8) | u64::from(byte));
+        // Spread IDs of one millisecond across its 1,000 microseconds too, so a single
+        // millisecond has about a million keys rather than 1,024.
+        let sub_millis = u64::from(u16::from_be_bytes([digest[2], digest[3]])) % 1_000;
+        millis.saturating_mul(1_000).saturating_add(sub_millis) & ((1_u64 << 53) - 1)
+    } else {
+        let mut value = 0_u64;
+        for &byte in &digest[2..9] {
+            value = (value << 8) | u64::from(byte);
+        }
+        value & ((1_u64 << 53) - 1)
+    };
     let tid = (micros << 10) | clock_id;
     let mut chars = [0_u8; 13];
     let mut value = tid;

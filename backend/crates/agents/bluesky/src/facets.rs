@@ -54,11 +54,30 @@ fn link_boundary_before(text: &str, index: usize) -> bool {
     }
 }
 
+/// Whether a character ends a link without a space: punctuation, CJK text, and fullwidth
+/// forms (Japanese text often follows a URL directly).
+fn ends_link(ch: char) -> bool {
+    let code = ch as u32;
+    ch.is_whitespace()
+        || matches!(ch, '。' | '、' | '，' | '．' | '）' | '<' | '>' | '"' | '`')
+        || matches!(
+            code,
+            0x3040..=0x30FF
+                | 0x31F0..=0x31FF
+                | 0x3400..=0x4DBF
+                | 0x4E00..=0x9FFF
+                | 0xAC00..=0xD7AF
+                | 0xF900..=0xFAFF
+                | 0x20000..=0x2A6DF
+                | 0xFF00..=0xFFEF
+        )
+}
+
 fn scan_link(text: &str, start: usize, scheme_len: usize) -> Option<usize> {
     let mut end = start;
     while end < text.len() {
         let ch = text[end..].chars().next()?;
-        if ch.is_whitespace() || matches!(ch, '。' | '、' | '<' | '>' | '"' | '`') {
+        if ends_link(ch) {
             break;
         }
         end += ch.len_utf8();
@@ -68,7 +87,10 @@ fn scan_link(text: &str, start: usize, scheme_len: usize) -> Option<usize> {
         let Some(last) = candidate.chars().next_back() else {
             break;
         };
-        if matches!(last, ',' | '.' | ';' | ':' | '!' | '?' | '。' | '、') {
+        if matches!(
+            last,
+            ',' | '.' | ';' | ':' | '!' | '?' | '。' | '、' | '，' | '）' | '．' | '\''
+        ) {
             end -= last.len_utf8();
             continue;
         }

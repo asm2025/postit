@@ -296,22 +296,17 @@ pub(crate) fn record_missing(err: &AgentError) -> bool {
     }
 }
 
-/// Whether `err` says the handle does not exist.
+/// Whether `err` says the handle cannot be resolved. Bluesky answers a missing handle with
+/// `400 HandleNotFound` (other servers may use `UnableToResolveHandle` or `InvalidHandle`);
+/// valid handles are filtered before this call, so a `400`/`404` leaves the mention as text.
 fn handle_unknown(err: &AgentError) -> bool {
-    match err {
+    matches!(
+        err,
         AgentError::Remote {
-            status: Some(404), ..
-        } => true,
-        AgentError::Remote {
-            status: Some(400),
-            code,
+            status: Some(400 | 404),
             ..
-        } => code.as_deref().is_none_or(|code| {
-            code.eq_ignore_ascii_case("UnableToResolveHandle")
-                || code.eq_ignore_ascii_case("InvalidHandle")
-        }),
-        _ => false,
-    }
+        }
+    )
 }
 
 impl<'a> Api<'a> {
