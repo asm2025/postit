@@ -209,17 +209,17 @@ pub fn body_json(request: &Request) -> Value {
     serde_json::from_slice(&request.body).unwrap_or(Value::Null)
 }
 
-fn settings(ca: &Path) -> HttpSettings {
+fn settings(ca: &Path, request_timeout: Duration) -> HttpSettings {
     HttpSettings {
         connect_timeout: Duration::from_secs(2),
-        request_timeout: Duration::from_secs(5),
+        request_timeout,
         user_agent: "postit-agent-bluesky-test/0".to_owned(),
         extra_ca_files: vec![ca.to_path_buf()],
     }
 }
 
-fn permissive_handles(ca: &Path) -> HttpHandles {
-    let settings = settings(ca);
+fn permissive_handles(ca: &Path, request_timeout: Duration) -> HttpHandles {
+    let settings = settings(ca, request_timeout);
     let standard = build_client(&settings).unwrap();
     let user_hosts = build_public_client(
         &settings,
@@ -241,7 +241,7 @@ fn permissive_handles(ca: &Path) -> HttpHandles {
 }
 
 pub fn strict_handles_with(ca: &Path, resolved: &[(&str, SocketAddr)]) -> HttpHandles {
-    let settings = settings(ca);
+    let settings = settings(ca, Duration::from_secs(5));
     let standard = build_client(&settings).unwrap();
     let user_hosts = postit_http::testkit::build_test_page_client(
         &settings,
@@ -272,12 +272,21 @@ impl Fx {
         Self::on(TlsMock::start().await)
     }
 
+    /// A fixture whose HTTP clients give up after `request_timeout`, for timeout tests.
+    pub async fn start_with_timeout(request_timeout: Duration) -> Self {
+        Self::on_with_timeout(TlsMock::start().await, request_timeout)
+    }
+
     pub fn on(tls: TlsMock) -> Self {
+        Self::on_with_timeout(tls, Duration::from_secs(5))
+    }
+
+    pub fn on_with_timeout(tls: TlsMock, request_timeout: Duration) -> Self {
         let mut ca = NamedTempFile::new().unwrap();
         ca.write_all(CA_PEM.as_bytes()).unwrap();
         ca.flush().unwrap();
         let mut ctx = TestContext::new();
-        ctx.http = permissive_handles(ca.path());
+        ctx.http = permissive_handles(ca.path(), request_timeout);
         let clock = Arc::clone(&ctx.clock);
         let clock: Arc<dyn postit_core::Clock> = clock;
         let agent = BlueskyAgent::new(clock);
@@ -302,9 +311,16 @@ impl Fx {
     }
 
     pub fn context_with(&self, fields: CredentialFields) -> TestContext {
-        let mut ctx = TestContext::new().with_credentials(Credentials::Fields(fields));
-        ctx.http = self.ctx.http.clone();
-        ctx
+        TestContext {
+            clock: Arc::clone(&self.ctx.clock),
+            media_store: Arc::clone(&self.ctx.media_store),
+            media_host: Arc::clone(&self.ctx.media_host),
+            credentials: Arc::new(postit_agent_kit::testkit::MemoryCredentialStore::new(
+                Credentials::Fields(fields),
+            )),
+            shrinker: Arc::clone(&self.ctx.shrinker),
+            http: self.ctx.http.clone(),
+        }
     }
 
     pub fn client_with(&self, fields: CredentialFields) -> Box<dyn AgentClient> {

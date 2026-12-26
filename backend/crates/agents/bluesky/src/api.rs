@@ -234,29 +234,117 @@ pub(crate) struct Api<'a> {
     clock: Arc<dyn Clock>,
 }
 
+pub(crate) const POST_COLLECTION: &str = "app.bsky.feed.post";
+
+/// One request body an XRPC call can send.
+enum SendBody<'a> {
+    None,
+    Json(&'a Value),
+    Bytes { bytes: &'a [u8], mime: &'a str },
+}
+
+/// What an unreadable successful answer becomes.
+#[derive(Clone, Copy)]
+enum Unreadable {
+    Remote,
+    OutcomeUnknown,
+}
+
+/// A created record's address.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CreateRecordResponse {
+    #[serde(default)]
+    pub(crate) uri: Option<String>,
+}
+
+/// A record as `getRecord` returns it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RecordResponse {
+    #[serde(default)]
+    pub(crate) uri: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ResolveResponse {
+    #[serde(default)]
+    did: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UploadBlobResponse {
+    #[serde(default)]
+    blob: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct ServiceAuthResponse {
+    token: String,
+}
+
+/// Whether `err` says the record does not exist.
+pub(crate) fn record_missing(err: &AgentError) -> bool {
+    match err {
+        AgentError::Remote {
+            status: Some(404), ..
+        } => true,
+        AgentError::Remote {
+            status: Some(400),
+            code: Some(code),
+            ..
+        } => code.eq_ignore_ascii_case("RecordNotFound"),
+        _ => false,
+    }
+}
+
+/// Whether `err` says the handle does not exist.
+fn handle_unknown(err: &AgentError) -> bool {
+    match err {
+        AgentError::Remote {
+            status: Some(404), ..
+        } => true,
+        AgentError::Remote {
+            status: Some(400),
+            code,
+            ..
+        } => code.as_deref().is_none_or(|code| {
+            code.eq_ignore_ascii_case("UnableToResolveHandle")
+                || code.eq_ignore_ascii_case("InvalidHandle")
+        }),
+        _ => false,
+    }
+}
+
 impl<'a> Api<'a> {
     pub(crate) fn new(client: &'a PublicClient, clock: Arc<dyn Clock>) -> Self {
         Self { client, clock }
     }
 
-    async fn request<T: DeserializeOwned>(
+    #[allow(clippy::too_many_arguments)]
+    async fn request_with<T: DeserializeOwned>(
         &self,
         method: Method,
         base: &Url,
         xrpc: &str,
         bearer: Option<&SecretString>,
         query: &[(&str, &str)],
-        body: Option<&Value>,
+        body: SendBody<'_>,
+        idempotency: Idempotency,
+        max_attempts: u32,
+        unreadable: Unreadable,
     ) -> Result<T, AgentError> {
         let base_url = Url::parse(&format!(
             "{}/xrpc/{xrpc}",
             base.as_str().trim_end_matches('/')
         ))
         .map_err(|_| invalid_request())?;
-        let body_bytes = body
-            .map(serde_json::to_vec)
-            .transpose()
-            .map_err(|_| invalid_request())?;
+        let (body_bytes, content_type): (Option<Vec<u8>>, Option<&str>) = match body {
+            SendBody::None => (None, None),
+            SendBody::Json(value) => (
+                Some(serde_json::to_vec(value).map_err(|_| invalid_request())?),
+                Some("application/json"),
+            ),
+            SendBody::Bytes { bytes, mime } => (Some(bytes.to_vec()), Some(mime)),
+        };
         let authorization = bearer
             .map(|token| {
                 let raw = format!("Bearer {}", token.expose_secret());
@@ -265,18 +353,26 @@ impl<'a> Api<'a> {
                 Ok::<_, AgentError>(value)
             })
             .transpose()?;
+        let content_type_header = content_type
+            .map(|mime| HeaderValue::from_str(mime).map_err(|_| invalid_request()))
+            .transpose()?;
 
         let policy = RetryPolicy {
-            max_attempts: 3,
+            max_attempts,
             base_delay: Duration::from_millis(250),
             max_delay: Duration::from_secs(2),
             max_retry_after: Duration::ZERO,
             budget: Duration::from_secs(10),
         };
-        let headers = RateLimitHeaders(vec![
-            ResetHeader::EpochSeconds(HeaderName::from_static("ratelimit-reset")),
-            ResetHeader::RetryAfter,
-        ]);
+        // For a non-idempotent send, only a `429` may be read as a wait; a `5xx` with
+        // `Retry-After` stays an unknown outcome so `createRecord` runs `getRecord`.
+        let mut reset_headers = vec![ResetHeader::EpochSeconds(HeaderName::from_static(
+            "ratelimit-reset",
+        ))];
+        if idempotency == Idempotency::Idempotent {
+            reset_headers.push(ResetHeader::RetryAfter);
+        }
+        let headers = RateLimitHeaders(reset_headers);
         let make = || {
             let mut url = base_url.clone();
             if !query.is_empty() {
@@ -289,10 +385,10 @@ impl<'a> Api<'a> {
             if let Some(value) = &authorization {
                 request.headers_mut().insert(AUTHORIZATION, value.clone());
             }
-            if let Some(bytes) = &body_bytes {
+            if let (Some(bytes), Some(content_type)) = (&body_bytes, &content_type_header) {
                 request
                     .headers_mut()
-                    .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                    .insert(CONTENT_TYPE, content_type.clone());
                 *request.body_mut() = Some(reqwest::Body::from(bytes.clone()));
             }
             Ok(request)
@@ -302,7 +398,7 @@ impl<'a> Api<'a> {
             RetryRequest {
                 client: ClientRef::Public(self.client),
                 policy: &policy,
-                idempotency: Idempotency::Idempotent,
+                idempotency,
                 headers: &headers,
                 now: Arc::new(move || clock.now()),
                 limiter: None,
@@ -320,11 +416,19 @@ impl<'a> Api<'a> {
                 message: "Bluesky redirected the request".to_owned(),
             });
         }
-        response.json::<T>().await.map_err(|_| AgentError::Remote {
-            status: None,
-            code: None,
-            message: "the Bluesky answer could not be read".to_owned(),
-        })
+        match response.json::<T>().await {
+            Ok(value) => Ok(value),
+            Err(_) => match unreadable {
+                Unreadable::Remote => Err(AgentError::Remote {
+                    status: None,
+                    code: None,
+                    message: "the Bluesky answer could not be read".to_owned(),
+                }),
+                Unreadable::OutcomeUnknown => Err(AgentError::OutcomeUnknown {
+                    message: "the Bluesky answer could not be read".to_owned(),
+                }),
+            },
+        }
     }
 
     fn fail(err: HttpError) -> AgentError {
@@ -345,8 +449,18 @@ impl<'a> Api<'a> {
         bearer: Option<&SecretString>,
         query: &[(&str, &str)],
     ) -> Result<T, AgentError> {
-        self.request(Method::GET, base, method, bearer, query, None)
-            .await
+        self.request_with(
+            Method::GET,
+            base,
+            method,
+            bearer,
+            query,
+            SendBody::None,
+            Idempotency::Idempotent,
+            3,
+            Unreadable::Remote,
+        )
+        .await
     }
 
     /// A `POST` sending JSON and returning JSON.
@@ -357,8 +471,18 @@ impl<'a> Api<'a> {
         bearer: Option<&SecretString>,
         body: &Value,
     ) -> Result<T, AgentError> {
-        self.request(Method::POST, base, method, bearer, &[], Some(body))
-            .await
+        self.request_with(
+            Method::POST,
+            base,
+            method,
+            bearer,
+            &[],
+            SendBody::Json(body),
+            Idempotency::Idempotent,
+            3,
+            Unreadable::Remote,
+        )
+        .await
     }
 
     /// Signs in to the typed host with `identifier` and the app password.
@@ -409,6 +533,124 @@ impl<'a> Api<'a> {
     /// Reads the signed-in account's own profile.
     pub(crate) async fn get_profile(&self, session: &Session) -> Result<Profile, AgentError> {
         self.get_profile_for(session, &session.did).await
+    }
+
+    /// Resolves a handle to a DID, or `None` when the handle does not exist.
+    pub(crate) async fn resolve_handle(
+        &self,
+        session: &Session,
+        handle: &str,
+    ) -> Result<Option<String>, AgentError> {
+        match self
+            .get::<ResolveResponse>(
+                &session.host,
+                "com.atproto.identity.resolveHandle",
+                None,
+                &[("handle", handle)],
+            )
+            .await
+        {
+            Ok(response) => Ok(response.did.filter(|did| !did.is_empty())),
+            Err(err) if handle_unknown(&err) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Reads the record at `repo`/`collection`/`rkey`, or `None` when it does not exist.
+    pub(crate) async fn get_record(
+        &self,
+        session: &Session,
+        repo: &str,
+        collection: &str,
+        rkey: &str,
+    ) -> Result<Option<RecordResponse>, AgentError> {
+        match self
+            .get::<RecordResponse>(
+                &session.host,
+                "com.atproto.repo.getRecord",
+                None,
+                &[("repo", repo), ("collection", collection), ("rkey", rkey)],
+            )
+            .await
+        {
+            Ok(record) => Ok(Some(record)),
+            Err(err) if record_missing(&err) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Uploads bytes as a blob to the account's server.
+    pub(crate) async fn upload_blob(
+        &self,
+        session: &Session,
+        bytes: &[u8],
+        mime: &str,
+    ) -> Result<Value, AgentError> {
+        let response: UploadBlobResponse = self
+            .request_with(
+                Method::POST,
+                &session.host,
+                "com.atproto.repo.uploadBlob",
+                Some(&session.access),
+                &[],
+                SendBody::Bytes { bytes, mime },
+                Idempotency::Idempotent,
+                3,
+                Unreadable::Remote,
+            )
+            .await?;
+        response.blob.ok_or_else(|| AgentError::Remote {
+            status: None,
+            code: None,
+            message: "Bluesky returned no file for the upload".to_owned(),
+        })
+    }
+
+    /// Creates a post record under a key the caller chose.
+    pub(crate) async fn create_record(
+        &self,
+        session: &Session,
+        key: &str,
+        record: &Value,
+    ) -> Result<CreateRecordResponse, AgentError> {
+        let body = json!({
+            "repo": session.did,
+            "collection": POST_COLLECTION,
+            "rkey": key,
+            "record": record,
+        });
+        self.request_with(
+            Method::POST,
+            &session.host,
+            "com.atproto.repo.createRecord",
+            Some(&session.access),
+            &[],
+            SendBody::Json(&body),
+            Idempotency::NonIdempotent,
+            1,
+            Unreadable::OutcomeUnknown,
+        )
+        .await
+    }
+
+    /// Gets a service token for `aud` and `lxm`, valid until `exp` (Unix seconds).
+    pub(crate) async fn get_service_auth(
+        &self,
+        session: &Session,
+        aud: &str,
+        lxm: &str,
+        exp: i64,
+    ) -> Result<SecretString, AgentError> {
+        let exp = exp.to_string();
+        let response: ServiceAuthResponse = self
+            .get(
+                &session.host,
+                "com.atproto.server.getServiceAuth",
+                Some(&session.access),
+                &[("aud", aud), ("lxm", lxm), ("exp", &exp)],
+            )
+            .await?;
+        Ok(SecretString::from(response.token))
     }
 }
 

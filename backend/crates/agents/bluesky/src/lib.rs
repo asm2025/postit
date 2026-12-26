@@ -8,11 +8,15 @@
 
 mod api;
 mod client;
+pub mod compose;
 pub mod credentials;
 pub mod descriptor;
+pub mod facets;
 pub mod session;
+mod video;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use postit_core::{
@@ -25,7 +29,9 @@ use crate::api::Api;
 use crate::session::SessionCache;
 
 pub use client::BlueskyClient;
+pub use compose::record_key;
 pub use descriptor::BLUESKY;
+pub use facets::{FacetKind, RawFacet, find_facets};
 pub use session::Session;
 
 /// The video service's address until [`BlueskyAgent::with_video_host`] overrides it in tests.
@@ -38,8 +44,12 @@ pub(crate) struct Shared {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) sessions: SessionCache,
     /// Used by the video upload; overridden by [`BlueskyAgent::with_video_host`] in tests.
-    #[allow(dead_code)]
     pub(crate) video_host: Url,
+    /// How long to wait between video job status polls; overridden in tests.
+    pub(crate) video_poll_interval: Duration,
+    /// How long to poll a video job before ending the attempt as retryable; overridden in
+    /// tests.
+    pub(crate) video_poll_timeout: Duration,
 }
 
 /// The Bluesky agent.
@@ -58,6 +68,8 @@ impl BlueskyAgent {
                 sessions: SessionCache::default(),
                 video_host: Url::parse(VIDEO_HOST)
                     .unwrap_or_else(|e| unreachable!("the video host URL parses: {e}")),
+                video_poll_interval: video::POLL_INTERVAL,
+                video_poll_timeout: video::POLL_TIMEOUT,
             }),
         }
     }
@@ -71,11 +83,42 @@ impl BlueskyAgent {
             shared: Arc::new(shared),
         }
     }
+
+    /// The same agent with a shorter video job poll interval and timeout, for tests.
+    #[must_use]
+    pub fn with_video_poll_timing(self, interval: Duration, timeout: Duration) -> Self {
+        let mut shared = (*self.shared).clone();
+        shared.video_poll_interval = interval;
+        shared.video_poll_timeout = timeout;
+        Self {
+            shared: Arc::new(shared),
+        }
+    }
 }
 
 /// A message keyed `bluesky.<key>`.
 pub(crate) fn message(key: &str, en: &'static str) -> postit_core::Message {
     postit_agent_kit::message(&descriptor::platform_id(), key, en)
+}
+
+/// The permanent refusal for a post Bluesky will not accept.
+pub(crate) fn refused_post() -> AgentError {
+    AgentError::Validation(vec![postit_core::Violation::agent_rule(message(
+        "refused_post",
+        "Bluesky refused this post.",
+    ))])
+}
+
+/// Maps another 4xx to the fixed refusal, leaving authentication, account state, and rate
+/// limiting as they are.
+pub(crate) fn refusal_or(err: AgentError) -> AgentError {
+    match err {
+        AgentError::Remote {
+            status: Some(400..=499),
+            ..
+        } => refused_post(),
+        other => other,
+    }
 }
 
 fn connect_error(api_error: AgentError) -> AgentError {

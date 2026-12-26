@@ -3003,7 +3003,9 @@ version = "0.7.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "bytes",
  "chrono",
+ "futures",
  "postit-agent-kit",
  "postit-config",
  "postit-core",

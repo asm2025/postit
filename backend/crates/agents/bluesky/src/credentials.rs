@@ -71,7 +71,7 @@ fn tidy_handle(raw: &str) -> String {
     rest.to_owned()
 }
 
-fn valid_handle(handle: &str) -> bool {
+pub(crate) fn valid_handle(handle: &str) -> bool {
     if handle.is_empty() || handle.len() > 253 || !handle.is_ascii() {
         return false;
     }
