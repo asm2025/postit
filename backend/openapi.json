@@ -2087,7 +2087,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -2207,7 +2207,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -2307,7 +2307,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -2407,7 +2407,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -2678,7 +2678,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -2798,7 +2798,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -2898,7 +2898,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -2998,7 +2998,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -3145,7 +3145,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -3265,7 +3265,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -3365,7 +3365,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -3465,7 +3465,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -4624,7 +4624,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -4734,7 +4734,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -4834,7 +4834,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -4934,7 +4934,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5082,7 +5082,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5202,7 +5202,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5302,7 +5302,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5402,7 +5402,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5529,7 +5529,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5639,7 +5639,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5739,7 +5739,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5839,7 +5839,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -5974,7 +5974,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6084,7 +6084,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6184,7 +6184,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6284,7 +6284,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6423,7 +6423,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6543,7 +6543,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6643,7 +6643,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6743,7 +6743,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -6890,7 +6890,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -7020,7 +7020,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -7120,7 +7120,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -7220,7 +7220,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -7347,7 +7347,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -7467,7 +7467,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -7567,7 +7567,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -7667,7 +7667,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -8810,7 +8810,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -8920,7 +8920,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9020,7 +9020,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9120,7 +9120,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9255,7 +9255,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9375,7 +9375,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9475,7 +9475,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9575,7 +9575,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9735,7 +9735,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9855,7 +9855,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -9955,7 +9955,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10055,7 +10055,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10215,7 +10215,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10325,7 +10325,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10425,7 +10425,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10525,7 +10525,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10660,7 +10660,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10780,7 +10780,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10880,7 +10880,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -10980,7 +10980,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11112,7 +11112,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11232,7 +11232,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11332,7 +11332,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11432,7 +11432,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11579,7 +11579,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11709,7 +11709,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11809,7 +11809,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -11909,7 +11909,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -14288,7 +14288,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -14408,7 +14408,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -14508,7 +14508,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -14608,7 +14608,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -14767,7 +14767,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -14897,7 +14897,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -14997,7 +14997,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15097,7 +15097,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15236,7 +15236,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15356,7 +15356,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15456,7 +15456,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15556,7 +15556,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15705,7 +15705,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15835,7 +15835,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -15935,7 +15935,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -16035,7 +16035,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -16194,7 +16194,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -16324,7 +16324,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -16424,7 +16424,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -16524,7 +16524,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -18955,7 +18955,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -19055,7 +19055,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -19155,7 +19155,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -19255,7 +19255,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -19541,7 +19541,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -19651,7 +19651,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -19751,7 +19751,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -19851,7 +19851,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20110,7 +20110,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20220,7 +20220,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20320,7 +20320,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20420,7 +20420,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20563,7 +20563,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20693,7 +20693,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20793,7 +20793,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -20893,7 +20893,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21030,7 +21030,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21160,7 +21160,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21260,7 +21260,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21360,7 +21360,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21510,7 +21510,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21630,7 +21630,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21730,7 +21730,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21830,7 +21830,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -21960,7 +21960,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22110,7 +22110,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22210,7 +22210,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22310,7 +22310,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22465,7 +22465,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22625,7 +22625,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22725,7 +22725,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22825,7 +22825,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -22992,7 +22992,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -23142,7 +23142,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -23242,7 +23242,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -23342,7 +23342,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -23497,7 +23497,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -23647,7 +23647,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -23747,7 +23747,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -23847,7 +23847,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24020,7 +24020,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24180,7 +24180,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24280,7 +24280,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24380,7 +24380,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24529,7 +24529,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24649,7 +24649,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24749,7 +24749,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -24849,7 +24849,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25067,7 +25067,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25177,7 +25177,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25277,7 +25277,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25377,7 +25377,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25527,7 +25527,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25647,7 +25647,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25747,7 +25747,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25847,7 +25847,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -25994,7 +25994,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -26154,7 +26154,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -26254,7 +26254,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -26354,7 +26354,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -26493,7 +26493,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -26613,7 +26613,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -26713,7 +26713,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -26813,7 +26813,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -27254,7 +27254,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -27364,7 +27364,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -27464,7 +27464,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -27564,7 +27564,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -27699,7 +27699,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -27819,7 +27819,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -27919,7 +27919,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28019,7 +28019,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28168,7 +28168,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28288,7 +28288,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28388,7 +28388,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28488,7 +28488,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28618,7 +28618,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28738,7 +28738,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28838,7 +28838,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -28938,7 +28938,7 @@
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Message",
-                          "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                          "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
                         },
                         {
                           "type": "null"
@@ -35799,7 +35799,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Message",
-                "description": "`credentials_invalid`: the agent's own reason, when it gave one; never a platform's text."
+                "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
               },
               {
                 "type": "null"

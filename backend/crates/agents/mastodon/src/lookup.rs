@@ -215,7 +215,15 @@ async fn matching_post(
     if attachments != sent.attachments {
         return Ok(None);
     }
-    let source = source_of(api, sent, id).await?;
+    let source = match source_of(api, sent, id).await {
+        Ok(source) => source,
+        // A candidate deleted between the list call and the source call cannot be the post
+        // being looked for; skip it instead of failing the whole scan.
+        Err(AgentError::Remote {
+            status: Some(404), ..
+        }) => return Ok(None),
+        Err(err) => return Err(err),
+    };
     let source_text = source.text.as_deref().unwrap_or("");
     let warning = warning_of(
         source.spoiler_text.as_deref(),

@@ -203,9 +203,9 @@ pub(crate) fn unbound(error: AccountError) -> Unbound {
         AccountError::CredentialsInvalid { .. } => Unbound::Park(ParkReason::AccountNeedsReconnect),
         AccountError::PlatformDisabled => Unbound::Park(ParkReason::PlatformDisabled),
         AccountError::AccountDisconnected => Unbound::Fail("account_disconnected"),
-        AccountError::PlatformUnavailable | AccountError::PlatformNotFound => {
-            Unbound::Fail("platform_unavailable")
-        }
+        AccountError::PlatformUnavailable
+        | AccountError::PlatformNotFound
+        | AccountError::AccountUnreachable { .. } => Unbound::Fail("platform_unavailable"),
         _ => Unbound::Fail("account_unusable"),
     }
 }

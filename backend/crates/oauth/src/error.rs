@@ -18,6 +18,12 @@ pub enum AccountError {
     /// The platform needs deployment configuration the deployment lacks, or its API failed.
     #[error("platform unavailable")]
     PlatformUnavailable,
+    /// The platform accepted the credentials but says the account cannot be reached.
+    #[error("account unreachable")]
+    AccountUnreachable {
+        /// The agent's own explanation for the user, when it gave one; never the platform's text.
+        reason: Option<Message>,
+    },
     /// The platform connects another way (OAuth), not with pasted credentials.
     #[error("connect method not supported")]
     ConnectMethodUnsupported,
@@ -121,6 +127,7 @@ impl AccountError {
     /// Maps an agent's error while connecting or checking. Only the variant name is logged.
     #[must_use]
     pub fn from_agent(error: AgentError) -> Self {
+        let code = agent_error_name(&error);
         match error {
             AgentError::InvalidCredentials { field, reason } => Self::CredentialsInvalid {
                 field,
@@ -138,8 +145,12 @@ impl AccountError {
                 reason: None,
             },
             AgentError::RateLimited { retry_after } => Self::RateLimited { retry_after },
-            other => {
-                tracing::warn!(error = agent_error_name(&other), "platform call failed");
+            AgentError::AccountUnreachable { reason, .. } => {
+                tracing::warn!(error = code, "platform call failed");
+                Self::AccountUnreachable { reason }
+            }
+            _ => {
+                tracing::warn!(error = code, "platform call failed");
                 Self::PlatformUnavailable
             }
         }

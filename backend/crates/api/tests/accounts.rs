@@ -323,6 +323,37 @@ async fn rejected_credentials_carry_the_agents_reason(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn unreachable_account_carries_the_agents_reason(pool: PgPool) {
+    let f = fixture(pool, &["a"]).await;
+    f.script
+        .set_verify(VerifyScript::Error(AgentError::AccountUnreachable {
+            message: "platform text".to_owned(),
+            reason: Some(Message::new_static(
+                "fake.account_takedown",
+                "The platform took down this account.",
+            )),
+        }));
+
+    let res = f
+        .app
+        .call(
+            Method::POST,
+            "/api/v1/accounts/credentials/fake",
+            Some(&f.token),
+            Some(creds(SECRET)),
+        )
+        .await;
+
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(res.body["code"], "platform_unavailable");
+    assert_eq!(
+        res.body["message"],
+        json!({"key": "fake.account_takedown", "en": "The platform took down this account."})
+    );
+    assert!(!res.body.to_string().contains("platform text"));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn platform_text_reaches_nobody(pool: PgPool) {
     let f = fixture(pool, &["a"]).await;
     let connect_id = start(&f).await;

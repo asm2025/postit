@@ -828,33 +828,50 @@ impl TryFrom<AccountRow> for Account {
     }
 }
 
-/// The account's stored formats, or `None` when missing or unreadable. An unreadable value
-/// (its shape changed in an upgrade) logs a warning and is treated as `None` until the next
-/// check writes it again, so it never makes the account unusable. The warning is logged once
-/// per account in this process, so reading the row again does not repeat it.
+/// The account's stored formats, or `None` when missing, empty, or unreadable. An unreadable
+/// or empty value (its shape changed in an upgrade, or an empty list slipped in) logs a
+/// warning and is treated as `None` until the next check writes it again, so it never makes
+/// the account unusable. The warning is logged once per account in this process, so reading
+/// the row again does not repeat it.
 fn parse_formats(id: Uuid, value: Option<Value>) -> Option<Vec<FormatSpec>> {
     let value = value?;
-    match serde_json::from_value(value) {
-        Ok(formats) => Some(formats),
-        Err(error) => {
-            use std::collections::HashSet;
-            use std::sync::{Mutex, OnceLock};
-
-            static WARNED: OnceLock<Mutex<HashSet<Uuid>>> = OnceLock::new();
-            let first = WARNED
-                .get_or_init(|| Mutex::new(HashSet::new()))
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(id);
-            if first {
-                tracing::warn!(
-                    account = %AccountId::from(id),
-                    %error,
-                    "stored account formats are unreadable; using the platform's own limits"
-                );
-            }
+    match serde_json::from_value::<Vec<FormatSpec>>(value) {
+        Ok(formats) if !formats.is_empty() => Some(formats),
+        Ok(_) => {
+            warn_formats_unusable(id, None);
             None
         }
+        Err(error) => {
+            warn_formats_unusable(id, Some(&error));
+            None
+        }
+    }
+}
+
+fn warn_formats_unusable(id: Uuid, error: Option<&serde_json::Error>) {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+
+    static WARNED: OnceLock<Mutex<HashSet<Uuid>>> = OnceLock::new();
+    let first = WARNED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(id);
+    if !first {
+        return;
+    }
+    if let Some(error) = error {
+        tracing::warn!(
+            account = %AccountId::from(id),
+            %error,
+            "stored account formats are unreadable; using the platform's own limits"
+        );
+    } else {
+        tracing::warn!(
+            account = %AccountId::from(id),
+            "stored account formats are empty; using the platform's own limits"
+        );
     }
 }
 

@@ -441,7 +441,8 @@ pub struct ProblemDetails {
     pub field: Option<String>,
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     pub missing_scopes: Option<Vec<String>>,
-    /// `credentials_invalid`: the agent's own reason, when it gave one; never a platform's text.
+    /// `credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's
+    /// own reason, when it gave one; never a platform's text.
     pub message: Option<Message>,
     /// `smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not
     /// agreed to.
@@ -607,6 +608,16 @@ impl From<postit_oauth::AccountError> for ApiError {
             E::PlatformNotFound | E::NotFound => Self::new(ErrorCode::NotFound),
             E::PlatformDisabled => Self::new(ErrorCode::PlatformDisabled),
             E::PlatformUnavailable => Self::new(ErrorCode::PlatformUnavailable),
+            E::AccountUnreachable { reason } => {
+                let error = Self::new(ErrorCode::PlatformUnavailable);
+                match reason {
+                    Some(reason) => error.with_extension(
+                        "message",
+                        serde_json::to_value(reason).unwrap_or(serde_json::Value::Null),
+                    ),
+                    None => error,
+                }
+            }
             E::ConnectMethodUnsupported => Self::new(ErrorCode::CapabilityUnsupported)
                 .with_detail("this platform connects another way"),
             E::Validation(violations) => Self::new(ErrorCode::ValidationFailed).with_extension(

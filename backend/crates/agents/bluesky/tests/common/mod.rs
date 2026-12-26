@@ -55,7 +55,7 @@ fn pem_der(pem: &str) -> Vec<u8> {
     STANDARD.decode(body).expect("valid test PEM")
 }
 
-fn server_config() -> Arc<rustls::ServerConfig> {
+pub fn server_config() -> Arc<rustls::ServerConfig> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cert = CertificateDer::from(pem_der(LEAF_PEM));
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pem_der(KEY_PEM)));

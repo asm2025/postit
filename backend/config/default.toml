@@ -205,6 +205,8 @@ thumbnail_max_pixels = 40000000
 shrink_max_pixels = 64000000
 # Uploads and downloads are cut off after this long without a byte moving.
 idle_timeout = "60s"
+# Longest the upload-completion request may run, and the deadline for cleaning, probing, and
+# making the thumbnail of any upload.
 complete_timeout = "10min"
 
 [email]

@@ -26,7 +26,8 @@ use postit_core::{
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
-use wiremock::{Request, ResponseTemplate};
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, Request, ResponseTemplate};
 
 struct Progress {
     saved: Mutex<Vec<String>>,
@@ -510,6 +511,39 @@ async fn absent_after_ten_minutes() {
     .await;
     assert_eq!(outcome, ReconcileOutcome::Absent);
     assert_eq!(fx.statuses_list_requests().await.len(), 1);
+}
+
+#[tokio::test]
+async fn deleted_candidate_is_skipped() {
+    let fx = Fx::start().await;
+    let now = fx.ctx.clock.now();
+    let attempted_at = now - ChronoDuration::minutes(5);
+    let unknown_since = now - ChronoDuration::minutes(10);
+    let created = now - ChronoDuration::minutes(4);
+    mount_list(&fx, vec![status_item("701", created, "", 0, false)]).await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/statuses/701/source"))
+        .respond_with(
+            ResponseTemplate::new(404).set_body_json(json!({"error": "Record not found"})),
+        )
+        .mount(&fx.tls.mock)
+        .await;
+    let outcome = fx
+        .client()
+        .reconcile(reconcile_request(
+            &variant("hello", None, 0),
+            attempted_at,
+            unknown_since,
+            id(2),
+            &[],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(outcome, ReconcileOutcome::Absent);
+    assert_eq!(
+        source_paths(&fx.all_requests().await),
+        ["/api/v1/statuses/701/source"]
+    );
 }
 
 #[tokio::test]

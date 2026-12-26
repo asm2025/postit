@@ -20,8 +20,8 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{TimeZone as _, Utc};
 use common::{
-    ACCESS, DID, Fx, REFRESH, TlsMock, body_json, mount_get, mount_post, requests_to, session_json,
-    session_json_with_did_doc,
+    ACCESS, DID, Fx, REFRESH, TlsMock, body_json, mount_get, mount_post, requests_to,
+    server_config, session_json, session_json_with_did_doc,
 };
 use postit_agent_bluesky::BlueskyAgent;
 use postit_core::{
@@ -30,6 +30,9 @@ use postit_core::{
     PublishProgress, PublishRequest, RetryClass, UserId, Variant,
 };
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
+use tokio_rustls::TlsAcceptor;
 use url::Url;
 use uuid::Uuid;
 use wiremock::{MockServer, Request, ResponseTemplate};
@@ -353,6 +356,87 @@ fn completed_upload(blob: Value) -> impl wiremock::Respond + 'static {
 
 fn store_video(fx: &Fx, asset: &MediaAsset, bytes: Vec<u8>) {
     fx.ctx.media_store.insert(asset.id, Bytes::from(bytes));
+}
+
+fn find_header_end(bytes: &[u8]) -> Option<usize> {
+    bytes
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .map(|index| index + 4)
+}
+
+fn content_length(head: &str) -> usize {
+    head.lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse().ok())
+                .flatten()
+        })
+        .unwrap_or(0)
+}
+
+/// A minimal video service over TLS: limits pass, uploads start a running job, and a request
+/// whose path names `drop_path` is read and then answered with a reset connection.
+async fn fake_video_service(drop_path: &'static str) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let acceptor = TlsAcceptor::from(server_config());
+    let task = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(stream).await else {
+                    return;
+                };
+                let mut buf = Vec::new();
+                let mut chunk = [0_u8; 1024];
+                let header_end = loop {
+                    let Ok(n) = tls.read(&mut chunk).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Some(end) = find_header_end(&buf) {
+                        break end;
+                    }
+                };
+                let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+                let length = content_length(&head);
+                while buf.len() < header_end + length {
+                    let Ok(n) = tls.read(&mut chunk).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                let target = head.lines().next().unwrap_or_default();
+                if target.contains(drop_path) {
+                    drop(tls);
+                    return;
+                }
+                let body = if target.contains("app.bsky.video.getUploadLimits") {
+                    json!({"canUpload": true})
+                } else if target.contains("app.bsky.video.uploadVideo") {
+                    running_job("job-1")
+                } else {
+                    return;
+                };
+                let body = body.to_string();
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = tls.write_all(response.as_bytes()).await;
+                let _ = tls.shutdown().await;
+            });
+        }
+    });
+    (format!("https://127.0.0.1:{}", addr.port()), task)
 }
 
 fn calls_for<'a>(calls: &'a [ServiceAuthCall], lxm: &str) -> Vec<&'a ServiceAuthCall> {
@@ -989,4 +1073,40 @@ async fn failed_job() {
     assert_eq!(err.retry_class(), RetryClass::Retryable, "{err:?}");
     assert!(matches!(err, AgentError::Transport { .. }), "{err:?}");
     assert!(requests_to(&fx.tls.mock, CREATE_RECORD).await.is_empty());
+}
+
+#[tokio::test]
+async fn upload_connection_reset_is_retryable() {
+    let (fx, _calls) = video_fx_setup().await;
+    let asset = video_asset(71, 1024);
+    store_video(&fx, &asset, vec![3; 1024]);
+    let (host, task) = fake_video_service("app.bsky.video.uploadVideo").await;
+    let client = video_client_on(&fx, &host);
+    let v = variant(&asset, None);
+    let err = client
+        .publish(request(&v, &asset, delivery(15), None), &Progress::new())
+        .await
+        .unwrap_err();
+    assert_eq!(err.retry_class(), RetryClass::Retryable, "{err:?}");
+    assert!(matches!(err, AgentError::Transport { .. }), "{err:?}");
+    assert!(requests_to(&fx.tls.mock, CREATE_RECORD).await.is_empty());
+    task.abort();
+}
+
+#[tokio::test]
+async fn poll_connection_reset_is_retryable() {
+    let (fx, _calls) = video_fx_setup().await;
+    let asset = video_asset(72, 1024);
+    store_video(&fx, &asset, vec![4; 1024]);
+    let (host, task) = fake_video_service("app.bsky.video.getJobStatus").await;
+    let client = video_client_on(&fx, &host);
+    let v = variant(&asset, None);
+    let err = client
+        .publish(request(&v, &asset, delivery(16), None), &Progress::new())
+        .await
+        .unwrap_err();
+    assert_eq!(err.retry_class(), RetryClass::Retryable, "{err:?}");
+    assert!(matches!(err, AgentError::Transport { .. }), "{err:?}");
+    assert!(requests_to(&fx.tls.mock, CREATE_RECORD).await.is_empty());
+    task.abort();
 }

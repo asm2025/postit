@@ -9,7 +9,7 @@ use postit_core::{
     AgentContext, AgentError, MediaAsset, MediaAssetId, MediaError, PublishProgress, Violation,
     ViolationCode,
 };
-use postit_http::{RateLimitHeaders, ResetHeader, reset_delay};
+use postit_http::{HttpError, RateLimitHeaders, ResetHeader, reset_delay};
 use reqwest::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HeaderName, HeaderValue};
 use secrecy::{ExposeSecret as _, SecretString};
 use serde_json::Value;
@@ -166,6 +166,16 @@ fn map_status(status: u16) -> AgentError {
     }
 }
 
+/// Maps a failed video service request. A status poll repeats and a failed upload starts a
+/// new job, so a dropped connection or failed request body stays retryable instead of becoming
+/// the permanent rejection [`classify`] gives a reset or body error.
+fn video_transport(err: HttpError) -> AgentError {
+    match err {
+        HttpError::Permanent(message) => AgentError::Transport { message },
+        other => classify(other, Phase::BeforeSend, None),
+    }
+}
+
 /// Sends one video service request and reads its JSON answer.
 async fn video_send(
     client: &reqwest::Client,
@@ -174,7 +184,7 @@ async fn video_send(
 ) -> Result<RawResponse, AgentError> {
     let response = postit_http::execute_traced(client, request)
         .await
-        .map_err(|err| classify(err, Phase::BeforeSend, None))?;
+        .map_err(video_transport)?;
     let status_code = response.status();
     let status = status_code.as_u16();
     if status == 429 {
