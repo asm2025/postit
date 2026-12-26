@@ -70,9 +70,9 @@ pub async fn run_sweep(service: &PublishingService) -> Result<SweepReport, JobEr
     let deps = &service.deps;
     let now = deps.clock.now();
     let graces = Graces {
-        sweep: grace(deps.settings.sweep_grace)?,
-        park: grace(deps.settings.park_grace)?,
-        quota: grace(deps.settings.quota_grace)?,
+        sweep: PublishingService::grace(deps.settings.sweep_grace)?,
+        park: PublishingService::grace(deps.settings.park_grace)?,
+        quota: PublishingService::grace(deps.settings.quota_grace)?,
     };
     let mut report = SweepReport::default();
     let mut failed = Vec::new();
@@ -115,14 +115,6 @@ impl Graces {
             quota: self.quota,
         }
     }
-}
-
-/// The two parking graces as the notice and delivery answers read them.
-pub(crate) fn park_grace(service: &PublishingService) -> Result<ParkGrace, JobError> {
-    Ok(ParkGrace {
-        park: grace(service.deps.settings.park_grace)?,
-        quota: grace(service.deps.settings.quota_grace)?,
-    })
 }
 
 /// One duty of the sweep, run in its own transaction.
@@ -308,15 +300,6 @@ const fn error_kind(error: &JobError) -> &'static str {
     }
 }
 
-/// A `[publishing]` grace period as a chrono duration. Settings validation keeps it small; one
-/// too large for `now - grace` is refused rather than allowed to overflow.
-fn grace(duration: std::time::Duration) -> Result<TimeDelta, JobError> {
-    TimeDelta::from_std(duration)
-        .ok()
-        .filter(|delta| *delta <= TimeDelta::days(36_500))
-        .ok_or_else(|| JobError::Fatal("a publishing grace period is out of range".to_owned()))
-}
-
 /// Enqueues `job` at `at` in the duty's transaction.
 async fn put<J: Job>(
     service: &PublishingService,
@@ -386,6 +369,7 @@ async fn tell(
         notice,
         swept.state,
         swept.job,
+        target.delivery.parked_until,
         now,
     )
     .await
@@ -412,13 +396,22 @@ async fn stale(
         DeliveryState::Parked(reason) => Some(reason),
         _ => None,
     };
+    let resumes_at = match target.state {
+        DeliveryState::Parked(reason) => postit_core::resumes_at(
+            reason,
+            target.delivery.parked_until,
+            target.delivery.scheduled_at,
+            now,
+            grace,
+        ),
+        _ => None,
+    };
     notices::record(
         &service.deps.notifier,
         tx,
         NoticeSubject::from(&target.delivery),
         reason,
-        grace,
-        now,
+        resumes_at,
         Notice::DeliveryStale,
     )
     .await

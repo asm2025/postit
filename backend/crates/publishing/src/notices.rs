@@ -3,17 +3,14 @@
 
 use chrono::{DateTime, Utc};
 use postit_core::{
-    AccountId, AccountLabel, DeliveryId, DeliveryNotice, DeliveryState, JobNotice, Notice,
-    NotificationKind, ParkGrace, ParkReason, PostId, PublishJobId, UserId, resumes_at,
+    AccountId, AccountLabel, DeliveryId, DeliveryNotice, JobNotice, Notice, NotificationKind,
+    ParkReason, PostId, PublishJobId, UserId,
 };
 use postit_data::accounts::AccountRepo;
 use postit_data::publishing::{ClaimedDelivery, JobRepo};
 use postit_data::{DataError, OwnerScope};
 use postit_notify::{Notifier, NotifyError, NotifyEvent, Recipients};
 use sqlx::PgConnection;
-
-/// A delivery's stored state, parked reason, reset, and job scheduled time.
-type ParkTiming = (String, Option<String>, Option<DateTime<Utc>>, DateTime<Utc>);
 
 /// The delivery a notice is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +42,7 @@ impl From<&ClaimedDelivery> for NoticeSubject {
 /// The payload of a delivery notice, with the account's display name and platform read from
 /// `connected_accounts` now, so the notice still reads correctly after the account is gone.
 /// `park_reason` is unset; parked and stale notices set it. `resumes_at` is set when the
-/// delivery is parked and will resume by itself at `now`.
+/// delivery is parked and will resume by itself.
 ///
 /// # Errors
 ///
@@ -53,33 +50,10 @@ impl From<&ClaimedDelivery> for NoticeSubject {
 pub async fn delivery_notice(
     conn: &mut PgConnection,
     subject: impl Into<NoticeSubject>,
-    grace: ParkGrace,
-    now: DateTime<Utc>,
+    resumes_at: Option<DateTime<Utc>>,
 ) -> Result<DeliveryNotice, DataError> {
     let subject = subject.into();
     let account = AccountRepo::get(conn, &OwnerScope::own(subject.owner), subject.account).await?;
-    let timing: Option<ParkTiming> = sqlx::query_as(
-        r"SELECT d.state, d.parked_reason, d.parked_until, j.scheduled_at
-          FROM deliveries d
-          JOIN publish_jobs j ON j.id = d.job_id
-          WHERE d.id = $1",
-    )
-    .bind(subject.delivery.as_uuid())
-    .fetch_optional(&mut *conn)
-    .await?;
-    let resumes_at = match timing {
-        Some((state, parked_reason, parked_until, scheduled_at)) => {
-            let state = DeliveryState::from_parts(&state, parked_reason.as_deref())
-                .map_err(|e| DataError::Sql(sqlx::Error::Decode(Box::new(e))))?;
-            match state {
-                DeliveryState::Parked(reason) => {
-                    resumes_at(reason, parked_until, scheduled_at, now, grace)
-                }
-                _ => None,
-            }
-        }
-        None => None,
-    };
     Ok(DeliveryNotice {
         delivery_id: subject.delivery,
         job_id: subject.job,
@@ -97,20 +71,15 @@ pub async fn delivery_notice(
 /// Records the notice `kind` builds for `subject` in `conn`, the caller's transaction, for the
 /// owner and the job's creator when a live grant still reaches the account. The caller skips
 /// this for dry runs.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the notice and where it stands in time"
-)]
 pub(crate) async fn record(
     notifier: &Notifier,
     conn: &mut PgConnection,
     subject: NoticeSubject,
     park_reason: Option<ParkReason>,
-    grace: ParkGrace,
-    now: DateTime<Utc>,
+    resumes_at: Option<DateTime<Utc>>,
     kind: fn(DeliveryNotice) -> Notice,
 ) -> Result<(), NotifyError> {
-    let mut notice = delivery_notice(&mut *conn, subject, grace, now).await?;
+    let mut notice = delivery_notice(&mut *conn, subject, resumes_at).await?;
     notice.park_reason = park_reason;
     let actor = JobRepo::created_by(&mut *conn, subject.job).await?;
     notifier

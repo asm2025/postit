@@ -54,6 +54,10 @@ pub struct ClaimedDelivery {
     pub cancel_requested: bool,
     /// Photos the owner agreed to send as a smaller copy on this delivery.
     pub smaller_copies_agreed: Vec<MediaAssetId>,
+    /// When the job it belongs to is scheduled.
+    pub scheduled_at: DateTime<Utc>,
+    /// When a quota park's bucket resets, while it is parked.
+    pub parked_until: Option<DateTime<Utc>>,
 }
 
 /// A delivery as a poll or reconcile job sees it.
@@ -322,6 +326,29 @@ pub struct CancelResult {
     pub change: Option<JobStatusChange>,
 }
 
+/// A [`DeliveryRow`] query with the shared select list, cut to `$tail` after the joins.
+macro_rules! delivery_row_query {
+    ($tail:literal $(, $arg:expr)* $(,)?) => {
+        sqlx::query_as!(
+            DeliveryRow,
+            "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
+                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
+                    (SELECT j.scheduled_at FROM publish_jobs j
+                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
+                    remote_id, remote_url, remote_publish_at, last_error,
+                    cancel_requested_at, direct_counts, smaller_copies_agreed,
+                    created_at, updated_at, created_by,
+                    attempts.tries AS \"tries!\", attempts.last_tried_at
+             FROM deliveries
+             JOIN LATERAL (
+                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
+                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
+             ) attempts ON TRUE " + $tail
+             $(, $arg)*
+        )
+    };
+}
+
 /// Deliveries.
 pub struct DeliveryRepo;
 
@@ -352,7 +379,7 @@ impl DeliveryRepo {
                RETURNING d.id, d.job_id, d.post_id, d.owner_id, d.account_id, j.dry_run,
                          j.native_schedule, d.operation, d.dispatch_gen, d.attempt_count,
                          d.container_ref, (d.cancel_requested_at IS NOT NULL) AS "cancel_requested!",
-                         d.smaller_copies_agreed"#,
+                         d.smaller_copies_agreed, j.scheduled_at, d.parked_until"#,
             id.as_uuid(),
             dispatch_gen,
             now,
@@ -384,6 +411,8 @@ impl DeliveryRepo {
                 .into_iter()
                 .map(MediaAssetId::from_uuid)
                 .collect(),
+            scheduled_at: row.scheduled_at,
+            parked_until: row.parked_until,
         }))
     }
 
@@ -646,7 +675,7 @@ impl DeliveryRepo {
                       j.native_schedule, d.operation, d.state, d.parked_reason, d.dispatch_gen,
                       d.attempt_count, d.container_ref,
                       (d.cancel_requested_at IS NOT NULL) AS "cancel_requested!",
-                      d.smaller_copies_agreed,
+                      d.smaller_copies_agreed, j.scheduled_at, d.parked_until,
                       d.check_seq, d.state_changed_at, d.remote_id, d.remote_url,
                       d.remote_publish_at,
                       (SELECT max(a.started_at) FROM delivery_attempts a
@@ -680,6 +709,8 @@ impl DeliveryRepo {
                     .into_iter()
                     .map(MediaAssetId::from_uuid)
                     .collect(),
+                scheduled_at: row.scheduled_at,
+                parked_until: row.parked_until,
             },
             state: DeliveryState::from_parts(&row.state, row.parked_reason.as_deref())
                 .map_err(corrupt)?,
@@ -763,22 +794,8 @@ impl DeliveryRepo {
     ) -> Result<Delivery, DataError> {
         scope.require(Capability::View)?;
         let accounts = scope.account_filter();
-        sqlx::query_as!(
-            DeliveryRow,
-            "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
-                    (SELECT j.scheduled_at FROM publish_jobs j
-                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
-                    remote_id, remote_url,
-                    remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    smaller_copies_agreed, created_at, updated_at, created_by,
-                    attempts.tries AS \"tries!\", attempts.last_tried_at
-             FROM deliveries
-             JOIN LATERAL (
-                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
-                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
-             ) attempts ON TRUE
-             WHERE owner_id = $1 AND id = $2
+        delivery_row_query!(
+            "WHERE owner_id = $1 AND id = $2
                AND ($3::uuid[] IS NULL OR account_id = ANY($3))",
             scope.owner.as_uuid(),
             id.as_uuid(),
@@ -802,22 +819,8 @@ impl DeliveryRepo {
     ) -> Result<Vec<Delivery>, DataError> {
         scope.require(Capability::View)?;
         let accounts = scope.account_filter();
-        sqlx::query_as!(
-            DeliveryRow,
-            "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
-                    (SELECT j.scheduled_at FROM publish_jobs j
-                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
-                    remote_id, remote_url,
-                    remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    smaller_copies_agreed, created_at, updated_at, created_by,
-                    attempts.tries AS \"tries!\", attempts.last_tried_at
-             FROM deliveries
-             JOIN LATERAL (
-                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
-                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
-             ) attempts ON TRUE
-             WHERE owner_id = $1 AND job_id = $2
+        delivery_row_query!(
+            "WHERE owner_id = $1 AND job_id = $2
                AND ($3::uuid[] IS NULL OR account_id = ANY($3))
              ORDER BY id",
             scope.owner.as_uuid(),
@@ -939,22 +942,8 @@ impl DeliveryRepo {
         account: AccountId,
         now: DateTime<Utc>,
     ) -> Result<Vec<CancelResult>, DataError> {
-        let rows = sqlx::query_as!(
-            DeliveryRow,
-            "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
-                    (SELECT j.scheduled_at FROM publish_jobs j
-                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
-                    remote_id, remote_url,
-                    remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    smaller_copies_agreed, created_at, updated_at, created_by,
-                    attempts.tries AS \"tries!\", attempts.last_tried_at
-             FROM deliveries
-             JOIN LATERAL (
-                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
-                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
-             ) attempts ON TRUE
-             WHERE account_id = $1
+        let rows = delivery_row_query!(
+            "WHERE account_id = $1
                AND (state IN ('pending', 'parked')
                     OR (state = 'processing' AND operation = 'direct'))
              ORDER BY id
@@ -980,22 +969,8 @@ impl DeliveryRepo {
         owner: UserId,
         now: DateTime<Utc>,
     ) -> Result<Vec<CancelResult>, DataError> {
-        let rows = sqlx::query_as!(
-            DeliveryRow,
-            "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
-                    (SELECT j.scheduled_at FROM publish_jobs j
-                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
-                    remote_id, remote_url,
-                    remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                    smaller_copies_agreed, created_at, updated_at, created_by,
-                    attempts.tries AS \"tries!\", attempts.last_tried_at
-             FROM deliveries
-             JOIN LATERAL (
-                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
-                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
-             ) attempts ON TRUE
-             WHERE owner_id = $1
+        let rows = delivery_row_query!(
+            "WHERE owner_id = $1
                AND (state IN ('pending', 'claimed', 'parked', 'processing')
                     OR (state = 'in_flight' AND cancel_requested_at IS NULL))
              ORDER BY id
@@ -1482,22 +1457,8 @@ async fn lock_one(
     id: DeliveryId,
 ) -> Result<Delivery, DataError> {
     let accounts = scope.account_filter();
-    sqlx::query_as!(
-        DeliveryRow,
-        "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                dispatch_gen, attempt_count, next_attempt_at, parked_until,
-                    (SELECT j.scheduled_at FROM publish_jobs j
-                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
-                    remote_id, remote_url,
-                remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                smaller_copies_agreed, created_at, updated_at, created_by,
-                attempts.tries AS \"tries!\", attempts.last_tried_at
-             FROM deliveries
-             JOIN LATERAL (
-                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
-                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
-             ) attempts ON TRUE
-         WHERE owner_id = $1 AND id = $2
+    delivery_row_query!(
+        "WHERE owner_id = $1 AND id = $2
            AND ($3::uuid[] IS NULL OR account_id = ANY($3))
          FOR UPDATE OF deliveries",
         scope.owner.as_uuid(),
@@ -1515,22 +1476,8 @@ pub(crate) async fn lock_job_deliveries(
     conn: &mut PgConnection,
     job: PublishJobId,
 ) -> Result<Vec<Delivery>, DataError> {
-    sqlx::query_as!(
-        DeliveryRow,
-        "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                dispatch_gen, attempt_count, next_attempt_at, parked_until,
-                    (SELECT j.scheduled_at FROM publish_jobs j
-                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
-                    remote_id, remote_url,
-                remote_publish_at, last_error, cancel_requested_at, direct_counts,
-                smaller_copies_agreed, created_at, updated_at, created_by,
-                attempts.tries AS \"tries!\", attempts.last_tried_at
-             FROM deliveries
-             JOIN LATERAL (
-                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at
-                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id
-             ) attempts ON TRUE
-         WHERE job_id = $1
+    delivery_row_query!(
+        "WHERE job_id = $1
          ORDER BY id
          FOR UPDATE OF deliveries",
         job.as_uuid(),

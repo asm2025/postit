@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, parked_until,\n                    (SELECT j.scheduled_at FROM publish_jobs j\n                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",\n                    remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    smaller_copies_agreed, created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE\n             WHERE account_id = $1\n               AND (state IN ('pending', 'parked')\n                    OR (state = 'processing' AND operation = 'direct'))\n             ORDER BY id\n             FOR UPDATE OF deliveries",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, parked_until,\n                    (SELECT j.scheduled_at FROM publish_jobs j\n                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",\n                    remote_id, remote_url, remote_publish_at, last_error,\n                    cancel_requested_at, direct_counts, smaller_copies_agreed,\n                    created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE WHERE account_id = $1\n               AND (state IN ('pending', 'parked')\n                    OR (state = 'processing' AND operation = 'direct'))\n             ORDER BY id\n             FOR UPDATE OF deliveries",
   "describe": {
     "columns": [
       {
@@ -285,5 +285,5 @@
       null
     ]
   },
-  "hash": "6e2d267d04361b70548a076f9fe23de3b87bf3f5c6b7db7b85763ee1fb02300c"
+  "hash": "69ea3044b841c18e6fa9ac03fecafe7d403c1514a86f7b6233fab104e4fa33ee"
 }

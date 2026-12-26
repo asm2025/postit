@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.id, d.owner_id, d.dispatch_gen, d.next_attempt_at, d.parked_until,\n                      j.scheduled_at, d.parked_notified_at,\n                      d.parked_reason AS \"parked_reason!\"\n               FROM deliveries d\n               JOIN users u ON u.id = d.owner_id\n               JOIN connected_accounts a ON a.id = d.account_id\n               JOIN publish_jobs j ON j.id = d.job_id\n               LEFT JOIN platforms p ON p.id = a.platform_id\n               WHERE d.state = 'parked'\n                 AND NOT (d.parked_notified_at IS NOT NULL AND d.next_attempt_at < $4)\n                 AND (   (d.parked_reason = 'owner_disabled' AND u.status = 'active')\n                      OR (d.parked_reason = 'account_needs_reconnect' AND a.status = 'active')\n                      OR (d.parked_reason = 'platform_unavailable'\n                          AND a.platform_id = ANY($2::text[]))\n                      OR (d.parked_reason = 'platform_disabled' AND COALESCE(p.enabled, FALSE))\n                      OR (d.parked_reason = 'live_publish_disabled'\n                          AND (j.dry_run OR COALESCE(\n                                (SELECT value = 'true'::jsonb FROM app_settings\n                                 WHERE key = 'publishing.live'), FALSE)))\n                      OR (d.parked_reason = 'quota_exceeded'\n                          AND (   d.parked_until <= $1\n                               OR d.parked_until > j.scheduled_at\n                                  + make_interval(secs => $5::bigint::double precision / 1000000)\n                               OR d.parked_until < $4)))\n               ORDER BY d.next_attempt_at NULLS FIRST\n               LIMIT $3\n               FOR UPDATE OF d SKIP LOCKED",
+  "query": "SELECT d.id, d.owner_id, d.dispatch_gen, d.next_attempt_at, d.parked_until,\n                      j.scheduled_at, d.parked_notified_at,\n                      d.parked_reason AS \"parked_reason!\"\n               FROM deliveries d\n               JOIN users u ON u.id = d.owner_id\n               JOIN connected_accounts a ON a.id = d.account_id\n               JOIN publish_jobs j ON j.id = d.job_id\n               LEFT JOIN platforms p ON p.id = a.platform_id\n               WHERE d.state = 'parked'\n                 AND NOT (d.parked_notified_at IS NOT NULL AND d.next_attempt_at < $4)\n                 AND (   (d.parked_reason = 'owner_disabled' AND u.status = 'active')\n                      OR (d.parked_reason = 'account_needs_reconnect' AND a.status = 'active')\n                      OR (d.parked_reason = 'platform_unavailable'\n                          AND a.platform_id = ANY($2::text[]))\n                      OR (d.parked_reason = 'platform_disabled' AND COALESCE(p.enabled, FALSE))\n                      OR (d.parked_reason = 'live_publish_disabled'\n                          AND (j.dry_run OR COALESCE(\n                                (SELECT value = 'true'::jsonb FROM app_settings\n                                 WHERE key = 'publishing.live'), FALSE)))\n                      OR (d.parked_reason = 'quota_exceeded'\n                          AND (   d.parked_until <= $1\n                               OR d.parked_until - j.scheduled_at > $5\n                               OR d.parked_until < $4)))\n               ORDER BY d.next_attempt_at NULLS FIRST\n               LIMIT $3\n               FOR UPDATE OF d SKIP LOCKED",
   "describe": {
     "columns": [
       {
@@ -98,7 +98,7 @@
         "TextArray",
         "Int8",
         "Timestamptz",
-        "Int8"
+        "Interval"
       ]
     },
     "nullable": [
@@ -112,5 +112,5 @@
       true
     ]
   },
-  "hash": "9555b9ee1f180a50243104c7dbbd1efcdc8a4ddc2faa5742aae4d6ca253118c4"
+  "hash": "f3799d2db05487007cbf70e78e697eb6d785f492033de785bc8f6feb69b8d358"
 }

@@ -9,6 +9,7 @@ use postit_core::{
     AccountId, DeliveryEvent, DeliveryId, DeliveryState, ParkGrace, ParkReason, PlatformId,
     PublishJobId, UserId, resumes_at,
 };
+use sqlx::postgres::types::PgInterval;
 use sqlx::{Connection, PgConnection};
 
 use super::Dispatch;
@@ -498,6 +499,9 @@ impl Sweep {
             park: park_grace,
             quota: quota_grace,
         };
+        // Exact microseconds as an interval, compared with the timestamp difference so neither
+        // the bind nor adding the grace to a timestamp can lose precision or overflow.
+        let quota_interval = quota_interval(quota_grace);
         let mut tx = conn.begin().await?;
         let candidates = sqlx::query!(
             r#"SELECT d.id, d.owner_id, d.dispatch_gen, d.next_attempt_at, d.parked_until,
@@ -521,8 +525,7 @@ impl Sweep {
                                  WHERE key = 'publishing.live'), FALSE)))
                       OR (d.parked_reason = 'quota_exceeded'
                           AND (   d.parked_until <= $1
-                               OR d.parked_until > j.scheduled_at
-                                  + make_interval(secs => $5::bigint::double precision / 1000000)
+                               OR d.parked_until - j.scheduled_at > $5
                                OR d.parked_until < $4)))
                ORDER BY d.next_attempt_at NULLS FIRST
                LIMIT $3
@@ -531,7 +534,7 @@ impl Sweep {
             &compiled,
             limit,
             now - park_grace,
-            quota_grace.num_microseconds().unwrap_or(i64::MAX),
+            quota_interval,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -638,6 +641,16 @@ impl Sweep {
                     .map_err(corrupt)
             })
             .collect()
+    }
+}
+
+/// `grace` as an exact Postgres interval of microseconds; a duration too large to count in
+/// microseconds saturates high, keeping its quota reset resumable.
+fn quota_interval(grace: Duration) -> PgInterval {
+    PgInterval {
+        months: 0,
+        days: 0,
+        microseconds: grace.num_microseconds().unwrap_or(i64::MAX),
     }
 }
 

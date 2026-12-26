@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, parked_until,\n                    (SELECT j.scheduled_at FROM publish_jobs j\n                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",\n                    remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    smaller_copies_agreed, created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE\n             WHERE owner_id = $1\n               AND (state IN ('pending', 'claimed', 'parked', 'processing')\n                    OR (state = 'in_flight' AND cancel_requested_at IS NULL))\n             ORDER BY id\n             FOR UPDATE OF deliveries",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, parked_until,\n                    (SELECT j.scheduled_at FROM publish_jobs j\n                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",\n                    remote_id, remote_url, remote_publish_at, last_error,\n                    cancel_requested_at, direct_counts, smaller_copies_agreed,\n                    created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE WHERE owner_id = $1\n               AND (state IN ('pending', 'claimed', 'parked', 'processing')\n                    OR (state = 'in_flight' AND cancel_requested_at IS NULL))\n             ORDER BY id\n             FOR UPDATE OF deliveries",
   "describe": {
     "columns": [
       {
@@ -285,5 +285,5 @@
       null
     ]
   },
-  "hash": "4c59b660a03f35c18dbf60243fc307f511046927772ee50c6eb9c898db8d45ef"
+  "hash": "d9c692d739a201aa6d355703a5e76ce4ee0977fe6005fb626867a360f6be9388"
 }

@@ -455,13 +455,19 @@ async fn park(
             mark_grant(service, &mut tx, claimed, grant).await?;
         }
         if !claimed.dry_run {
+            let resumes_at = postit_core::resumes_at(
+                reason,
+                parked_until,
+                claimed.scheduled_at,
+                now,
+                service.park_grace()?,
+            );
             notices::record(
                 &deps.notifier,
                 &mut tx,
                 NoticeSubject::from(claimed),
                 Some(reason),
-                crate::sweep::park_grace(service)?,
-                now,
+                resumes_at,
                 Notice::DeliveryParked,
             )
             .await
@@ -517,8 +523,7 @@ async fn fail_in_one_transaction(
             &mut tx,
             NoticeSubject::from(claimed),
             None,
-            crate::sweep::park_grace(service)?,
-            now,
+            None,
             Notice::DeliveryFailed,
         )
         .await
@@ -825,6 +830,7 @@ impl Written<'_> {
             let follow_up = mapped.follow_up;
             let notice = mapped.notice;
             let event = mapped.event;
+            let parked_until = mapped.data.parked_until;
             let applied = DeliveryRepo::apply(&mut tx, self.fence, event, mapped.data, now)
                 .await
                 .map_err(data)?;
@@ -836,7 +842,17 @@ impl Written<'_> {
                 } => {
                     self.after_write(service, &mut tx, follow_up, redispatch, now)
                         .await?;
-                    tell(service, &mut tx, claimed, notice, state, job, now).await?;
+                    tell(
+                        service,
+                        &mut tx,
+                        claimed,
+                        notice,
+                        state,
+                        job,
+                        parked_until,
+                        now,
+                    )
+                    .await?;
                 }
                 Applied::Stale => {
                     if let Called::Agent(Ok(PublishOutcome::Published(receipt))) = called {
@@ -921,6 +937,10 @@ impl Written<'_> {
 /// The notices and audit events of a landed write that left `claimed` in `state`; none for a
 /// dry run. A parked state's reason goes into the notice. `job_partial` is recorded only by
 /// the write that first made the job `partial`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a landed write's notice and its timing"
+)]
 pub(crate) async fn tell(
     service: &PublishingService,
     tx: &mut PgConnection,
@@ -928,6 +948,7 @@ pub(crate) async fn tell(
     notice: Option<NotificationKind>,
     state: DeliveryState,
     job: JobStatusChange,
+    parked_until: Option<DateTime<Utc>>,
     now: DateTime<Utc>,
 ) -> Result<(), JobError> {
     if claimed.dry_run {
@@ -938,13 +959,22 @@ pub(crate) async fn tell(
             DeliveryState::Parked(reason) => Some(reason),
             _ => None,
         };
+        let resumes_at = match state {
+            DeliveryState::Parked(reason) => postit_core::resumes_at(
+                reason,
+                parked_until,
+                claimed.scheduled_at,
+                now,
+                service.park_grace()?,
+            ),
+            _ => None,
+        };
         notices::record(
             &service.deps.notifier,
             tx,
             NoticeSubject::from(claimed),
             park_reason,
-            crate::sweep::park_grace(service)?,
-            now,
+            resumes_at,
             build,
         )
         .await
@@ -1000,6 +1030,7 @@ pub(crate) async fn late_receipt(
         Some(NotificationKind::DeliveryPublished),
         DeliveryState::Published,
         job,
+        None,
         now,
     )
     .await
@@ -1026,6 +1057,7 @@ pub(crate) async fn apply_and_tell(
     notice: Option<NotificationKind>,
     now: DateTime<Utc>,
 ) -> Result<Wrote, JobError> {
+    let parked_until = transition.parked_until;
     match DeliveryRepo::apply(&mut *tx, fence, event, transition, now)
         .await
         .map_err(data)?
@@ -1035,7 +1067,7 @@ pub(crate) async fn apply_and_tell(
             redispatch,
             job,
         } => {
-            tell(service, tx, claimed, notice, state, job, now).await?;
+            tell(service, tx, claimed, notice, state, job, parked_until, now).await?;
             Ok(Wrote::Done { redispatch })
         }
         Applied::Stale => Ok(Wrote::Stale),

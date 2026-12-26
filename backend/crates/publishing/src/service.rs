@@ -24,6 +24,7 @@ use postit_data::publishing::{
     JobRepo, JobStatusChange, NewDelivery, NewJob, Operation, PublishJob, TransitionData,
 };
 use postit_data::{Capability, OwnerScope};
+use postit_jobs::JobError;
 use postit_media::MediaServiceError;
 use postit_oauth::{AccountError, BoundClient, NativeCleanup};
 use serde_json::{Value, json};
@@ -166,17 +167,30 @@ impl PublishingService {
         let DeliveryState::Parked(reason) = delivery.state else {
             return None;
         };
-        let grace = postit_core::ParkGrace {
-            park: TimeDelta::from_std(self.deps.settings.park_grace).ok()?,
-            quota: TimeDelta::from_std(self.deps.settings.quota_grace).ok()?,
-        };
         postit_core::resumes_at(
             reason,
             delivery.parked_until,
             delivery.scheduled_at,
             now,
-            grace,
+            self.park_grace().ok()?,
         )
+    }
+
+    /// A `[publishing]` grace period as a chrono duration. Settings validation keeps it small;
+    /// one too large for `now - grace` is refused rather than allowed to overflow.
+    pub(crate) fn grace(duration: std::time::Duration) -> Result<TimeDelta, JobError> {
+        TimeDelta::from_std(duration)
+            .ok()
+            .filter(|delta| *delta <= TimeDelta::days(36_500))
+            .ok_or_else(|| JobError::Fatal("a publishing grace period is out of range".to_owned()))
+    }
+
+    /// The two parking graces as the sweep, notices, and delivery answers read them.
+    pub(crate) fn park_grace(&self) -> Result<postit_core::ParkGrace, JobError> {
+        Ok(postit_core::ParkGrace {
+            park: Self::grace(self.deps.settings.park_grace)?,
+            quota: Self::grace(self.deps.settings.quota_grace)?,
+        })
     }
 
     /// Creates a publish job for `post`.

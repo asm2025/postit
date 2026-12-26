@@ -642,7 +642,7 @@ async fn park_quota(
 
 #[sqlx::test]
 async fn quota_resumes_twenty_hours_late(pool: PgPool) {
-    let (owner, deliveries) = fixture(&pool, 1).await;
+    let (_, deliveries) = fixture(&pool, 1).await;
     let id = deliveries[0];
     let due = utc(2026, 11, 2, 0, 0, 0);
     let until = due + Duration::hours(20);
@@ -655,7 +655,6 @@ async fn quota_resumes_twenty_hours_late(pool: PgPool) {
     assert_eq!(result.needs_owner, [] as [(UserId, DeliveryId); 0]);
     assert_eq!(state(&pool, id).await, DeliveryState::Pending);
     assert_eq!(park_times(&pool, id).await.0, None);
-    let _ = owner;
 }
 
 #[sqlx::test]
@@ -882,6 +881,26 @@ async fn resumes_at_is_set_exactly_when_it_will_resume(pool: PgPool) {
             parked_until: Some(twenty),
             next_attempt_at: due,
             now: twenty + Duration::seconds(10),
+            grace: default,
+            resumes_at: Some(twenty),
+            expected: Expected::Resumed,
+        },
+        // Equality at the quota limit: parked until exactly 24 hours after the due time.
+        Case {
+            reason: quota,
+            parked_until: Some(due + Duration::hours(24)),
+            next_attempt_at: due,
+            now: due + Duration::hours(24) + Duration::seconds(40),
+            grace: default,
+            resumes_at: Some(due + Duration::hours(24)),
+            expected: Expected::Resumed,
+        },
+        // Equality at the park grace: the sweep comes exactly 15 minutes after the reset.
+        Case {
+            reason: quota,
+            parked_until: Some(twenty),
+            next_attempt_at: due,
+            now: twenty + Duration::minutes(15),
             grace: default,
             resumes_at: Some(twenty),
             expected: Expected::Resumed,

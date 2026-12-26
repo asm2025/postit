@@ -172,8 +172,7 @@ async fn question_one(
                 account: claimed.account_id,
             },
             None,
-            crate::sweep::park_grace(service)?,
-            now,
+            None,
             Notice::SmallerCopyQuestion,
         )
         .await

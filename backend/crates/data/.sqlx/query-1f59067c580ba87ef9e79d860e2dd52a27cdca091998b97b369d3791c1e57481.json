@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                dispatch_gen, attempt_count, next_attempt_at, parked_until,\n                    (SELECT j.scheduled_at FROM publish_jobs j\n                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",\n                    remote_id, remote_url,\n                remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                smaller_copies_agreed, created_at, updated_at, created_by,\n                attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE\n         WHERE owner_id = $1 AND id = $2\n           AND ($3::uuid[] IS NULL OR account_id = ANY($3))\n         FOR UPDATE OF deliveries",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, parked_until,\n                    (SELECT j.scheduled_at FROM publish_jobs j\n                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",\n                    remote_id, remote_url, remote_publish_at, last_error,\n                    cancel_requested_at, direct_counts, smaller_copies_agreed,\n                    created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE WHERE job_id = $1\n         ORDER BY id\n         FOR UPDATE OF deliveries",
   "describe": {
     "columns": [
       {
@@ -255,9 +255,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -287,5 +285,5 @@
       null
     ]
   },
-  "hash": "7ecc3c369785ceaf63b9e68784fd83efa947bf0beb04e47dfcc65faa8599f12e"
+  "hash": "1f59067c580ba87ef9e79d860e2dd52a27cdca091998b97b369d3791c1e57481"
 }

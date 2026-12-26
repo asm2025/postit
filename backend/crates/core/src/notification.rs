@@ -175,7 +175,9 @@ pub struct DeliveryNotice {
     pub account: AccountLabel,
     /// Why it is parked, for parked and stale notices.
     pub park_reason: Option<ParkReason>,
-    /// When the delivery resumes by itself, or `None` when it waits for its owner.
+    /// When the delivery resumes by itself, or `None` when it waits for its owner. Rows stored
+    /// before this field existed read as `None`.
+    #[serde(default)]
     pub resumes_at: Option<DateTime<Utc>>,
 }
 
@@ -543,6 +545,24 @@ mod tests {
     }
 
     #[test]
+    fn parked_payload_from_before_resumes_at_reads_as_none() {
+        let payload = json!({
+            "delivery_id": id(2).to_string(),
+            "job_id": id(3).to_string(),
+            "post_id": id(4).to_string(),
+            "account": {
+                "account_id": id(1).to_string(),
+                "account_name": "Main",
+                "platform": "mastodon",
+            },
+            "park_reason": "quota_exceeded",
+        });
+        assert!(!payload.as_object().unwrap().contains_key("resumes_at"));
+        let notice = Notice::from_row("delivery_parked", payload).unwrap();
+        assert_eq!(notice, Notice::DeliveryParked(delivery()));
+    }
+
+    #[test]
     fn defaults_match_the_plan() {
         use NotificationKind as K;
         use Severity::{Critical, Info};
@@ -585,6 +605,7 @@ mod tests {
             "post_id",
             "account",
             "park_reason",
+            "resumes_at",
             "published",
             "failed",
             "grant_id",
