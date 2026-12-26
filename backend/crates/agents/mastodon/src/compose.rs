@@ -65,12 +65,36 @@ pub(crate) fn sensitive(variant: &Variant) -> bool {
         .unwrap_or(false)
 }
 
-/// Who can see the post. Anything unrecognized falls back to public.
+/// Who can see the post. Absent means public; validation refuses any other unrecognized value.
 pub(crate) fn visibility(variant: &Variant) -> &'static str {
     match variant.options.get("visibility").and_then(Value::as_str) {
         Some("unlisted") => "unlisted",
         Some("private") => "private",
         _ => "public",
+    }
+}
+
+/// Whether the visibility option is a value Mastodon accepts.
+fn visibility_violation(variant: &Variant) -> Option<Violation> {
+    match variant.options.get("visibility") {
+        None => None,
+        Some(Value::String(value))
+            if matches!(value.as_str(), "public" | "unlisted" | "private") =>
+        {
+            None
+        }
+        Some(Value::String(_)) => Some(
+            Violation::new(ViolationCode::OptionNotAllowed)
+                .at("options.visibility")
+                .param("name", "visibility")
+                .param("allowed", vec!["public", "unlisted", "private"]),
+        ),
+        Some(_) => Some(
+            Violation::new(ViolationCode::OptionType)
+                .at("options.visibility")
+                .param("name", "visibility")
+                .param("expected", "string"),
+        ),
     }
 }
 
@@ -107,6 +131,9 @@ pub(crate) fn violations(
     shrinker: &dyn ImageShrinker,
 ) -> Vec<Violation> {
     let mut found = Vec::new();
+    if let Some(violation) = visibility_violation(variant) {
+        found.push(violation);
+    }
     let resolved: Vec<&MediaAsset> = variant
         .media
         .iter()

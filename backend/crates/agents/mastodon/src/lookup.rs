@@ -125,11 +125,25 @@ fn matches_sent(
     let source = source_text.trim();
     let warning = status_warning.trim();
     if expected_text.is_empty() && !expected_warning.is_empty() {
-        // A status with no text takes its content warning as its text.
-        source == expected_warning && (warning.is_empty() || warning == expected_warning)
+        // A status with no text takes its content warning as its text; a server that has not
+        // changed it yet still holds the warning in spoiler_text with empty text.
+        let became_text =
+            source == expected_warning && (warning.is_empty() || warning == expected_warning);
+        let untransformed = source.is_empty() && warning == expected_warning;
+        became_text || untransformed
     } else {
         source == expected_text && warning == expected_warning
     }
+}
+
+/// The content warning of a status, preferring a non-empty source value over the list value.
+fn warning_of<'a>(source: Option<&'a str>, listed: Option<&'a str>) -> &'a str {
+    [source, listed]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|warning| !warning.is_empty())
+        .unwrap_or("")
 }
 
 async fn list_page(
@@ -203,11 +217,10 @@ async fn matching_post(
     }
     let source = source_of(api, sent, id).await?;
     let source_text = source.text.as_deref().unwrap_or("");
-    let warning = source
-        .spoiler_text
-        .as_deref()
-        .or(status.spoiler_text.as_deref())
-        .unwrap_or("");
+    let warning = warning_of(
+        source.spoiler_text.as_deref(),
+        status.spoiler_text.as_deref(),
+    );
     Ok(matches_sent(sent, source_text, warning, attachments)
         .then(|| receipt(id, status.url.as_deref())))
 }

@@ -275,6 +275,19 @@ async fn match_compares_source_warning_and_count() {
     )
     .await;
     assert!(matches!(outcome, ReconcileOutcome::Found(_)), "{outcome:?}");
+
+    // The untransformed form also matches: empty text, the warning still in spoiler_text.
+    // An empty source spoiler_text falls back to the listed status's warning.
+    let (_, outcome) = run_reconcile(
+        &warning_only,
+        attempted_at,
+        unknown_since,
+        &[],
+        vec![status_item("107", created, "spoiler", 0, false)],
+        &[("107", "", "")],
+    )
+    .await;
+    assert!(matches!(outcome, ReconcileOutcome::Found(_)), "{outcome:?}");
 }
 
 #[tokio::test]
@@ -466,7 +479,6 @@ async fn absent_after_ten_minutes() {
         })
         .collect();
     statuses.push(status_item("400", cutoff, "", 1, false));
-    let fx = Fx::start().await;
     mount_list(&fx, statuses).await;
     let outcome = fx
         .client()

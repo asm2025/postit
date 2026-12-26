@@ -47,14 +47,14 @@ const CANNOT_POST_MESSAGE: &str = "This Mastodon server does not let the account
 
 struct Progress {
     saved: Mutex<Vec<String>>,
-    cancel: AtomicBool,
+    cancel: Arc<AtomicBool>,
 }
 
 impl Progress {
     fn new() -> Self {
         Self {
             saved: Mutex::new(Vec::new()),
-            cancel: AtomicBool::new(false),
+            cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -62,6 +62,10 @@ impl Progress {
         let progress = Self::new();
         progress.cancel.store(true, Ordering::SeqCst);
         progress
+    }
+
+    fn cancel_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel)
     }
 
     fn saved(&self) -> Vec<String> {
@@ -209,6 +213,25 @@ fn form_values(pairs: &[(String, String)], name: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a multipart body has a text part named `name` whose value is exactly `value`.
+fn multipart_text_part(body: &[u8], name: &str, value: &str) -> bool {
+    let text = String::from_utf8_lossy(body);
+    let marker = format!("name=\"{name}\"");
+    let mut rest = text.as_ref();
+    while let Some(at) = rest.find(&marker) {
+        let after = &rest[at + marker.len()..];
+        if let Some(headers_end) = after.find("\r\n\r\n") {
+            let content_start = &after[headers_end + 4..];
+            let content_end = content_start.find("\r\n--").unwrap_or(content_start.len());
+            if &content_start[..content_end] == value {
+                return true;
+            }
+        }
+        rest = &rest[at + marker.len()..];
+    }
+    false
+}
+
 fn account_formats(status_max: u32, image_max_bytes: u64) -> Vec<FormatSpec> {
     let mut value = instance_json();
     value["configuration"]["statuses"]["max_characters"] = json!(status_max);
@@ -328,12 +351,30 @@ async fn media_post() {
 
     let uploads = fx.media_requests().await;
     assert_eq!(uploads.len(), 2);
-    let first_body = String::from_utf8_lossy(&uploads[0].body);
-    assert!(first_body.contains("First alt"), "{first_body}");
-    assert!(first_body.contains("first-image"), "{first_body}");
-    let second_body = String::from_utf8_lossy(&uploads[1].body);
-    assert!(second_body.contains("Second alt"), "{second_body}");
-    assert!(second_body.contains("second-image"), "{second_body}");
+    let first_body = &uploads[0].body;
+    assert!(
+        multipart_text_part(first_body, "description", "First alt"),
+        "{}",
+        String::from_utf8_lossy(first_body)
+    );
+    assert!(!multipart_text_part(
+        first_body,
+        "description",
+        "Second alt"
+    ));
+    assert!(String::from_utf8_lossy(first_body).contains("first-image"));
+    let second_body = &uploads[1].body;
+    assert!(
+        multipart_text_part(second_body, "description", "Second alt"),
+        "{}",
+        String::from_utf8_lossy(second_body)
+    );
+    assert!(!multipart_text_part(
+        second_body,
+        "description",
+        "First alt"
+    ));
+    assert!(String::from_utf8_lossy(second_body).contains("second-image"));
 
     let all = fx.all_requests().await;
     let media_gets = all
@@ -455,6 +496,93 @@ async fn video_upload_is_continued() {
         .await
         .unwrap();
     assert_eq!(progress.saved(), ["v-fresh"]);
+
+    // A file that disappears while polling is a retryable error, not a permanent one.
+    let fx = Fx::start().await;
+    fx.mount_media_fn(|_: &Request| {
+        ResponseTemplate::new(202).set_body_json(json!({"id": "v-gone"}))
+    })
+    .await;
+    let gets = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&gets);
+    Mock::given(method("GET"))
+        .and(path("/api/v1/media/v-gone"))
+        .respond_with(move |_: &Request| {
+            let n = counter.fetch_add(1, Ordering::SeqCst) + 1;
+            if n == 1 {
+                ResponseTemplate::new(202).set_body_json(json!({"id": "v-gone"}))
+            } else {
+                ResponseTemplate::new(404).set_body_json(json!({"error": "Record not found"}))
+            }
+        })
+        .mount(&fx.tls.mock)
+        .await;
+    fx.mount_status_write_fn(|_: &Request| status_answer("unused"))
+        .await;
+    let clip = video(113, 20, Some((640, 360)));
+    fx.ctx
+        .media_store
+        .insert(clip.id, Bytes::from_static(b"video-bytes"));
+    let v = variant("clip", &[(clip.clone(), None)], json!({}));
+    let progress = Progress::new();
+    let err = fx
+        .client()
+        .publish(
+            request(&v, std::slice::from_ref(&clip), id(46), PublishMode::Live),
+            &progress,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AgentError::Transport { .. }), "{err:?}");
+    assert_eq!(err.retry_class(), RetryClass::Retryable);
+    assert_eq!(progress.saved(), ["v-gone"]);
+    assert!(fx.status_write_requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn media_poll_timeout_is_retryable() {
+    let fx = Fx::start().await;
+    fx.mount_media_fn(|_: &Request| {
+        ResponseTemplate::new(202).set_body_json(json!({"id": "v-slow"}))
+    })
+    .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/media/v-slow"))
+        .respond_with(|_: &Request| {
+            ResponseTemplate::new(202).set_body_json(json!({"id": "v-slow"}))
+        })
+        .mount(&fx.tls.mock)
+        .await;
+    fx.mount_status_write_fn(|_: &Request| status_answer("unused"))
+        .await;
+    let clip = video(114, 20, Some((640, 360)));
+    fx.ctx
+        .media_store
+        .insert(clip.id, Bytes::from_static(b"video-bytes"));
+    let v = variant("clip", &[(clip.clone(), None)], json!({}));
+    let progress = Progress::new();
+    let client = fx.client_with_media_poll_timeout(Duration::from_millis(30));
+    let err = client
+        .publish(
+            request(&v, std::slice::from_ref(&clip), id(460), PublishMode::Live),
+            &progress,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AgentError::Transport { .. }), "{err:?}");
+    assert_eq!(err.retry_class(), RetryClass::Retryable);
+    assert_eq!(progress.saved(), ["v-slow"]);
+    assert_eq!(fx.media_requests().await.len(), 1);
+    assert!(fx.status_write_requests().await.is_empty());
+    let gets = fx
+        .all_requests()
+        .await
+        .into_iter()
+        .filter(|request| {
+            request.method.as_str() == "GET" && request.url.path() == "/api/v1/media/v-slow"
+        })
+        .count();
+    assert!(gets >= 2, "expected polling, got {gets} poll(s)");
 }
 
 #[tokio::test]
@@ -462,11 +590,9 @@ async fn content_warning_counts() {
     let fx = Fx::start().await;
     let standard = descriptor().formats;
     let account = account_formats(1_000, 16_777_216);
-    let v = variant(
-        &"a".repeat(450),
-        &[],
-        json!({"content_warning": "b".repeat(100)}),
-    );
+    let text = "a".repeat(450);
+    let warning = "b".repeat(100);
+    let v = variant(&text, &[], json!({"content_warning": warning.clone()}));
     let found = fx.client().validate(&v, &[], &standard).await.unwrap();
     let violation = found
         .iter()
@@ -484,7 +610,7 @@ async fn content_warning_counts() {
     let err = fx
         .client()
         .publish(
-            request_with_formats(&v, &[], id(46), PublishMode::Live, &standard),
+            request_with_formats(&v, &[], id(461), PublishMode::Live, &standard),
             &Progress::new(),
         )
         .await
@@ -492,6 +618,130 @@ async fn content_warning_counts() {
     assert!(matches!(err, AgentError::Validation(_)), "{err:?}");
     assert_eq!(err.retry_class(), RetryClass::Permanent);
     assert!(fx.all_requests().await.is_empty());
+
+    // With the account's larger limit it publishes, with the warning as spoiler_text.
+    fx.mount_status_write_fn(|_: &Request| status_answer("462"))
+        .await;
+    let outcome = fx
+        .client()
+        .publish(
+            request_with_formats(&v, &[], id(463), PublishMode::Live, &account),
+            &Progress::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    let posts = fx.status_write_requests().await;
+    assert_eq!(posts.len(), 1);
+    let pairs = form_pairs(&posts[0]);
+    assert_eq!(form_one(&pairs, "status"), Some(text.as_str()));
+    assert_eq!(form_one(&pairs, "spoiler_text"), Some(warning.as_str()));
+}
+
+#[tokio::test]
+async fn warning_only_on_optional_text_format_publishes() {
+    let fx = Fx::start().await;
+    fx.mount_media_fn(|_: &Request| ResponseTemplate::new(200).set_body_json(json!({"id": "m1"})))
+        .await;
+    fx.mount_status_write_fn(|_: &Request| status_answer("471"))
+        .await;
+    let photo = image(160, 1_000, Some((100, 100)));
+    fx.ctx
+        .media_store
+        .insert(photo.id, Bytes::from_static(b"photo"));
+    let v = variant(
+        "",
+        &[(photo.clone(), None)],
+        json!({"content_warning": "spoiler"}),
+    );
+    let found = fx
+        .client()
+        .validate(&v, std::slice::from_ref(&photo), &descriptor().formats)
+        .await
+        .unwrap();
+    assert!(found.is_empty(), "{found:?}");
+    let outcome = fx
+        .client()
+        .publish(
+            request(&v, std::slice::from_ref(&photo), id(470), PublishMode::Live),
+            &Progress::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(outcome, PublishOutcome::Published(_)));
+    let posts = fx.status_write_requests().await;
+    assert_eq!(posts.len(), 1);
+    let pairs = form_pairs(&posts[0]);
+    assert_eq!(form_one(&pairs, "status"), Some(""));
+    assert_eq!(form_one(&pairs, "spoiler_text"), Some("spoiler"));
+}
+
+#[tokio::test]
+async fn visibility_values() {
+    let fx = Fx::start().await;
+    fx.mount_status_write_fn(|_: &Request| status_answer("480"))
+        .await;
+    let client = fx.client();
+    let formats = descriptor().formats;
+    let cases = [
+        (None, "public"),
+        (Some("public"), "public"),
+        (Some("unlisted"), "unlisted"),
+        (Some("private"), "private"),
+    ];
+    for (index, (option, _)) in cases.iter().enumerate() {
+        let options = match option {
+            Some(value) => json!({"visibility": *value}),
+            None => json!({}),
+        };
+        let v = variant("hello", &[], options);
+        let found = client.validate(&v, &[], &formats).await.unwrap();
+        assert!(found.is_empty(), "{option:?}: {found:?}");
+        let outcome = client
+            .publish(
+                request(
+                    &v,
+                    &[],
+                    id(1_100 + u128::try_from(index).unwrap()),
+                    PublishMode::Live,
+                ),
+                &Progress::new(),
+            )
+            .await
+            .unwrap();
+        assert!(matches!(outcome, PublishOutcome::Published(_)));
+    }
+    let posts = fx.status_write_requests().await;
+    let visibilities: Vec<String> = posts
+        .iter()
+        .map(|post| {
+            form_one(&form_pairs(post), "visibility")
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    let expected: Vec<&str> = cases.iter().map(|(_, value)| *value).collect();
+    assert_eq!(visibilities, expected);
+
+    for bad in ["direct", "weird"] {
+        let v = variant("hello", &[], json!({"visibility": bad}));
+        let found = client.validate(&v, &[], &formats).await.unwrap();
+        let violation = found
+            .iter()
+            .find(|violation| violation.path.as_deref() == Some("options.visibility"))
+            .unwrap_or_else(|| panic!("{bad}: no visibility violation in {found:?}"));
+        assert_eq!(violation.code, ViolationCode::OptionNotAllowed);
+        assert_eq!(violation.params["name"], json!("visibility"));
+        let err = client
+            .publish(
+                request(&v, &[], id(1_150), PublishMode::Live),
+                &Progress::new(),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AgentError::Validation(_)), "{bad}: {err:?}");
+    }
+    assert_eq!(fx.status_write_requests().await.len(), 4);
 }
 
 #[tokio::test]
@@ -927,6 +1177,34 @@ async fn cancel_before_send_posts_nothing() {
     assert!(matches!(err, AgentError::Canceled), "{err:?}");
     assert!(progress.saved().is_empty());
     assert!(fx.all_requests().await.is_empty());
+
+    // Cancelled after a media upload, before the status post.
+    let fx = Fx::start().await;
+    let progress = Progress::new();
+    let flag = progress.cancel_flag();
+    fx.mount_media_fn(move |_: &Request| {
+        flag.store(true, Ordering::SeqCst);
+        ResponseTemplate::new(200).set_body_json(json!({"id": "m1"}))
+    })
+    .await;
+    fx.mount_status_write_fn(|_: &Request| status_answer("unused"))
+        .await;
+    let photo = image(161, 1_000, Some((100, 100)));
+    fx.ctx
+        .media_store
+        .insert(photo.id, Bytes::from_static(b"photo"));
+    let v = variant("hello", &[(photo.clone(), None)], json!({}));
+    let err = fx
+        .client()
+        .publish(
+            request(&v, std::slice::from_ref(&photo), id(83), PublishMode::Live),
+            &progress,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AgentError::Canceled), "{err:?}");
+    assert_eq!(fx.media_requests().await.len(), 1);
+    assert!(fx.status_write_requests().await.is_empty());
 }
 
 #[tokio::test]

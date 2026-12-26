@@ -99,6 +99,12 @@ impl MastodonAgent {
     pub fn with_upload_timeout(self, timeout: Duration) -> Self {
         with_shared(&self, |shared| shared.upload_timeout = timeout)
     }
+
+    /// How long Mastodon may process an upload before the attempt ends as retryable.
+    #[must_use]
+    pub fn with_media_poll_timeout(self, timeout: Duration) -> Self {
+        with_shared(&self, |shared| shared.media_poll_timeout = timeout)
+    }
 }
 
 /// A message keyed `mastodon.<key>`.

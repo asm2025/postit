@@ -316,6 +316,17 @@ impl Fx {
         self.client_with(self.fields())
     }
 
+    /// A client that gives up polling media processing after `timeout`.
+    pub fn client_with_media_poll_timeout(&self, timeout: Duration) -> Box<dyn AgentClient> {
+        let clock = Arc::clone(&self.ctx.clock);
+        let clock: Arc<dyn postit_core::Clock> = clock;
+        let agent = MastodonAgent::new(clock)
+            .with_poll_interval(Duration::from_millis(5))
+            .with_media_poll_timeout(timeout);
+        let ctx = self.context_with(self.fields());
+        agent.create_client(ctx.agent_context(Value::Null)).unwrap()
+    }
+
     pub async fn verify(&self, fields: &CredentialFields) -> Result<Discovered, AgentError> {
         self.agent
             .verify_credentials(&self.ctx.check_context(Value::Null), fields)

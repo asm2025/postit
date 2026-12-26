@@ -137,17 +137,11 @@ fn media_not_found(error: &AgentError) -> bool {
     )
 }
 
-fn upload_name(mime: &str, index: usize) -> String {
-    let extension = match mime {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/webp" => "webp",
-        "image/gif" => "gif",
-        "video/mp4" => "mp4",
-        "video/quicktime" => "mov",
-        _ => "bin",
-    };
-    format!("file{index}.{extension}")
+fn media_extension_asset(asset: &MediaAsset, mime: &str) -> MediaAsset {
+    MediaAsset {
+        mime: mime.to_owned(),
+        ..asset.clone()
+    }
 }
 
 enum MediaWait {
@@ -224,7 +218,8 @@ impl MastodonClient {
         .await
     }
 
-    /// Waits for an uploaded file to be processed, for at most the media poll timeout.
+    /// Waits for an uploaded file to be processed, for at most the media poll timeout. A file
+    /// the server no longer has reports `Gone` on the first or any later poll.
     async fn wait_media_ready(
         &self,
         api: &Api<'_>,
@@ -232,32 +227,24 @@ impl MastodonClient {
         id: &str,
         progress: &dyn PublishProgress,
     ) -> Result<MediaWait, AgentError> {
-        let (status, body) = match self.get_media(api, parsed, id).await {
-            Ok(value) => value,
-            Err(error) if media_not_found(&error) => return Ok(MediaWait::Gone),
-            Err(error) => return Err(error),
-        };
-        if !is_processing(status) {
-            return Ok(MediaWait::Ready(
-                media_id(&body).unwrap_or_else(|| id.to_owned()),
-            ));
-        }
         let result = poll_until(
             self.shared.poll_interval,
             self.shared.media_poll_timeout,
             Some(progress),
             || async {
-                let (status, body) = self.get_media(api, parsed, id).await?;
-                if is_processing(status) {
-                    Ok(None)
-                } else {
-                    Ok(Some(media_id(&body).unwrap_or_else(|| id.to_owned())))
+                match self.get_media(api, parsed, id).await {
+                    Ok((status, _)) if is_processing(status) => Ok(None),
+                    Ok((_, body)) => Ok(Some(MediaWait::Ready(
+                        media_id(&body).unwrap_or_else(|| id.to_owned()),
+                    ))),
+                    Err(error) if media_not_found(&error) => Ok(Some(MediaWait::Gone)),
+                    Err(error) => Err(error),
                 }
             },
         )
         .await?;
         match result {
-            Poll::Ready(id) => Ok(MediaWait::Ready(id)),
+            Poll::Ready(wait) => Ok(wait),
             Poll::TimedOut => Err(AgentError::Transport {
                 message: "Mastodon is still processing the media".to_owned(),
             }),
@@ -307,7 +294,10 @@ impl MastodonClient {
     ) -> Result<Form, AgentError> {
         let part = match self.prepare_image(asset, rules).await? {
             Some(prepared) => Part::bytes(prepared.bytes.to_vec())
-                .file_name(upload_name(&prepared.mime, index))
+                .file_name(files::file_name(
+                    &media_extension_asset(asset, &prepared.mime),
+                    index,
+                ))
                 .mime_str(&prepared.mime)
                 .map_err(|_| {
                     AgentError::Validation(vec![
