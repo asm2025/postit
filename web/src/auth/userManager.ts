@@ -26,5 +26,7 @@ export function createUserManager(auth: AuthConfig, origin: string): UserManager
     revokeTokensOnSignout: true,
     revokeTokenTypes: ['refresh_token'],
     monitorSession: false,
+    // The library waits forever by default. This matches its default for a silent renewal.
+    requestTimeoutInSeconds: 10,
   })
 }

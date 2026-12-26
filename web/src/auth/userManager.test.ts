@@ -41,3 +41,8 @@ it('keeps sign-in state in sessionStorage, not localStorage', () => {
   // WebStorageStateStore keeps its backing store in the private `_store` field (3.5.0).
   expect((um.settings.stateStore as unknown as { _store: Storage })._store).toBe(window.sessionStorage)
 })
+
+it('gives up on a provider that never answers, so sign-in and sign-out cannot hang', () => {
+  const um = createUserManager(auth, 'https://app.test')
+  expect(um.settings.requestTimeoutInSeconds).toBe(10)
+})

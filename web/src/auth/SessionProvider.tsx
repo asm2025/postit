@@ -19,8 +19,13 @@ interface Props {
   userManager: UserManager
   /** Set by the API layer when a 401 could not be renewed. */
   expired: boolean
+  /** Runs after a sign-out that ended only the local session: this page stays, so its cached data must go. */
+  onLocalSignOut?: () => void
   children: ReactNode
 }
+
+/** How long the sign-in service may take to answer before sign-in and sign-out stop waiting for it. */
+const REACHABLE_TIMEOUT_MS = 5000
 
 /** Whether this tab opens a restore redirect: the browser signed in before and has not tried yet. */
 function restoreEligible(): boolean {
@@ -34,18 +39,23 @@ function restoreEligible(): boolean {
 /**
  * Confirms the sign-in service answers its discovery document before redirecting. oidc-client-ts
  * caches metadata for the page's lifetime, so after a sign-in its redirect would skip discovery
- * and land on the IdP's 502 page when the service is down.
+ * and land on the IdP's 502 page when the service is down. A service that never answers counts as
+ * down, so it cannot hold a sign-out back.
  */
 async function signInServiceReachable(userManager: UserManager): Promise<void> {
-  const response = await fetch(userManager.settings.metadataUrl, { cache: 'no-store' })
+  const response = await fetch(userManager.settings.metadataUrl, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(REACHABLE_TIMEOUT_MS),
+  })
   if (!response.ok) throw new Error(`discovery answered ${String(response.status)}`)
 }
 
 function signInFailureNotice(error: unknown): 'failed' | 'unreachable' {
-  return error instanceof DOMException ? 'failed' : 'unreachable'
+  // A DOMException is blocked storage, except the one a timed-out request raises.
+  return error instanceof DOMException && error.name !== 'TimeoutError' ? 'failed' : 'unreachable'
 }
 
-function Adapter({ userManager, expired, children }: Props) {
+function Adapter({ userManager, expired, onLocalSignOut, children }: Props) {
   const auth = useAuth()
   const { t } = useTranslation()
   const expiredText = t('errors.unauthenticated')
@@ -68,26 +78,22 @@ function Adapter({ userManager, expired, children }: Props) {
     // On /auth/callback the provider is completing a redirect sign-in itself.
     if (started.current || wasSignedIn || auth.isLoading || auth.isAuthenticated || onCallback) return
     started.current = true
-    let loginHint: string | null
+    let loginHint: string | null = null
+    let restore = false
     try {
       loginHint = localStorage.getItem(LOGIN_HINT_KEY)
+      // Without a hint this browser never signed in; show postit's own sign-in page.
+      if (loginHint !== null && sessionStorage.getItem(RESTORE_KEY) !== '1') {
+        sessionStorage.setItem(RESTORE_KEY, '1')
+        sessionStorage.setItem(RETURN_TO_KEY, window.location.pathname + window.location.search)
+        restore = true
+      }
     } catch {
       /* storage blocked: never redirect, so a blocked store cannot loop */
-      queueMicrotask(() => {
-        setRestoring(false)
-      })
-      return
     }
-    if (loginHint === null) {
-      // This browser never signed in; show postit's own sign-in page.
-      return
-    }
-    try {
-      if (sessionStorage.getItem(RESTORE_KEY) === '1') return
-      sessionStorage.setItem(RESTORE_KEY, '1')
-      sessionStorage.setItem(RETURN_TO_KEY, window.location.pathname + window.location.search)
-    } catch {
-      /* storage blocked: never redirect, so a blocked store cannot loop */
+    if (!restore) {
+      // Storage can change after the first render read it (a sign-out in another tab), so
+      // `restoring` may still be true here.
       queueMicrotask(() => {
         setRestoring(false)
       })
@@ -215,7 +221,10 @@ function Adapter({ userManager, expired, children }: Props) {
         }
         const endLocalSession = () => {
           setSignInNotice('signOutUnreachable')
-          void userManager.removeUser().catch(() => undefined)
+          void userManager
+            .removeUser()
+            .catch(() => undefined)
+            .then(onLocalSignOut)
         }
         void signInServiceReachable(userManager)
           .then(() => userManager.signoutRedirect())
@@ -232,6 +241,7 @@ function Adapter({ userManager, expired, children }: Props) {
     recovering,
     expired,
     userManager,
+    onLocalSignOut,
     signInNotice,
     // These also change with the screen language, which re-renders the notice
     expiredText,
@@ -247,10 +257,10 @@ function clearCallbackParams() {
   window.history.replaceState({}, document.title, window.location.pathname)
 }
 
-export function SessionProvider({ userManager, expired, children }: Props) {
+export function SessionProvider({ userManager, expired, onLocalSignOut, children }: Props) {
   return (
     <AuthProvider userManager={userManager} onSigninCallback={clearCallbackParams}>
-      <Adapter userManager={userManager} expired={expired}>
+      <Adapter userManager={userManager} expired={expired} onLocalSignOut={onLocalSignOut}>
         {children}
       </Adapter>
     </AuthProvider>

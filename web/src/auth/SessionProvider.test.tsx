@@ -219,7 +219,10 @@ it('does not redirect Sign in when discovery is unreachable', async () => {
   expect(await screen.findByText('signedOut|')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'sign in' }))
   expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
-  expect(fetchMock).toHaveBeenCalledWith('https://idp.test/.well-known/openid-configuration', { cache: 'no-store' })
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://idp.test/.well-known/openid-configuration',
+    expect.objectContaining({ cache: 'no-store' }),
+  )
   expect(um.signinRedirect).not.toHaveBeenCalled()
 })
 
@@ -357,6 +360,111 @@ it('ends the local session without redirecting when discovery is unreachable at 
   ).toBeInTheDocument()
   expect(um.removeUser).toHaveBeenCalledTimes(1)
   expect(um.signoutRedirect).not.toHaveBeenCalled()
+})
+
+describe('a sign-in service that accepts the connection and never answers', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** A fetch that settles only when its signal aborts, and the timer that aborts it. */
+  function hangingFetch() {
+    const timer = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timer.signal)
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(timer.signal.reason as DOMException)
+          })
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const expire = () => {
+      act(() => {
+        timer.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+      })
+    }
+    return { fetchMock, expire }
+  }
+
+  it('ends the local session once the check times out at sign out', async () => {
+    sessionStorage.clear()
+    const { fetchMock, expire } = hangingFetch()
+    const um = fakeManager({ signedIn: true, profile: { sub: 's', preferred_username: 'member@postit.com' } })
+    um.removeUser.mockImplementation(() => {
+      um.fire('addUserUnloaded')
+      return Promise.resolve(undefined)
+    })
+    render(
+      <SessionProvider userManager={um as never} expired={false}>
+        <Probe />
+        <SignOutButton />
+      </SessionProvider>,
+    )
+    expect(await screen.findByText('signedIn|')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'sign out' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expire()
+    expect(await screen.findByText(/^signedOut\|You are signed out of postit, but/)).toBeInTheDocument()
+    expect(um.signoutRedirect).not.toHaveBeenCalled()
+  })
+
+  it('says the service cannot be reached once the check times out at sign in', async () => {
+    sessionStorage.clear()
+    const { fetchMock, expire } = hangingFetch()
+    const um = fakeManager()
+    render(
+      <SessionProvider userManager={um as never} expired={false}>
+        <Probe />
+        <SignInButton />
+      </SessionProvider>,
+    )
+    expect(await screen.findByText('signedOut|')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'sign in' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expire()
+    expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
+    expect(um.signinRedirect).not.toHaveBeenCalled()
+  })
+})
+
+it.each([
+  [
+    'signs out',
+    () => {
+      localStorage.removeItem('postit.loginHint')
+    },
+  ],
+  [
+    'has its restore marked as tried',
+    () => {
+      sessionStorage.setItem('postit.restoreAttempted', '1')
+    },
+  ],
+])('never stays on loading when the browser %s while the page is starting', async (_, change) => {
+  sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
+  const um = fakeManager()
+  let answer: (user: null) => void = () => undefined
+  um.getUser.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+  )
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  await vi.waitFor(() => {
+    expect(um.getUser).toHaveBeenCalled()
+  })
+  change()
+  answer(null)
+  expect(await screen.findByText('signedOut|')).toBeInTheDocument()
+  expect(um.signinRedirect).not.toHaveBeenCalled()
 })
 
 it('remembers the login name of a signed-in user for the next restore', async () => {

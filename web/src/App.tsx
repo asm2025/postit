@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import type { UserManager } from 'oidc-client-ts'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { RouterProvider } from 'react-router'
 import { ApiContext } from '@/api/ApiContext'
 import { createApiClient } from '@/api/client'
@@ -23,13 +23,16 @@ export function App({ config, userManager }: { config: AppConfig; userManager: U
     })
     return createApiClient(config.runtime.API_BASE_URL, source)
   }, [config, userManager, queryClient])
+  const clearCache = useCallback(() => {
+    queryClient.clear()
+  }, [queryClient])
   const router = useMemo(() => createRouter(), [])
   return (
     <ThemeProvider>
       <ConfigContext.Provider value={config}>
         <QueryClientProvider client={queryClient}>
           <ApiContext.Provider value={api}>
-            <SessionProvider userManager={userManager} expired={expired}>
+            <SessionProvider userManager={userManager} expired={expired} onLocalSignOut={clearCache}>
               <LocaleSync />
               <RouterProvider router={router} />
             </SessionProvider>
