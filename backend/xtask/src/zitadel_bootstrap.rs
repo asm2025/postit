@@ -15,7 +15,7 @@
 //! HTTP email provider that sends Zitadel's mail to postit's webhook (writing its signing
 //! key to the development vault), and applies postit's branding (plan 03 D0c). Every
 //! mutating call is printed. `--check` only reports and fails when the webhook provider
-//! is not the active one.
+//! is not the active one or the login settings are out of date.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -103,11 +103,19 @@ pub async fn run(check_only: bool) -> Result<()> {
     let access_token = machine_bearer_token(&client, &machine_key).await?;
 
     if check_only {
-        return check_identity_mail(&client, &access_token).await;
+        check_identity_mail(&client, &access_token).await?;
+        let stale = login_is_current(&client, &access_token).await?;
+        if !stale.is_empty() {
+            bail!(
+                "the login is out of date: {}; run `cargo xtask zitadel-bootstrap`",
+                stale.join(", ")
+            );
+        }
+        return Ok(());
     }
 
     let project_id = ensure_project(&client, &access_token).await?;
-    ensure_builtin_login(&client, &access_token).await?;
+    ensure_login(&client, &access_token).await?;
     ensure_login_policy(&client, &access_token, allow_register, mfa).await?;
     ensure_smtp_provider(&client, &access_token).await?;
     ensure_message_texts(&client, &access_token).await?;
@@ -369,17 +377,118 @@ async fn ensure_app(
         .context("app creation returned no clientId")
 }
 
-/// Zitadel v4 redirects sign-in to `/ui/v2/login`, a separate app (`zitadel-login`) this
-/// stack does not run, so authorize requests would land on a 404. Not requiring login v2
-/// keeps Zitadel's built-in login, which the same container serves.
-async fn ensure_builtin_login(client: &reqwest::Client, token: &str) -> Result<()> {
+const LOGIN_V2_FEATURE_PATH: &str = "/v2/features/instance";
+const RESTRICTIONS_PATH: &str = "/admin/v1/restrictions";
+const LOGIN_TRANSLATION_PATH: &str = "/v2/settings/hosted_login_translation";
+
+fn login_v2_body() -> Value {
+    json!({ "loginV2": { "required": true } })
+}
+
+fn login_v2_is_required(features: &Value) -> bool {
+    features["loginV2"]["required"].as_bool().unwrap_or(false)
+}
+
+fn restrictions_body() -> Value {
+    json!({ "disallowPublicOrgRegistration": true, "allowedLanguages": { "list": MESSAGE_LANGUAGES } })
+}
+
+fn restrictions_are_current(restrictions: &Value) -> bool {
+    restrictions["disallowPublicOrgRegistration"].as_bool() == Some(true)
+        && restrictions["allowedLanguages"] == json!(MESSAGE_LANGUAGES)
+}
+
+fn login_translation_body() -> Value {
+    json!({
+        "instance": true,
+        "locale": "en",
+        "translations": {
+            "common": { "title": "Sign in to postit" },
+            "loginname": { "labels": { "loginname": "Email" } },
+            "register": { "description": "Create your postit account." }
+        }
+    })
+}
+
+fn login_translation_is_current(response: &Value) -> bool {
+    response["translations"] == login_translation_body()["translations"]
+}
+
+/// The login settings postit requires and that are not in place yet.
+async fn login_is_current(client: &reqwest::Client, token: &str) -> Result<Vec<&'static str>> {
+    let mut stale = Vec::new();
     let resp = client
-        .put(format!("{ISSUER}/v2/features/instance"))
+        .get(format!("{ISSUER}{LOGIN_V2_FEATURE_PATH}?inheritance=true"))
         .bearer_auth(token)
-        .json(&json!({ "loginV2": { "required": false } }))
         .send()
         .await?;
-    check::<Value>(resp, "disabling the separate login v2 app").await?;
+    let features: Value = check(resp, "reading the login v2 feature").await?;
+    if !login_v2_is_required(&features) {
+        stale.push("login v2");
+    }
+    let resp = client
+        .get(format!("{ISSUER}{RESTRICTIONS_PATH}"))
+        .bearer_auth(token)
+        .send()
+        .await?;
+    let restrictions: Value = check(resp, "reading the instance restrictions").await?;
+    if !restrictions_are_current(&restrictions) {
+        stale.push("restrictions");
+    }
+    let resp = client
+        .get(format!(
+            "{ISSUER}{LOGIN_TRANSLATION_PATH}?instance=true&locale=en&ignoreInheritance=true"
+        ))
+        .bearer_auth(token)
+        .send()
+        .await?;
+    let translation: Value = check(resp, "reading the login wording").await?;
+    if !login_translation_is_current(&translation) {
+        stale.push("login wording");
+    }
+    Ok(stale)
+}
+
+/// Requires Login V2, restricts the instance to English with no public organization
+/// registration, and sets postit's login wording, writing only what differs.
+async fn ensure_login(client: &reqwest::Client, token: &str) -> Result<()> {
+    for part in login_is_current(client, token).await? {
+        match part {
+            "login v2" => {
+                println!("PUT {LOGIN_V2_FEATURE_PATH} (require login v2)");
+                let resp = client
+                    .put(format!("{ISSUER}{LOGIN_V2_FEATURE_PATH}"))
+                    .bearer_auth(token)
+                    .json(&login_v2_body())
+                    .send()
+                    .await?;
+                check::<Value>(resp, "requiring login v2").await?;
+            }
+            "restrictions" => {
+                println!(
+                    "PUT {RESTRICTIONS_PATH} (English only, no public organization registration)"
+                );
+                let resp = client
+                    .put(format!("{ISSUER}{RESTRICTIONS_PATH}"))
+                    .bearer_auth(token)
+                    .json(&restrictions_body())
+                    .send()
+                    .await?;
+                check::<Value>(resp, "setting the instance restrictions").await?;
+            }
+            "login wording" => {
+                println!("PUT {LOGIN_TRANSLATION_PATH} (login wording)");
+                let resp = client
+                    .put(format!("{ISSUER}{LOGIN_TRANSLATION_PATH}"))
+                    .bearer_auth(token)
+                    .json(&login_translation_body())
+                    .send()
+                    .await?;
+                check::<Value>(resp, "setting the login wording").await?;
+            }
+            other => bail!("unknown login setting out of date: {other}"),
+        }
+    }
     Ok(())
 }
 
@@ -1135,6 +1244,50 @@ fn write_local_toml(contents: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_requests_are_postits() {
+        assert_eq!(login_v2_body(), json!({ "loginV2": { "required": true } }));
+        assert_eq!(
+            restrictions_body(),
+            json!({ "disallowPublicOrgRegistration": true, "allowedLanguages": { "list": ["en"] } })
+        );
+        assert_eq!(
+            login_translation_body(),
+            json!({
+                "instance": true,
+                "locale": "en",
+                "translations": {
+                    "common": { "title": "Sign in to postit" },
+                    "loginname": { "labels": { "loginname": "Email" } },
+                    "register": { "description": "Create your postit account." }
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn login_state_is_compared_with_what_zitadel_returns() {
+        assert!(login_v2_is_required(
+            &json!({ "loginV2": { "required": true, "source": "SOURCE_INSTANCE" } })
+        ));
+        assert!(!login_v2_is_required(
+            &json!({ "loginV2": { "source": "SOURCE_INSTANCE" } })
+        ));
+        assert!(restrictions_are_current(
+            &json!({ "disallowPublicOrgRegistration": true, "allowedLanguages": ["en"] })
+        ));
+        assert!(!restrictions_are_current(
+            &json!({ "allowedLanguages": ["en", "de"] })
+        ));
+        let ours = login_translation_body()["translations"].clone();
+        assert!(login_translation_is_current(
+            &json!({ "etag": "x", "translations": ours })
+        ));
+        assert!(!login_translation_is_current(
+            &json!({ "translations": {} })
+        ));
+    }
 
     #[test]
     fn label_policy_is_current_treats_a_missing_flag_as_false() {
