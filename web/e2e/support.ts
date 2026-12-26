@@ -15,6 +15,9 @@ export const literal = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\
 export async function login(page: Page, email: string, password: string) {
   await page.goto('/')
   await page.getByRole('button', { name: 'Sign in' }).click()
+  // Login V2 hydrates its pages in the browser; filling before that can be cleared, leaving Continue disabled.
+  await page.getByLabel(/login name|email/i).waitFor()
+  await page.waitForLoadState('networkidle')
   await page.getByLabel(/login name|email/i).fill(email)
   await page.getByRole('button', { name: /^continue$/i }).click()
   // Exact: the page also has a "Show password" toggle, which a /password/i label also matches.
