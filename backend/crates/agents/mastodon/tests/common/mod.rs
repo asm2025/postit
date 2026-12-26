@@ -1,8 +1,8 @@
 //! A TLS wiremock server and contexts to run the Mastodon agent against it.
 //!
 //! Mastodon requires `https` for the server the user types, so every wiremock server here sits
-//! behind a small TLS proxy with a throwaway certificate for `127.0.0.1`, `localhost`, and
-//! `pds.test`. The test clients trust it as an extra CA.
+//! behind a small TLS proxy with a throwaway certificate for `127.0.0.1` and `localhost`. The
+//! test clients trust it as an extra CA.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
@@ -461,8 +461,8 @@ pub async fn requests_to(server: &MockServer, endpoint: &str) -> Vec<Request> {
         .collect()
 }
 
-/// A process-wide log capture, like the Bluesky tests: a thread-local capture can miss events
-/// once another test warmed the callsite cache first.
+/// A process-wide log capture: a thread-local capture can miss events once another test
+/// warmed the callsite cache first.
 pub fn logs() -> LogCapture {
     static CAPTURE: OnceLock<LogCapture> = OnceLock::new();
     CAPTURE

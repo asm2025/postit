@@ -51,7 +51,8 @@ pub(crate) enum Body {
     None,
     /// An `application/x-www-form-urlencoded` body. Safe to rebuild for each attempt.
     Form(Vec<(String, String)>),
-    /// A multipart form, which is sent on one attempt.
+    /// A multipart form, which is sent on one attempt. Building a second attempt fails
+    /// rather than sending an empty body.
     Multipart(Form),
 }
 
@@ -191,6 +192,37 @@ fn extra_headers(headers: &[(&str, &str)]) -> Result<Vec<(HeaderName, HeaderValu
         .collect()
 }
 
+fn rate_limit_headers(call: Call) -> RateLimitHeaders {
+    // Mastodon's window header is read only on a 429 (postit-http enforces this), so it goes
+    // first for a 429's wait. `Retry-After` is a real request to wait and is read on every
+    // status; a send leaves it out so a 5xx that carries one stays `OutcomeUnknown` instead of
+    // becoming a wait. A 429 on a send still reads `Retry-After` through `status_error`.
+    let mut headers = vec![ResetHeader::DateTime(HeaderName::from_static(
+        "x-ratelimit-reset",
+    ))];
+    if !matches!(call, Call::Send) {
+        headers.push(ResetHeader::RetryAfter);
+    }
+    RateLimitHeaders(headers)
+}
+
+fn encode_segment(segment: &str) -> String {
+    url::form_urlencoded::byte_serialize(segment.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20")
+}
+
+fn is_scope_refusal(err: &HttpError) -> bool {
+    matches!(
+        err,
+        HttpError::Status {
+            status: 403,
+            body_excerpt,
+            ..
+        } if missing_scope_refusal(body_excerpt.as_deref())
+    )
+}
+
 fn policy(call: Call) -> (RetryPolicy, Idempotency) {
     let (max_attempts, idempotency) = match call {
         Call::Read => (3, Idempotency::Idempotent),
@@ -253,6 +285,7 @@ impl<'a> Api<'a> {
         let timeout = config.timeout;
         let mut encoded = None;
         let mut form = None;
+        let mut has_multipart = false;
         match config.body {
             Body::None => {}
             Body::Form(pairs) => {
@@ -261,12 +294,13 @@ impl<'a> Api<'a> {
                     HeaderValue::from_static("application/x-www-form-urlencoded"),
                 ));
             }
-            Body::Multipart(value) => form = Some(value),
+            Body::Multipart(value) => {
+                has_multipart = true;
+                form = Some(value);
+            }
         }
         let (policy, idempotency) = policy(config.call);
-        let rate_limits = RateLimitHeaders(vec![ResetHeader::DateTime(HeaderName::from_static(
-            "x-ratelimit-reset",
-        ))]);
+        let rate_limits = rate_limit_headers(config.call);
         let make = move || {
             let mut request = reqwest::Request::new(method.clone(), url.clone());
             *request.timeout_mut() = timeout;
@@ -281,7 +315,12 @@ impl<'a> Api<'a> {
                     .headers_mut()
                     .insert(CONTENT_TYPE, content_type.clone());
                 *request.body_mut() = Some(reqwest::Body::from(bytes.clone()));
-            } else if let Some(form) = form.take() {
+            } else if has_multipart {
+                let Some(form) = form.take() else {
+                    return Err(HttpError::Permanent(
+                        "the Mastodon upload body cannot be sent twice".to_owned(),
+                    ));
+                };
                 let content_type = HeaderValue::from_str(&format!(
                     "multipart/form-data; boundary={}",
                     form.boundary()
@@ -324,14 +363,6 @@ impl<'a> Api<'a> {
         if response.status().is_redirection() {
             return Err(crate::server_moved_error());
         }
-        let status = response.status();
-        if !status.is_success() {
-            return Err(AgentError::Remote {
-                status: Some(status.as_u16()),
-                code: None,
-                message: "Mastodon refused the request".to_owned(),
-            });
-        }
         response.json::<T>().await.map_err(|_| match call {
             Call::Send => AgentError::OutcomeUnknown {
                 message: "the Mastodon answer could not be read".to_owned(),
@@ -344,8 +375,9 @@ impl<'a> Api<'a> {
         })
     }
 
-    /// A connection scope proof: a `403` means the token lacks the scope; a `400` or `422`
-    /// means the empty request reached the action and was refused for its missing input.
+    /// A connection scope proof: a scope-carrying `403` means the token lacks the scope; a
+    /// `400` or `422` means the empty request reached the action and was refused for its
+    /// missing input. An accepted empty request is a server fault, never a clean proof.
     async fn probe(
         &self,
         method: Method,
@@ -369,17 +401,22 @@ impl<'a> Api<'a> {
             .await;
         match result {
             Ok(response) => {
-                if response.status().is_redirection() {
+                let status = response.status();
+                if status.is_redirection() {
                     Err(crate::server_moved_error())
                 } else {
-                    Ok(())
+                    tracing::warn!(
+                        status = status.as_u16(),
+                        "the Mastodon server accepted an empty scope check"
+                    );
+                    Err(AgentError::Remote {
+                        status: Some(status.as_u16()),
+                        code: None,
+                        message: "the Mastodon server accepted an empty scope check".to_owned(),
+                    })
                 }
             }
-            Err(HttpError::Status { status: 403, .. }) => Err(crate::missing_scope_error()),
-            Err(HttpError::Status { status: 401, .. }) => Err(AgentError::Authentication {
-                message: "the Mastodon access token is not accepted".to_owned(),
-                reason: None,
-            }),
+            Err(err) if is_scope_refusal(&err) => Err(crate::missing_scope_error()),
             Err(HttpError::Status {
                 status: 400 | 422, ..
             }) => Ok(()),
@@ -439,7 +476,10 @@ impl<'a> Api<'a> {
         token: &SecretString,
         account_id: &str,
     ) -> Result<(), AgentError> {
-        let path = format!("/api/v1/accounts/{account_id}/statuses");
+        let path = format!(
+            "/api/v1/accounts/{}/statuses",
+            encode_segment(account_id.trim())
+        );
         let _: Value = self
             .request(RequestConfig {
                 method: Method::GET,
@@ -588,5 +628,25 @@ mod tests {
             err.reason().unwrap().en,
             "this server has moved; connect the account again with its new address"
         );
+    }
+
+    #[test]
+    fn account_ids_are_encoded_as_a_path_segment() {
+        assert_eq!(encode_segment("42"), "42");
+        assert_eq!(encode_segment("a/b c"), "a%2Fb%20c");
+        assert_eq!(encode_segment("a+b"), "a%2Bb");
+    }
+
+    #[test]
+    fn retry_after_is_read_on_reads_not_sends() {
+        let shows = |call| format!("{:?}", rate_limit_headers(call));
+        for call in [Call::Read, Call::Probe] {
+            let headers = shows(call);
+            assert!(headers.contains("DateTime"), "{call:?}: {headers}");
+            assert!(headers.contains("RetryAfter"), "{call:?}: {headers}");
+        }
+        let send = shows(Call::Send);
+        assert!(send.contains("DateTime"), "{send}");
+        assert!(!send.contains("RetryAfter"), "{send}");
     }
 }

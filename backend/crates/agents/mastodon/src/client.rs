@@ -109,11 +109,9 @@ impl MastodonClient {
     fn api<'a>(&'a self, client: &'a postit_http::PublicClient) -> Api<'a> {
         Api::new(client, Arc::clone(&self.shared.clock))
     }
-}
 
-#[async_trait]
-impl AgentClient for MastodonClient {
-    async fn account_info(&self, account: &AccountRef) -> Result<AccountInfo, AgentError> {
+    /// Reads the server's instance limits and the account the token belongs to.
+    async fn read_account(&self) -> Result<(Instance, Account, String), AgentError> {
         let parsed = self.parsed().await?;
         let user_hosts = public(&self.ctx.http)?;
         let api = self.api(user_hosts);
@@ -126,6 +124,14 @@ impl AgentClient for MastodonClient {
             .verify_account(&parsed.server, &parsed.access_token)
             .await?;
         let domain = instance_domain(&instance, &parsed.server);
+        Ok((instance, verified, domain))
+    }
+}
+
+#[async_trait]
+impl AgentClient for MastodonClient {
+    async fn account_info(&self, account: &AccountRef) -> Result<AccountInfo, AgentError> {
+        let (instance, verified, domain) = self.read_account().await?;
         let (display_name, handle, avatar_url) = account_values(&verified, &domain);
         let remote_id = if account.remote_id.is_empty() {
             format!("{domain}/{}", verified.id.trim())
@@ -143,18 +149,7 @@ impl AgentClient for MastodonClient {
     }
 
     async fn discover_accounts(&self) -> Result<Discovered, AgentError> {
-        let parsed = self.parsed().await?;
-        let user_hosts = public(&self.ctx.http)?;
-        let api = self.api(user_hosts);
-        let instance = api
-            .instance(&parsed.server)
-            .await
-            .map_err(crate::instance_error)?;
-        crate::require_supported_instance(&instance)?;
-        let verified = api
-            .verify_account(&parsed.server, &parsed.access_token)
-            .await?;
-        let domain = instance_domain(&instance, &parsed.server);
+        let (instance, verified, domain) = self.read_account().await?;
         Ok(Discovered {
             accounts: vec![discovered_account(&instance, &verified, &domain)],
         })

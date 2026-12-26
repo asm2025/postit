@@ -1,5 +1,5 @@
-// A throwaway test CA and a server certificate it signed, for `localhost`, `pds.test`, and
-// `127.0.0.1`, valid for ten years. Test material only, never used outside tests.
+// A throwaway test CA and a server certificate it signed, for `127.0.0.1` and `localhost`,
+// valid for ten years. Test material only, never used outside tests.
 pub const CA_PEM: &str = "\
 -----BEGIN CERTIFICATE-----
 MIIBmDCCAT2gAwIBAgIUEn9tHRt6s6YITInoobBcUhp4DBUwCgYIKoZIzj0EAwIw

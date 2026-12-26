@@ -98,12 +98,20 @@ fn bounded_u64(object: Option<&Value>, key: &str, fallback: u64, max: u64) -> u6
         .unwrap_or(fallback)
 }
 
+fn canonical_mime(mime: &str) -> &str {
+    match mime {
+        "image/jpg" | "image/pjpeg" => "image/jpeg",
+        other => other,
+    }
+}
+
 fn server_mimes(media: Option<&Value>) -> Option<Vec<String>> {
     let items = media?.get("supported_mime_types")?.as_array()?;
     let mimes: Vec<String> = items
         .iter()
         .filter_map(Value::as_str)
         .map(|mime| mime.trim().to_ascii_lowercase())
+        .map(|mime| canonical_mime(&mime).to_owned())
         .filter(|mime| !mime.is_empty())
         .collect();
     (!mimes.is_empty()).then_some(mimes)

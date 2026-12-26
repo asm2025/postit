@@ -370,6 +370,25 @@ fn limits_come_from_the_instance() {
         find(&formats, FormatId::Image).media.mime_types,
         strings(&["image/jpeg", "image/png", "image/webp", "image/gif"])
     );
+
+    // The image/jpg alias counts as image/jpeg instead of falling back to every standard type.
+    let mut alias = instance_json();
+    alias["configuration"]["media_attachments"]["supported_mime_types"] =
+        json!(["image/jpg", "video/mp4"]);
+    let formats = formats_from(&instance_from(alias));
+    d.check_formats(&formats).unwrap();
+    assert_eq!(
+        find(&formats, FormatId::Image).media.mime_types,
+        strings(&["image/jpeg"])
+    );
+    assert_eq!(
+        find(&formats, FormatId::Carousel).media.mime_types,
+        strings(&["image/jpeg"])
+    );
+    assert_eq!(
+        find(&formats, FormatId::Video).media.mime_types,
+        strings(&["video/mp4"])
+    );
 }
 
 #[test]
@@ -753,6 +772,48 @@ async fn other_403_answers_are_account_unreachable() {
     assert!(matches!(err, AgentError::Authentication { .. }), "{err:?}");
     assert_eq!(err.retry_class(), RetryClass::NeedsReconnect);
     assert_eq!(reason(&err), SCOPE_MESSAGE);
+
+    // While connecting, a non-scope 403 on the account check stays AccountUnreachable.
+    let fx = Fx::start().await;
+    fx.mount_instance(instance_json()).await;
+    fx.mount_account_status(403, json!({"error": "Your login is currently disabled"}))
+        .await;
+    let err = fx.verify(&fx.fields()).await.unwrap_err();
+    assert!(
+        matches!(err, AgentError::AccountUnreachable { .. }),
+        "{err:?}"
+    );
+    assert_eq!(err.retry_class(), RetryClass::NeedsReconnect);
+    assert_eq!(
+        reason(&err),
+        "This Mastodon server does not let the account post."
+    );
+    assert!(fx.statuses_list_requests().await.is_empty());
+    assert!(fx.status_write_requests().await.is_empty());
+
+    // A non-scope 403 on a write probe is AccountUnreachable too, not a missing scope.
+    let fx = Fx::start().await;
+    fx.mount_instance(instance_json()).await;
+    fx.mount_account(account_json()).await;
+    fx.mount_statuses_list_ok().await;
+    fx.mount_status_write_status(403, json!({"error": "Your login is currently disabled"}))
+        .await;
+    fx.mount_media_status(
+        422,
+        json!({"error": "Validation failed: File can't be blank"}),
+    )
+    .await;
+    let err = fx.verify(&fx.fields()).await.unwrap_err();
+    assert!(
+        matches!(err, AgentError::AccountUnreachable { .. }),
+        "{err:?}"
+    );
+    assert_eq!(err.retry_class(), RetryClass::NeedsReconnect);
+    assert_eq!(
+        reason(&err),
+        "This Mastodon server does not let the account post."
+    );
+    assert!(fx.media_requests().await.is_empty());
 }
 
 #[tokio::test]
@@ -774,6 +835,118 @@ async fn rate_limit_waits_for_the_written_date() {
             retry_after: Some(Duration::from_secs(300))
         }
     );
+}
+
+#[tokio::test]
+async fn retry_after_is_read_on_every_status() {
+    // A 429 with only Retry-After uses it.
+    let fx = Fx::start().await;
+    fx.mount_instance(instance_json()).await;
+    fx.mount_account_fn(|_: &Request| {
+        ResponseTemplate::new(429).insert_header("Retry-After", "120")
+    })
+    .await;
+    let err = fx
+        .client()
+        .account_info(&default_account())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err,
+        AgentError::RateLimited {
+            retry_after: Some(Duration::from_secs(120))
+        }
+    );
+    assert_eq!(fx.account_requests().await.len(), 1);
+
+    // With both headers, the written X-RateLimit-Reset date wins on a 429.
+    let fx = Fx::start().await;
+    fx.mount_instance(instance_json()).await;
+    fx.mount_account_fn(|_: &Request| {
+        ResponseTemplate::new(429)
+            .insert_header("Retry-After", "5")
+            .insert_header("X-RateLimit-Reset", "2026-01-01T00:05:00Z")
+    })
+    .await;
+    let err = fx
+        .client()
+        .account_info(&default_account())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err,
+        AgentError::RateLimited {
+            retry_after: Some(Duration::from_secs(300))
+        }
+    );
+
+    // A 5xx read with Retry-After carries the wait instead of retrying at once.
+    let fx = Fx::start().await;
+    fx.mount_instance(instance_json()).await;
+    fx.mount_account_fn(|_: &Request| ResponseTemplate::new(503).insert_header("Retry-After", "7"))
+        .await;
+    let err = fx
+        .client()
+        .account_info(&default_account())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err,
+        AgentError::RateLimited {
+            retry_after: Some(Duration::from_secs(7))
+        }
+    );
+    assert_eq!(fx.account_requests().await.len(), 1);
+}
+
+#[tokio::test]
+async fn accepted_empty_probe_is_refused() {
+    let fx = Fx::start().await;
+    fx.mount_instance(instance_json()).await;
+    fx.mount_account(account_json()).await;
+    fx.mount_statuses_list_ok().await;
+    fx.mount_status_write_status(200, json!({})).await;
+    fx.mount_media_status(
+        422,
+        json!({"error": "Validation failed: File can't be blank"}),
+    )
+    .await;
+    let err = fx.verify(&fx.fields()).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            AgentError::Remote {
+                status: Some(200),
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+    assert_eq!(err.retry_class(), RetryClass::Permanent);
+    assert!(fx.media_requests().await.is_empty());
+
+    let fx = Fx::start().await;
+    fx.mount_instance(instance_json()).await;
+    fx.mount_account(account_json()).await;
+    fx.mount_statuses_list_ok().await;
+    fx.mount_status_write_status(
+        422,
+        json!({"error": "Validation failed: Status can't be blank"}),
+    )
+    .await;
+    fx.mount_media_status(200, json!({})).await;
+    let err = fx.verify(&fx.fields()).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            AgentError::Remote {
+                status: Some(200),
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+    assert_eq!(err.retry_class(), RetryClass::Permanent);
 }
 
 #[tokio::test]

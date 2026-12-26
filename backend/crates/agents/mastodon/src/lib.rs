@@ -141,9 +141,6 @@ fn connect_error(error: AgentError) -> AgentError {
             field: Some("access_token".to_owned()),
             reason,
         },
-        AgentError::AccountUnreachable { .. } => {
-            credentials::invalid_with_reason("access_token", scope_missing_message())
-        }
         AgentError::Validation(_) if moved => {
             credentials::invalid_with_reason("server", server_moved_message())
         }

@@ -122,7 +122,7 @@ pub fn parse(fields: &CredentialFields) -> Result<Parsed, AgentError> {
         .get_secret("access_token")
         .ok_or_else(|| invalid("access_token"))?;
     let token = trim_invisible(token.expose_secret());
-    if token.is_empty() || token.chars().any(char::is_whitespace) {
+    if token.is_empty() || !token.bytes().all(|byte| (0x21..=0x7E).contains(&byte)) {
         return Err(invalid("access_token"));
     }
     let access_token = SecretString::from(token.to_owned());
@@ -133,7 +133,7 @@ pub fn parse(fields: &CredentialFields) -> Result<Parsed, AgentError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use std::collections::BTreeMap;
 
@@ -156,5 +156,17 @@ mod tests {
         let shown = format!("{parsed:?}");
         assert!(!shown.contains("secret-token"), "{shown}");
         assert!(shown.contains("[redacted]"), "{shown}");
+    }
+
+    #[test]
+    fn token_must_be_visible_ascii() {
+        for bad in ["", "  ", "tok en", "tok\u{200B}en", "tök", "tok\nen"] {
+            let err = parse(&fields("mastodon.social", bad))
+                .err()
+                .unwrap_or_else(|| panic!("{bad:?} was accepted"));
+            assert_eq!(super::invalid("access_token"), err);
+        }
+        let parsed = parse(&fields("mastodon.social", "\u{202A}abc_123-XYZ\u{202C}")).unwrap();
+        assert_eq!(parsed.access_token.expose_secret(), "abc_123-XYZ");
     }
 }
