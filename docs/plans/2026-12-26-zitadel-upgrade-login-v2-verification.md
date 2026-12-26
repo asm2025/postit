@@ -9,6 +9,13 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 - **Item:** approve `./compose.sh down --volumes` for the development stack (Task 8, Step 1). It deletes postit's development data and every development Zitadel user. A `./db.sh backup` made first is only a copy to read from: every user gets a new ID, so nobody can sign in to the restored rows.
 - **Why an agent cannot do it:** the data belongs to the maintainer, and the deletion cannot be undone.
 - **Trigger:** Task 8.
+- **Resolved 2026-12-26:** the maintainer approved the reset (1 postit user, 0 connected accounts, 0 posts before it). The reset, bootstrap twice, `--check`, and the Task 8 checks below ran on the upgraded stack.
+
+### Decide on the sign-up verification link in another browser
+
+- **Item:** Task 8, Step 4 expected the sign-up verification link opened in another browser to end on postit's sign-in page. On Login V2 it ends on Zitadel's `/ui/v2/login/verify/success` "User verified" page, with no link back to postit. The password reset link in another browser does end on postit's `/login`, and both links in a second tab end at "Waiting for approval". Decide whether "User verified" is acceptable (the person opens postit and signs in) or whether Zitadel's Login V2 redirect needs a setting or upstream change.
+- **Why an agent cannot do it:** it is a product decision about upstream Login V2 behavior; no postit setting controls the post-verification redirect.
+- **Trigger:** before merging.
 
 ### Re-pack the vault
 
@@ -41,3 +48,11 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 - **Item:** set up the login container, its token, its cookie secret, and the instance settings as `docs/deployment.md` describes. Then walk sign-up and password reset, including a link opened in another browser.
 - **Why an agent cannot do it:** it needs the hosts, their secrets, and a real mailbox.
 - **Trigger:** plan 03 G1, with the identity-mail checklist.
+
+## Task 8 results (agent-run, 2026-12-26)
+
+- Reset and bootstrap: `down --volumes`, `up`, `cargo xtask zitadel-bootstrap` twice (second run changed nothing), `--check` exit 0.
+- Playwright on the reset stack: `smoke --workers=1` 3/3; `signin d4a --workers=1` 7/7.
+- Identity mails from Papercut: all four (sign-up and reset, each in a second tab and another browser) had postit's HTML layout. The sign-up link in another browser ended at Login V2's "User verified" page; see the entry above.
+- Mobile return on the real stack: both the Android and iOS client IDs returned `postit-dev://auth/callback?code=...`.
+- Throwaway users deleted: 9 Zitadel users and 3 pending postit rows.
