@@ -65,8 +65,22 @@ function SignOutButton() {
   )
 }
 
-it('restores once per tab with a top-level prompt=none redirect, even under StrictMode', async () => {
+function SignInButton() {
+  const s = useSession()
+  return (
+    <button
+      onClick={() => {
+        s.signIn()
+      }}
+    >
+      sign in
+    </button>
+  )
+}
+
+it('restores once per tab with an ordinary redirect, even under StrictMode', async () => {
   sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
   const um = fakeManager()
   render(
     <StrictMode>
@@ -78,15 +92,15 @@ it('restores once per tab with a top-level prompt=none redirect, even under Stri
   await vi.waitFor(() => {
     expect(um.signinRedirect).toHaveBeenCalledTimes(1)
   })
-  expect(um.signinRedirect).toHaveBeenCalledWith({ prompt: 'none', extraQueryParams: { ui_locales: 'en-US' } })
+  expect(um.signinRedirect).toHaveBeenCalledWith({
+    login_hint: 'member@postit.com',
+    extraQueryParams: { ui_locales: 'en-US' },
+  })
   expect(um.signinSilent).not.toHaveBeenCalled()
   expect(sessionStorage.getItem('postit.restoreAttempted')).toBe('1')
 })
 
-// Zitadel picks a session for prompt=none only when the browser holds exactly one session row,
-// signed-out ones included; with two accounts used in one browser it answers
-// interaction_required unless login_hint names the user.
-it('names the remembered login on the restore, so the IdP can pick among several sessions', async () => {
+it('never sends prompt=none', async () => {
   sessionStorage.clear()
   localStorage.setItem('postit.loginHint', 'member@postit.com')
   const um = fakeManager()
@@ -98,11 +112,177 @@ it('names the remembered login on the restore, so the IdP can pick among several
   await vi.waitFor(() => {
     expect(um.signinRedirect).toHaveBeenCalledTimes(1)
   })
-  expect(um.signinRedirect).toHaveBeenCalledWith({
-    prompt: 'none',
-    login_hint: 'member@postit.com',
-    extraQueryParams: { ui_locales: 'en-US' },
+  const firstCall = um.signinRedirect.mock.calls[0] as unknown[] | undefined
+  expect(firstCall?.[0]).not.toHaveProperty('prompt')
+})
+
+it('a browser that never signed in shows the sign-in page without a redirect', async () => {
+  sessionStorage.clear()
+  const um = fakeManager()
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedOut|')).toBeInTheDocument()
+  expect(um.signinRedirect).not.toHaveBeenCalled()
+})
+
+it('restores without a hint when the provider sent no login name', async () => {
+  sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', '')
+  const um = fakeManager()
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  await vi.waitFor(() => {
+    expect(um.signinRedirect).toHaveBeenCalledTimes(1)
   })
+  expect(um.signinRedirect).toHaveBeenCalledWith({ extraQueryParams: { ui_locales: 'en-US' } })
+})
+
+it('remembers a sign-in that has no login name', async () => {
+  sessionStorage.clear()
+  const um = fakeManager({ signedIn: true, profile: { sub: 's' } })
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedIn|')).toBeInTheDocument()
+  // The name is written by an effect after the render that shows the status; under load it can run a task later.
+  await vi.waitFor(() => {
+    expect(localStorage.getItem('postit.loginHint')).toBe('')
+  })
+})
+
+it('says the sign-in service cannot be reached when a restore cannot start', async () => {
+  sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
+  const um = fakeManager()
+  um.signinRedirect.mockRejectedValue(new TypeError('Failed to fetch'))
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
+})
+
+it('a DOMException shows the generic sign-in failure', async () => {
+  sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
+  const um = fakeManager()
+  um.signinRedirect.mockRejectedValue(new DOMException('blocked'))
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedOut|Sign-in failed. Try again.')).toBeInTheDocument()
+})
+
+it('the unreachable notice wins over the expired one', async () => {
+  sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
+  const um = fakeManager()
+  um.signinRedirect.mockRejectedValue(new TypeError('Failed to fetch'))
+  render(
+    <SessionProvider userManager={um as never} expired>
+      <Probe />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
+})
+
+it('says so when Sign in cannot start, and clears it on the next try', async () => {
+  sessionStorage.clear()
+  sessionStorage.setItem('postit.restoreAttempted', '1')
+  const um = fakeManager()
+  um.signinRedirect.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  um.signinRedirect.mockImplementationOnce(() => new Promise(() => undefined))
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+      <SignInButton />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedOut|')).toBeInTheDocument()
+  const button = screen.getByRole('button', { name: 'sign in' })
+  await userEvent.click(button)
+  expect(await screen.findByText('signedOut|The sign-in service cannot be reached. Try again.')).toBeInTheDocument()
+  await userEvent.click(button)
+  await vi.waitFor(() => {
+    expect(screen.getByText('signedOut|')).toBeInTheDocument()
+  })
+})
+
+it('Back from the login page shows the sign-in page', async () => {
+  sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
+  const um = fakeManager()
+  um.signinRedirect.mockImplementation(() => new Promise(() => undefined))
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  await vi.waitFor(() => {
+    expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+  })
+  expect(screen.getByText('loading|')).toBeInTheDocument()
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+  })
+  expect(screen.getByText('signedOut|')).toBeInTheDocument()
+  expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+})
+
+it('an ordinary page load does not end a restore', async () => {
+  sessionStorage.clear()
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
+  const um = fakeManager()
+  um.signinRedirect.mockImplementation(() => new Promise(() => undefined))
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+    </SessionProvider>,
+  )
+  await vi.waitFor(() => {
+    expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+  })
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+  })
+  expect(screen.getByText('loading|')).toBeInTheDocument()
+  expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+})
+
+it('signing out ends the local session when the sign-in service is down', async () => {
+  sessionStorage.clear()
+  const um = fakeManager({ signedIn: true, profile: { sub: 's', preferred_username: 'member@postit.com' } })
+  um.signoutRedirect.mockRejectedValue(new TypeError('Failed to fetch'))
+  um.removeUser.mockImplementation(() => {
+    um.fire('addUserUnloaded')
+    return Promise.resolve(undefined)
+  })
+  render(
+    <SessionProvider userManager={um as never} expired={false}>
+      <Probe />
+      <SignOutButton />
+    </SessionProvider>,
+  )
+  expect(await screen.findByText('signedIn|')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'sign out' }))
+  expect(
+    await screen.findByText(
+      'signedOut|You are signed out of postit, but the sign-in service could not be reached, so its own session may still be open.',
+    ),
+  ).toBeInTheDocument()
+  expect(um.removeUser).toHaveBeenCalledTimes(1)
+  expect(um.signinRedirect).not.toHaveBeenCalled()
 })
 
 it('remembers the login name of a signed-in user for the next restore', async () => {
@@ -134,6 +314,7 @@ it('signing out forgets the login name', async () => {
 
 it('does not redirect again once a restore was attempted in this tab', async () => {
   sessionStorage.setItem('postit.restoreAttempted', '1')
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
   const um = fakeManager()
   render(
     <SessionProvider userManager={um as never} expired={false}>
@@ -159,6 +340,7 @@ it('signing out marks the tab as restored, so the post-logout landing makes no h
 
 it('tells the user their session expired', async () => {
   sessionStorage.setItem('postit.restoreAttempted', '1')
+  localStorage.setItem('postit.loginHint', 'member@postit.com')
   render(
     <SessionProvider userManager={fakeManager() as never} expired>
       <Probe />
@@ -247,6 +429,20 @@ describe('a callback in a tab that never started the sign-in (an emailed link op
     show(um)
     expect(await screen.findByText(/signedOut\|Sign-in could not be completed/)).toBeInTheDocument()
     expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+  })
+
+  it('Back during callback recovery shows the notice', async () => {
+    const um = failing(LOST)
+    um.signinRedirect.mockImplementation(() => new Promise(() => undefined))
+    show(um)
+    await vi.waitFor(() => {
+      expect(um.signinRedirect).toHaveBeenCalledTimes(1)
+    })
+    expect(screen.getByText('loading|')).toBeInTheDocument()
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    })
+    expect(await screen.findByText('signedOut|Sign-in could not be completed. Try again.')).toBeInTheDocument()
   })
 
   it('never redirects when storage is blocked', async () => {

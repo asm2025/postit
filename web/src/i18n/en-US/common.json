@@ -98,7 +98,6 @@
     "reason": {
       "runtime_config": "The app's settings could not be loaded.",
       "auth_config": "The sign-in settings could not be loaded from the server.",
-      "identity_unreachable": "The sign-in service cannot be reached.",
       "unknown": "Something went wrong while starting."
     }
   },
@@ -166,7 +165,9 @@
     "failedWithDetail": "Sign-in failed: {{detail}}",
     "failedWithCode": "Sign-in failed ({{code}}).",
     "incomplete": "Sign-in could not be completed. Try again.",
-    "failed": "Sign-in failed. Try again."
+    "failed": "Sign-in failed. Try again.",
+    "unreachable": "The sign-in service cannot be reached. Try again.",
+    "signOutUnreachable": "You are signed out of postit, but the sign-in service could not be reached, so its own session may still be open."
   },
   "table": {
     "empty": "Nothing to show."

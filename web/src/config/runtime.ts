@@ -4,7 +4,7 @@ export interface RuntimeConfig {
 }
 
 /** Why startup failed, as a code; the screen translates it. */
-export type StartupReason = 'runtime_config' | 'auth_config' | 'identity_unreachable'
+export type StartupReason = 'runtime_config' | 'auth_config'
 
 export class StartupFailure extends Error {
   readonly reason: StartupReason

@@ -14,32 +14,19 @@ export interface Session {
 
 export const RETURN_TO_KEY = 'postit.returnTo'
 
-/** Set once this tab has tried a prompt=none restore; holds no token. */
+/** Set once this tab has tried an automatic restore; holds no token. */
 export const RESTORE_KEY = 'postit.restoreAttempted'
 
 /** Set once this tab has restarted a sign-in whose state it did not have; cleared by a sign-in. */
 export const CALLBACK_RECOVERY_KEY = 'postit.callbackRecoveryAttempted'
 
 /**
- * The signed-in user's login name (`preferred_username`), sent as `login_hint` on a restore.
- * Without it Zitadel picks a session for prompt=none only when the browser holds exactly one,
- * signed-out ones included, so a second account used in the browser breaks every restore.
- * In localStorage so a new tab (a notification click) restores too; holds no token.
+ * The signed-in user's login name (`preferred_username`), sent as `login_hint` on an ordinary
+ * restore redirect. Its presence, even an empty string when the provider sent no name, also means
+ * this browser has signed in before; without it a load shows postit's own sign-in page. In
+ * localStorage so a new tab (a notification click) restores too; holds no token.
  */
 export const LOGIN_HINT_KEY = 'postit.loginHint'
-
-const SILENT_ERRORS = new Set([
-  'login_required',
-  'interaction_required',
-  'consent_required',
-  'account_selection_required',
-])
-
-/** A prompt=none restore that found no usable IdP session: signed out, not an error. */
-export function isSilentRestoreError(error: unknown): boolean {
-  const code = (error ?? {}) as { error?: unknown }
-  return typeof code.error === 'string' && SILENT_ERRORS.has(code.error)
-}
 
 /**
  * The callback landed in a tab that never started the sign-in: an emailed sign-up or reset link

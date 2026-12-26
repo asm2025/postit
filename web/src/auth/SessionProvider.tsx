@@ -8,7 +8,6 @@ import {
   CALLBACK_RECOVERY_KEY,
   claimCallbackRecovery,
   isMissingStateError,
-  isSilentRestoreError,
   LOGIN_HINT_KEY,
   RESTORE_KEY,
   RETURN_TO_KEY,
@@ -23,14 +22,27 @@ interface Props {
   children: ReactNode
 }
 
+/** Whether this tab opens a restore redirect: the browser signed in before and has not tried yet. */
+function restoreEligible(): boolean {
+  try {
+    return localStorage.getItem(LOGIN_HINT_KEY) !== null && sessionStorage.getItem(RESTORE_KEY) !== '1'
+  } catch {
+    return false
+  }
+}
+
 function Adapter({ userManager, expired, children }: Props) {
   const auth = useAuth()
   const { t } = useTranslation()
   const expiredText = t('errors.unauthenticated')
+  const unreachableText = t('auth.unreachable')
+  const failedText = t('auth.failed')
+  const signOutUnreachableText = t('auth.signOutUnreachable')
   // A ref, not state: StrictMode runs effects twice in development, and two restores
   // would redirect twice.
   const started = useRef(false)
-  const [restoring, setRestoring] = useState(true)
+  const [restoring, setRestoring] = useState(restoreEligible)
+  const [signInNotice, setSignInNotice] = useState<'failed' | 'unreachable' | 'signOutUnreachable' | null>(null)
   const onCallback = window.location.pathname === '/auth/callback'
   // Once signed in, losing the session later in this page (a 401 that could not be renewed)
   // must not restore automatically: the user sees the expired notice, and an IdP whose
@@ -42,47 +54,54 @@ function Adapter({ userManager, expired, children }: Props) {
     // On /auth/callback the provider is completing a redirect sign-in itself.
     if (started.current || wasSignedIn || auth.isLoading || auth.isAuthenticated || onCallback) return
     started.current = true
-    let attempted = true
-    try {
-      attempted = sessionStorage.getItem(RESTORE_KEY) === '1'
-      if (!attempted) {
-        sessionStorage.setItem(RESTORE_KEY, '1')
-        sessionStorage.setItem(RETURN_TO_KEY, window.location.pathname + window.location.search)
-      }
-    } catch {
-      /* storage blocked: never redirect, so a blocked store cannot loop */
-    }
-    if (attempted) {
-      setRestoring(false)
-      return
-    }
-    let loginHint: string | null = null
+    let loginHint: string | null
     try {
       loginHint = localStorage.getItem(LOGIN_HINT_KEY)
     } catch {
-      /* storage blocked: restore without a hint */
+      /* storage blocked: never redirect, so a blocked store cannot loop */
+      queueMicrotask(() => {
+        setRestoring(false)
+      })
+      return
     }
-    // Top-level prompt=none: the IdP answers with a code (session restored) or
-    // login_required (signed out). The page navigates away, so `restoring` stays true.
+    if (loginHint === null) {
+      // This browser never signed in; show postit's own sign-in page.
+      return
+    }
+    try {
+      if (sessionStorage.getItem(RESTORE_KEY) === '1') return
+      sessionStorage.setItem(RESTORE_KEY, '1')
+      sessionStorage.setItem(RETURN_TO_KEY, window.location.pathname + window.location.search)
+    } catch {
+      /* storage blocked: never redirect, so a blocked store cannot loop */
+      queueMicrotask(() => {
+        setRestoring(false)
+      })
+      return
+    }
+    // Login V2 ignores prompt=none, and answers 400 with raw JSON when it holds a session for
+    // another user (zitadel/zitadel#12165). An ordinary redirect restores the session without a
+    // page when the IdP still has it, and shows its password page otherwise.
     void userManager
       .signinRedirect({
-        prompt: 'none',
         ...(loginHint ? { login_hint: loginHint } : {}),
         extraQueryParams: { ui_locales: currentLocale() },
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         setRestoring(false)
+        setSignInNotice(error instanceof DOMException ? 'failed' : 'unreachable')
       })
   }, [auth.isLoading, auth.isAuthenticated, wasSignedIn, onCallback, userManager])
 
   const loginName = auth.user?.profile.preferred_username
   useEffect(() => {
     // A real sign-in makes the next reload eligible for a restore again, naming this user.
+    // An empty value still means this browser has signed in before.
     if (auth.isAuthenticated) {
       try {
         sessionStorage.removeItem(RESTORE_KEY)
         sessionStorage.removeItem(CALLBACK_RECOVERY_KEY)
-        if (loginName) localStorage.setItem(LOGIN_HINT_KEY, loginName)
+        localStorage.setItem(LOGIN_HINT_KEY, loginName ?? '')
       } catch {
         /* ignore */
       }
@@ -117,28 +136,62 @@ function Adapter({ userManager, expired, children }: Props) {
       })
   }, [missingState, userManager])
 
+  // Back from the login page: the browser may restore postit from its back/forward cache with
+  // `restoring` still true, and Gate would show "Loading" until a reload. Listen for `pageshow`
+  // rather than the redirect promise: oidc-client-ts 3.5.0 resolves signinRedirect on any
+  // `pageshow`, the first page load included.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      setRestoring(false)
+      setCanRecover(false)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      window.removeEventListener('pageshow', onPageShow)
+    }
+  }, [])
+
   const session = useMemo<Session>(() => {
     const status = auth.isAuthenticated
       ? 'signedIn'
       : auth.isLoading || recovering || (restoring && !onCallback && !wasSignedIn)
         ? 'loading'
         : 'signedOut'
-    const shown = innerError && !isSilentRestoreError(innerError) ? innerError : null
-    const notice = status !== 'signedOut' ? null : shown ? authErrorMessage(shown) : expired ? expiredText : null
+    const notice =
+      status !== 'signedOut'
+        ? null
+        : signInNotice === 'signOutUnreachable'
+          ? signOutUnreachableText
+          : signInNotice === 'unreachable'
+            ? unreachableText
+            : signInNotice === 'failed'
+              ? failedText
+              : innerError
+                ? authErrorMessage(innerError)
+                : expired
+                  ? expiredText
+                  : null
     return {
       status,
       notice,
       signIn: (returnTo) => {
+        setSignInNotice(null)
         try {
           sessionStorage.setItem(RETURN_TO_KEY, returnTo ?? '/')
         } catch {
           /* private mode: fall back to the home page */
         }
-        void userManager.signinRedirect({ extraQueryParams: { ui_locales: currentLocale() } })
+        void userManager
+          .signinRedirect({ extraQueryParams: { ui_locales: currentLocale() } })
+          .catch((error: unknown) => {
+            setSignInNotice(error instanceof DOMException ? 'failed' : 'unreachable')
+          })
       },
       // Ends the IdP session too; post_logout_redirect_uri brings the user back to `/`.
-      // Marks the tab first, so the landing on `/` makes no prompt=none hop (which could
-      // silently sign the user back in if the IdP kept its session).
+      // Marks the tab first, so the landing on `/` does not restore: Login V2 ignores
+      // prompt=none, so an ordinary redirect could sign the user back in if the IdP kept its
+      // session. When the IdP cannot be reached, end only postit's local session and say so.
       signOut: () => {
         try {
           sessionStorage.setItem(RESTORE_KEY, '1')
@@ -146,7 +199,10 @@ function Adapter({ userManager, expired, children }: Props) {
         } catch {
           /* ignore */
         }
-        void userManager.signoutRedirect()
+        void userManager.signoutRedirect().catch(() => {
+          setSignInNotice('signOutUnreachable')
+          void userManager.removeUser().catch(() => undefined)
+        })
       },
     }
   }, [
@@ -159,8 +215,12 @@ function Adapter({ userManager, expired, children }: Props) {
     recovering,
     expired,
     userManager,
-    // expiredText also changes with the screen language, which re-renders the IdP error notice
+    signInNotice,
+    // These also change with the screen language, which re-renders the notice
     expiredText,
+    unreachableText,
+    failedText,
+    signOutUnreachableText,
   ])
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
 }

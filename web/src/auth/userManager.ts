@@ -16,8 +16,8 @@ export function createUserManager(auth: AuthConfig, origin: string): UserManager
     // The ID token may lack profile claims (Zitadel's default when it also issues an access
     // token); userinfo supplies `preferred_username`, the restore's login_hint.
     loadUserInfo: true,
-    // Tokens live in memory only; a reload restores the session with a top-level
-    // prompt=none redirect (SessionProvider), never an iframe.
+    // Tokens live in memory only; a reload restores the session with an ordinary top-level
+    // redirect (SessionProvider), never an iframe.
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     // The state and PKCE verifier of an in-flight sign-in: this tab only, gone when it closes.
     stateStore: new WebStorageStateStore({ store: window.sessionStorage }),

@@ -13,7 +13,7 @@ it('shows the failure and re-runs startup on retry', async () => {
   expect(onRetry).toHaveBeenCalledOnce()
 })
 
-it.each(['runtime_config', 'auth_config', 'identity_unreachable'] as StartupReason[])(
+it.each(['runtime_config', 'auth_config'] as StartupReason[])(
   'startup error shows the translated reason for %s',
   (reason) => {
     render(<StartupError reason={reason} onRetry={() => undefined} />)
