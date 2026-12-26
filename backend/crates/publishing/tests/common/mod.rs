@@ -9,11 +9,13 @@ use futures::StreamExt;
 use postit_agent_mock::{MockAgent, MockScript};
 use postit_config::PublishingSettings;
 use postit_core::{
-    AccountId, AccountRef, Agent, ByteStream, Clock, DeliveryId, DeliveryState, IdGenerator,
-    MediaAssetId, MediaItem, Notice, PlatformId, PostId, PostKind, PostVersion, PublishJobId,
-    PublishSnapshot, QuotaBucket, ReplyTo, SystemClock, SystemIdGenerator, UserId, Variant,
+    AccountId, AccountRef, Agent, ByteStream, Clock, DeliveryId, DeliveryState, FormatSpec,
+    IdGenerator, MediaAssetId, MediaItem, Notice, PlatformId, PostId, PostKind, PostVersion,
+    PublishJobId, PublishSnapshot, QuotaBucket, ReplyTo, SystemClock, SystemIdGenerator,
+    TextMeasure, UserId, Variant,
 };
 use postit_data::OwnerScope;
+use postit_data::accounts::AccountRepo;
 use postit_data::app_settings::AppSettingsRepo;
 use postit_data::audit::AuditContext;
 use postit_data::platforms::PlatformRepo;
@@ -68,6 +70,7 @@ pub fn publishing_settings() -> PublishingSettings {
         lease: std::time::Duration::from_mins(5),
         sweep_grace: std::time::Duration::from_mins(2),
         park_grace: std::time::Duration::from_mins(15),
+        quota_grace: std::time::Duration::from_hours(24),
         processing_timeout: std::time::Duration::from_hours(24),
     }
 }
@@ -359,6 +362,7 @@ pub async fn create_job(
                         Operation::Publish
                     },
                     due_at: None,
+                    smaller_copies_agreed: Vec::new(),
                 })
                 .collect(),
             scheduled_at: spec.scheduled_at,
@@ -678,6 +682,7 @@ pub async fn native_job(
                 dry_run: false,
                 confirm: true,
                 if_match: PostVersion(1),
+                smaller_copies: Vec::new(),
             },
             AuditContext::default(),
         )
@@ -716,4 +721,17 @@ pub async fn force(pool: &PgPool, id: DeliveryId, state: &str) {
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// One text format with `max` graphemes, as an account's own limits.
+pub fn text_format(max: u32) -> FormatSpec {
+    postit_agent_kit::text_format(TextMeasure::Graphemes, max)
+}
+
+/// Stores `formats` on `account` (or clears them when `None`).
+pub async fn save_formats(env: &Env, account: AccountId, formats: Option<&[FormatSpec]>) {
+    let mut conn = env.pool.acquire().await.unwrap();
+    AccountRepo::set_formats(&mut conn, &env.scope, account, formats)
+        .await
+        .unwrap();
 }

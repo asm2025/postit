@@ -15,9 +15,15 @@ PublishPostResponse401 _$PublishPostResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return PublishPostResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: PublishPostResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -44,9 +50,11 @@ PublishPostResponse401 _$PublishPostResponse401FromJson(
 Map<String, dynamic> _$PublishPostResponse401ToJson(
   PublishPostResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?PublishPostResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?PublishPostResponse401._write_status(instance.status),

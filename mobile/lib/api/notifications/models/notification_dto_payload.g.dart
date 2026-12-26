@@ -89,6 +89,7 @@ DeliveryNotice _$DeliveryNoticeFromJson(Map<String, dynamic> json) {
     jobId: DeliveryNotice._read_jobId(json['job_id']),
     parkReason: DeliveryNotice._read_parkReason(json['park_reason']),
     postId: DeliveryNotice._read_postId(json['post_id']),
+    resumesAt: DeliveryNotice._read_resumesAt(json['resumes_at']),
     additionalProperties:
         DeliveryNotice._extras(json, 'additionalProperties') == null
         ? const {}
@@ -105,6 +106,7 @@ Map<String, dynamic> _$DeliveryNoticeToJson(DeliveryNotice instance) =>
       'job_id': DeliveryNotice._write_jobId(instance.jobId),
       'park_reason': ?DeliveryNotice._write_parkReason(instance.parkReason),
       'post_id': DeliveryNotice._write_postId(instance.postId),
+      'resumes_at': ?DeliveryNotice._write_resumesAt(instance.resumesAt),
     };
 
 JobNotice _$JobNoticeFromJson(Map<String, dynamic> json) {

@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use postit_core::{
-    AccountId, AiGenerationId, CampaignId, FormatId, MediaAssetId, PostKind, PostOverride, ReplyTo,
-    ScheduleInput, Violation,
+    AccountId, AiGenerationId, CampaignId, FormatId, MediaAssetId, PostKind, PostNotice,
+    PostOverride, ReplyTo, ScheduleInput, Violation,
 };
 use postit_data::posts::{LastPublished, Post, PostMediaItem, PostOverrideRow, PostStatus};
 use postit_publishing::{
@@ -519,6 +519,9 @@ pub struct TargetReportDto {
     pub format: Option<FormatId>,
     /// The rules the content breaks for this account.
     pub violations: Vec<Violation>,
+    /// Facts the user should know that do not block publishing.
+    #[serde(default)]
+    pub notices: Vec<PostNotice>,
 }
 
 impl From<TargetReport> for TargetReportDto {
@@ -527,6 +530,7 @@ impl From<TargetReport> for TargetReportDto {
             account_id: report.account_id.as_uuid(),
             format: report.format,
             violations: report.violations,
+            notices: report.notices,
         }
     }
 }

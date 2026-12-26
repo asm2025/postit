@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 
 use wiremock::MockServer;
 
+use crate::client::PublicClient;
 use crate::error::HttpError;
 use crate::policy::{AddressPolicy, Lookup, resolve_checked_with};
 use crate::retry::{Jitter, Now};
@@ -21,6 +22,25 @@ pub mod leak;
 /// (request logging, default responders) in one place.
 pub async fn test_server() -> MockServer {
     MockServer::start().await
+}
+
+/// A page-handle public client for tests, where `resolved` host names connect to fixed
+/// addresses without passing through the address policy and `page_rules` optionally applies
+/// the default-port and URL-credential checks. Test-only: it lets a test reach a local
+/// wiremock server on a random port, and still exercise the port rule directly when
+/// `page_rules` is true. The `reqwest` resolver override runs before the policy resolver.
+///
+/// # Errors
+///
+/// Returns [`HttpError::Permanent`] when an extra CA file can't be read or parsed, or when
+/// the underlying `reqwest` client fails to build.
+pub fn build_test_page_client(
+    settings: &postit_config::HttpSettings,
+    policy: AddressPolicy,
+    resolved: &[(&str, SocketAddr)],
+    page_rules: bool,
+) -> Result<PublicClient, HttpError> {
+    crate::client::build_test_page_client_resolving(settings, policy, resolved, page_rules)
 }
 
 /// A stub resolver that answers every lookup with fixed addresses, for testing the address

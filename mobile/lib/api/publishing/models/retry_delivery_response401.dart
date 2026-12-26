@@ -3,6 +3,8 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
+import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'retry_delivery_response401_violations_item.dart';
 
 part 'retry_delivery_response401.g.dart';
@@ -15,6 +17,8 @@ part 'retry_delivery_response401.g.dart';
 )
 class RetryDeliveryResponse401 {
   const RetryDeliveryResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -24,6 +28,7 @@ class RetryDeliveryResponse401 {
     /// `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
     /// `endpoint`, `p256dh`, or `auth`.
     this.field,
+    this.message,
 
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     this.missingScopes,
@@ -48,6 +53,9 @@ class RetryDeliveryResponse401 {
   factory RetryDeliveryResponse401.fromJson(Map<String, Object?> json) =>
       _$RetryDeliveryResponse401FromJson(json);
 
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
+
   /// Machine-readable code.
   @JsonKey(
     required: true,
@@ -65,6 +73,9 @@ class RetryDeliveryResponse401 {
   /// `endpoint`, `p256dh`, or `auth`.
   @JsonKey(includeIfNull: false)
   final String? field;
+
+  @JsonKey(includeIfNull: false)
+  final Message? message;
 
   /// `credentials_invalid`: scopes the credentials lack, when the platform says.
   @JsonKey(name: "missing_scopes", includeIfNull: false)
@@ -96,9 +107,11 @@ class RetryDeliveryResponse401 {
   final List<RetryDeliveryResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",
+    "message",
     "missing_scopes",
     "request_id",
     "status",

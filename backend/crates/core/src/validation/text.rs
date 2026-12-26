@@ -17,6 +17,11 @@ pub enum TextMeasure {
     Utf16Units,
     /// UTF-8 bytes.
     Bytes,
+    /// Unicode code points.
+    CodePoints,
+    /// Mastodon's weighted count: grapheme clusters, a link counts 23, and a mention counts as
+    /// its `@user`.
+    MastodonWeighted,
 }
 
 /// Length of a URL after X's t.co shortening.
@@ -36,7 +41,9 @@ pub fn measure(text: &str, measure: TextMeasure) -> u32 {
         TextMeasure::Graphemes => text.graphemes(true).count(),
         TextMeasure::Utf16Units => text.encode_utf16().count(),
         TextMeasure::Bytes => text.len(),
+        TextMeasure::CodePoints => text.chars().count(),
         TextMeasure::XWeighted => return x_weighted(text),
+        TextMeasure::MastodonWeighted => return super::mastodon::mastodon_weighted(text),
     };
     u32::try_from(count).unwrap_or(u32::MAX)
 }
@@ -75,7 +82,7 @@ fn has_url_scheme(run: &str) -> bool {
 }
 
 /// Punctuation that ends a sentence or a bracket rather than a link.
-fn is_url_trailing(c: char) -> bool {
+pub(super) fn is_url_trailing(c: char) -> bool {
     matches!(
         c,
         '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '\'' | '"'
@@ -119,7 +126,9 @@ fn char_weight(c: char) -> u32 {
 mod tests {
     use proptest::prelude::*;
 
-    use super::TextMeasure::{Bytes, Graphemes, Utf16Units, XWeighted};
+    use super::TextMeasure::{
+        Bytes, CodePoints, Graphemes, MastodonWeighted, Utf16Units, XWeighted,
+    };
     use super::*;
 
     #[test]
@@ -180,6 +189,72 @@ mod tests {
     }
 
     #[test]
+    fn code_points_counts_code_points() {
+        assert_eq!(measure("👩\u{200D}👩\u{200D}👧", CodePoints), 5);
+        assert_eq!(measure("e\u{301}", CodePoints), 2);
+        assert_eq!(measure("a", CodePoints), 1);
+    }
+
+    #[test]
+    fn mastodon_weighted_vectors() {
+        let table: &[(&str, u32)] = &[
+            ("hello", 5),
+            ("👩\u{200D}👩\u{200D}👧", 1),
+            ("https://example.com/a/very/long/path/that/goes/on", 23),
+            ("(https://example.com/x).", 26),
+            ("see example.com", 15),
+            ("https://example.com。あと", 34),
+            ("https://foo.invalidtld/x", 36),
+            ("HTTPS://EXAMPLE.COM", 31),
+            ("https://medium.com/@ann/how-we-grew", 23),
+            ("https://mastodon.social/@ann@example.social", 55),
+            ("https://a..com/abcdefghijklmnopqrstuvwxyz", 53),
+            ("https://-a.com/x", 28),
+            ("https://example.com:99999/x", 39),
+            ("https://a.b.c.d.e.com/x", 35),
+            ("https://co.uk/x", 27),
+            ("@ann@example.social hi", 7),
+            ("@ann@пример.рф", 14),
+            ("mail@ann@example.social", 23),
+            ("@ann@example.social.", 5),
+            ("hi @ann@example.social.", 8),
+            ("@ann@example.social, hi", 8),
+            ("@ann@example.social!", 5),
+            ("@ann@example.social?", 5),
+            ("@ann@example.social;", 5),
+            ("@ann@example.social:", 5),
+            ("@ann@example.social)", 5),
+            ("@ann@example.social\"", 5),
+            ("@ann@example.social'", 5),
+            ("@ann@example.social).", 21),
+            ("(https://example.com/x)", 25),
+            ("\"https://example.com/x\"", 25),
+            ("\"https://example.com/x\".", 26),
+            ("xhttps://example.com/x", 34),
+            ("https://example.com:443/x", 23),
+            ("https://example.com:65535/x", 23),
+            ("https://example.com:0/x", 35),
+            ("https://xn--bcher-kva.com/x", 39),
+            ("https://a.home/x", 28),
+            ("http://\u{0301}", 19),
+            ("http://\u{FE0F}", 19),
+        ];
+        for (input, want) in table {
+            assert_eq!(measure(input, MastodonWeighted), *want, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn mastodon_weighted_link_token_limit() {
+        let base = "https://example.com/";
+        let at_limit = format!("{base}{}", "a".repeat(1_980));
+        assert_eq!(at_limit.chars().count(), 2_000);
+        assert_eq!(measure(&at_limit, MastodonWeighted), 23);
+        let over = format!("{base}{}", "a".repeat(1_981));
+        assert_eq!(measure(&over, MastodonWeighted), 2_013);
+    }
+
+    #[test]
     fn wire_names() {
         assert_eq!(
             serde_json::to_value(XWeighted).unwrap(),
@@ -188,6 +263,14 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Utf16Units).unwrap(),
             serde_json::json!("utf16_units")
+        );
+        assert_eq!(
+            serde_json::to_value(CodePoints).unwrap(),
+            serde_json::json!("code_points")
+        );
+        assert_eq!(
+            serde_json::to_value(MastodonWeighted).unwrap(),
+            serde_json::json!("mastodon_weighted")
         );
     }
 

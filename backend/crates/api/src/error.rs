@@ -9,6 +9,7 @@ use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use postit_core::Message;
 use postit_data::DataError;
 use postit_identity::IdentityError;
 use postit_identity::auth::AuthError;
@@ -94,6 +95,11 @@ pub enum ErrorCode {
     NotReschedulable,
     /// 409: the delivery cannot be sent again.
     NotRetryable,
+    /// 409: the delivery waits for the caller's agreement to send a smaller copy.
+    AgreementRequired,
+    /// 409: a photo would be sent as a smaller copy without the caller's agreement; `check`
+    /// holds the fresh check.
+    SmallerCopiesNotConfirmed,
     /// 409: the delivery cannot be settled by hand from its state.
     NotResolvable,
     /// 409: an active publish job holds the post.
@@ -110,6 +116,10 @@ pub enum ErrorCode {
     CsvTooLarge,
     /// 415: the file is not an accepted image or video.
     UnsupportedMediaType,
+    /// 422: postit could not remove the hidden data from this file.
+    MediaNotCleanable,
+    /// 503: this server cannot accept videos because its cleaning tool is missing.
+    VideoUploadsUnavailable,
     /// 422: the request failed validation.
     ValidationFailed,
     /// 422: the platform rejected the pasted credentials.
@@ -140,7 +150,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in declaration order.
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 60] = [
         Self::ConsentAttestationRequired,
         Self::ConfirmationRequired,
         Self::AcknowledgmentRequired,
@@ -177,6 +187,8 @@ impl ErrorCode {
         Self::AiProviderRequired,
         Self::NotReschedulable,
         Self::NotRetryable,
+        Self::AgreementRequired,
+        Self::SmallerCopiesNotConfirmed,
         Self::NotResolvable,
         Self::PostLocked,
         Self::RotationInProgress,
@@ -185,6 +197,8 @@ impl ErrorCode {
         Self::StorageQuotaExceeded,
         Self::CsvTooLarge,
         Self::UnsupportedMediaType,
+        Self::MediaNotCleanable,
+        Self::VideoUploadsUnavailable,
         Self::ValidationFailed,
         Self::CredentialsInvalid,
         Self::IdempotencyKeyReused,
@@ -239,6 +253,8 @@ impl ErrorCode {
             Self::AiProviderRequired => "ai_provider_required",
             Self::NotReschedulable => "not_reschedulable",
             Self::NotRetryable => "not_retryable",
+            Self::AgreementRequired => "agreement_required",
+            Self::SmallerCopiesNotConfirmed => "smaller_copies_not_confirmed",
             Self::NotResolvable => "not_resolvable",
             Self::PostLocked => "post_locked",
             Self::RotationInProgress => "rotation_in_progress",
@@ -247,6 +263,8 @@ impl ErrorCode {
             Self::StorageQuotaExceeded => "storage_quota_exceeded",
             Self::CsvTooLarge => "csv_too_large",
             Self::UnsupportedMediaType => "unsupported_media_type",
+            Self::MediaNotCleanable => "media_not_cleanable",
+            Self::VideoUploadsUnavailable => "video_uploads_unavailable",
             Self::ValidationFailed => "validation_failed",
             Self::CredentialsInvalid => "credentials_invalid",
             Self::IdempotencyKeyReused => "idempotency_key_reused",
@@ -301,6 +319,8 @@ impl ErrorCode {
             | Self::AiProviderRequired
             | Self::NotReschedulable
             | Self::NotRetryable
+            | Self::AgreementRequired
+            | Self::SmallerCopiesNotConfirmed
             | Self::NotResolvable
             | Self::PostLocked
             | Self::RotationInProgress => StatusCode::CONFLICT,
@@ -309,7 +329,8 @@ impl ErrorCode {
                 StatusCode::PAYLOAD_TOO_LARGE
             }
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::ValidationFailed
+            Self::MediaNotCleanable
+            | Self::ValidationFailed
             | Self::CredentialsInvalid
             | Self::IdempotencyKeyReused
             | Self::ReturnToInvalid
@@ -319,7 +340,9 @@ impl ErrorCode {
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Self::AiProviderFailed => StatusCode::BAD_GATEWAY,
-            Self::Unavailable | Self::PlatformUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable | Self::PlatformUnavailable | Self::VideoUploadsUnavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
         }
     }
 
@@ -363,6 +386,8 @@ impl ErrorCode {
             Self::AiProviderRequired => "An AI provider is required",
             Self::NotReschedulable => "The job can no longer be rescheduled",
             Self::NotRetryable => "The delivery cannot be retried",
+            Self::AgreementRequired => "Agreement to a smaller copy is required",
+            Self::SmallerCopiesNotConfirmed => "Smaller copies are not confirmed",
             Self::NotResolvable => "The delivery cannot be resolved",
             Self::PostLocked => "The post is locked by a publish job",
             Self::RotationInProgress => "A vault rotation is already running",
@@ -371,6 +396,12 @@ impl ErrorCode {
             Self::StorageQuotaExceeded => "Storage quota exceeded",
             Self::CsvTooLarge => "CSV file too large",
             Self::UnsupportedMediaType => "Unsupported media type",
+            Self::MediaNotCleanable => {
+                "postit could not remove the location data from this file. Export it again and upload the new copy."
+            }
+            Self::VideoUploadsUnavailable => {
+                "This server cannot accept videos. Tell the person who runs it."
+            }
             Self::ValidationFailed => "Validation failed",
             Self::CredentialsInvalid => "Credentials invalid",
             Self::IdempotencyKeyReused => "Idempotency key reused",
@@ -410,6 +441,12 @@ pub struct ProblemDetails {
     pub field: Option<String>,
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     pub missing_scopes: Option<Vec<String>>,
+    /// `credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's
+    /// own reason, when it gave one; never a platform's text.
+    pub message: Option<Message>,
+    /// `smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not
+    /// agreed to.
+    pub check: Option<crate::dto_posts::ValidationDto>,
 }
 
 /// The data behind a problem response.
@@ -546,6 +583,13 @@ impl From<postit_publishing::PublishingError> for ApiError {
                 ),
             E::NotReschedulable => Self::new(ErrorCode::NotReschedulable),
             E::NotRetryable => Self::new(ErrorCode::NotRetryable),
+            E::AgreementRequired => Self::new(ErrorCode::AgreementRequired),
+            E::SmallerCopiesNotConfirmed(report) => Self::new(ErrorCode::SmallerCopiesNotConfirmed)
+                .with_extension(
+                    "check",
+                    serde_json::to_value(crate::dto_posts::ValidationDto::new(report, None))
+                        .unwrap_or_default(),
+                ),
             E::NotResolvable => Self::new(ErrorCode::NotResolvable),
             E::JobActive => Self::new(ErrorCode::JobActive),
             E::PostLocked => Self::new(ErrorCode::PostLocked),
@@ -564,6 +608,16 @@ impl From<postit_oauth::AccountError> for ApiError {
             E::PlatformNotFound | E::NotFound => Self::new(ErrorCode::NotFound),
             E::PlatformDisabled => Self::new(ErrorCode::PlatformDisabled),
             E::PlatformUnavailable => Self::new(ErrorCode::PlatformUnavailable),
+            E::AccountUnreachable { reason } => {
+                let error = Self::new(ErrorCode::PlatformUnavailable);
+                match reason {
+                    Some(reason) => error.with_extension(
+                        "message",
+                        serde_json::to_value(reason).unwrap_or(serde_json::Value::Null),
+                    ),
+                    None => error,
+                }
+            }
             E::ConnectMethodUnsupported => Self::new(ErrorCode::CapabilityUnsupported)
                 .with_detail("this platform connects another way"),
             E::Validation(violations) => Self::new(ErrorCode::ValidationFailed).with_extension(
@@ -573,6 +627,7 @@ impl From<postit_oauth::AccountError> for ApiError {
             E::CredentialsInvalid {
                 field,
                 missing_scopes,
+                reason,
             } => {
                 let mut error = Self::new(ErrorCode::CredentialsInvalid);
                 if let Some(field) = field {
@@ -580,6 +635,12 @@ impl From<postit_oauth::AccountError> for ApiError {
                 }
                 if !missing_scopes.is_empty() {
                     error = error.with_extension("missing_scopes", missing_scopes);
+                }
+                if let Some(reason) = reason {
+                    error = error.with_extension(
+                        "message",
+                        serde_json::to_value(reason).unwrap_or(serde_json::Value::Null),
+                    );
                 }
                 error
             }
@@ -620,6 +681,8 @@ impl From<postit_media::MediaServiceError> for ApiError {
             E::NotFound | E::NotPending => Self::new(ErrorCode::NotFound),
             E::Scope(scope) => scope.into(),
             E::UnsupportedMediaType => Self::new(ErrorCode::UnsupportedMediaType),
+            E::NotCleanable => Self::new(ErrorCode::MediaNotCleanable),
+            E::VideoUploadsUnavailable => Self::new(ErrorCode::VideoUploadsUnavailable),
             E::PayloadTooLarge { max } => {
                 Self::new(ErrorCode::PayloadTooLarge).with_extension("max_bytes", max)
             }

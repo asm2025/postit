@@ -13,9 +13,15 @@ GetPostResponse503 _$GetPostResponse503FromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetPostResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetPostResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -41,9 +47,11 @@ GetPostResponse503 _$GetPostResponse503FromJson(Map<String, dynamic> json) {
 
 Map<String, dynamic> _$GetPostResponse503ToJson(GetPostResponse503 instance) =>
     <String, dynamic>{
+      'check': ?instance.check?.toJson(),
       'code': ?GetPostResponse503._write_code(instance.code),
       'detail': ?instance.detail,
       'field': ?instance.field,
+      'message': ?instance.message?.toJson(),
       'missing_scopes': ?instance.missingScopes,
       'request_id': ?instance.requestId,
       'status': ?GetPostResponse503._write_status(instance.status),

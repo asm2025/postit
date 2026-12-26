@@ -41,6 +41,7 @@ fn found(chat: &Chat) -> DiscoveredAccount {
         handle: chat.handle(),
         // A chat photo's URL contains the bot token.
         avatar_url: None,
+        formats: None,
     }
 }
 

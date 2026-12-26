@@ -95,7 +95,8 @@ pub use client::MockClient;
 pub use options::{Outcome, ReconcileAnswer};
 pub use platform::{MockComment, MockPost, MockSend};
 pub use script::{
-    Decide, DiscoveryScript, ExchangeScript, InfoScript, MockScript, PublishGate, VerifyScript,
+    Decide, DiscoveryScript, ExchangeScript, InfoScript, MockScript, PublishGate, SeenPublish,
+    SeenReconcile, VerifyScript,
 };
 
 use platform::Call;
@@ -236,9 +237,11 @@ impl Agent for MockAgent {
             });
         }
         self.script.platform().call(Call::Read).await;
-        match self.script.verify() {
-            Some(script) => credentials::scripted(script, fields).await,
-            None => credentials::discover(fields),
-        }
+        let mut discovered = match self.script.verify() {
+            Some(script) => credentials::scripted(script, fields).await?,
+            None => credentials::discover(fields)?,
+        };
+        self.script.apply_formats(&mut discovered.accounts);
+        Ok(discovered)
     }
 }

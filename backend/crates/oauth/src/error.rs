@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use postit_core::{AgentError, Violation};
+use postit_core::{AgentError, Message, Violation};
 use postit_data::{DataError, ScopeError};
 use postit_vault::VaultError;
 
@@ -18,6 +18,12 @@ pub enum AccountError {
     /// The platform needs deployment configuration the deployment lacks, or its API failed.
     #[error("platform unavailable")]
     PlatformUnavailable,
+    /// The platform accepted the credentials but says the account cannot be reached.
+    #[error("account unreachable")]
+    AccountUnreachable {
+        /// The agent's own explanation for the user, when it gave one; never the platform's text.
+        reason: Option<Message>,
+    },
     /// The platform connects another way (OAuth), not with pasted credentials.
     #[error("connect method not supported")]
     ConnectMethodUnsupported,
@@ -31,6 +37,8 @@ pub enum AccountError {
         field: Option<String>,
         /// Scopes the credentials lack, when the platform says.
         missing_scopes: Vec<String>,
+        /// The agent's own explanation for the user, when it gave one; never the platform's text.
+        reason: Option<Message>,
     },
     /// The platform asked the caller to slow down.
     #[error("rate limited")]
@@ -119,22 +127,30 @@ impl AccountError {
     /// Maps an agent's error while connecting or checking. Only the variant name is logged.
     #[must_use]
     pub fn from_agent(error: AgentError) -> Self {
+        let code = agent_error_name(&error);
         match error {
-            AgentError::InvalidCredentials { field } => Self::CredentialsInvalid {
+            AgentError::InvalidCredentials { field, reason } => Self::CredentialsInvalid {
                 field,
                 missing_scopes: Vec::new(),
+                reason,
             },
-            AgentError::Authentication { .. } => Self::CredentialsInvalid {
+            AgentError::Authentication { reason, .. } => Self::CredentialsInvalid {
                 field: None,
                 missing_scopes: Vec::new(),
+                reason,
             },
             AgentError::Authorization { missing_scopes } => Self::CredentialsInvalid {
                 field: None,
                 missing_scopes,
+                reason: None,
             },
             AgentError::RateLimited { retry_after } => Self::RateLimited { retry_after },
-            other => {
-                tracing::warn!(error = agent_error_name(&other), "platform call failed");
+            AgentError::AccountUnreachable { reason, .. } => {
+                tracing::warn!(error = code, "platform call failed");
+                Self::AccountUnreachable { reason }
+            }
+            _ => {
+                tracing::warn!(error = code, "platform call failed");
                 Self::PlatformUnavailable
             }
         }

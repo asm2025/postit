@@ -1503,3 +1503,25 @@ async fn mark_active_needs_an_active_grant(pool: PgPool) {
         AccountStatus::NeedsReconnect
     );
 }
+
+#[sqlx::test]
+async fn stored_empty_formats_fall_back_to_the_descriptor(pool: PgPool) {
+    platforms(&pool).await;
+    let owner_id = seed_user(&pool, "active").await;
+    let owner = OwnerScope::own(owner_id);
+    let mut c = conn(&pool).await;
+    let g = grant(&mut c, &owner, "mastodon").await;
+    let a = connect(&mut c, &owner, g, "mastodon", "a").await;
+
+    sqlx::query("UPDATE connected_accounts SET formats = $2 WHERE id = $1")
+        .bind(a.id.as_uuid())
+        .bind(json!([]))
+        .execute(&mut *c)
+        .await
+        .unwrap_or_else(|e| unreachable!("formats: {e}"));
+
+    let read = AccountRepo::get(&mut c, &owner, a.id)
+        .await
+        .unwrap_or_else(|e| unreachable!("{e}"));
+    assert_eq!(read.formats, None);
+}

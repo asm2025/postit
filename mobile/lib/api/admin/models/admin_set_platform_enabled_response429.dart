@@ -3,6 +3,8 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
+import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'admin_set_platform_enabled_response429_violations_item.dart';
 
 part 'admin_set_platform_enabled_response429.g.dart';
@@ -15,6 +17,8 @@ part 'admin_set_platform_enabled_response429.g.dart';
 )
 class AdminSetPlatformEnabledResponse429 {
   const AdminSetPlatformEnabledResponse429({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -24,6 +28,7 @@ class AdminSetPlatformEnabledResponse429 {
     /// `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
     /// `endpoint`, `p256dh`, or `auth`.
     this.field,
+    this.message,
 
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     this.missingScopes,
@@ -49,6 +54,9 @@ class AdminSetPlatformEnabledResponse429 {
     Map<String, Object?> json,
   ) => _$AdminSetPlatformEnabledResponse429FromJson(json);
 
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
+
   /// Machine-readable code.
   @JsonKey(
     required: true,
@@ -66,6 +74,9 @@ class AdminSetPlatformEnabledResponse429 {
   /// `endpoint`, `p256dh`, or `auth`.
   @JsonKey(includeIfNull: false)
   final String? field;
+
+  @JsonKey(includeIfNull: false)
+  final Message? message;
 
   /// `credentials_invalid`: scopes the credentials lack, when the platform says.
   @JsonKey(name: "missing_scopes", includeIfNull: false)
@@ -97,9 +108,11 @@ class AdminSetPlatformEnabledResponse429 {
   final List<AdminSetPlatformEnabledResponse429ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",
+    "message",
     "missing_scopes",
     "request_id",
     "status",

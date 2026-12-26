@@ -9,10 +9,15 @@
 //!   follows no redirects and uses no proxy. It keeps its policy and exposes no `reqwest`
 //!   send method of its own: send through [`execute_public`] or [`send_with_retry`], both of
 //!   which also refuse forbidden IP literals.
-//!   Callers pass `AddressPolicy { allow_private }` from the matching config flag; Mastodon
-//!   and Bluesky hosts use [`AddressPolicy::strict`]. `allow_private` never lifts
-//!   unspecified, multicast, broadcast or reserved ranges. SMTP, which does not use
+//!   Callers pass `AddressPolicy { allow_private }` from the matching config flag (Mastodon
+//!   and Bluesky account hosts follow `accounts.allow_private_hosts`). `allow_private` never
+//!   lifts unspecified, multicast, broadcast or reserved ranges. SMTP, which does not use
 //!   `reqwest`, calls [`resolve_checked`].
+//! - **Web-pages client** ([`build_web_pages_client`]): for link cards. It always uses
+//!   [`AddressPolicy::strict`], whatever `accounts.allow_private_hosts` says, and also
+//!   refuses any URL that is not `http` or `https` on its default port, or that carries
+//!   credentials. Only a client built for this handle is accepted by
+//!   `postit_agent_kit::web_pages`.
 //! - **Retries** ([`send_with_retry`]): wraps either client ([`ClientRef`]). Mark each request
 //!   [`Idempotency::Idempotent`] or [`Idempotency::NonIdempotent`]; a non-idempotent request
 //!   that may have been acted on fails as [`HttpError::OutcomeUnknown`], never retried.
@@ -41,7 +46,7 @@ pub mod testkit;
 pub use body::stream_body;
 pub use client::{
     ClientRef, PublicClient, StandardClient, agent_handles, build_client, build_public_client,
-    execute_public, execute_traced, new_request_id, with_request_id,
+    build_web_pages_client, execute_public, execute_traced, new_request_id, with_request_id,
 };
 pub use error::{
     HttpError, classify_status, retry_after_at, retry_after_from_headers, status_error,
@@ -55,5 +60,5 @@ pub use redact::{
 };
 pub use retry::{
     Idempotency, Jitter, Now, RateLimitHeaders, ResetHeader, RetryPolicy, RetryRequest,
-    send_with_retry,
+    reset_delay, send_with_retry,
 };

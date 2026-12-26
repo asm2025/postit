@@ -45,6 +45,7 @@ fn failed(account: AccountId) -> Notice {
             platform: PlatformId::new("mastodon").unwrap(),
         },
         park_reason: None,
+        resumes_at: None,
     })
 }
 

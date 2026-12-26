@@ -9,16 +9,20 @@
 //!   [`crate::mock_oauth::MockOAuthCore`].
 //! - [`conformance`]: [`conformance::run_conformance`], the suite every agent passes.
 //! - [`responders`]: wiremock response templates for the failure shapes agents classify.
+//! - [`planted`]: agent errors carrying a planted marker, for redaction tests.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::missing_panics_doc)]
 
 pub mod conformance;
 pub mod context;
 pub mod fakes;
 pub mod oauth_provider;
+pub mod planted;
 pub mod responders;
 
 pub use context::TestContext;
 pub use fakes::{
-    FakeLinkSigner, FakeLinkSignerSource, MemoryCredentialStore, MemoryMediaHost, MemoryMediaStore,
+    FakeLinkSigner, FakeLinkSignerSource, FakeShrinker, MemoryCredentialStore, MemoryMediaHost,
+    MemoryMediaStore,
 };
 pub use oauth_provider::{MockOAuthProvider, OAuthFailure};
+pub use planted::{PLANTED, planted_errors};

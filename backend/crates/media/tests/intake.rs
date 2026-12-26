@@ -718,9 +718,9 @@ impl postit_core::MediaProbe for SlowProbe {
     }
 }
 
-async fn env_with_probe(
+async fn env_with_probe<P: postit_core::MediaProbe + 'static>(
     pool: PgPool,
-    probe: SlowProbe,
+    probe: P,
     tweak: impl FnOnce(&mut postit_config::MediaSettings),
 ) -> Env {
     let dir = tempfile::tempdir().unwrap();
@@ -824,4 +824,461 @@ async fn an_idle_body_reads_as_timed_out(pool: PgPool) {
         .await
         .unwrap_err();
     assert!(matches!(err, MediaServiceError::BodyTimedOut), "{err:?}");
+}
+
+// --- cleaning at upload ----------------------------------------------------
+
+fn fixture(name: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join(name)
+}
+
+fn png_with_trailing(w: u32, h: u32) -> Vec<u8> {
+    let mut bytes = png(w, h);
+    bytes.extend_from_slice(b"GPS +48.8577");
+    bytes
+}
+
+fn jpeg_segment(marker: u8, contents: &[u8]) -> Vec<u8> {
+    let mut segment = vec![0xFF, marker];
+    segment.extend_from_slice(&u16::try_from(contents.len() + 2).unwrap().to_be_bytes());
+    segment.extend_from_slice(contents);
+    segment
+}
+
+fn jpeg_with_orientation(w: u32, h: u32, orientation: u8) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([180, 40, 40])))
+        .write_to(&mut out, image::ImageFormat::Jpeg)
+        .unwrap();
+    let base = out.into_inner();
+    if orientation == 1 {
+        return base;
+    }
+    let mut tiff = Vec::new();
+    tiff.extend_from_slice(b"II*\0");
+    tiff.extend_from_slice(&8u32.to_le_bytes());
+    tiff.extend_from_slice(&1u16.to_le_bytes());
+    tiff.extend_from_slice(&0x0112u16.to_le_bytes());
+    tiff.extend_from_slice(&3u16.to_le_bytes());
+    tiff.extend_from_slice(&1u32.to_le_bytes());
+    tiff.extend_from_slice(&u32::from(orientation).to_le_bytes());
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    let mut exif = b"Exif\0\0".to_vec();
+    exif.extend_from_slice(&tiff);
+    let mut rotated = base[..2].to_vec();
+    rotated.extend_from_slice(&jpeg_segment(0xE1, &exif));
+    rotated.extend_from_slice(&base[2..]);
+    rotated
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn stored_size_and_hash_are_the_cleaned_files(pool: PgPool) {
+    let env = env(pool).await;
+    let original = png_with_trailing(48, 32);
+    let cleaned = postit_media::clean_image("image/png", &original)
+        .unwrap()
+        .bytes;
+    assert!(cleaned.len() < original.len());
+
+    let single = env
+        .service
+        .upload(
+            &env.scope,
+            "photo.png",
+            original.len() as u64,
+            whole(&original),
+        )
+        .await
+        .unwrap();
+    assert_eq!(u64::try_from(single.bytes).unwrap(), cleaned.len() as u64);
+    assert_eq!(
+        single.sha256.clone().unwrap(),
+        Sha256::digest(&cleaned).to_vec()
+    );
+    assert_eq!(
+        std::fs::read(env.dir.path().join(&single.storage_key)).unwrap(),
+        cleaned
+    );
+
+    let total = original.len() as u64;
+    let session = env
+        .service
+        .start_session(&env.scope, "big.png", total)
+        .await
+        .unwrap();
+    let half = (total / 2) as usize;
+    env.service
+        .append(
+            &env.scope,
+            session.id,
+            0,
+            half as u64 - 1,
+            total,
+            whole(&original[..half]),
+        )
+        .await
+        .unwrap();
+    env.service
+        .append(
+            &env.scope,
+            session.id,
+            half as u64,
+            total - 1,
+            total,
+            whole(&original[half..]),
+        )
+        .await
+        .unwrap();
+    let chunked = env.service.complete(&env.scope, session.id).await.unwrap();
+    assert_eq!(chunked.status, MediaStatus::Ready);
+    assert_eq!(u64::try_from(chunked.bytes).unwrap(), cleaned.len() as u64);
+    assert_eq!(chunked.sha256.unwrap(), Sha256::digest(&cleaned).to_vec());
+    assert_eq!(
+        std::fs::read(env.dir.path().join(&chunked.storage_key)).unwrap(),
+        cleaned
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn rotated_photo_has_displayed_dimensions(pool: PgPool) {
+    let env = env(pool).await;
+    let photo = jpeg_with_orientation(40, 30, 6);
+    let media = env
+        .service
+        .upload(&env.scope, "rotated.jpg", photo.len() as u64, whole(&photo))
+        .await
+        .unwrap();
+    assert_eq!((media.width, media.height), (Some(30), Some(40)));
+
+    let movie = std::fs::read(fixture("portrait.mov")).unwrap();
+    let video = env
+        .service
+        .upload(
+            &env.scope,
+            "portrait.mov",
+            movie.len() as u64,
+            whole(&movie),
+        )
+        .await
+        .unwrap();
+    assert_eq!((video.width, video.height), (Some(240), Some(320)));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn refused_file_leaves_nothing(pool: PgPool) {
+    let first = env(pool.clone()).await;
+    let mut damaged = png(32, 32);
+    damaged.truncate(damaged.len() / 2);
+    let err = first
+        .service
+        .upload(
+            &first.scope,
+            "broken.png",
+            damaged.len() as u64,
+            whole(&damaged),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, MediaServiceError::NotCleanable), "{err:?}");
+    assert_eq!(only_asset(&first).await.status, MediaStatus::Failed);
+    assert_eq!(files_under(first.dir.path()), [] as [std::path::PathBuf; 0]);
+
+    let second = env(pool).await;
+    let total = damaged.len() as u64;
+    let session = second
+        .service
+        .start_session(&second.scope, "broken.png", total)
+        .await
+        .unwrap();
+    second
+        .service
+        .append(
+            &second.scope,
+            session.id,
+            0,
+            total - 1,
+            total,
+            whole(&damaged),
+        )
+        .await
+        .unwrap();
+    let err = second
+        .service
+        .complete(&second.scope, session.id)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, MediaServiceError::NotCleanable), "{err:?}");
+    assert_eq!(only_asset(&second).await.status, MediaStatus::Failed);
+    assert_eq!(
+        files_under(second.dir.path()),
+        [] as [std::path::PathBuf; 0]
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn ready_row_names_the_cleaned_file(pool: PgPool) {
+    let env = env(pool).await;
+    let original = png(48, 32);
+    let total = original.len() as u64;
+    let session = env
+        .service
+        .start_session(&env.scope, "photo.png", total)
+        .await
+        .unwrap();
+    env.service
+        .append(
+            &env.scope,
+            session.id,
+            0,
+            total - 1,
+            total,
+            whole(&original),
+        )
+        .await
+        .unwrap();
+    let done = env.service.complete(&env.scope, session.id).await.unwrap();
+    assert_eq!(done.status, MediaStatus::Ready);
+    assert_ne!(done.storage_key, session.storage_key);
+    let stored = std::fs::read(env.dir.path().join(&done.storage_key)).unwrap();
+    assert_eq!(
+        done.sha256.clone().unwrap(),
+        Sha256::digest(&stored).to_vec()
+    );
+    assert!(!env.dir.path().join(&session.storage_key).exists());
+    assert_eq!(
+        done.thumbnail_key.as_deref(),
+        Some(format!("{}.thumb.jpg", done.storage_key).as_str())
+    );
+    assert!(env.dir.path().join(done.thumbnail_key.unwrap()).exists());
+    assert!(
+        !env.dir
+            .path()
+            .join(format!("{}.thumb.jpg", session.storage_key))
+            .exists()
+    );
+}
+
+struct FailOnceProbe {
+    failed: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl postit_core::MediaProbe for FailOnceProbe {
+    async fn probe(
+        &self,
+        path: &Path,
+        mime: &str,
+    ) -> Result<postit_core::ProbeInfo, postit_core::MediaError> {
+        if !self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Err(postit_core::MediaError::Io(
+                "injected probe I/O failure".to_owned(),
+            ));
+        }
+        postit_core::MediaProbe::probe(&postit_media::NativeProbe, path, mime).await
+    }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn completion_can_be_asked_again(pool: PgPool) {
+    let env = env_with_probe(
+        pool.clone(),
+        FailOnceProbe {
+            failed: std::sync::atomic::AtomicBool::new(false),
+        },
+        |_| {},
+    )
+    .await;
+    let original = png_with_trailing(32, 32);
+    let total = original.len() as u64;
+    let session = env
+        .service
+        .start_session(&env.scope, "photo.png", total)
+        .await
+        .unwrap();
+    env.service
+        .append(
+            &env.scope,
+            session.id,
+            0,
+            total - 1,
+            total,
+            whole(&original),
+        )
+        .await
+        .unwrap();
+    let uploaded = env.dir.path().join(&session.storage_key);
+    let err = env
+        .service
+        .complete(&env.scope, session.id)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, MediaServiceError::Io(_)), "{err:?}");
+    let row = only_asset(&env).await;
+    assert_eq!(row.status, MediaStatus::Uploading);
+    assert_eq!(row.storage_key, session.storage_key);
+    assert_eq!(std::fs::read(&uploaded).unwrap(), original);
+    assert_eq!(files_under(env.dir.path()), vec![uploaded.clone()]);
+
+    let done = env.service.complete(&env.scope, session.id).await.unwrap();
+    assert_eq!(done.status, MediaStatus::Ready);
+    assert_ne!(done.storage_key, session.storage_key);
+    assert!(!uploaded.exists());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn completion_can_be_asked_again_after_set_ready_failure(pool: PgPool) {
+    let env = env(pool.clone()).await;
+    sqlx::query(
+        "CREATE FUNCTION fail_media_ready() RETURNS trigger AS $$
+         BEGIN
+             RAISE EXCEPTION 'injected set_ready failure';
+         END;
+         $$ LANGUAGE plpgsql",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER fail_media_ready BEFORE UPDATE ON media_assets
+         FOR EACH ROW WHEN (NEW.status = 'ready')
+         EXECUTE FUNCTION fail_media_ready()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let original = png_with_trailing(32, 32);
+    let total = original.len() as u64;
+    let session = env
+        .service
+        .start_session(&env.scope, "photo.png", total)
+        .await
+        .unwrap();
+    env.service
+        .append(
+            &env.scope,
+            session.id,
+            0,
+            total - 1,
+            total,
+            whole(&original),
+        )
+        .await
+        .unwrap();
+    let uploaded = env.dir.path().join(&session.storage_key);
+    let err = env
+        .service
+        .complete(&env.scope, session.id)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, MediaServiceError::Data(_)), "{err:?}");
+    let row = only_asset(&env).await;
+    assert_eq!(row.status, MediaStatus::Uploading);
+    assert_eq!(row.storage_key, session.storage_key);
+    assert_eq!(std::fs::read(&uploaded).unwrap(), original);
+    let leftover = files_under(env.dir.path());
+    assert!(leftover.contains(&uploaded), "{leftover:?}");
+    let cleaned: Vec<&std::path::PathBuf> = leftover
+        .iter()
+        .filter(|path| *path != &uploaded && !path.to_string_lossy().ends_with(".thumb.jpg"))
+        .collect();
+    assert_eq!(cleaned.len(), 1, "{leftover:?}");
+    let thumb = std::path::PathBuf::from(format!("{}.thumb.jpg", cleaned[0].to_string_lossy()));
+    assert!(
+        thumb.exists(),
+        "cleaned thumbnail stays for media_gc: {leftover:?}"
+    );
+    assert_eq!(leftover.len(), 3, "{leftover:?}");
+
+    sqlx::query("DROP TRIGGER fail_media_ready ON media_assets")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let done = env.service.complete(&env.scope, session.id).await.unwrap();
+    assert_eq!(done.status, MediaStatus::Ready);
+    assert_ne!(done.storage_key, session.storage_key);
+    assert!(!uploaded.exists());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn without_ffmpeg_images_still_upload(pool: PgPool) {
+    let env = env_with(pool, |s| {
+        s.ffmpeg_path = "no-such-ffmpeg-for-tests".into();
+    })
+    .await;
+    let movie = std::fs::read(fixture("portrait.mov")).unwrap();
+    let err = env
+        .service
+        .upload(
+            &env.scope,
+            "portrait.mov",
+            movie.len() as u64,
+            whole(&movie),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, MediaServiceError::VideoUploadsUnavailable),
+        "{err:?}"
+    );
+    assert_eq!(only_asset(&env).await.status, MediaStatus::Failed);
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
+
+    let image = jpeg_with_orientation(8, 8, 1);
+    let media = env
+        .service
+        .upload(&env.scope, "a.jpg", image.len() as u64, whole(&image))
+        .await
+        .unwrap();
+    assert_eq!(media.status, MediaStatus::Ready);
+}
+
+#[cfg(windows)]
+fn slow_ffmpeg(dir: &Path) -> std::path::PathBuf {
+    let path = dir.join("slow-ffmpeg.cmd");
+    std::fs::write(
+        &path,
+        "@echo off\r\nping -n 2 127.0.0.1 >nul\r\nffmpeg %*\r\n",
+    )
+    .unwrap();
+    path
+}
+
+#[cfg(not(windows))]
+fn slow_ffmpeg(dir: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("slow-ffmpeg.sh");
+    std::fs::write(&path, "#!/bin/sh\nsleep 1\nexec ffmpeg \"$@\"\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn late_clean_counts_against_complete_timeout(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    let wrapper = slow_ffmpeg(dir.path());
+    let env = env_with_probe(
+        pool,
+        SlowProbe(Some(std::time::Duration::from_millis(1_000))),
+        |s| {
+            s.complete_timeout = std::time::Duration::from_millis(1_500);
+            s.ffmpeg_path = wrapper;
+        },
+    )
+    .await;
+    let movie = std::fs::read(fixture("landscape.mp4")).unwrap();
+    let err = env
+        .service
+        .upload(&env.scope, "clip.mp4", movie.len() as u64, whole(&movie))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, MediaServiceError::UnsupportedMediaType),
+        "{err:?}"
+    );
+    assert_eq!(only_asset(&env).await.status, MediaStatus::Failed);
+    assert_eq!(files_under(env.dir.path()), [] as [std::path::PathBuf; 0]);
 }

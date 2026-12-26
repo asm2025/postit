@@ -8,7 +8,8 @@
 use chrono::{DateTime, Utc};
 use emixdb::dto::{Pagination, ResultSet};
 use postit_core::{
-    AccountId, AccountLabel, DelegationId, GrantId, PlatformId, RecurrenceId, ReminderStage, UserId,
+    AccountId, AccountLabel, DelegationId, FormatSpec, GrantId, PlatformId, RecurrenceId,
+    ReminderStage, UserId,
 };
 use postit_vault::{SealContext, Sealed};
 use serde_json::Value;
@@ -683,7 +684,7 @@ impl GrantRepo {
 }
 
 /// A connected account.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Account {
     /// The account.
     pub id: AccountId,
@@ -699,6 +700,9 @@ pub struct Account {
     pub avatar_url: Option<String>,
     /// The scopes the platform granted.
     pub scopes: Vec<String>,
+    /// The account's own limits, replacing the descriptor's formats when present; `None` uses
+    /// the descriptor's.
+    pub formats: Option<Vec<FormatSpec>>,
     /// Whether it can be used.
     pub status: AccountStatus,
     /// Whether it is a test account, so publishing to it needs no live confirmation.
@@ -733,7 +737,7 @@ pub struct NewAccount {
 }
 
 /// What [`AccountRepo::insert_or_reactivate`] did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum AccountUpsert {
     /// A new row.
     Created(Account),
@@ -794,6 +798,7 @@ struct AccountRow {
     display_name: String,
     avatar_url: Option<String>,
     scopes: Vec<String>,
+    formats: Option<Value>,
     status: String,
     test_account: bool,
     last_checked_at: Option<DateTime<Utc>>,
@@ -813,12 +818,60 @@ impl TryFrom<AccountRow> for Account {
             display_name: row.display_name,
             avatar_url: row.avatar_url,
             scopes: row.scopes,
+            formats: parse_formats(row.id, row.formats),
             status: parse(&row.status)?,
             test_account: row.test_account,
             last_checked_at: row.last_checked_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
         })
+    }
+}
+
+/// The account's stored formats, or `None` when missing, empty, or unreadable. An unreadable
+/// or empty value (its shape changed in an upgrade, or an empty list slipped in) logs a
+/// warning and is treated as `None` until the next check writes it again, so it never makes
+/// the account unusable. The warning is logged once per account in this process, so reading
+/// the row again does not repeat it.
+fn parse_formats(id: Uuid, value: Option<Value>) -> Option<Vec<FormatSpec>> {
+    let value = value?;
+    match serde_json::from_value::<Vec<FormatSpec>>(value) {
+        Ok(formats) if !formats.is_empty() => Some(formats),
+        Ok(_) => {
+            warn_formats_unusable(id, None);
+            None
+        }
+        Err(error) => {
+            warn_formats_unusable(id, Some(&error));
+            None
+        }
+    }
+}
+
+fn warn_formats_unusable(id: Uuid, error: Option<&serde_json::Error>) {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+
+    static WARNED: OnceLock<Mutex<HashSet<Uuid>>> = OnceLock::new();
+    let first = WARNED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(id);
+    if !first {
+        return;
+    }
+    if let Some(error) = error {
+        tracing::warn!(
+            account = %AccountId::from(id),
+            %error,
+            "stored account formats are unreadable; using the platform's own limits"
+        );
+    } else {
+        tracing::warn!(
+            account = %AccountId::from(id),
+            "stored account formats are empty; using the platform's own limits"
+        );
     }
 }
 
@@ -873,7 +926,8 @@ impl AccountRepo {
                      status = 'active', updated_at = now(), updated_by = $6
                  WHERE owner_id = $1 AND id = $2
                  RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,
-                           scopes, status, test_account, last_checked_at, created_at, updated_at",
+                           scopes, formats, status, test_account, last_checked_at, created_at,
+                           updated_at",
                 scope.owner.as_uuid(),
                 existing.id,
                 new.grant_id.as_uuid(),
@@ -900,7 +954,8 @@ impl AccountRepo {
                       avatar_url, scopes, test_account, created_by, updated_by)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
                  RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,
-                           scopes, status, test_account, last_checked_at, created_at, updated_at",
+                           scopes, formats, status, test_account, last_checked_at, created_at,
+                           updated_at",
                 new.id.as_uuid(),
                 scope.owner.as_uuid(),
                 new.grant_id.as_uuid(),
@@ -937,7 +992,7 @@ impl AccountRepo {
         sqlx::query_as!(
             AccountRow,
             "SELECT id, grant_id, platform_id, remote_account_id, display_name, avatar_url,
-                    scopes, status, test_account, last_checked_at, created_at, updated_at
+                    scopes, formats, status, test_account, last_checked_at, created_at, updated_at
              FROM connected_accounts
              WHERE owner_id = $1 AND id = $2 AND ($3::uuid[] IS NULL OR id = ANY($3))",
             scope.owner.as_uuid(),
@@ -970,7 +1025,7 @@ impl AccountRepo {
         let rows = sqlx::query_as!(
             AccountRow,
             "SELECT id, grant_id, platform_id, remote_account_id, display_name, avatar_url,
-                    scopes, status, test_account, last_checked_at, created_at, updated_at
+                    scopes, formats, status, test_account, last_checked_at, created_at, updated_at
              FROM connected_accounts
              WHERE owner_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2))
                AND ($3::text IS NULL OR platform_id = $3)
@@ -1030,7 +1085,8 @@ impl AccountRepo {
                  updated_at = now(), updated_by = $5
              WHERE owner_id = $1 AND id = $2 AND status <> 'disconnected'
              RETURNING id, grant_id, platform_id, remote_account_id, display_name, avatar_url,
-                       scopes, status, test_account, last_checked_at, created_at, updated_at",
+                       scopes, formats, status, test_account, last_checked_at, created_at,
+                       updated_at",
             scope.owner.as_uuid(),
             id.as_uuid(),
             test_account,
@@ -1253,6 +1309,42 @@ impl AccountRepo {
             scope.owner.as_uuid(),
             id.as_uuid(),
             at,
+        )
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+        if updated == 0 {
+            return Err(DataError::NotFound);
+        }
+        Ok(())
+    }
+
+    /// Stores the account's own formats, or clears them to `NULL` when `formats` is `None`
+    /// (the descriptor's formats apply). The caller has already checked the list meets the
+    /// descriptor's rules.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::Scope`] unless the caller is the owner, and [`DataError::NotFound`] when
+    /// the owner has no such account.
+    pub async fn set_formats(
+        conn: &mut PgConnection,
+        scope: &OwnerScope,
+        id: AccountId,
+        formats: Option<&[FormatSpec]>,
+    ) -> Result<(), DataError> {
+        scope.require(Capability::OwnerOnly)?;
+        let value = formats
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|_| DataError::Conflict("account formats".to_owned()))?;
+        let updated = sqlx::query!(
+            "UPDATE connected_accounts SET formats = $3, updated_at = now(), updated_by = $4
+             WHERE owner_id = $1 AND id = $2",
+            scope.owner.as_uuid(),
+            id.as_uuid(),
+            value,
+            scope.actor.as_uuid(),
         )
         .execute(&mut *conn)
         .await?

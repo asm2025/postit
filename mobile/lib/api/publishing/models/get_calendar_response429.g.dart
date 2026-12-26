@@ -15,9 +15,15 @@ GetCalendarResponse429 _$GetCalendarResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return GetCalendarResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: GetCalendarResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -44,9 +50,11 @@ GetCalendarResponse429 _$GetCalendarResponse429FromJson(
 Map<String, dynamic> _$GetCalendarResponse429ToJson(
   GetCalendarResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?GetCalendarResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?GetCalendarResponse429._write_status(instance.status),

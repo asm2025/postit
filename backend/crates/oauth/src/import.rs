@@ -870,7 +870,7 @@ fn field_of(violation: &Violation) -> Option<String> {
 
 fn failure_report(row: u32, line: u32, error: &AgentError) -> ImportRow {
     match error {
-        AgentError::InvalidCredentials { field } => {
+        AgentError::InvalidCredentials { field, .. } => {
             let mut report = row_report(row, line, ImportStatus::InvalidCredentials);
             report.field.clone_from(field);
             report

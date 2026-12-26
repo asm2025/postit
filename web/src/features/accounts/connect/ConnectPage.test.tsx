@@ -167,6 +167,52 @@ it('credentials_invalid marks the field', async () => {
   expect(screen.getByLabelText(/Access token/)).toBeInvalid()
 })
 
+it("credentials_invalid shows the agent's message at the field", async () => {
+  mock()
+  server.use(
+    http.post(`${API}/api/v1/accounts/credentials/p1`, () =>
+      HttpResponse.json(
+        {
+          code: 'credentials_invalid',
+          status: 422,
+          title: 'x',
+          field: 'token',
+          message: { key: 'p1.token_scope', en: 'This token lacks a permission.' },
+        },
+        { status: 422 },
+      ),
+    ),
+  )
+  const user = userEvent.setup()
+  renderApp(null, { routes: app(), route: '/accounts/connect/p1' })
+  await fillAndCheck(user)
+  expect(await screen.findByText('This token lacks a permission.')).toBeInTheDocument()
+  expect(screen.queryByText('The platform rejected this. Check it and try again.')).not.toBeInTheDocument()
+  expect(screen.getByLabelText(/Access token/)).toBeInvalid()
+})
+
+it("platform_unavailable shows the agent's message when it gave one", async () => {
+  mock()
+  server.use(
+    http.post(`${API}/api/v1/accounts/credentials/p1`, () =>
+      HttpResponse.json(
+        {
+          code: 'platform_unavailable',
+          status: 503,
+          title: 'x',
+          message: { key: 'p1.account_takedown', en: 'This account was taken down.' },
+        },
+        { status: 503 },
+      ),
+    ),
+  )
+  const user = userEvent.setup()
+  renderApp(null, { routes: app(), route: '/accounts/connect/p1' })
+  await fillAndCheck(user)
+  expect(await screen.findByText('This account was taken down.')).toBeInTheDocument()
+  expect(screen.queryByText("This platform isn't available right now. Try again later.")).not.toBeInTheDocument()
+})
+
 it('checklist confirms the chosen accounts', async () => {
   const calls = mock()
   const user = userEvent.setup()

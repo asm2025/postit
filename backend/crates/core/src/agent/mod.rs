@@ -19,7 +19,8 @@ pub use capability::{
     TEST_SEND_ID, is_dkim_selector, merge_value_text,
 };
 pub use client::{
-    Agent, AgentClient, PublishMode, PublishProgress, PublishRequest, ReconcileRequest,
+    Agent, AgentClient, EarlierAttempt, PublishMode, PublishProgress, PublishRequest,
+    ReconcileRequest,
 };
 pub use context::{
     AgentContext, CredentialCheckContext, CredentialStore, Credentials, EventContext, HttpHandle,
@@ -69,9 +70,10 @@ pub(crate) mod test_support {
     use super::*;
     use crate::{
         AccountInfo, AccountRef, AgentDescriptor, AgentError, AgentKind, ByteStream, ConnectMethod,
-        DirectSendId, Discovered, FormatId, FormatSpec, MediaAsset, MediaError, MediaHost,
-        MediaRules, MediaStore, OptionsSchema, PlatformId, PublishOutcome, PublishReceipt,
-        ReconcileOutcome, TestClock, TextMeasure, TextRules, Variant, Violation,
+        DirectSendId, Discovered, FormatId, FormatSpec, ImageLimits, ImageShrinker, ImageSource,
+        MediaAsset, MediaError, MediaHost, MediaRules, MediaStore, OptionsSchema, PlatformId,
+        PreparedImage, PublishOutcome, PublishReceipt, ReconcileOutcome, ShrinkError, TestClock,
+        TextMeasure, TextRules, Variant, Violation,
     };
 
     static ICON: &[u8] = &[0x89, b'P', b'N', b'G'];
@@ -154,6 +156,7 @@ pub(crate) mod test_support {
             &self,
             _variant: &Variant,
             _media: &[MediaAsset],
+            _formats: &[FormatSpec],
         ) -> Result<Vec<Violation>, AgentError> {
             Ok(Vec::new())
         }
@@ -256,6 +259,7 @@ pub(crate) mod test_support {
         async fn credentials(&self) -> Result<Credentials, AgentError> {
             Err(AgentError::Authentication {
                 message: "no credentials".to_owned(),
+                reason: None,
             })
         }
 
@@ -278,6 +282,23 @@ pub(crate) mod test_support {
     impl MediaHost for FakeHost {
         fn public_url(&self, _asset: &MediaAsset, _ttl: Duration) -> Result<Url, MediaError> {
             Err(MediaError::NotReady)
+        }
+    }
+
+    struct FakeShrinker;
+
+    #[async_trait]
+    impl ImageShrinker for FakeShrinker {
+        fn max_source_pixels(&self) -> u64 {
+            64_000_000
+        }
+
+        async fn shrink(
+            &self,
+            _source: ImageSource<'_>,
+            _limits: ImageLimits,
+        ) -> Result<PreparedImage, ShrinkError> {
+            Err(ShrinkError::Unreadable)
         }
     }
 
@@ -305,6 +326,7 @@ pub(crate) mod test_support {
         HttpHandles {
             default: Arc::new(FakeHandle),
             user_hosts: Arc::new(FakeHandle),
+            web_pages: Arc::new(FakeHandle),
         }
     }
 
@@ -322,6 +344,7 @@ pub(crate) mod test_support {
             media_store: Arc::new(FakeStore),
             media_host: Arc::new(FakeHost),
             link_signer: Arc::new(FakeSigner),
+            shrinker: Arc::new(FakeShrinker),
             clock: fake_clock(),
         }
     }
@@ -377,6 +400,9 @@ mod tests {
                     native_publish_at: None,
                     container_ref: None,
                     idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
+                    formats: &[],
+                    earlier_attempt: None,
+                    known_posts: &[],
                 },
                 &NoProgress,
             )

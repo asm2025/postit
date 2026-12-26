@@ -87,6 +87,13 @@ pub struct MediaRules {
     pub mime_types: Vec<String>,
     /// Largest file size per item.
     pub max_bytes: Option<u64>,
+    /// Largest pixel count (width times height) per item.
+    #[serde(default)]
+    pub max_pixels: Option<u64>,
+    /// Whether a still JPEG, PNG, or WebP over `max_bytes` or `max_pixels` is sent as a smaller
+    /// copy instead of being reported as a violation. Absent means `false`.
+    #[serde(default)]
+    pub shrink_images: bool,
     /// Narrowest width in pixels.
     pub min_width: Option<u32>,
     /// Widest width in pixels.
@@ -115,6 +122,8 @@ impl MediaRules {
             kinds: Vec::new(),
             mime_types: Vec::new(),
             max_bytes: None,
+            max_pixels: None,
+            shrink_images: false,
             min_width: None,
             max_width: None,
             min_height: None,

@@ -73,7 +73,9 @@ pub struct MediaAsset {
     pub sha256: Option<String>,
     /// Upload and processing state.
     pub state: MediaAssetState,
-    /// The original this asset was derived from by fitting, if any.
+    /// Whether the picture is animated (GIF, APNG, or animated WebP).
+    pub animated: bool,
+    /// The stored file this asset was derived from by fitting, if any.
     pub derived_from: Option<MediaAssetId>,
 }
 
@@ -263,6 +265,7 @@ mod tests {
             duration_ms: Some(15_000),
             sha256: Some("ab".repeat(32)),
             state: MediaAssetState::Ready,
+            animated: false,
             derived_from: None,
         }
     }

@@ -11,7 +11,9 @@ use postit_core::{
 use postit_http::{AddressPolicy, agent_handles, build_client, build_public_client};
 use serde_json::Value;
 
-use super::fakes::{FakeLinkSigner, MemoryCredentialStore, MemoryMediaHost, MemoryMediaStore};
+use super::fakes::{
+    FakeLinkSigner, FakeShrinker, MemoryCredentialStore, MemoryMediaHost, MemoryMediaStore,
+};
 
 /// The request timeout of the test HTTP clients; `responders::dropped` delays past it.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
@@ -26,7 +28,10 @@ pub struct TestContext {
     pub media_host: Arc<MemoryMediaHost>,
     /// The grant's credentials; empty until [`TestContext::with_credentials`].
     pub credentials: Arc<MemoryCredentialStore>,
-    /// The standard client and a public client that allows loopback, so wiremock works.
+    /// Scriptable smaller-copy maker; returns stored bytes unless a result is scripted.
+    pub shrinker: Arc<FakeShrinker>,
+    /// The standard client and the two public clients, both allowing loopback so wiremock
+    /// works. In a server, `web_pages` always uses the strict policy.
     pub http: HttpHandles,
 }
 
@@ -60,17 +65,35 @@ impl TestContext {
             },
         )
         .expect("test public client builds");
+        let web_pages = postit_http::testkit::build_test_page_client(
+            &settings,
+            AddressPolicy {
+                allow_private: true,
+            },
+            &[],
+            false,
+        )
+        .expect("test web-pages client builds");
+        let media_store = Arc::new(MemoryMediaStore::new());
         Self {
             clock: Arc::new(TestClock::new(
                 Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
                     .single()
                     .expect("a valid instant"),
             )),
-            media_store: Arc::new(MemoryMediaStore::new()),
+            shrinker: Arc::new(FakeShrinker::for_store(Arc::clone(&media_store))),
+            media_store,
             media_host: Arc::new(MemoryMediaHost::new()),
             credentials: Arc::new(MemoryCredentialStore::empty()),
-            http: agent_handles(standard, public),
+            http: agent_handles(standard, public, web_pages),
         }
+    }
+
+    /// Replaces the shrinker with one of the test's own, for a scripted result or limit.
+    #[must_use]
+    pub fn with_shrinker(mut self, shrinker: Arc<FakeShrinker>) -> Self {
+        self.shrinker = shrinker;
+        self
     }
 
     /// Replaces the credential store with one holding `credentials`.
@@ -90,6 +113,7 @@ impl TestContext {
             media_store: self.media_store.clone(),
             media_host: self.media_host.clone(),
             link_signer: Arc::new(FakeLinkSigner),
+            shrinker: self.shrinker.clone(),
             clock: self.clock.clone(),
         }
     }

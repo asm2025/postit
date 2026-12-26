@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 
+use super::notice::will_shrink;
 use super::{measure, pick_format};
 use crate::post::kind_violations;
 use crate::{
@@ -54,6 +55,15 @@ pub struct ValidationInput<'a> {
 /// valid as far as postit can tell. The publishing engine merges in the agent's own result.
 #[must_use]
 pub fn validate_target(input: &ValidationInput<'_>) -> Vec<Violation> {
+    validate_target_with_notices(input).0
+}
+
+/// [`validate_target`] together with the non-blocking notices for the same target, picking the
+/// format once.
+#[must_use]
+pub fn validate_target_with_notices(
+    input: &ValidationInput<'_>,
+) -> (Vec<Violation>, Vec<super::PostNotice>) {
     let variant = input.variant;
     let mut out = kind_violations(variant.kind, variant.reply_to.as_ref());
     check_schedule(input, &mut out);
@@ -63,13 +73,19 @@ pub fn validate_target(input: &ValidationInput<'_>) -> Vec<Violation> {
         .iter()
         .filter_map(|item| find(input.media, item.asset))
         .collect();
-    match pick_format(input.descriptor, variant, &resolved) {
-        Ok(format) => check_format(input, format, &mut out),
-        Err(violation) => out.push(violation),
-    }
+    let notices = match pick_format(input.descriptor, variant, &resolved) {
+        Ok(format) => {
+            check_format(input, format, &mut out);
+            super::notice::notices_for_format(input, format)
+        }
+        Err(violation) => {
+            out.push(violation);
+            Vec::new()
+        }
+    };
 
     out.extend(input.options_schema.validate(&variant.options));
-    out
+    (out, notices)
 }
 
 fn find(media: &[MediaAsset], id: MediaAssetId) -> Option<&MediaAsset> {
@@ -246,8 +262,10 @@ fn check_asset(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mut Vec
                 .param("allowed", rules.mime_types.clone()),
         );
     }
+    let shrink = will_shrink(asset, rules);
     if let Some(max) = rules.max_bytes
         && asset.bytes > max
+        && !shrink
     {
         out.push(
             Violation::new(ViolationCode::MediaTooLarge)
@@ -256,12 +274,18 @@ fn check_asset(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mut Vec
                 .param("actual_bytes", asset.bytes),
         );
     }
-    check_dimensions(asset, rules, path, out);
+    check_dimensions(asset, rules, path, shrink, out);
     check_aspect(asset, rules, path, out);
     check_duration(asset, rules, path, out);
 }
 
-fn check_dimensions(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mut Vec<Violation>) {
+fn check_dimensions(
+    asset: &MediaAsset,
+    rules: &MediaRules,
+    path: &str,
+    shrink: bool,
+    out: &mut Vec<Violation>,
+) {
     let (Some(width), Some(height)) = (asset.width, asset.height) else {
         return;
     };
@@ -269,7 +293,11 @@ fn check_dimensions(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mu
         || rules.max_width.is_some_and(|m| width > m)
         || rules.min_height.is_some_and(|m| height < m)
         || rules.max_height.is_some_and(|m| height > m);
-    if !bad {
+    let over_pixels = !shrink
+        && rules
+            .max_pixels
+            .is_some_and(|max| u64::from(width) * u64::from(height) > max);
+    if !bad && !over_pixels {
         return;
     }
     let mut v = Violation::new(ViolationCode::MediaDimensions).at(path);
@@ -282,6 +310,9 @@ fn check_dimensions(asset: &MediaAsset, rules: &MediaRules, path: &str, out: &mu
         if let Some(bound) = bound {
             v = v.param(key, bound);
         }
+    }
+    if let Some(max) = rules.max_pixels {
+        v = v.param("max_pixels", max);
     }
     out.push(v.param("width", width).param("height", height));
 }
@@ -507,6 +538,7 @@ mod tests {
             sha256: None,
             state: MediaAssetState::Ready,
             derived_from: None,
+            animated: false,
         }
     }
 

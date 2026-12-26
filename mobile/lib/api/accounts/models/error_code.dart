@@ -37,6 +37,8 @@ enum ErrorCodeValue {
   aiProviderRequired("ai_provider_required"),
   notReschedulable("not_reschedulable"),
   notRetryable("not_retryable"),
+  agreementRequired("agreement_required"),
+  smallerCopiesNotConfirmed("smaller_copies_not_confirmed"),
   notResolvable("not_resolvable"),
   postLocked("post_locked"),
   rotationInProgress("rotation_in_progress"),
@@ -45,6 +47,8 @@ enum ErrorCodeValue {
   storageQuotaExceeded("storage_quota_exceeded"),
   csvTooLarge("csv_too_large"),
   unsupportedMediaType("unsupported_media_type"),
+  mediaNotCleanable("media_not_cleanable"),
+  videoUploadsUnavailable("video_uploads_unavailable"),
   validationFailed("validation_failed"),
   credentialsInvalid("credentials_invalid"),
   idempotencyKeyReused("idempotency_key_reused"),
@@ -142,6 +146,12 @@ sealed class ErrorCode {
     ErrorCodeValue.notReschedulable,
   );
   static const notRetryable = ErrorCodeKnown(ErrorCodeValue.notRetryable);
+  static const agreementRequired = ErrorCodeKnown(
+    ErrorCodeValue.agreementRequired,
+  );
+  static const smallerCopiesNotConfirmed = ErrorCodeKnown(
+    ErrorCodeValue.smallerCopiesNotConfirmed,
+  );
   static const notResolvable = ErrorCodeKnown(ErrorCodeValue.notResolvable);
   static const postLocked = ErrorCodeKnown(ErrorCodeValue.postLocked);
   static const rotationInProgress = ErrorCodeKnown(
@@ -155,6 +165,12 @@ sealed class ErrorCode {
   static const csvTooLarge = ErrorCodeKnown(ErrorCodeValue.csvTooLarge);
   static const unsupportedMediaType = ErrorCodeKnown(
     ErrorCodeValue.unsupportedMediaType,
+  );
+  static const mediaNotCleanable = ErrorCodeKnown(
+    ErrorCodeValue.mediaNotCleanable,
+  );
+  static const videoUploadsUnavailable = ErrorCodeKnown(
+    ErrorCodeValue.videoUploadsUnavailable,
   );
   static const validationFailed = ErrorCodeKnown(
     ErrorCodeValue.validationFailed,

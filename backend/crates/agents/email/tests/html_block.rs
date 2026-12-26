@@ -130,7 +130,7 @@ async fn violations_signed(blocks: Vec<EmailBlock>, signer: Arc<dyn LinkSigner>)
         email: Some(doc(blocks)),
         options: Map::new(),
     };
-    client.validate(&variant, &[]).await.unwrap()
+    client.validate(&variant, &[], &[]).await.unwrap()
 }
 
 /// The part of `haystack` between the first `from` and the next `to` after it.

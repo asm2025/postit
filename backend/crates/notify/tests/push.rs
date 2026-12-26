@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use postit_config::{HttpSettings, PushSettings};
 use postit_core::{
-    AccountId, AccountLabel, DeliveryId, DeliveryNotice, Notice, NotificationKind, PlatformId,
-    PostId, PublishJobId, UserId,
+    AccountId, AccountLabel, DeliveryId, DeliveryNotice, Notice, NotificationKind, ParkReason,
+    PlatformId, PostId, PublishJobId, UserId,
 };
 use postit_data::preferences::{
     ChannelSwitch, NotificationSwitches, PreferencesUpdate, UserPreferencesRepo,
@@ -230,6 +230,7 @@ fn delivery(job: PublishJobId) -> DeliveryNotice {
             platform: PlatformId::new("mastodon").unwrap(),
         },
         park_reason: None,
+        resumes_at: None,
     }
 }
 
@@ -412,6 +413,111 @@ async fn push_is_in_the_recipients_language_with_normal_urgency_for_info(pool: P
     assert!(title.contains(' '), "{title}");
     // A published post is tagged with its own notification, never its job.
     assert_eq!(payload["tag"], ids[0].to_string());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn smaller_copy_question_pushes_title_and_body(pool: PgPool) {
+    let server = MockServer::start().await;
+    mount(&server, "/push/question", 201).await;
+    let user = seed_user(&pool, "active").await;
+    let device = TestSubscriber::generate();
+    register(
+        &pool,
+        user,
+        &format!("{}/push/question", server.uri()),
+        &device,
+    )
+    .await;
+    let notifier = Notifier::for_tests_with_push(pool.clone());
+    let job = PublishJobId::from(Uuid::now_v7());
+    record(
+        &pool,
+        &notifier,
+        user,
+        Notice::SmallerCopyQuestion(DeliveryNotice {
+            delivery_id: DeliveryId::from(Uuid::now_v7()),
+            job_id: job,
+            post_id: PostId::from(Uuid::now_v7()),
+            account: postit_core::AccountLabel {
+                account_id: AccountId::from(Uuid::now_v7()),
+                account_name: "Corner Shop".to_owned(),
+                platform: PlatformId::new("mastodon").unwrap(),
+            },
+            park_reason: None,
+            resumes_at: None,
+        }),
+    )
+    .await;
+    let job = push_jobs(&pool).await.remove(0);
+    sender(&pool, true).handle(job, ctx()).await.unwrap();
+
+    let req = received(&server, "/push/question").await.remove(0);
+    assert_eq!(
+        req.headers.get("urgency").unwrap().to_str().unwrap(),
+        "high"
+    );
+    let payload: Value = serde_json::from_slice(&device.decrypt(&req.body).unwrap()).unwrap();
+    assert_eq!(payload["kind"], "smaller_copy_question");
+    let title = payload["title"].as_str().unwrap();
+    let body = payload["body"].as_str().unwrap();
+    assert_ne!(title, "");
+    assert!(body.contains("Corner Shop"), "{body}");
+    assert!(body.contains("smaller copy"), "{body}");
+    assert!(!body.contains("notice-"), "{body}");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn parked_notice_with_resumes_at_pushes_time_in_recipient_zone(pool: PgPool) {
+    let server = MockServer::start().await;
+    mount(&server, "/push/resumes", 201).await;
+    let user = seed_user(&pool, "active").await;
+    let mut conn = pool.acquire().await.unwrap();
+    UserPreferencesRepo::upsert(
+        &mut conn,
+        user,
+        &PreferencesUpdate {
+            timezone: Some("Asia/Riyadh".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let device = TestSubscriber::generate();
+    register(
+        &pool,
+        user,
+        &format!("{}/push/resumes", server.uri()),
+        &device,
+    )
+    .await;
+    let notifier = Notifier::for_tests_with_push(pool.clone());
+    let job = PublishJobId::from(Uuid::now_v7());
+    let resumes_at = Utc.with_ymd_and_hms(2026, 11, 2, 0, 0, 0).unwrap();
+    record(
+        &pool,
+        &notifier,
+        user,
+        Notice::DeliveryParked(DeliveryNotice {
+            park_reason: Some(ParkReason::QuotaExceeded),
+            resumes_at: Some(resumes_at),
+            ..delivery(job)
+        }),
+    )
+    .await;
+    let push = push_jobs(&pool).await.remove(0);
+    sender(&pool, true).handle(push, ctx()).await.unwrap();
+
+    let req = received(&server, "/push/resumes").await.remove(0);
+    let payload: Value = serde_json::from_slice(&device.decrypt(&req.body).unwrap()).unwrap();
+    let body = payload["body"].as_str().unwrap();
+    assert!(
+        body.contains(
+            "It resumes at Nov 2, 2026, 3:00 AM Asia/Riyadh; you can cancel it until then."
+        ),
+        "{body}"
+    );
+    assert!(!body.contains("waits for you"), "{body}");
 }
 
 /// Review Focus 3: two failure-class notices of one job share one tag and one Topic, so the

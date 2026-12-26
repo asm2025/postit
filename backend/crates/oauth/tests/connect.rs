@@ -3,9 +3,11 @@
 mod common;
 
 use chrono::{Duration, Utc};
-use common::{SECRET, found, mock_agent, mock_oauth_agent, platform, platforms, values};
+use common::{
+    SECRET, found, mock_agent, mock_oauth_agent, platform, platforms, text_format, values,
+};
 use postit_agent_mock::{MockScript, VerifyScript};
-use postit_core::{PendingConnectionId, UserId, ViolationCode};
+use postit_core::{AgentError, Message, PendingConnectionId, UserId, ViolationCode};
 use postit_data::OwnerScope;
 use postit_data::ScopeError;
 use postit_data::accounts::{AccountRepo, AccountStatus, GrantRepo};
@@ -116,12 +118,60 @@ async fn start_invalid_credentials_names_field(pool: PgPool) {
     let Err(AccountError::CredentialsInvalid {
         field,
         missing_scopes,
+        reason,
     }) = result
     else {
         panic!("expected credentials_invalid");
     };
     assert_eq!(field.as_deref(), Some("token"));
     assert_eq!(missing_scopes, [] as [std::string::String; 0]);
+    assert_eq!(reason, None);
+    assert_eq!(count(&pool, "pending_connections").await, 0);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn credentials_invalid_carries_the_reason(pool: PgPool) {
+    let f = fixture(&pool, "fake", &["a"]).await;
+    let reason = Message::new_static("fake.token_scope", "This token lacks a permission.");
+
+    for error in [
+        AgentError::InvalidCredentials {
+            field: Some("token".to_owned()),
+            reason: Some(reason.clone()),
+        },
+        AgentError::Authentication {
+            message: "PLANTED-7f3a".to_owned(),
+            reason: Some(reason.clone()),
+        },
+    ] {
+        let expected_field = match &error {
+            AgentError::InvalidCredentials { field, .. } => field.clone(),
+            _ => None,
+        };
+        f.script.set_verify(VerifyScript::Error(error));
+
+        let result = f
+            .service
+            .start_credentials(&f.scope, &platform("fake"), values(SECRET))
+            .await;
+
+        let Err(error) = result else {
+            panic!("expected credentials_invalid");
+        };
+        let shown = format!("{error} {error:?}");
+        let AccountError::CredentialsInvalid {
+            field,
+            missing_scopes,
+            reason: got,
+        } = error
+        else {
+            panic!("expected credentials_invalid, got {shown}");
+        };
+        assert_eq!(field, expected_field);
+        assert_eq!(missing_scopes, [] as [std::string::String; 0]);
+        assert_eq!(got, Some(reason.clone()));
+        assert!(!shown.contains("PLANTED-7f3a"), "{shown}");
+    }
     assert_eq!(count(&pool, "pending_connections").await, 0);
 }
 
@@ -554,4 +604,55 @@ async fn start_and_confirm_are_owner_only(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(listed.total, 1);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn connect_saves_formats(pool: PgPool) {
+    let f = fixture(&pool, "fake", &["a"]).await;
+    let limits = vec![text_format(1_000)];
+    f.script.set_formats(Some(limits.clone()));
+    let connect_id = start(&f, "fake").await;
+
+    let confirmed = f
+        .service
+        .confirm(&f.scope, &connect_id, None, AuditContext::default())
+        .await
+        .unwrap();
+
+    assert_eq!(confirmed.connected[0].0.formats, Some(limits.clone()));
+    let mut conn = pool.acquire().await.unwrap();
+    let stored = AccountRepo::get(&mut conn, &f.scope, confirmed.connected[0].0.id)
+        .await
+        .unwrap();
+    assert_eq!(stored.formats, Some(limits));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn reconnect_replaces_formats(pool: PgPool) {
+    let f = fixture(&pool, "fake", &["a"]).await;
+    f.script.set_formats(Some(vec![text_format(1_000)]));
+    let first_id = start(&f, "fake").await;
+    let first = f
+        .service
+        .confirm(&f.scope, &first_id, None, AuditContext::default())
+        .await
+        .unwrap();
+    let account = first.connected[0].0.id;
+    let replacement = vec![text_format(2_000)];
+    f.script.set_formats(Some(replacement.clone()));
+    let again_id = start(&f, "fake").await;
+
+    let again = f
+        .service
+        .confirm(&f.scope, &again_id, None, AuditContext::default())
+        .await
+        .unwrap();
+
+    assert_eq!(again.connected[0].0.id, account);
+    assert_eq!(again.connected[0].0.formats, Some(replacement.clone()));
+    let mut conn = pool.acquire().await.unwrap();
+    let stored = AccountRepo::get(&mut conn, &f.scope, account)
+        .await
+        .unwrap();
+    assert_eq!(stored.formats, Some(replacement));
 }

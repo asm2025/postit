@@ -3,7 +3,9 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'error_code.dart';
+import 'message.dart';
 import 'problem_details_violations_item.dart';
+import 'validation_dto.dart';
 
 part 'problem_details.g.dart';
 
@@ -15,6 +17,8 @@ part 'problem_details.g.dart';
 )
 class ProblemDetails {
   const ProblemDetails({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -24,6 +28,7 @@ class ProblemDetails {
     /// `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
     /// `endpoint`, `p256dh`, or `auth`.
     this.field,
+    this.message,
 
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     this.missingScopes,
@@ -48,6 +53,9 @@ class ProblemDetails {
   factory ProblemDetails.fromJson(Map<String, Object?> json) =>
       _$ProblemDetailsFromJson(json);
 
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
+
   /// Machine-readable code.
   @JsonKey(
     required: true,
@@ -65,6 +73,9 @@ class ProblemDetails {
   /// `endpoint`, `p256dh`, or `auth`.
   @JsonKey(includeIfNull: false)
   final String? field;
+
+  @JsonKey(includeIfNull: false)
+  final Message? message;
 
   /// `credentials_invalid`: scopes the credentials lack, when the platform says.
   @JsonKey(name: "missing_scopes", includeIfNull: false)
@@ -96,9 +107,11 @@ class ProblemDetails {
   final List<ProblemDetailsViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",
+    "message",
     "missing_scopes",
     "request_id",
     "status",

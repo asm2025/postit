@@ -57,6 +57,7 @@
     "platform_disabled": "An admin has switched this platform off.",
     "live_publish_disabled": "Live publishing is switched off on this server.",
     "quota_exceeded": "The platform limit for today was reached.",
+    "smaller_copy_not_agreed": "A photo would be sent as a smaller copy, and nobody has agreed to that yet.",
     "outcome_unresolvable": "It may or may not be live, and postit cannot tell."
   },
   "parkHint": {
@@ -65,7 +66,9 @@
     "platform_unavailable": "It continues on its own once the platform is back.",
     "platform_disabled": "It continues once an admin switches the platform on.",
     "live_publish_disabled": "It continues once an admin turns live publishing on.",
-    "quota_exceeded": "It continues when the platform limit resets.",
+    "quota_exceeded": "It waits for you: it will not continue on its own.",
+    "resumes": "It resumes at {{time}}. You can cancel this post until then.",
+    "smaller_copy_not_agreed": "Agree to send a smaller copy, or cancel it.",
     "outcome_unresolvable": "Check the account yourself, then mark what happened."
   },
   "errorClass": {
@@ -107,7 +110,20 @@
   "actions": {
     "cancel": "Cancel",
     "retry": "Try again",
+    "agree": "Send smaller copy",
     "resolve": "Mark what happened"
+  },
+  "agree": {
+    "title": "Send a smaller copy?",
+    "body": "These photos will be sent as smaller copies. The photos in your library are not changed.",
+    "confirm": "Yes, send the smaller copies for real.",
+    "button": "Send smaller copy",
+    "empty": {
+      "title": "Send this post?",
+      "body": "No photo needs a smaller copy now. Confirming clears the hold and sends the post as it is. The photos in your library are not changed.",
+      "confirm": "Yes, send the post for real.",
+      "button": "Send post"
+    }
   },
   "cancel": {
     "canceled_one": "{{count}} canceled.",

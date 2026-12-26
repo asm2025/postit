@@ -9,6 +9,12 @@ describe('overflowStart', () => {
     expect(overflowStart('你好世界', 5, 'x_weighted')).toBe(2)
     // A link ends before its trailing punctuation, which counts on its own.
     expect(overflowStart('ab https://example.com/x). more text here', 26, 'x_weighted')).toBe(24)
+    // A clear link counts whole, so the overflow starts where the link does.
+    expect(overflowStart('ab https://example.com/x more', 25, 'mastodon_weighted')).toBe(3)
+    expect(overflowStart('ab https://example.com/x', 26, 'mastodon_weighted')).toBe(24)
+    // Trailing punctuation after a clear link counts on its own.
+    expect(overflowStart('(https://example.com/x).', 25, 'mastodon_weighted')).toBe(23)
+    expect(overflowStart('(https://example.com/x).', 24, 'mastodon_weighted')).toBe(22)
   })
 
   it('is the whole text when it fits', () => {
@@ -20,6 +26,8 @@ describe('overflowStart', () => {
     // 'hello world', a blank line, and '#tag' is 17 graphemes: with a limit of 12, only 'hello' and its space fit.
     expect(overflowStart('hello world', 12, 'graphemes', { link: null, tags: ['tag'] })).toBe(6)
     expect(overflowStart('hello world', 12, 'graphemes')).toBe(11)
+    expect(overflowStart('hello world', 12, 'mastodon_weighted', { link: null, tags: ['tag'] })).toBe(6)
+    expect(overflowStart('hello world', 12, 'mastodon_weighted')).toBe(11)
   })
 })
 
@@ -48,6 +56,68 @@ describe('measureText', () => {
     expect(measureText(family, 'graphemes')).toBe(1)
     expect(measureText(family, 'utf16_units')).toBe(8)
     expect(measureText(family, 'bytes')).toBe(18)
+  })
+
+  it('code_points counts Unicode code points', () => {
+    expect(measureText('👩‍👩‍👧', 'code_points')).toBe(5)
+    expect(measureText('e\u0301', 'code_points')).toBe(2)
+    expect(measureText('a', 'code_points')).toBe(1)
+  })
+
+  // Every row of core's `mastodon_weighted_vectors` (validation/text.rs).
+  const mastodonTable: [string, number][] = [
+    ['hello', 5],
+    ['👩‍👩‍👧', 1],
+    ['https://example.com/a/very/long/path/that/goes/on', 23],
+    ['(https://example.com/x).', 26],
+    ['see example.com', 15],
+    ['https://example.com。あと', 34],
+    ['https://foo.invalidtld/x', 36],
+    ['HTTPS://EXAMPLE.COM', 31],
+    ['https://medium.com/@ann/how-we-grew', 23],
+    ['https://mastodon.social/@ann@example.social', 55],
+    ['https://a..com/abcdefghijklmnopqrstuvwxyz', 53],
+    ['https://-a.com/x', 28],
+    ['https://example.com:99999/x', 39],
+    ['https://a.b.c.d.e.com/x', 35],
+    ['https://co.uk/x', 27],
+    ['@ann@example.social hi', 7],
+    ['@ann@пример.рф', 14],
+    ['mail@ann@example.social', 23],
+    ['@ann@example.social.', 5],
+    ['hi @ann@example.social.', 8],
+    ['@ann@example.social, hi', 8],
+    ['@ann@example.social!', 5],
+    ['@ann@example.social?', 5],
+    ['@ann@example.social;', 5],
+    ['@ann@example.social:', 5],
+    ['@ann@example.social)', 5],
+    ['@ann@example.social"', 5],
+    ["@ann@example.social'", 5],
+    ['@ann@example.social).', 21],
+    ['(https://example.com/x)', 25],
+    ['"https://example.com/x"', 25],
+    ['"https://example.com/x".', 26],
+    ['xhttps://example.com/x', 34],
+    ['https://example.com:443/x', 23],
+    ['https://example.com:65535/x', 23],
+    ['https://example.com:0/x', 35],
+    ['https://xn--bcher-kva.com/x', 39],
+    ['https://a.home/x', 28],
+    ['http://\u0301', 19],
+    ['http://\uFE0F', 19],
+  ]
+  it.each(mastodonTable)('mastodon_weighted counts %j as %i', (input, expected) => {
+    expect(measureText(input, 'mastodon_weighted')).toBe(expected)
+  })
+
+  it('mastodon_weighted checks a link token up to 2,000 characters', () => {
+    const base = 'https://example.com/'
+    const atLimit = `${base}${'a'.repeat(1980)}`
+    expect(atLimit.length).toBe(2000)
+    expect(measureText(atLimit, 'mastodon_weighted')).toBe(23)
+    const over = `${base}${'a'.repeat(1981)}`
+    expect(measureText(over, 'mastodon_weighted')).toBe(2013)
   })
 
   it('x_weighted fits 280 ASCII characters in 280', () => {

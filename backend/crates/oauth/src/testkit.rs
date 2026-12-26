@@ -7,7 +7,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use postit_core::{Agent, ConnectMethod, MediaAsset, PlatformId};
+use postit_core::{
+    Agent, ConnectMethod, ImageLimits, ImageShrinker, ImageSource, MediaAsset, PlatformId,
+    PreparedImage, ShrinkError,
+};
 use serde_json::Value;
 use url::Url;
 
@@ -31,6 +34,24 @@ impl postit_core::MediaHost for NoMedia {
         _ttl: Duration,
     ) -> Result<Url, postit_core::MediaError> {
         Err(postit_core::MediaError::NotReady)
+    }
+}
+
+/// No smaller copies in tests: every shrink says the image cannot be read.
+pub struct NoShrinker;
+
+#[async_trait]
+impl ImageShrinker for NoShrinker {
+    fn max_source_pixels(&self) -> u64 {
+        64_000_000
+    }
+
+    async fn shrink(
+        &self,
+        _source: ImageSource<'_>,
+        _limits: ImageLimits,
+    ) -> Result<PreparedImage, ShrinkError> {
+        Err(ShrinkError::Unreadable)
     }
 }
 
@@ -84,6 +105,7 @@ pub fn test_accounts_settings() -> postit_config::AccountsSettings {
         csv_max_rows: 1_000,
         csv_concurrency: 4,
         csv_timeout: Duration::from_secs(300),
+        allow_private_hosts: false,
     }
 }
 
@@ -171,6 +193,8 @@ pub fn account_service_with(
     let public =
         postit_http::build_public_client(&http_settings, postit_http::AddressPolicy::strict())
             .unwrap_or_else(|e| unreachable!("client: {e}"));
+    let web_pages = postit_http::build_web_pages_client(&http_settings)
+        .unwrap_or_else(|e| unreachable!("web-pages client: {e}"));
     // OAuth platforms need a `[platforms.<id>]` table to be available; give them an empty one
     // unless the options say otherwise.
     let mut configs = crate::PlatformConfigs::default();
@@ -195,12 +219,13 @@ pub fn account_service_with(
         pool,
         vault: test_vault(),
         catalog: Arc::new(crate::PlatformCatalog::new(registry, configs)),
-        http: postit_http::agent_handles(standard, public),
+        http: postit_http::agent_handles(standard, public, web_pages),
         public_url: Url::parse("https://postit.test/").unwrap_or_else(|_| unreachable!()),
         return_to: options.return_to,
         callback_deadline: options.callback_deadline,
         media_store: Arc::new(NoMedia),
         media_host: Arc::new(NoMedia),
+        shrinker: Arc::new(NoShrinker),
         link_signer: options.link_signer,
         clock: Arc::new(postit_core::SystemClock),
         ids: Arc::new(postit_core::SystemIdGenerator),

@@ -389,6 +389,7 @@ impl TestApp {
                     lease: Duration::from_mins(5),
                     sweep_grace: Duration::from_mins(2),
                     park_grace: Duration::from_mins(15),
+                    quota_grace: Duration::from_hours(24),
                     processing_timeout: Duration::from_hours(24),
                 },
                 shutdown: tokio_util::sync::CancellationToken::new(),

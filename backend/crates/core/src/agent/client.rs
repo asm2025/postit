@@ -11,8 +11,8 @@ use super::event::{EventOutcome, InboundEvent};
 use super::exchange::{ExchangeContext, GrantExchange, TokenExchange};
 use crate::{
     AccountInfo, AccountRef, AgentDescriptor, AgentError, Capability, CredentialFields, DeliveryId,
-    Discovered, MediaAsset, OptionsSchema, PublishOutcome, PublishReceipt, ReconcileOutcome,
-    Variant, Violation,
+    Discovered, FormatSpec, MediaAsset, OptionsSchema, PublishOutcome, PublishReceipt,
+    ReconcileOutcome, Variant, Violation,
 };
 
 /// Whether a publish touches the platform.
@@ -22,6 +22,15 @@ pub enum PublishMode {
     Live,
     /// Send nothing; report what would have been sent as [`PublishOutcome::Simulated`].
     DryRun,
+}
+
+/// An earlier attempt of the delivery that may have reached the platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EarlierAttempt {
+    /// When the first attempt with an unknown outcome started.
+    pub started_at: DateTime<Utc>,
+    /// Whether the owner accepted the risk that the post may already be live.
+    pub risk_accepted: bool,
 }
 
 /// One publish call.
@@ -40,6 +49,14 @@ pub struct PublishRequest<'a> {
     pub container_ref: Option<&'a str>,
     /// Stable across retries of one delivery; agents pass it to platforms that deduplicate.
     pub idempotency_key: DeliveryId,
+    /// The effective formats of the account being published to, from the bound descriptor:
+    /// the platform's own with the account's limits in place of them when it has any.
+    pub formats: &'a [FormatSpec],
+    /// Set when an earlier attempt of the delivery ended with an unknown outcome.
+    pub earlier_attempt: Option<EarlierAttempt>,
+    /// Remote IDs of other deliveries to the account since before the earlier unknown
+    /// attempt. Empty unless `earlier_attempt` is set.
+    pub known_posts: &'a [String],
 }
 
 /// Lets an agent report progress and learn about cancellation mid-publish.
@@ -64,10 +81,14 @@ pub struct ReconcileRequest<'a> {
     pub variant: &'a Variant,
     /// The container the earlier attempt saved, if any.
     pub container_ref: Option<&'a str>,
-    /// When the earlier attempt started.
+    /// When the first attempt whose outcome was unknown started.
     pub attempted_at: DateTime<Utc>,
+    /// When the delivery entered `outcome_unknown`.
+    pub unknown_since: DateTime<Utc>,
     /// The earlier attempt's idempotency key.
     pub idempotency_key: DeliveryId,
+    /// Remote IDs of other deliveries to the account since before the first unknown attempt.
+    pub known_posts: &'a [String],
 }
 
 /// A platform. Built once at startup and registered in the `AgentRegistry`.
@@ -167,6 +188,7 @@ pub trait AgentClient: Send + Sync {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError>;
 
     /// Publishes (or, in dry-run mode, simulates publishing) the variant.

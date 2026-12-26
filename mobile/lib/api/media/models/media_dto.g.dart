@@ -10,6 +10,7 @@ MediaDto _$MediaDtoFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const [
+      'animated',
       'bytes',
       'created_at',
       'has_thumbnail',
@@ -18,6 +19,7 @@ MediaDto _$MediaDtoFromJson(Map<String, dynamic> json) {
       'status',
     ],
     disallowNullValues: const [
+      'animated',
       'bytes',
       'created_at',
       'has_thumbnail',
@@ -27,6 +29,7 @@ MediaDto _$MediaDtoFromJson(Map<String, dynamic> json) {
     ],
   );
   return MediaDto(
+    animated: json['animated'] as bool,
     bytes: MediaDto._read_bytes(json['bytes']),
     createdAt: MediaDto._read_createdAt(json['created_at']),
     derivedFrom: json['derived_from'] as String?,
@@ -47,6 +50,7 @@ MediaDto _$MediaDtoFromJson(Map<String, dynamic> json) {
 }
 
 Map<String, dynamic> _$MediaDtoToJson(MediaDto instance) => <String, dynamic>{
+  'animated': instance.animated,
   'bytes': ?MediaDto._write_bytes(instance.bytes),
   'created_at': ?MediaDto._write_createdAt(instance.createdAt),
   'derived_from': ?instance.derivedFrom,

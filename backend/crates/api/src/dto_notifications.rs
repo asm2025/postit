@@ -18,7 +18,7 @@ use uuid::Uuid;
 #[serde(untagged)]
 pub enum NoticePayloadDto {
     /// `delivery_dead_lettered`, `delivery_failed`, `delivery_outcome_unknown`,
-    /// `delivery_parked`, `delivery_stale`, `delivery_published`.
+    /// `delivery_parked`, `smaller_copy_question`, `delivery_stale`, `delivery_published`.
     Delivery(DeliveryNotice),
     /// `job_partial`.
     Job(JobNotice),
@@ -43,6 +43,7 @@ impl From<Notice> for NoticePayloadDto {
             | Notice::DeliveryFailed(n)
             | Notice::DeliveryOutcomeUnknown(n)
             | Notice::DeliveryParked(n)
+            | Notice::SmallerCopyQuestion(n)
             | Notice::DeliveryStale(n)
             | Notice::DeliveryPublished(n) => Self::Delivery(n),
             Notice::JobPartial(n) => Self::Job(n),

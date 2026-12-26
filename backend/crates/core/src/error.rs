@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
-use crate::{Capability, Violation};
+use crate::{Capability, Message, Violation};
 
 /// A stored enum string that matches no variant. Carries the rejected value's length only, so
 /// no stored content reaches a log.
@@ -33,6 +33,8 @@ pub enum AgentError {
     Authentication {
         /// What the platform said, redacted.
         message: String,
+        /// The agent's own explanation for the user, when it has one; never the platform's text.
+        reason: Option<Message>,
     },
     /// The credential still works, but this account can no longer be reached through it (a bot
     /// removed from a channel, say). For broadcast agents, where one grant reaches many
@@ -43,6 +45,8 @@ pub enum AgentError {
     AccountUnreachable {
         /// What the platform said, redacted.
         message: String,
+        /// The agent's own explanation for the user, when it has one; never the platform's text.
+        reason: Option<Message>,
     },
     /// The credentials are valid but lack permission.
     #[error("missing permissions: {}", missing_scopes.join(", "))]
@@ -55,6 +59,8 @@ pub enum AgentError {
     InvalidCredentials {
         /// The credential field at fault, when known.
         field: Option<String>,
+        /// The agent's own explanation for the user, when it has one; never the platform's text.
+        reason: Option<Message>,
     },
     /// The platform (or the agent, before calling it) found rule violations.
     #[error("validation failed with {} violation(s)", .0.len())]
@@ -165,6 +171,20 @@ impl AgentError {
         }
     }
 
+    /// The agent's own explanation for the user, when it gave one. This is a fixed message
+    /// written by the agent, never the platform's text. For a [`AgentError::Validation`], the
+    /// first `agent_rule` violation's message.
+    #[must_use]
+    pub fn reason(&self) -> Option<&Message> {
+        match self {
+            Self::Authentication { reason, .. }
+            | Self::AccountUnreachable { reason, .. }
+            | Self::InvalidCredentials { reason, .. } => reason.as_ref(),
+            Self::Validation(violations) => violations.iter().find_map(Violation::agent_message),
+            _ => None,
+        }
+    }
+
     /// How the engine should treat this error.
     #[must_use]
     pub fn retry_class(&self) -> RetryClass {
@@ -239,6 +259,7 @@ mod tests {
             (
                 AgentError::Authentication {
                     message: "m".into(),
+                    reason: None,
                 },
                 RetryClass::NeedsReconnect,
             ),
@@ -249,7 +270,10 @@ mod tests {
                 RetryClass::Permanent,
             ),
             (
-                AgentError::InvalidCredentials { field: None },
+                AgentError::InvalidCredentials {
+                    field: None,
+                    reason: None,
+                },
                 RetryClass::Permanent,
             ),
             (
@@ -331,6 +355,7 @@ mod tests {
             AgentError::RateLimited { retry_after: None },
             AgentError::Authentication {
                 message: "m".into(),
+                reason: None,
             },
         ] {
             assert_eq!(kept.clone().after_send(), kept);
@@ -360,6 +385,7 @@ mod tests {
     fn account_unreachable_needs_reconnect() {
         let err = AgentError::AccountUnreachable {
             message: "m".into(),
+            reason: None,
         };
         assert_eq!(err.retry_class(), RetryClass::NeedsReconnect);
         assert_eq!(err.code(), "account_unreachable");
@@ -372,18 +398,100 @@ mod tests {
     }
 
     #[test]
+    fn reason_of_each_variant() {
+        use crate::Message;
+
+        let reason = Message::new_static("mock.reason", "A fixed reason.");
+        for error in [
+            AgentError::Authentication {
+                message: "platform text".into(),
+                reason: Some(reason.clone()),
+            },
+            AgentError::AccountUnreachable {
+                message: "platform text".into(),
+                reason: Some(reason.clone()),
+            },
+            AgentError::InvalidCredentials {
+                field: Some("token".into()),
+                reason: Some(reason.clone()),
+            },
+        ] {
+            assert_eq!(error.reason(), Some(&reason), "{error:?}");
+        }
+        for error in [
+            AgentError::Authentication {
+                message: "platform text".into(),
+                reason: None,
+            },
+            AgentError::AccountUnreachable {
+                message: "platform text".into(),
+                reason: None,
+            },
+            AgentError::InvalidCredentials {
+                field: None,
+                reason: None,
+            },
+        ] {
+            assert_eq!(error.reason(), None, "{error:?}");
+        }
+
+        let first = Message::new_static("mock.first", "First rule.");
+        let second = Message::new_static("mock.second", "Second rule.");
+        let validation = AgentError::Validation(vec![
+            Violation::new(ViolationCode::TextRequired),
+            Violation::agent_rule(first.clone()).at("text"),
+            Violation::agent_rule(second).at("media"),
+        ]);
+        assert_eq!(validation.reason(), Some(&first));
+        assert_eq!(
+            AgentError::Validation(vec![Violation::new(ViolationCode::TextRequired)]).reason(),
+            None
+        );
+        assert_eq!(AgentError::Validation(Vec::new()).reason(), None);
+
+        for error in [
+            AgentError::Authorization {
+                missing_scopes: vec!["a".into()],
+            },
+            AgentError::RateLimited { retry_after: None },
+            AgentError::Quota {
+                bucket: "b".into(),
+                resets_at: None,
+            },
+            AgentError::Transport {
+                message: "m".into(),
+            },
+            AgentError::Unsupported {
+                capability: Capability::Commenter,
+            },
+            remote(Some(500)),
+            AgentError::OutcomeUnknown {
+                message: "m".into(),
+            },
+            AgentError::Canceled,
+        ] {
+            assert_eq!(error.reason(), None, "{error:?}");
+        }
+    }
+
+    #[test]
     fn agent_error_display_has_no_secret_fields() {
         let errors = [
             AgentError::Authentication {
                 message: "expired".into(),
+                reason: None,
             },
             AgentError::Authorization {
                 missing_scopes: vec!["a".into(), "b".into()],
             },
             AgentError::InvalidCredentials {
                 field: Some("token".into()),
+                reason: None,
             },
-            AgentError::InvalidCredentials { field: None },
+            AgentError::InvalidCredentials {
+                field: None,
+                reason: None,
+            },
             AgentError::Validation(Vec::new()),
             AgentError::RateLimited { retry_after: None },
             AgentError::Quota {

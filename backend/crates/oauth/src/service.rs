@@ -7,15 +7,15 @@ use std::time::Duration;
 use postit_config::AccountsSettings;
 use postit_core::{
     AccountId, AccountRef, AgentClient, AgentContext, AgentDescriptor, Clock,
-    CredentialCheckContext, CredentialStore, GrantId, HttpHandles, IdGenerator, LinkSignerSource,
-    MediaHost, MediaStore, PlatformId, UserId,
+    CredentialCheckContext, CredentialStore, FormatSpec, GrantId, HttpHandles, IdGenerator,
+    ImageShrinker, LinkSignerSource, MediaHost, MediaStore, PlatformId, UserId,
 };
 use postit_data::OwnerScope;
 use postit_data::accounts::{AccountRepo, AccountStatus};
 use postit_notify::Notifier;
 use postit_vault::Vault;
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use url::Url;
 
 use crate::{AccountError, DisconnectHook, PgCredentialStore, PlatformCatalog, ReturnToAllowlist};
@@ -48,6 +48,8 @@ pub struct AccountServiceDeps {
     pub media_store: Arc<dyn MediaStore>,
     /// Makes stored media reachable by URL.
     pub media_host: Arc<dyn MediaHost>,
+    /// Makes smaller copies of large still images for agents that send them.
+    pub shrinker: Arc<dyn ImageShrinker>,
     /// Hands each agent context a link signer bound to the grant's owner, for direct sends.
     pub link_signer: Arc<dyn LinkSignerSource>,
     /// The time source.
@@ -72,7 +74,8 @@ pub struct BoundClient {
     pub client: Box<dyn AgentClient>,
     /// The account the client acts for.
     pub account: AccountRef,
-    /// What the account's agent declares.
+    /// The effective descriptor: what the account's agent declares, with the account's own
+    /// formats in place of the agent's when it has any.
     pub descriptor: AgentDescriptor,
     /// The credential grant the client is bound to.
     pub grant: GrantId,
@@ -141,6 +144,7 @@ impl AccountService {
             media_store: Arc::clone(&self.deps.media_store),
             media_host: Arc::clone(&self.deps.media_host),
             link_signer: self.deps.link_signer.for_owner(owner),
+            shrinker: Arc::clone(&self.deps.shrinker),
             clock: Arc::clone(&self.deps.clock),
         }
     }
@@ -173,6 +177,10 @@ impl AccountService {
             .agent
             .create_client(self.agent_context(owner, grant, resolved.config.clone()))
             .map_err(AccountError::from_agent)?;
+        let descriptor = resolved
+            .agent
+            .descriptor()
+            .with_account_formats(row.formats.as_deref());
         Ok(BoundClient {
             client,
             account: AccountRef {
@@ -180,11 +188,45 @@ impl AccountService {
                 account,
                 remote_id: row.remote_account_id,
             },
-            descriptor: resolved.agent.descriptor().clone(),
+            descriptor,
             grant,
             owner,
             config,
         })
+    }
+
+    /// Saves `formats` on `account` when the platform's descriptor accepts them, returning
+    /// whether it did. A list that breaks the format rules is not saved: a warning is logged
+    /// and the account keeps its old value. `None` clears the account's own formats.
+    pub(crate) async fn save_account_formats(
+        &self,
+        conn: &mut PgConnection,
+        scope: &OwnerScope,
+        account: AccountId,
+        platform: &PlatformId,
+        formats: Option<&[FormatSpec]>,
+    ) -> Result<bool, AccountError> {
+        if let Some(formats) = formats {
+            let Some(agent) = self.deps.catalog.registry().get(platform) else {
+                tracing::warn!(
+                    %account,
+                    %platform,
+                    "the platform is not in this build's registry; keeping the stored account formats"
+                );
+                return Ok(false);
+            };
+            if let Err(error) = agent.descriptor().check_formats(formats) {
+                tracing::warn!(
+                    %account,
+                    %platform,
+                    %error,
+                    "the platform reported account formats this build cannot use; keeping the stored ones"
+                );
+                return Ok(false);
+            }
+        }
+        AccountRepo::set_formats(conn, scope, account, formats).await?;
+        Ok(true)
     }
 
     /// Whether accounts on `platform` can be used right now: compiled in, switched on, and

@@ -4,20 +4,22 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{connect_all, found, mock_agent, platforms};
+use common::{connect_all, found, mock_agent, platforms, text_format};
 use postit_agent_kit::testkit::FakeLinkSignerSource;
-use postit_agent_mock::VerifyScript;
-use postit_core::{AccountId, LinkSignerSource, UserId};
+use postit_agent_mock::{MockAgent, MockScript, VerifyScript};
+use postit_core::{AccountId, Agent, LinkSignerSource, UserId};
 use postit_data::OwnerScope;
 use postit_data::accounts::GrantStatus;
 use postit_data::audit::AuditContext;
 use postit_data::testkit::seed_user;
+use postit_http::testkit::leak::LogCapture;
 use postit_oauth::testkit::{account_service, test_accounts_settings};
 use postit_oauth::{AccountError, AccountService};
 use sqlx::{Connection, PgPool};
 
 struct Fixture {
     service: AccountService,
+    script: MockScript,
     owner: UserId,
     scope: OwnerScope,
 }
@@ -30,6 +32,7 @@ async fn fixture(pool: &PgPool) -> Fixture {
     let owner = seed_user(pool, "active").await;
     Fixture {
         service,
+        script,
         owner,
         scope: OwnerScope::own(owner),
     }
@@ -230,4 +233,50 @@ async fn marking_an_already_marked_grant_tells_nobody_again(pool: PgPool) {
 
     assert_eq!(first, (1, 1));
     assert_eq!(counts().await, first);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn bound_descriptor_carries_the_account_formats(pool: PgPool) {
+    let f = fixture(&pool).await;
+    let limits = vec![text_format(1_100)];
+    f.script.set_formats(Some(limits.clone()));
+    let accounts = connect_all(&f.service, &f.scope, "fake").await;
+
+    let bound = f
+        .service
+        .bound_client(f.owner, accounts[0].id)
+        .await
+        .unwrap();
+
+    assert_eq!(bound.descriptor.formats, limits);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn unreadable_stored_formats_count_as_none(pool: PgPool) {
+    let f = fixture(&pool).await;
+    let accounts = connect_all(&f.service, &f.scope, "fake").await;
+    sqlx::query("UPDATE connected_accounts SET formats = '{\"v\": 0}'::jsonb WHERE id = $1")
+        .bind(accounts[0].id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let own = MockAgent::broadcast()
+        .with_platform(common::platform("fake"))
+        .descriptor()
+        .formats
+        .clone();
+    let (logs, _guard) = LogCapture::install();
+
+    let bound = f
+        .service
+        .bound_client(f.owner, accounts[0].id)
+        .await
+        .unwrap();
+
+    assert_eq!(bound.descriptor.formats, own);
+    let info = bound.client.account_info(&bound.account).await.unwrap();
+    assert_eq!(info.status, postit_core::AccountStatus::Active);
+    let text = logs.text();
+    assert!(text.contains("WARN"), "expected a warning log: {text}");
+    assert!(text.contains("unreadable"), "{text}");
 }

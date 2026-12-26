@@ -14,10 +14,10 @@ use postit_core::{
     AccountInfo, AccountRef, AccountStatus, Agent, AgentClient, AgentContext, AgentDescriptor,
     AgentError, AgentKind, Capability, ConnectMethod, CredentialCheckContext, CredentialFields,
     Credentials, DeliveryId, DirectPreview, DirectRecipient, DirectSendOutcome, DirectSendResult,
-    DirectSender, Discovered, DiscoveredAccount, EmailBlock, FormatId, MediaAsset, MediaAssetState,
-    MediaItem, MediaKind, MediaRules, OptionsSchema, PlatformId, PublishMode, PublishOutcome,
-    PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest,
-    TextMeasure, UserId, Variant, Violation,
+    DirectSender, Discovered, DiscoveredAccount, EmailBlock, FormatId, FormatSpec, MediaAsset,
+    MediaAssetState, MediaItem, MediaKind, MediaRules, OptionsSchema, PlatformId, PublishMode,
+    PublishOutcome, PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome,
+    ReconcileRequest, TextMeasure, UserId, Variant, Violation,
 };
 use postit_http::{execute_traced, status_error};
 use secrecy::{ExposeSecret, SecretString};
@@ -288,6 +288,7 @@ impl Agent for EchoAgent {
     ) -> Result<Discovered, AgentError> {
         let invalid = || AgentError::InvalidCredentials {
             field: Some("token".to_owned()),
+            reason: None,
         };
         let token = fields.get_secret("token").ok_or_else(invalid)?;
         let base = base_url(&ctx.config)?;
@@ -303,6 +304,7 @@ impl Agent for EchoAgent {
                         display_name: "Anyone".to_owned(),
                         handle: None,
                         avatar_url: None,
+                        formats: None,
                     }],
                 });
             }
@@ -316,6 +318,7 @@ impl Agent for EchoAgent {
                 display_name: me.name,
                 handle: me.handle,
                 avatar_url: None,
+                formats: None,
             }],
         })
     }
@@ -343,6 +346,7 @@ fn stored(item: &MediaItem) -> MediaAsset {
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     }
 }
 
@@ -368,10 +372,12 @@ impl EchoClient {
                     .cloned()
                     .ok_or_else(|| AgentError::Authentication {
                         message: "no token stored".to_owned(),
+                        reason: None,
                     })
             }
             Credentials::OAuth(_) => Err(AgentError::Authentication {
                 message: "unexpected OAuth grant".to_owned(),
+                reason: None,
             }),
         }
     }
@@ -506,8 +512,9 @@ impl EchoClient {
         }
         let with = |message: String| format!("{message} (token {})", token.expose_secret());
         match err {
-            AgentError::Authentication { message } => AgentError::Authentication {
+            AgentError::Authentication { message, reason } => AgentError::Authentication {
                 message: with(message),
+                reason,
             },
             AgentError::OutcomeUnknown { message } => AgentError::OutcomeUnknown {
                 message: with(message),
@@ -542,6 +549,7 @@ impl AgentClient for EchoClient {
             handle: me.handle,
             avatar_url: None,
             status: AccountStatus::Active,
+            formats: None,
         })
     }
 
@@ -553,6 +561,7 @@ impl AgentClient for EchoClient {
                 display_name: me.name,
                 handle: me.handle,
                 avatar_url: None,
+                formats: None,
             }],
         })
     }
@@ -565,6 +574,7 @@ impl AgentClient for EchoClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        _formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
         if self.defects.validate_needs_assets
             && !variant

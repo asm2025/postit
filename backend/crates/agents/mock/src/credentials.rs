@@ -83,6 +83,7 @@ pub(crate) fn account(name: &str) -> DiscoveredAccount {
         display_name: name.to_owned(),
         handle: Some(format!("@{name}")),
         avatar_url: None,
+        formats: None,
     }
 }
 
@@ -115,7 +116,13 @@ pub(crate) async fn scripted(
     loop {
         match script {
             VerifyScript::Accounts(accounts) => return Ok(Discovered { accounts }),
-            VerifyScript::Invalid(field) => return Err(AgentError::InvalidCredentials { field }),
+            VerifyScript::Invalid(field) => {
+                return Err(AgentError::InvalidCredentials {
+                    field,
+                    reason: None,
+                });
+            }
+            VerifyScript::Error(error) => return Err(error),
             VerifyScript::RateLimited => return Err(AgentError::RateLimited { retry_after: None }),
             VerifyScript::Fail => {
                 return Err(AgentError::Remote {
@@ -136,6 +143,7 @@ pub(crate) async fn scripted(
 fn invalid(field: &str) -> AgentError {
     AgentError::InvalidCredentials {
         field: Some(field.to_owned()),
+        reason: None,
     }
 }
 
@@ -143,5 +151,6 @@ fn invalid(field: &str) -> AgentError {
 pub(crate) fn rejected_token() -> AgentError {
     AgentError::Authentication {
         message: "the mock platform rejected the token".to_owned(),
+        reason: None,
     }
 }

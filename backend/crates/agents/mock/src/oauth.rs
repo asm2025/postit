@@ -31,6 +31,7 @@ pub(crate) fn exchange(
     if script.fail {
         return Err(AgentError::Authentication {
             message: "the mock platform refused the exchange".to_owned(),
+            reason: None,
         });
     }
     let account_tokens = script
@@ -57,6 +58,7 @@ pub(crate) fn exchange(
 fn bad_signature() -> AgentError {
     AgentError::Authentication {
         message: "the event signature is missing or wrong".to_owned(),
+        reason: None,
     }
 }
 

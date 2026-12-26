@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { messageFor } from '@/api/errors'
 import { ErrorText } from '@/components/kit/ErrorText'
+import { NoticeList } from '@/components/kit/NoticeList'
 import { ViolationList, type Violation } from '@/components/kit/ViolationList'
 import { Button } from '@/components/ui/button'
 import { useAllAccounts } from '@/features/accounts/queries'
@@ -51,12 +52,15 @@ export function ValidationSection({
         </p>
       )}
       {result && (
-        <ViolationList
-          violations={result.violations}
-          targets={result.targets}
-          accounts={accounts.data ?? []}
-          onFix={onFix}
-        />
+        <>
+          <ViolationList
+            violations={result.violations}
+            targets={result.targets}
+            accounts={accounts.data ?? []}
+            onFix={onFix}
+          />
+          <NoticeList targets={result.targets} accounts={accounts.data ?? []} />
+        </>
       )}
     </section>
   )

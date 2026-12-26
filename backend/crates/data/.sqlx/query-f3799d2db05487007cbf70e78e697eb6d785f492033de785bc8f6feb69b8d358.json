@@ -1,0 +1,116 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id, d.owner_id, d.dispatch_gen, d.next_attempt_at, d.parked_until,\n                      j.scheduled_at, d.parked_notified_at,\n                      d.parked_reason AS \"parked_reason!\"\n               FROM deliveries d\n               JOIN users u ON u.id = d.owner_id\n               JOIN connected_accounts a ON a.id = d.account_id\n               JOIN publish_jobs j ON j.id = d.job_id\n               LEFT JOIN platforms p ON p.id = a.platform_id\n               WHERE d.state = 'parked'\n                 AND NOT (d.parked_notified_at IS NOT NULL AND d.next_attempt_at < $4)\n                 AND (   (d.parked_reason = 'owner_disabled' AND u.status = 'active')\n                      OR (d.parked_reason = 'account_needs_reconnect' AND a.status = 'active')\n                      OR (d.parked_reason = 'platform_unavailable'\n                          AND a.platform_id = ANY($2::text[]))\n                      OR (d.parked_reason = 'platform_disabled' AND COALESCE(p.enabled, FALSE))\n                      OR (d.parked_reason = 'live_publish_disabled'\n                          AND (j.dry_run OR COALESCE(\n                                (SELECT value = 'true'::jsonb FROM app_settings\n                                 WHERE key = 'publishing.live'), FALSE)))\n                      OR (d.parked_reason = 'quota_exceeded'\n                          AND (   d.parked_until <= $1\n                               OR d.parked_until - j.scheduled_at > $5\n                               OR d.parked_until < $4)))\n               ORDER BY d.next_attempt_at NULLS FIRST\n               LIMIT $3\n               FOR UPDATE OF d SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "dispatch_gen",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "dispatch_gen"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "next_attempt_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "next_attempt_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "parked_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "parked_until"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "scheduled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "publish_jobs",
+            "name": "scheduled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "parked_notified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "parked_notified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "parked_reason!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "parked_reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "TextArray",
+        "Int8",
+        "Timestamptz",
+        "Interval"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "f3799d2db05487007cbf70e78e697eb6d785f492033de785bc8f6feb69b8d358"
+}

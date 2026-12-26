@@ -96,6 +96,7 @@ async fn drain_runs_a_due_dry_run_job(pool: PgPool) {
                 dry_run: true,
                 confirm: false,
                 if_match: PostVersion(row.version),
+                smaller_copies: Vec::new(),
             },
             AuditContext::default(),
         )

@@ -3,6 +3,8 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../accounts/models/error_code.dart';
+import '../../accounts/models/message.dart';
+import '../../accounts/models/validation_dto.dart';
 import 'publish_post_response401_violations_item.dart';
 
 part 'publish_post_response401.g.dart';
@@ -15,6 +17,8 @@ part 'publish_post_response401.g.dart';
 )
 class PublishPostResponse401 {
   const PublishPostResponse401({
+    this.check,
+
     /// Machine-readable code.
     required this.code,
 
@@ -24,6 +28,7 @@ class PublishPostResponse401 {
     /// `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
     /// `endpoint`, `p256dh`, or `auth`.
     this.field,
+    this.message,
 
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
     this.missingScopes,
@@ -48,6 +53,9 @@ class PublishPostResponse401 {
   factory PublishPostResponse401.fromJson(Map<String, Object?> json) =>
       _$PublishPostResponse401FromJson(json);
 
+  @JsonKey(includeIfNull: false)
+  final ValidationDto? check;
+
   /// Machine-readable code.
   @JsonKey(
     required: true,
@@ -65,6 +73,9 @@ class PublishPostResponse401 {
   /// `endpoint`, `p256dh`, or `auth`.
   @JsonKey(includeIfNull: false)
   final String? field;
+
+  @JsonKey(includeIfNull: false)
+  final Message? message;
 
   /// `credentials_invalid`: scopes the credentials lack, when the platform says.
   @JsonKey(name: "missing_scopes", includeIfNull: false)
@@ -96,9 +107,11 @@ class PublishPostResponse401 {
   final List<PublishPostResponse401ViolationsItem>? violations;
 
   static const _knownKeys = <String>{
+    "check",
     "code",
     "detail",
     "field",
+    "message",
     "missing_scopes",
     "request_id",
     "status",

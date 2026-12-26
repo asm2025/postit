@@ -412,6 +412,7 @@ fn found(id: &str) -> DiscoveredAccount {
         display_name: format!("Account {id}"),
         handle: None,
         avatar_url: None,
+        formats: None,
     }
 }
 

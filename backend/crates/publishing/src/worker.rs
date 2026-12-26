@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use postit_core::{
-    AgentError, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, GrantId, Notice,
-    NotificationKind, ParkReason, PlatformId, PublishMode, PublishOutcome, PublishRequest,
-    Schedule, Variant, Violation,
+    AgentError, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, EarlierAttempt,
+    GrantId, Notice, NotificationKind, ParkReason, PlatformId, PublishMode, PublishOutcome,
+    PublishRequest, Schedule, Variant, Violation,
 };
 use postit_data::accounts::AccountRepo;
 use postit_data::app_settings::AppSettingsRepo;
@@ -30,6 +30,7 @@ use crate::notices::{self, NoticeSubject};
 use crate::outcome::{self, CancelCause, FollowUp, Mapped};
 use crate::progress::DeliveryProgress;
 use crate::quota::{self, QuotaOp, Reservation, ReservedUnit};
+use crate::smaller_copies;
 use crate::{
     AssembleError, Assembled, PollDeliveryStatus, PublishDelivery, PublishingService,
     ReconcileDelivery, assemble, checks, direct,
@@ -148,13 +149,30 @@ pub(crate) async fn prepare(
     };
 
     match revalidate(service, &claimed, &bound, now).await {
-        Ok(Ok((assembled, audience))) => Ok(Some(Prepared {
-            claimed,
-            bound,
-            assembled,
-            reserved,
-            audience,
-        })),
+        Ok(Ok((assembled, audience, notices))) => {
+            if !claimed.dry_run
+                && smaller_copies::needs_agreement(&notices, &claimed.smaller_copies_agreed)
+            {
+                give_back(service, &reserved).await;
+                park(
+                    service,
+                    &claimed,
+                    ParkReason::SmallerCopyNotAgreed,
+                    None,
+                    None,
+                    now,
+                )
+                .await?;
+                return Ok(None);
+            }
+            Ok(Some(Prepared {
+                claimed,
+                bound,
+                assembled,
+                reserved,
+                audience,
+            }))
+        }
         Ok(Err(error)) => {
             fail(service, &claimed, error, &reserved, now).await?;
             Ok(None)
@@ -185,9 +203,9 @@ pub(crate) fn unbound(error: AccountError) -> Unbound {
         AccountError::CredentialsInvalid { .. } => Unbound::Park(ParkReason::AccountNeedsReconnect),
         AccountError::PlatformDisabled => Unbound::Park(ParkReason::PlatformDisabled),
         AccountError::AccountDisconnected => Unbound::Fail("account_disconnected"),
-        AccountError::PlatformUnavailable | AccountError::PlatformNotFound => {
-            Unbound::Fail("platform_unavailable")
-        }
+        AccountError::PlatformUnavailable
+        | AccountError::PlatformNotFound
+        | AccountError::AccountUnreachable { .. } => Unbound::Fail("platform_unavailable"),
         _ => Unbound::Fail("account_unusable"),
     }
 }
@@ -306,14 +324,15 @@ fn quota_op(operation: Operation) -> Option<QuotaOp> {
 }
 
 /// Assembles the request and runs postit's checks and the agent's. `Ok(Err(last_error))` when
-/// the post is no longer valid. A direct delivery's audience is taken out of the variant's
-/// options first: it is postit's, not the agent's.
+/// the post is no longer valid; otherwise the assembled request, a direct delivery's audience,
+/// and the smaller-copy notices the run must check against the agreement. A direct delivery's
+/// audience is taken out of the variant's options first: it is postit's, not the agent's.
 async fn revalidate(
     service: &PublishingService,
     claimed: &ClaimedDelivery,
     bound: &BoundClient,
     now: DateTime<Utc>,
-) -> Result<Result<(Assembled, Option<Audience>), Value>, JobError> {
+) -> Result<Result<(Assembled, Option<Audience>, Vec<postit_core::PostNotice>), Value>, JobError> {
     let snapshot = {
         let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
         JobRepo::snapshot(&mut conn, claimed.job_id)
@@ -348,7 +367,7 @@ async fn revalidate(
     } else {
         None
     };
-    let violations = crate::service::validate_with_agent(
+    let (violations, notices) = crate::service::validate_with_agent(
         bound,
         &assembled.variant,
         &assembled.assets,
@@ -359,7 +378,7 @@ async fn revalidate(
     )
     .await;
     if violations.is_empty() {
-        Ok(Ok((assembled, audience)))
+        Ok(Ok((assembled, audience, notices)))
     } else {
         let listed: Vec<Value> = violations.iter().map(code_and_path).collect();
         Ok(Err(revalidation_failed(&listed)))
@@ -436,11 +455,19 @@ async fn park(
             mark_grant(service, &mut tx, claimed, grant).await?;
         }
         if !claimed.dry_run {
+            let resumes_at = postit_core::resumes_at(
+                reason,
+                parked_until,
+                claimed.scheduled_at,
+                now,
+                service.park_grace()?,
+            );
             notices::record(
                 &deps.notifier,
                 &mut tx,
                 NoticeSubject::from(claimed),
                 Some(reason),
+                resumes_at,
                 Notice::DeliveryParked,
             )
             .await
@@ -495,6 +522,7 @@ async fn fail_in_one_transaction(
             &deps.notifier,
             &mut tx,
             NoticeSubject::from(claimed),
+            None,
             None,
             Notice::DeliveryFailed,
         )
@@ -579,6 +607,7 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
             return Err(error);
         }
     };
+    let (earlier, known_posts) = repeat_details(service, &claimed, &reserved).await?;
     let attempt = DeliveryAttemptId::from(deps.ids.generate());
     match start_remote(service, &claimed, attempt, deps.clock.now()).await {
         Ok(true) => {}
@@ -613,6 +642,9 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
             native_publish_at,
             container_ref: claimed.container_ref.as_deref(),
             idempotency_key: claimed.id,
+            formats: &bound.descriptor.formats,
+            earlier_attempt: earlier,
+            known_posts: &known_posts,
         };
         match claimed.operation {
             Operation::Comment => match bound.client.commenter() {
@@ -633,7 +665,7 @@ async fn publish(service: &PublishingService, prepared: Prepared) -> Result<(), 
         fence,
     };
     let recorded = written
-        .record(service, &called, progress.cause(), released)
+        .record(service, &called, progress.cause(), released, no_remote_call)
         .await;
     if recorded.is_err() {
         // The release rolled back with the write; give the units back on their own.
@@ -720,6 +752,57 @@ async fn retime(
     tx.commit().await.map_err(sql)
 }
 
+/// [`earlier_attempt`], giving `reserved` back when the read fails.
+async fn repeat_details(
+    service: &PublishingService,
+    claimed: &ClaimedDelivery,
+    reserved: &[ReservedUnit],
+) -> Result<(Option<EarlierAttempt>, Vec<String>), JobError> {
+    match earlier_attempt(service, claimed).await {
+        Ok(found) => Ok(found),
+        Err(error) => {
+            give_back(service, reserved).await;
+            Err(error)
+        }
+    }
+}
+
+/// The repeat details for `claimed`, read before its current attempt starts: the start of the
+/// first attempt whose outcome was unknown, and the other posts on the account around it.
+async fn earlier_attempt(
+    service: &PublishingService,
+    claimed: &ClaimedDelivery,
+) -> Result<(Option<EarlierAttempt>, Vec<String>), JobError> {
+    let mut conn = service.deps.pool.acquire().await.map_err(sql)?;
+    let Some(started_at) = AttemptRepo::first_unknown(&mut conn, claimed.id)
+        .await
+        .map_err(data)?
+    else {
+        return Ok((None, Vec::new()));
+    };
+    let known_posts = DeliveryRepo::known_posts(
+        &mut conn,
+        claimed.account_id,
+        claimed.id,
+        known_since(started_at),
+    )
+    .await
+    .map_err(data)?;
+    Ok((
+        Some(EarlierAttempt {
+            started_at,
+            risk_accepted: claimed.risk_accepted,
+        }),
+        known_posts,
+    ))
+}
+
+/// An hour before `at`, covering clock differences between the platform and postit.
+pub(crate) fn known_since(at: DateTime<Utc>) -> DateTime<Utc> {
+    at.checked_sub_signed(TimeDelta::hours(1))
+        .unwrap_or(DateTime::<Utc>::MIN_UTC)
+}
+
 /// `StartRemote` and the attempt's row, in one transaction. `false` when the fence is stale.
 pub(crate) async fn start_remote(
     service: &PublishingService,
@@ -760,13 +843,15 @@ impl Written<'_> {
     /// Ends the attempt, gives back `released`, and applies the mapped result under the
     /// fence with its follow-up work, notices, and audit events, all in one transaction. A
     /// stale fence holding a `Published` receipt records it as a late receipt; anything else
-    /// stale is dropped.
+    /// stale is dropped. The owner's accepted risk is cleared only when the attempt did not
+    /// prove that the platform was left untouched (`!no_remote_call`).
     async fn record(
         &self,
         service: &PublishingService,
         called: &Called,
         cause: CancelCause,
         released: &[ReservedUnit],
+        no_remote_call: bool,
     ) -> Result<(), JobError> {
         let deps = &service.deps;
         let now = deps.clock.now();
@@ -797,10 +882,14 @@ impl Written<'_> {
             .map_err(data)?;
         quota::release(&mut tx, released).await.map_err(data)?;
         // A lost lease writes nothing: the sweep owns the delivery.
-        if let Some(mapped) = mapped {
+        if let Some(mut mapped) = mapped {
+            if !no_remote_call {
+                mapped.data.risk_accepted = Some(false);
+            }
             let follow_up = mapped.follow_up;
             let notice = mapped.notice;
             let event = mapped.event;
+            let parked_until = mapped.data.parked_until;
             let applied = DeliveryRepo::apply(&mut tx, self.fence, event, mapped.data, now)
                 .await
                 .map_err(data)?;
@@ -812,7 +901,17 @@ impl Written<'_> {
                 } => {
                     self.after_write(service, &mut tx, follow_up, redispatch, now)
                         .await?;
-                    tell(service, &mut tx, claimed, notice, state, job).await?;
+                    tell(
+                        service,
+                        &mut tx,
+                        claimed,
+                        notice,
+                        state,
+                        job,
+                        parked_until,
+                        now,
+                    )
+                    .await?;
                 }
                 Applied::Stale => {
                     if let Called::Agent(Ok(PublishOutcome::Published(receipt))) = called {
@@ -897,6 +996,10 @@ impl Written<'_> {
 /// The notices and audit events of a landed write that left `claimed` in `state`; none for a
 /// dry run. A parked state's reason goes into the notice. `job_partial` is recorded only by
 /// the write that first made the job `partial`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a landed write's notice and its timing"
+)]
 pub(crate) async fn tell(
     service: &PublishingService,
     tx: &mut PgConnection,
@@ -904,6 +1007,8 @@ pub(crate) async fn tell(
     notice: Option<NotificationKind>,
     state: DeliveryState,
     job: JobStatusChange,
+    parked_until: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
 ) -> Result<(), JobError> {
     if claimed.dry_run {
         return Ok(());
@@ -913,11 +1018,22 @@ pub(crate) async fn tell(
             DeliveryState::Parked(reason) => Some(reason),
             _ => None,
         };
+        let resumes_at = match state {
+            DeliveryState::Parked(reason) => postit_core::resumes_at(
+                reason,
+                parked_until,
+                claimed.scheduled_at,
+                now,
+                service.park_grace()?,
+            ),
+            _ => None,
+        };
         notices::record(
             &service.deps.notifier,
             tx,
             NoticeSubject::from(claimed),
             park_reason,
+            resumes_at,
             build,
         )
         .await
@@ -973,6 +1089,8 @@ pub(crate) async fn late_receipt(
         Some(NotificationKind::DeliveryPublished),
         DeliveryState::Published,
         job,
+        None,
+        now,
     )
     .await
 }
@@ -998,6 +1116,7 @@ pub(crate) async fn apply_and_tell(
     notice: Option<NotificationKind>,
     now: DateTime<Utc>,
 ) -> Result<Wrote, JobError> {
+    let parked_until = transition.parked_until;
     match DeliveryRepo::apply(&mut *tx, fence, event, transition, now)
         .await
         .map_err(data)?
@@ -1007,7 +1126,7 @@ pub(crate) async fn apply_and_tell(
             redispatch,
             job,
         } => {
-            tell(service, tx, claimed, notice, state, job).await?;
+            tell(service, tx, claimed, notice, state, job, parked_until, now).await?;
             Ok(Wrote::Done { redispatch })
         }
         Applied::Stale => Ok(Wrote::Stale),
@@ -1181,6 +1300,7 @@ mod tests {
             unbound(AccountError::CredentialsInvalid {
                 field: None,
                 missing_scopes: Vec::new(),
+                reason: None,
             }),
             Unbound::Park(ParkReason::AccountNeedsReconnect)
         );

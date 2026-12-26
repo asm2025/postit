@@ -140,10 +140,7 @@ async fn fixture(pool: &PgPool) -> Fixture {
         &http,
         &vault,
         Arc::new(postit_oauth::PlatformCatalog::new(agents, configs)),
-        (
-            Arc::clone(&media_service.store) as Arc<dyn postit_core::MediaStore>,
-            Arc::clone(&media_service.host) as Arc<dyn postit_core::MediaHost>,
-        ),
+        &media_service,
         &compose::email_links(&settings).unwrap(),
         &notifier,
         &jobs,

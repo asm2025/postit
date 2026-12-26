@@ -3,6 +3,7 @@ import { PlatformBadge } from '@/components/kit/PlatformBadge'
 import { Badge } from '@/components/ui/badge'
 import type { Account } from '@/features/accounts/queries'
 import type { Platform } from '@/features/platforms/queries'
+import { agentText } from '@/i18n/agentText'
 import { useFormat } from '@/i18n/useFormat'
 import { DeliveryActions } from './DeliveryActions'
 import { TERMINAL, type Delivery } from './deliveryStates'
@@ -37,6 +38,7 @@ export function DeliveryRow({
   const error = delivery.last_error
   const known = error !== undefined && error !== null && (KNOWN_CLASSES as readonly string[]).includes(error.class)
   const errorClass = known ? t(`errorClass.${error.class as (typeof KNOWN_CLASSES)[number]}`) : t('errorClass.unknown')
+  const errorMessage = error?.message ? agentText(error.message) : undefined
   const direct = delivery.direct
   // A finished delivery has no next try, and one that went out (or was stopped) has no error left to explain.
   const finished = TERMINAL.includes(delivery.state)
@@ -60,15 +62,21 @@ export function DeliveryRow({
       </div>
       {delivery.parked_reason && (
         <p className="text-sm text-muted-foreground">
-          {t(`parkReason.${delivery.parked_reason}`)} {t(`parkHint.${delivery.parked_reason}`)}
+          {t(`parkReason.${delivery.parked_reason}`)}{' '}
+          {delivery.resumes_at
+            ? t('parkHint.resumes', { time: at(delivery.resumes_at) })
+            : t(`parkHint.${delivery.parked_reason}`)}
         </p>
       )}
       {showError && (
-        // A known class reads in words; its code stays for support in the tooltip. An unknown class shows the code.
+        // A known class reads in words, or the agent's own message when it gave one; the code stays
+        // for support in the tooltip. An unknown class without a message shows the code.
         <p className="text-sm text-destructive" title={error.code}>
-          {known
-            ? t('delivery.error', { class: errorClass })
-            : t('delivery.errorCode', { class: errorClass, code: error.code })}
+          {errorMessage !== undefined
+            ? t('delivery.error', { class: errorMessage })
+            : known
+              ? t('delivery.error', { class: errorClass })
+              : t('delivery.errorCode', { class: errorClass, code: error.code })}
         </p>
       )}
       {delivery.next_attempt_at && !finished && (
@@ -95,7 +103,7 @@ export function DeliveryRow({
           })}
         </p>
       )}
-      <DeliveryActions delivery={delivery} deliveries={deliveries} />
+      <DeliveryActions delivery={delivery} deliveries={deliveries} platformName={platform?.display_name} />
     </li>
   )
 }

@@ -9,7 +9,7 @@ use wiremock::ResponseTemplate;
 
 fn field_of(err: AgentError) -> Option<String> {
     match err {
-        AgentError::InvalidCredentials { field } => field,
+        AgentError::InvalidCredentials { field, .. } => field,
         other => panic!("unexpected error: {other:?}"),
     }
 }

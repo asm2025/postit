@@ -25,6 +25,7 @@ pub mod quota;
 pub mod reconcile;
 pub mod request;
 mod service;
+mod smaller_copies;
 pub mod sweep;
 pub mod worker;
 
@@ -43,4 +44,5 @@ pub use request::{AssembleError, Assembled, assemble};
 pub use service::{
     CancelReport, PublishInput, PublishingService, RescheduleOutcome, merge_violations,
 };
+pub use smaller_copies::may_need_smaller_copies;
 pub use worker::run_publish;

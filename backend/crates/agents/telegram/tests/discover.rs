@@ -26,6 +26,7 @@ async fn verify(bot: &Bot, chats: Option<&str>) -> Result<Discovered, AgentError
 fn invalid(field: &str) -> AgentError {
     AgentError::InvalidCredentials {
         field: Some(field.to_owned()),
+        reason: None,
     }
 }
 

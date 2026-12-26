@@ -150,7 +150,8 @@ mod tests {
                 .str("name", "Ada")
                 .str("account", "Shop")
                 .str("platform", "mastodon")
-                .str("reason", "a reason");
+                .str("reason", "a reason")
+                .str("resumes", "tomorrow");
             let fluent_args = args.to_fluent();
             for id in message_ids(locale) {
                 let pattern = cat

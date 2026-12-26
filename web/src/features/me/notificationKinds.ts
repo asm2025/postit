@@ -9,6 +9,7 @@ const KINDS: Record<NotificationKind, true> = {
   delivery_failed: true,
   delivery_outcome_unknown: true,
   delivery_parked: true,
+  smaller_copy_question: true,
   delivery_stale: true,
   job_partial: true,
   account_needs_reconnect: true,

@@ -70,6 +70,7 @@ async fn alert_carries_no_address_in_body_payload_or_logs(pool: PgPool) {
             platform: PlatformId::new("mastodon").unwrap(),
         },
         park_reason: None,
+        resumes_at: None,
     });
     let mut tx = pool.begin().await.unwrap();
     Notifier::for_tests(pool.clone())

@@ -29,6 +29,7 @@ fn failed() -> Notice {
         post_id: PostId::from(Uuid::now_v7()),
         account: label(),
         park_reason: None,
+        resumes_at: None,
     })
 }
 
@@ -39,6 +40,7 @@ fn published() -> Notice {
         post_id: PostId::from(Uuid::now_v7()),
         account: label(),
         park_reason: None,
+        resumes_at: None,
     })
 }
 

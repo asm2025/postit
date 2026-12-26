@@ -10,9 +10,11 @@ mod common;
 
 use axum::http::Method;
 use common::{Who, etag, world};
+use postit_agent_kit::testkit::{PLANTED, planted_errors};
 use postit_http::testkit::leak::{LogCapture, assert_no_leak};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 const TEXT: &str = "POST-TEXT-MARKER-4471 fresh loaves";
 /// The credential `common::connect` stores for every account.
@@ -193,4 +195,88 @@ async fn publish_retry_and_resolve_leak_nothing(pool: PgPool) {
         .map(|(label, text)| (label.as_str(), text.as_str()))
         .collect();
     assert_no_leak(&[TOKEN, "POST-TEXT-MARKER-4471"], &refs);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn platform_text_reaches_nobody(pool: PgPool) {
+    let w = world(pool.clone()).await;
+    let (failing, tag) = w.post_to("hello", &[w.a]).await;
+    let put = w
+        .call_with(
+            Who::Owner,
+            Method::PUT,
+            &format!("/api/v1/posts/{failing}/overrides/{}", w.a),
+            Some(json!({"patch": {}, "options": {"outcome": "permanent_failure"}})),
+            &[("if-match", &tag)],
+        )
+        .await;
+    let published = w
+        .call_with(
+            Who::Owner,
+            Method::POST,
+            &format!("/api/v1/posts/{failing}/publish"),
+            Some(json!({"targets": [w.a.to_string()], "confirm": true})),
+            &[("if-match", &etag(&put))],
+        )
+        .await;
+    assert_eq!(published.status, 201, "{:?}", published.body);
+    w.app.drain_publishing().await;
+    let job = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!(
+                "/api/v1/publish-jobs/{}",
+                published.body["id"].as_str().unwrap()
+            ),
+            None,
+        )
+        .await;
+    assert_eq!(
+        job.body["deliveries"][0]["state"], "failed",
+        "{:?}",
+        job.body
+    );
+    let delivery = job.body["deliveries"][0]["id"].as_str().unwrap().to_owned();
+
+    for error in planted_errors() {
+        let stored = postit_publishing::outcome::last_error(&error);
+        assert!(!stored.to_string().contains(PLANTED), "{error:?}");
+        sqlx::query("UPDATE deliveries SET last_error = $2 WHERE id = $1")
+            .bind(Uuid::parse_str(&delivery).unwrap())
+            .bind(stored)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let read = w
+            .call(
+                Who::Owner,
+                Method::GET,
+                &format!("/api/v1/deliveries/{delivery}"),
+                None,
+            )
+            .await;
+        let text = format!(
+            "{:?} {}",
+            read.headers,
+            String::from_utf8_lossy(&read.bytes)
+        );
+        assert!(
+            !text.contains(PLANTED),
+            "delivery answer: {error:?} -> {text}"
+        );
+        if let Some(reason) = error.reason() {
+            assert_eq!(
+                read.body["last_error"]["message"],
+                json!({"key": reason.key.as_ref(), "en": reason.en.as_ref()})
+            );
+        } else {
+            assert!(
+                read.body["last_error"].get("message").is_none(),
+                "no message key without a reason: {}",
+                read.body
+            );
+        }
+    }
 }

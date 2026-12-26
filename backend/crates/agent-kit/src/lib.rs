@@ -25,18 +25,22 @@ pub mod declare;
 pub mod error;
 pub mod files;
 pub mod http;
+pub mod link_card;
 #[cfg(feature = "mock-oauth")]
 pub mod mock_oauth;
 pub mod poll;
+pub mod shrink;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 pub mod upload;
 
 pub use declare::{
-    DeclareError, media_format, message, schema, text_format, text_rules, text_rules_composed,
+    DeclareError, media_format, message, schema, shrink_images, text_format, text_rules,
+    text_rules_composed,
 };
 pub use error::{ErrorHook, Phase, classify};
-pub use http::{public, standard};
+pub use http::{public, standard, web_pages};
+pub use link_card::{LinkCard, link_card};
 pub use poll::{Poll, poll_until};
 pub use postit_core::post_text;
 pub use postit_core::{ClientAuth, OAuthProviderSpec, Pkce, RefreshPolicy};

@@ -14,6 +14,7 @@ PublishRequest _$PublishRequestFromJson(Map<String, dynamic> json) {
       'confirm',
       'dry_run',
       'native_schedule',
+      'smaller_copies',
       'targets',
     ],
     requiredKeys: const ['targets'],
@@ -21,6 +22,7 @@ PublishRequest _$PublishRequestFromJson(Map<String, dynamic> json) {
       'confirm',
       'dry_run',
       'native_schedule',
+      'smaller_copies',
       'targets',
     ],
   );
@@ -29,6 +31,9 @@ PublishRequest _$PublishRequestFromJson(Map<String, dynamic> json) {
     confirm: json['confirm'] as bool?,
     dryRun: json['dry_run'] as bool?,
     nativeSchedule: json['native_schedule'] as bool?,
+    smallerCopies: (json['smaller_copies'] as List<dynamic>?)
+        ?.map((e) => SmallerCopyDto.fromJson(e as Map<String, dynamic>))
+        .toList(),
     targets: (json['targets'] as List<dynamic>)
         .map((e) => e as String)
         .toList(),
@@ -42,5 +47,6 @@ Map<String, dynamic> _$PublishRequestToJson(
   'confirm': ?instance.confirm,
   'dry_run': ?instance.dryRun,
   'native_schedule': ?instance.nativeSchedule,
+  'smaller_copies': ?instance.smallerCopies?.map((e) => e.toJson()).toList(),
   'targets': instance.targets,
 };

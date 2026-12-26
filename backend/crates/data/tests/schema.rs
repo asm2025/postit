@@ -349,6 +349,7 @@ async fn delivery_state_check_accepts_every_core_state(pool: PgPool) {
         ParkReason::PlatformDisabled,
         ParkReason::LivePublishDisabled,
         ParkReason::QuotaExceeded,
+        ParkReason::SmallerCopyNotAgreed,
         ParkReason::OutcomeUnresolvable,
     ];
     let mut states = vec![

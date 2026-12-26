@@ -51,6 +51,7 @@ export function mediaFixture(over: Partial<Media> = {}): Media {
     status: 'ready',
     bytes: 10,
     has_thumbnail: true,
+    animated: false,
     created_at: '2030-01-01T00:00:00Z',
     original_filename: 'a.png',
     mime: 'image/png',

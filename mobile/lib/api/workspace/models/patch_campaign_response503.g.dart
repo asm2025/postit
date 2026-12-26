@@ -15,9 +15,15 @@ PatchCampaignResponse503 _$PatchCampaignResponse503FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return PatchCampaignResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: PatchCampaignResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -44,9 +50,11 @@ PatchCampaignResponse503 _$PatchCampaignResponse503FromJson(
 Map<String, dynamic> _$PatchCampaignResponse503ToJson(
   PatchCampaignResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?PatchCampaignResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?PatchCampaignResponse503._write_status(instance.status),

@@ -198,9 +198,11 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
             }),
         401 => Some(AgentError::Authentication {
             message: "the bot token was revoked or is wrong".to_owned(),
+            reason: None,
         }),
         403 => Some(AgentError::AccountUnreachable {
             message: "the bot was removed from the chat or blocked".to_owned(),
+            reason: None,
         }),
         400 => {
             let description = body.and_then(|b| b.description).unwrap_or_default();
@@ -212,6 +214,7 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
             Some(if chat_lost(&description) {
                 AgentError::AccountUnreachable {
                     message: "the bot cannot reach or post to the chat".to_owned(),
+                    reason: None,
                 }
             } else {
                 AgentError::Remote {

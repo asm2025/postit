@@ -15,9 +15,15 @@ DeleteCampaignResponse429 _$DeleteCampaignResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return DeleteCampaignResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: DeleteCampaignResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -44,9 +50,11 @@ DeleteCampaignResponse429 _$DeleteCampaignResponse429FromJson(
 Map<String, dynamic> _$DeleteCampaignResponse429ToJson(
   DeleteCampaignResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?DeleteCampaignResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?DeleteCampaignResponse429._write_status(instance.status),

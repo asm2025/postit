@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use postit_core::DiscoveredAccount;
+use postit_core::{DiscoveredAccount, FormatSpec};
 use postit_data::account_imports::{AccountImport, ImportState, ImportStop};
 use postit_data::accounts::{Account, AccountStatus};
 use postit_oauth::{
@@ -78,6 +78,8 @@ pub struct AccountDto {
     pub status: AccountStatusDto,
     /// Whether publishing to it needs no live confirmation.
     pub test_account: bool,
+    /// The account's own limits, when its platform reported them; null when the platform's apply.
+    pub formats: Option<Vec<FormatSpec>>,
     /// How it is connected; absent when this build has no agent for the platform.
     pub connect: Option<ConnectKindDto>,
     /// When the connection was last verified.
@@ -98,6 +100,7 @@ impl AccountDto {
             avatar_url: account.avatar_url.clone(),
             status: account.status.into(),
             test_account: account.test_account,
+            formats: account.formats.clone(),
             connect: connect.map(Into::into),
             last_checked_at: account.last_checked_at,
             created_at: account.created_at,

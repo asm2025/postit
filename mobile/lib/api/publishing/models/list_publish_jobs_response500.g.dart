@@ -15,9 +15,15 @@ ListPublishJobsResponse500 _$ListPublishJobsResponse500FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return ListPublishJobsResponse500(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: ListPublishJobsResponse500._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -44,9 +50,11 @@ ListPublishJobsResponse500 _$ListPublishJobsResponse500FromJson(
 Map<String, dynamic> _$ListPublishJobsResponse500ToJson(
   ListPublishJobsResponse500 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?ListPublishJobsResponse500._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?ListPublishJobsResponse500._write_status(instance.status),

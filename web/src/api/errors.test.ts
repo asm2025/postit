@@ -73,3 +73,14 @@ it('keeps the violations and the field a problem points at', () => {
   expect(e.field).toBe('token')
   expect(ApiError.from(500, 'x').violations).toEqual([])
 })
+
+it("keeps an agent's message extension, and ignores a malformed one", () => {
+  const e = ApiError.from(422, {
+    code: 'credentials_invalid',
+    field: 'token',
+    message: { key: 'p1.token_scope', en: 'This token lacks a permission.' },
+  })
+  expect(e.agentMessage).toEqual({ key: 'p1.token_scope', en: 'This token lacks a permission.' })
+  expect(e.message).toBe('credentials_invalid')
+  expect(ApiError.from(422, { code: 'credentials_invalid', message: 'junk' }).agentMessage).toBeUndefined()
+})

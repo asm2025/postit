@@ -36,6 +36,15 @@ beforeEach(() => {
 })
 
 describe('MediaPage', () => {
+  it('says hidden data is removed from uploads', async () => {
+    mockLibrary([])
+    renderApp(<MediaPage />)
+
+    expect(
+      await screen.findByText('postit removes location, camera, and other hidden data from files you upload.'),
+    ).toBeInTheDocument()
+  })
+
   it('shows thumbnails through view URLs', async () => {
     mockLibrary([photo(), photo({ id: 'm2', original_filename: 'cat.png', has_thumbnail: false })])
     const { container } = renderApp(<MediaPage />)

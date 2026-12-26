@@ -48,6 +48,12 @@ due. The trigger is the D4 batched verification run, so these join it.
   a `publish` delegate limited to one account, and present for a whole-workspace `publish` delegate, whose drag
   was saved. Still open for a person: how the drag feels, on a real touch device too, and whether the mirrored
   view looks right.
+- **Partial check 2026-12-26.** Month, Week and Agenda loaded in the default Chrome browser
+  on the development stack. The workspace had no connected accounts or scheduled items.
+  In the saved December 24 screenshots the weekday columns, day numbers, stripes and drag
+  controls mirror correctly. The RTL screenshot shows English times as “AM 10:00” and
+  “PM 3:30”. Both screenshots cut off the bottom of the last visible week. This review
+  leaves the live drag, touch feel and human RTL assessment open.
 - **Defect found and fixed 2026-12-24:** every platform icon is a broken image in the served web client, on the
   calendar and on the accounts page, in both browsers. `usePlatformIcon` (`web/src/features/platforms/queries.ts`)
   shows the icon from a `blob:` URL, and the policy in `default_csp` (`backend/crates/server/src/web.rs`) allows

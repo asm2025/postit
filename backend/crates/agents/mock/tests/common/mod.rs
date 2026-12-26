@@ -81,6 +81,7 @@ pub fn asset(n: u128) -> MediaAsset {
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     }
 }
 

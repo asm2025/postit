@@ -17,8 +17,10 @@ use chrono::Utc;
 use common::{Bot, TOKEN, account};
 use postit_agent_telegram::{TelegramAgent, TelegramConfig};
 use postit_core::{
-    Agent, AgentError, DeliveryId, PostKind, PublishMode, PublishOutcome, PublishProgress,
-    PublishReceipt, PublishRequest, ReconcileRequest, RetryClass, Variant,
+    Agent, AgentError, DeliveryId, MediaAsset, MediaAssetId, MediaAssetState, MediaItem, MediaKind,
+    PostKind, PublishMode, PublishOutcome, PublishProgress, PublishReceipt, PublishRequest,
+    ReconcileRequest, RetryClass, Schedule, UserId, ValidationInput, Variant, Violation,
+    ViolationCode, validate_target,
 };
 use serde_json::{Value, json};
 use url::Url;
@@ -66,6 +68,9 @@ fn request(variant: &Variant, mode: PublishMode) -> PublishRequest<'_> {
         native_publish_at: None,
         container_ref: None,
         idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
+        formats: &[],
+        earlier_attempt: None,
+        known_posts: &[],
     }
 }
 
@@ -400,7 +405,9 @@ async fn reconcile_is_unsupported() {
             variant: &v,
             container_ref: None,
             attempted_at: Utc::now(),
+            unknown_since: Utc::now(),
             idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
+            known_posts: &[],
         })
         .await
         .unwrap_err();
@@ -432,7 +439,77 @@ async fn validate_leaves_the_composed_text_length_to_core() {
     v.tags = vec!["longtag".to_owned()];
 
     // The descriptor's `includes_link_and_tags` makes core validation report it, once.
-    let found = bot.client().validate(&v, &[]).await.unwrap();
+    let found = bot.client().validate(&v, &[], &[]).await.unwrap();
 
     assert!(found.is_empty(), "{found:?}");
+}
+
+fn image() -> MediaAsset {
+    MediaAsset {
+        id: MediaAssetId::from_uuid(Uuid::now_v7()),
+        owner_id: UserId::from_uuid(Uuid::now_v7()),
+        kind: MediaKind::Image,
+        mime: "image/jpeg".to_owned(),
+        bytes: 1,
+        width: None,
+        height: None,
+        duration_ms: None,
+        sha256: None,
+        state: MediaAssetState::Ready,
+        animated: false,
+        derived_from: None,
+    }
+}
+
+/// What the engine sees for a variant: core validation, then the agent's own checks.
+async fn validated(bot: &Bot, v: &Variant, media: &[MediaAsset]) -> Vec<Violation> {
+    let agent = bot.agent();
+    let descriptor = agent.descriptor();
+    let mut found = validate_target(&ValidationInput {
+        descriptor,
+        options_schema: &descriptor.options_schema,
+        variant: v,
+        media,
+        schedule: Schedule::Now,
+        now: Utc::now(),
+    });
+    found.extend(bot.client().validate(v, media, &[]).await.unwrap());
+    found
+}
+
+#[tokio::test]
+async fn text_of_4096_emoji_is_accepted() {
+    let bot = Bot::start().await;
+    let v = variant(&"\u{1F600}".repeat(4_096), json!({}));
+
+    let found = validated(&bot, &v, &[]).await;
+
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[tokio::test]
+async fn text_of_4097_emoji_is_refused() {
+    let bot = Bot::start().await;
+    let v = variant(&"\u{1F600}".repeat(4_097), json!({}));
+
+    let found = validated(&bot, &v, &[]).await;
+
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::TextTooLong);
+}
+
+#[tokio::test]
+async fn caption_of_513_emoji_is_refused() {
+    let bot = Bot::start().await;
+    let media = image();
+    let mut v = variant(&"\u{1F600}".repeat(513), json!({}));
+    v.media = vec![MediaItem {
+        asset: media.id,
+        alt_text: None,
+    }];
+
+    let found = validated(&bot, &v, &[media]).await;
+
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, ViolationCode::TextTooLong);
 }

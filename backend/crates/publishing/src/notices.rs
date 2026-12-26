@@ -1,6 +1,7 @@
 //! The delivery notices: payloads built from the delivery's IDs and its account's labels, and
 //! recorded for the workspace in the caller's transaction.
 
+use chrono::{DateTime, Utc};
 use postit_core::{
     AccountId, AccountLabel, DeliveryId, DeliveryNotice, JobNotice, Notice, NotificationKind,
     ParkReason, PostId, PublishJobId, UserId,
@@ -40,7 +41,8 @@ impl From<&ClaimedDelivery> for NoticeSubject {
 
 /// The payload of a delivery notice, with the account's display name and platform read from
 /// `connected_accounts` now, so the notice still reads correctly after the account is gone.
-/// `park_reason` is unset; parked and stale notices set it.
+/// `park_reason` is unset; parked and stale notices set it. `resumes_at` is set when the
+/// delivery is parked and will resume by itself.
 ///
 /// # Errors
 ///
@@ -48,6 +50,7 @@ impl From<&ClaimedDelivery> for NoticeSubject {
 pub async fn delivery_notice(
     conn: &mut PgConnection,
     subject: impl Into<NoticeSubject>,
+    resumes_at: Option<DateTime<Utc>>,
 ) -> Result<DeliveryNotice, DataError> {
     let subject = subject.into();
     let account = AccountRepo::get(conn, &OwnerScope::own(subject.owner), subject.account).await?;
@@ -61,6 +64,7 @@ pub async fn delivery_notice(
             platform: account.platform,
         },
         park_reason: None,
+        resumes_at,
     })
 }
 
@@ -72,9 +76,10 @@ pub(crate) async fn record(
     conn: &mut PgConnection,
     subject: NoticeSubject,
     park_reason: Option<ParkReason>,
+    resumes_at: Option<DateTime<Utc>>,
     kind: fn(DeliveryNotice) -> Notice,
 ) -> Result<(), NotifyError> {
-    let mut notice = delivery_notice(&mut *conn, subject).await?;
+    let mut notice = delivery_notice(&mut *conn, subject, resumes_at).await?;
     notice.park_reason = park_reason;
     let actor = JobRepo::created_by(&mut *conn, subject.job).await?;
     notifier
@@ -101,6 +106,7 @@ pub(crate) fn delivery_kind(kind: NotificationKind) -> Option<fn(DeliveryNotice)
         NotificationKind::DeliveryDeadLettered => Notice::DeliveryDeadLettered,
         NotificationKind::DeliveryOutcomeUnknown => Notice::DeliveryOutcomeUnknown,
         NotificationKind::DeliveryParked => Notice::DeliveryParked,
+        NotificationKind::SmallerCopyQuestion => Notice::SmallerCopyQuestion,
         _ => return None,
     })
 }

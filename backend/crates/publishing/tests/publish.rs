@@ -12,11 +12,16 @@ use chrono::{DateTime, Utc};
 use common::{
     Fixture, FixtureOptions, JobSpec, account_status, account_units, allow_notifications, attempts,
     audits, break_notifications, connect, create_job, fixture, fixture_with, last_error, make_due,
-    notices, park_times, publishing_settings, queued, row, run, service_full, short_lease, state,
+    notices, park_times, publishing_settings, queued, row, run, service_full, set_live,
+    short_lease, state,
 };
 use postit_config::{JobSchedules, PublishingSettings};
 use postit_core::Capability;
-use postit_core::{DeliveryEvent, DeliveryState, Notice, ParkReason};
+use postit_core::{
+    AgentError, DeliveryAttemptId, DeliveryEvent, DeliveryId, DeliveryState, EarlierAttempt,
+    Message, Notice, ParkReason,
+};
+use postit_data::audit::AuditContext;
 use postit_data::publishing::sweep::Sweep;
 use postit_data::publishing::{CancelOutcome, DeliveryRepo, Dispatch, Fence, TransitionData};
 use postit_jobs::testkit::{RunningWorker, wait_until_async};
@@ -30,6 +35,7 @@ use postit_publishing::{
 use serde_json::json;
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 async fn with_settings(pool: &PgPool, settings: PublishingSettings) -> Fixture {
     fixture_with(
@@ -77,6 +83,15 @@ async fn take_over(pool: &PgPool, dispatch: Dispatch) {
 
 fn micros(time: DateTime<Utc>) -> DateTime<Utc> {
     DateTime::from_timestamp_micros(time.timestamp_micros()).unwrap()
+}
+
+/// Whether the delivery stores the owner's accepted risk.
+async fn risk_accepted(pool: &PgPool, id: DeliveryId) -> bool {
+    sqlx::query_scalar("SELECT risk_accepted FROM deliveries WHERE id = $1")
+        .bind(id.as_uuid())
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 fn kinds(all: &[Notice]) -> Vec<&'static str> {
@@ -293,6 +308,47 @@ async fn permanent_failure_fails(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn last_error_keeps_the_reason(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let reason = Message::new_static("mock.refused", "The platform does not accept this post.");
+    fx.script.set_error(Some(AgentError::InvalidCredentials {
+        field: Some("token".to_owned()),
+        reason: Some(reason),
+    }));
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+
+    run(&fx.service, dispatch).await;
+
+    assert_eq!(state(&pool, dispatch.delivery).await, DeliveryState::Failed);
+    assert_eq!(
+        last_error(&pool, dispatch.delivery).await.unwrap(),
+        json!({
+            "code": "invalid_credentials",
+            "class": "permanent",
+            "message": {
+                "key": "mock.refused",
+                "en": "The platform does not accept this post.",
+            },
+        })
+    );
+
+    // Without a reason there is no `message` key, and no platform text.
+    fx.script.set_error(Some(AgentError::Remote {
+        status: Some(400),
+        code: Some("PLANTED-7f3a".to_owned()),
+        message: "PLANTED-7f3a".to_owned(),
+    }));
+    let other = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+
+    run(&fx.service, other).await;
+
+    let error = last_error(&pool, other.delivery).await.unwrap();
+    assert_eq!(error, json!({"code": "remote", "class": "permanent"}));
+    assert!(error.get("message").is_none(), "no message key without one");
+    assert!(!error.to_string().contains("PLANTED-7f3a"));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn needs_reconnect_parks_and_marks_the_grant(pool: PgPool) {
     let fx = fixture(&pool).await;
     let dispatch = create_job(
@@ -332,6 +388,7 @@ async fn two_on_one_grant(fx: &Fixture) -> [postit_core::AccountId; 2] {
         display_name: format!("Account {id}"),
         handle: None,
         avatar_url: None,
+        formats: None,
     };
     fx.script
         .set_verify(VerifyScript::Accounts(vec![found("x"), found("y")]));
@@ -1398,4 +1455,422 @@ async fn failed_record_gives_quota_back_when_no_call_was_made(pool: PgPool) {
 
     assert!(result.is_err());
     assert_eq!(account_units(&pool, fx.account).await, 0);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn worker_revalidates_against_the_account_limit(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let long = "x".repeat(600);
+    common::save_formats(&fx.env, fx.account, Some(&[common::text_format(1_000)])).await;
+    let spec = JobSpec {
+        text: long,
+        ..JobSpec::live()
+    };
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], spec).await[0];
+    // The platform lowered the account's limit after the job was created.
+    common::save_formats(&fx.env, fx.account, Some(&[common::text_format(500)])).await;
+
+    run(&fx.service, dispatch).await;
+
+    assert_eq!(state(&pool, dispatch.delivery).await, DeliveryState::Failed);
+    assert_eq!(
+        last_error(&pool, dispatch.delivery).await.unwrap(),
+        json!({
+            "code": "revalidation_failed",
+            "violations": [{"code": "text_too_long", "path": "text"}],
+        })
+    );
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn agent_receives_the_account_formats(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let limits = vec![common::text_format(900)];
+    common::save_formats(&fx.env, fx.account, Some(&limits)).await;
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+
+    run(&fx.service, dispatch).await;
+
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    let validated = fx.script.seen_validate_formats();
+    assert!(!validated.is_empty(), "validate was not called");
+    assert!(
+        validated.iter().all(|formats| formats == &limits),
+        "{validated:?}"
+    );
+    assert_eq!(fx.script.seen_publish_formats(), vec![limits]);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn retry_after_absent_names_the_first_unknown_attempt(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let target = create_job(
+        &pool,
+        fx.env.owner,
+        &[fx.account],
+        JobSpec::outcome("outcome_unknown_lost"),
+    )
+    .await[0];
+    run(&fx.service, target).await;
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    let started: DateTime<Utc> =
+        sqlx::query_scalar("SELECT started_at FROM delivery_attempts WHERE delivery_id = $1")
+            .bind(target.delivery.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    run_reconcile(
+        &fx.service,
+        ReconcileDelivery {
+            delivery: target.delivery.as_uuid(),
+            dispatch_gen: target.dispatch_gen,
+            attempt: 0,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(state(&pool, target.delivery).await, DeliveryState::Pending);
+    make_due(&pool, target.delivery).await;
+    let next = Dispatch {
+        dispatch_gen: row(&pool, target.delivery).await.dispatch_gen,
+        ..target
+    };
+    run(&fx.service, next).await;
+
+    let seen = fx.script.seen_publish_requests();
+    let repeat = seen.last().unwrap();
+    assert_eq!(
+        repeat.earlier_attempt,
+        Some(EarlierAttempt {
+            started_at: started,
+            risk_accepted: false,
+        })
+    );
+
+    // A retry after a plain transport failure names no earlier attempt.
+    let plain = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+    fx.script.set_error(Some(AgentError::Transport {
+        message: "timed out".to_owned(),
+    }));
+    run(&fx.service, plain).await;
+    assert_eq!(state(&pool, plain.delivery).await, DeliveryState::Pending);
+    fx.script.set_error(None);
+    make_due(&pool, plain.delivery).await;
+    let next = Dispatch {
+        dispatch_gen: row(&pool, plain.delivery).await.dispatch_gen,
+        ..plain
+    };
+    run(&fx.service, next).await;
+
+    let seen = fx.script.seen_publish_requests();
+    let retried = seen.last().unwrap();
+    assert_eq!(retried.earlier_attempt, None);
+    assert_eq!(retried.known_posts, Vec::<String>::new());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn accepted_risk_covers_one_attempt(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let target = create_job(
+        &pool,
+        fx.env.owner,
+        &[fx.account],
+        JobSpec::outcome("outcome_unknown_lost"),
+    )
+    .await[0];
+    run(&fx.service, target).await;
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    let first_start: DateTime<Utc> =
+        sqlx::query_scalar("SELECT started_at FROM delivery_attempts WHERE delivery_id = $1")
+            .bind(target.delivery.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!risk_accepted(&pool, target.delivery).await);
+
+    let retried = fx
+        .service
+        .retry(
+            &fx.env.scope,
+            target.delivery,
+            true,
+            true,
+            AuditContext::default(),
+        )
+        .await
+        .unwrap();
+    assert!(risk_accepted(&pool, target.delivery).await);
+
+    // An attempt that ends before any remote call leaves the acceptance in place.
+    set_live(&pool, false).await;
+    run(&fx.service, retried).await;
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::Parked(ParkReason::LivePublishDisabled)
+    );
+    assert!(risk_accepted(&pool, target.delivery).await);
+    assert_eq!(fx.script.seen_publish_requests().len(), 1);
+
+    set_live(&pool, true).await;
+    let again = fx
+        .service
+        .retry(
+            &fx.env.scope,
+            target.delivery,
+            true,
+            false,
+            AuditContext::default(),
+        )
+        .await
+        .unwrap();
+    assert!(risk_accepted(&pool, target.delivery).await);
+
+    // An in-flight attempt that proves the platform was left untouched keeps the acceptance.
+    fx.script.set_error(Some(AgentError::Canceled));
+    make_due(&pool, target.delivery).await;
+    run(&fx.service, again).await;
+    assert_eq!(state(&pool, target.delivery).await, DeliveryState::Pending);
+    assert!(risk_accepted(&pool, target.delivery).await);
+    assert_eq!(fx.script.seen_publish_requests().len(), 2);
+    fx.script.set_error(None);
+
+    make_due(&pool, target.delivery).await;
+    let next = Dispatch {
+        dispatch_gen: row(&pool, target.delivery).await.dispatch_gen,
+        ..target
+    };
+    run(&fx.service, next).await;
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    assert!(!risk_accepted(&pool, target.delivery).await);
+    let seen = fx.script.seen_publish_requests();
+    assert_eq!(seen.len(), 3);
+    assert_eq!(
+        seen.last().unwrap().earlier_attempt,
+        Some(EarlierAttempt {
+            started_at: first_start,
+            risk_accepted: true,
+        })
+    );
+
+    // The acceptance covers that one attempt, not a later retry without it.
+    let next_gen = row(&pool, target.delivery).await.dispatch_gen;
+    run_reconcile(
+        &fx.service,
+        ReconcileDelivery {
+            delivery: target.delivery.as_uuid(),
+            dispatch_gen: next_gen,
+            attempt: 0,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(state(&pool, target.delivery).await, DeliveryState::Pending);
+    make_due(&pool, target.delivery).await;
+    let next = Dispatch {
+        dispatch_gen: row(&pool, target.delivery).await.dispatch_gen,
+        ..target
+    };
+    run(&fx.service, next).await;
+    let seen = fx.script.seen_publish_requests();
+    assert_eq!(
+        seen.last().unwrap().earlier_attempt,
+        Some(EarlierAttempt {
+            started_at: first_start,
+            risk_accepted: false,
+        })
+    );
+
+    // Losing the lease of an attempt in flight also uses up the acceptance.
+    let retried = fx
+        .service
+        .retry(
+            &fx.env.scope,
+            target.delivery,
+            true,
+            true,
+            AuditContext::default(),
+        )
+        .await
+        .unwrap();
+    assert!(risk_accepted(&pool, target.delivery).await);
+    make_due(&pool, target.delivery).await;
+    let attempt = DeliveryAttemptId::from_uuid(Uuid::now_v7());
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(
+            DeliveryRepo::claim(
+                &mut conn,
+                target.delivery,
+                retried.dispatch_gen,
+                Utc::now(),
+                chrono::Duration::minutes(5),
+            )
+            .await
+            .unwrap()
+            .is_some()
+        );
+        DeliveryRepo::apply(
+            &mut conn,
+            Fence {
+                id: target.delivery,
+                dispatch_gen: retried.dispatch_gen,
+                expected: DeliveryState::Claimed,
+            },
+            DeliveryEvent::StartRemote,
+            TransitionData::default(),
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        // The attempt started, then its worker died.
+        sqlx::query(
+            "INSERT INTO delivery_attempts (id, owner_id, delivery_id, started_at) \
+             SELECT $1, owner_id, id, now() FROM deliveries WHERE id = $2",
+        )
+        .bind(attempt.as_uuid())
+        .bind(target.delivery.as_uuid())
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "UPDATE deliveries SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(target.delivery.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let swept = {
+        let mut conn = pool.acquire().await.unwrap();
+        Sweep::expired_in_flight(&mut conn, Utc::now(), 10)
+            .await
+            .unwrap()
+    };
+    assert_eq!(swept.len(), 1);
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::OutcomeUnknown
+    );
+    assert!(!risk_accepted(&pool, target.delivery).await);
+
+    // An authentication refusal in flight also proves no remote call and keeps it.
+    let retried = fx
+        .service
+        .retry(
+            &fx.env.scope,
+            target.delivery,
+            true,
+            true,
+            AuditContext::default(),
+        )
+        .await
+        .unwrap();
+    assert!(risk_accepted(&pool, target.delivery).await);
+    fx.script.set_error(Some(AgentError::Authentication {
+        message: "the mock platform rejected the token".to_owned(),
+        reason: None,
+    }));
+    make_due(&pool, target.delivery).await;
+    run(&fx.service, retried).await;
+    assert_eq!(
+        state(&pool, target.delivery).await,
+        DeliveryState::Parked(ParkReason::AccountNeedsReconnect)
+    );
+    assert!(risk_accepted(&pool, target.delivery).await);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn late_success_still_publishes_once(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let gate = fx.script.hold_publishes();
+    let dispatch = create_job(&pool, fx.env.owner, &[fx.account], JobSpec::live()).await[0];
+    let worker = {
+        let service = fx.service.clone();
+        tokio::spawn(async move { run_publish(&service, PublishDelivery::from(dispatch)).await })
+    };
+    assert!(gate.wait_for_held(1, Duration::from_secs(10)).await);
+    let first_start: DateTime<Utc> =
+        sqlx::query_scalar("SELECT started_at FROM delivery_attempts WHERE delivery_id = $1")
+            .bind(dispatch.delivery.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    sqlx::query(
+        "UPDATE deliveries SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(dispatch.delivery.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let swept = {
+        let mut conn = pool.acquire().await.unwrap();
+        Sweep::expired_in_flight(&mut conn, Utc::now(), 10)
+            .await
+            .unwrap()
+    };
+    assert_eq!(swept.len(), 1);
+    let retried = fx
+        .service
+        .retry(
+            &fx.env.scope,
+            dispatch.delivery,
+            true,
+            true,
+            AuditContext::default(),
+        )
+        .await
+        .unwrap();
+    // Let the repeat run while the first attempt is still held on the platform gate.
+    gate.stop_holding();
+    make_due(&pool, dispatch.delivery).await;
+    run(&fx.service, retried).await;
+
+    let seen = fx.script.seen_publish_requests();
+    assert_eq!(
+        seen.last().unwrap().earlier_attempt,
+        Some(EarlierAttempt {
+            started_at: first_start,
+            risk_accepted: true,
+        }),
+        "the repeat names the held attempt"
+    );
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    assert_eq!(fx.script.posts().len(), 1);
+    assert!(!risk_accepted(&pool, dispatch.delivery).await);
+
+    // The held attempt's late success still publishes nothing twice.
+    gate.release();
+    worker.await.unwrap().unwrap();
+    assert_eq!(
+        state(&pool, dispatch.delivery).await,
+        DeliveryState::Published
+    );
+    assert_eq!(
+        fx.script.posts().len(),
+        1,
+        "the late success reused the post"
+    );
+    assert_eq!(
+        kinds(&notices(&pool, fx.env.owner).await),
+        ["delivery_published"]
+    );
+    assert_eq!(audits(&pool, "delivery_published").await, 1);
 }

@@ -58,6 +58,8 @@ pub struct Media {
     pub duration_ms: Option<i64>,
     /// Where it is in its life.
     pub status: MediaStatus,
+    /// Whether the picture is animated (GIF, APNG, or animated WebP).
+    pub animated: bool,
     /// The asset this one was fitted from.
     pub derived_from: Option<MediaAssetId>,
     /// The fitting that produced it.
@@ -111,6 +113,7 @@ impl Media {
             duration_ms: self.duration_ms.and_then(|v| u64::try_from(v).ok()),
             sha256: self.sha256.as_deref().map(hex::encode),
             state,
+            animated: self.animated,
             derived_from: self.derived_from,
         }
     }
@@ -128,6 +131,7 @@ struct MediaRow {
     height: Option<i32>,
     duration_ms: Option<i64>,
     status: String,
+    animated: bool,
     derived_from: Option<uuid::Uuid>,
     fit_spec: Option<Value>,
     declared_bytes: Option<i64>,
@@ -153,6 +157,7 @@ impl TryFrom<MediaRow> for Media {
             height: row.height,
             duration_ms: row.duration_ms,
             status: parse(&row.status)?,
+            animated: row.animated,
             derived_from: row.derived_from.map(MediaAssetId::from_uuid),
             fit_spec: row.fit_spec,
             declared_bytes: row.declared_bytes,
@@ -192,6 +197,9 @@ pub struct NewMedia {
 /// What a finished upload or fitting learned about the stored file.
 #[derive(Debug, Clone)]
 pub struct ReadyMedia {
+    /// Where the stored file lives. The upload's file is replaced by this one when it was
+    /// cleaned.
+    pub storage_key: String,
     /// The MIME type the stored bytes sniffed as.
     pub mime: String,
     /// The stored size in bytes.
@@ -206,6 +214,8 @@ pub struct ReadyMedia {
     pub duration_ms: Option<i64>,
     /// Where the thumbnail lives.
     pub thumbnail_key: Option<String>,
+    /// Whether the picture is animated (GIF, APNG, or animated WebP).
+    pub animated: bool,
 }
 
 /// What the garbage collector learns about a row it deleted.
@@ -243,7 +253,7 @@ impl MediaRepo {
                   created_by, updated_by)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
              RETURNING id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                       width, height, duration_ms, status, derived_from, fit_spec,
+                       width, height, duration_ms, status, animated, derived_from, fit_spec,
                        declared_bytes, upload_offset, upload_expires_at, created_at, updated_at",
             new.id.as_uuid(),
             scope.owner.as_uuid(),
@@ -284,7 +294,7 @@ impl MediaRepo {
         sqlx::query_as!(
             MediaRow,
             "SELECT id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                    width, height, duration_ms, status, derived_from, fit_spec,
+                    width, height, duration_ms, status, animated, derived_from, fit_spec,
                     declared_bytes, upload_offset, upload_expires_at, created_at, updated_at
              FROM media_assets
              WHERE owner_id = $1 AND id = $2",
@@ -312,7 +322,7 @@ impl MediaRepo {
         let rows = sqlx::query_as!(
             MediaRow,
             "SELECT id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                    width, height, duration_ms, status, derived_from, fit_spec,
+                    width, height, duration_ms, status, animated, derived_from, fit_spec,
                     declared_bytes, upload_offset, upload_expires_at, created_at, updated_at
              FROM media_assets
              WHERE owner_id = $1 AND id = ANY($2)",
@@ -346,7 +356,7 @@ impl MediaRepo {
         let rows = sqlx::query_as!(
             MediaRow,
             "SELECT id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                    width, height, duration_ms, status, derived_from, fit_spec,
+                    width, height, duration_ms, status, animated, derived_from, fit_spec,
                     declared_bytes, upload_offset, upload_expires_at, created_at, updated_at
              FROM media_assets
              WHERE owner_id = $1
@@ -391,15 +401,17 @@ impl MediaRepo {
         let updated = sqlx::query_as!(
             MediaRow,
             "UPDATE media_assets
-             SET status = 'ready', bytes = $3, sha256 = $4, width = $5, height = $6,
-                 duration_ms = $7, thumbnail_key = $8, upload_expires_at = NULL,
-                 upload_offset = NULL, mime = $10, updated_at = now(), updated_by = $9
+             SET storage_key = $3, status = 'ready', bytes = $4, sha256 = $5, width = $6,
+                 height = $7, duration_ms = $8, thumbnail_key = $9, upload_expires_at = NULL,
+                 upload_offset = NULL, mime = $11, animated = $12, updated_at = now(),
+                 updated_by = $10
              WHERE owner_id = $1 AND id = $2 AND status IN ('uploading', 'processing')
              RETURNING id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                       width, height, duration_ms, status, derived_from, fit_spec,
+                       width, height, duration_ms, status, animated, derived_from, fit_spec,
                        declared_bytes, upload_offset, upload_expires_at, created_at, updated_at",
             scope.owner.as_uuid(),
             id.as_uuid(),
+            ready.storage_key,
             ready.bytes,
             ready.sha256,
             ready.width,
@@ -408,6 +420,7 @@ impl MediaRepo {
             ready.thumbnail_key,
             scope.actor.as_uuid(),
             ready.mime,
+            ready.animated,
         )
         .fetch_optional(&mut *conn)
         .await?;
@@ -467,7 +480,7 @@ impl MediaRepo {
             MediaRow,
             "DELETE FROM media_assets WHERE owner_id = $1 AND id = $2
              RETURNING id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                       width, height, duration_ms, status, derived_from, fit_spec,
+                       width, height, duration_ms, status, animated, derived_from, fit_spec,
                        declared_bytes, upload_offset, upload_expires_at, created_at, updated_at",
             scope.owner.as_uuid(),
             id.as_uuid(),
@@ -553,7 +566,7 @@ impl MediaRepo {
                   declared_bytes, upload_offset, upload_expires_at, created_by, updated_by)
              VALUES ($1, $2, $3, $4, $5, 0, 'uploading', $6, 0, $7, $8, $8)
              RETURNING id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                       width, height, duration_ms, status, derived_from, fit_spec,
+                       width, height, duration_ms, status, animated, derived_from, fit_spec,
                        declared_bytes, upload_offset, upload_expires_at, created_at, updated_at",
             new.id.as_uuid(),
             scope.owner.as_uuid(),
@@ -588,7 +601,7 @@ impl MediaRepo {
         sqlx::query_as!(
             MediaRow,
             "SELECT id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                    width, height, duration_ms, status, derived_from, fit_spec,
+                    width, height, duration_ms, status, animated, derived_from, fit_spec,
                     declared_bytes, upload_offset, upload_expires_at, created_at, updated_at
              FROM media_assets
              WHERE owner_id = $1 AND id = $2 AND status = 'uploading' AND upload_expires_at > $3
@@ -654,7 +667,7 @@ impl MediaRepo {
                  updated_at = now(), updated_by = $3
              WHERE owner_id = $1 AND id = $2 AND status = 'uploading'
              RETURNING id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                       width, height, duration_ms, status, derived_from, fit_spec,
+                       width, height, duration_ms, status, animated, derived_from, fit_spec,
                        declared_bytes, upload_offset, upload_expires_at, created_at, updated_at",
             scope.owner.as_uuid(),
             id.as_uuid(),
@@ -744,7 +757,7 @@ impl MediaRepo {
         sqlx::query_as!(
             MediaRow,
             "SELECT id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                    width, height, duration_ms, status, derived_from, fit_spec,
+                    width, height, duration_ms, status, animated, derived_from, fit_spec,
                     declared_bytes, upload_offset, upload_expires_at, created_at, updated_at
              FROM media_assets
              WHERE owner_id = $1 AND id = $2 AND status = 'ready'",
@@ -770,7 +783,7 @@ impl MediaRepo {
         sqlx::query_as!(
             MediaRow,
             "SELECT id, storage_key, thumbnail_key, original_filename, mime, bytes, sha256,
-                    width, height, duration_ms, status, derived_from, fit_spec,
+                    width, height, duration_ms, status, animated, derived_from, fit_spec,
                     declared_bytes, upload_offset, upload_expires_at, created_at, updated_at
              FROM media_assets
              WHERE id = $1 AND status = 'ready'",

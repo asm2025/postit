@@ -36,8 +36,9 @@ fn new_media(status: MediaStatus, bytes: i64, declared: Option<i64>) -> NewMedia
     }
 }
 
-fn ready(bytes: i64) -> ReadyMedia {
+fn ready(storage_key: &str, bytes: i64) -> ReadyMedia {
     ReadyMedia {
+        storage_key: storage_key.to_string(),
         mime: "image/webp".to_string(),
         bytes,
         sha256: vec![7; 32],
@@ -45,6 +46,7 @@ fn ready(bytes: i64) -> ReadyMedia {
         height: Some(480),
         duration_ms: None,
         thumbnail_key: Some("thumbs/1".to_string()),
+        animated: true,
     }
 }
 
@@ -109,7 +111,7 @@ async fn set_ready_records_the_file_and_closes_the_session(pool: PgPool) {
     .unwrap();
     assert_eq!(asset.status, MediaStatus::Uploading);
 
-    let done = MediaRepo::set_ready(&mut c, &who.owner, asset.id, ready(480))
+    let done = MediaRepo::set_ready(&mut c, &who.owner, asset.id, ready("cleaned/1", 480))
         .await
         .unwrap();
     assert_eq!(done.status, MediaStatus::Ready);
@@ -117,10 +119,12 @@ async fn set_ready_records_the_file_and_closes_the_session(pool: PgPool) {
     assert_eq!(done.mime, "image/webp");
     assert_eq!(done.width, Some(640));
     assert_eq!(done.sha256.as_deref(), Some(&[7u8; 32][..]));
+    assert_eq!(done.storage_key, "cleaned/1");
+    assert!(done.animated);
     assert!(done.upload_expires_at.is_none());
 
     assert!(matches!(
-        MediaRepo::set_ready(&mut c, &who.owner, asset.id, ready(480)).await,
+        MediaRepo::set_ready(&mut c, &who.owner, asset.id, ready("cleaned/1", 480)).await,
         Err(DataError::Conflict(reason)) if reason == "media_not_pending"
     ));
     assert!(matches!(
@@ -128,7 +132,7 @@ async fn set_ready_records_the_file_and_closes_the_session(pool: PgPool) {
             &mut c,
             &who.owner,
             MediaAssetId::from_uuid(Uuid::now_v7()),
-            ready(1)
+            ready("cleaned/missing", 1)
         )
         .await,
         Err(DataError::NotFound)
@@ -414,7 +418,7 @@ async fn lock_session_refuses_expired_and_ready(pool: PgPool) {
         MediaRepo::lock_session(&mut c, &who.owner, open.id, now + Duration::hours(2)).await,
         Err(DataError::NotFound)
     ));
-    MediaRepo::set_ready(&mut c, &who.owner, open.id, ready(10))
+    MediaRepo::set_ready(&mut c, &who.owner, open.id, ready("cleaned/2", 10))
         .await
         .unwrap();
     assert!(matches!(
@@ -557,7 +561,7 @@ async fn find_ready_public_ignores_uploading(pool: PgPool) {
             .unwrap()
             .is_none()
     );
-    MediaRepo::set_ready(&mut c, &who.owner, open.id, ready(10))
+    MediaRepo::set_ready(&mut c, &who.owner, open.id, ready("cleaned/2", 10))
         .await
         .unwrap();
     assert!(
@@ -655,16 +659,18 @@ async fn known_keys_matches_thumbnails(pool: PgPool) {
     let a = MediaRepo::reserve(&mut c, &who.owner, upload(10))
         .await
         .unwrap();
-    MediaRepo::set_ready(&mut c, &who.owner, a.id, ready(10))
+    MediaRepo::set_ready(&mut c, &who.owner, a.id, ready("cleaned/3", 10))
         .await
         .unwrap();
     let keys = vec![
         a.storage_key.clone(),
+        "cleaned/3".to_string(),
         "thumbs/1".to_string(),
         "unknown".to_string(),
     ];
     let known = MediaRepo::known_keys(&mut c, &keys).await.unwrap();
-    assert!(known.contains(&a.storage_key));
+    assert!(!known.contains(&a.storage_key));
+    assert!(known.contains("cleaned/3"));
     assert!(known.contains("thumbs/1"));
     assert!(!known.contains("unknown"));
 }

@@ -43,9 +43,17 @@ fn probe_movie(path: &Path) -> Result<ProbeInfo, MediaError> {
         .values()
         .find(|t| t.track_type().is_ok_and(|k| k == mp4::TrackType::Video))
         .ok_or_else(|| unsupported("movie has no video track"))?;
+    let matrix = &video.trak.tkhd.matrix;
+    let turns = matrix.a == 0 && matrix.d == 0 && (matrix.b != 0 || matrix.c != 0);
+    let (width, height) = (u32::from(video.width()), u32::from(video.height()));
+    let (width, height) = if turns {
+        (height, width)
+    } else {
+        (width, height)
+    };
     Ok(ProbeInfo {
-        width: Some(u32::from(video.width())),
-        height: Some(u32::from(video.height())),
+        width: Some(width),
+        height: Some(height),
         duration_ms: Some(millis(reader.duration())),
     })
 }
@@ -114,14 +122,28 @@ impl MediaProbe for FfprobeProbe {
             .and_then(|s| s.iter().find(|s| s["codec_type"] == "video"))
             .ok_or_else(|| unsupported("movie has no video track"))?;
         let dim = |key: &str| video[key].as_u64().and_then(|v| u32::try_from(v).ok());
+        let rotation = video["side_data_list"]
+            .as_array()
+            .and_then(|list| list.iter().find_map(|data| data["rotation"].as_f64()))
+            .or_else(|| {
+                video["tags"]["rotate"]
+                    .as_str()
+                    .and_then(|text| text.parse::<f64>().ok())
+            });
+        let turns = rotation.is_some_and(|degrees| (degrees.rem_euclid(180.0) - 90.0).abs() < 0.5);
+        let (width, height) = if turns {
+            (dim("height"), dim("width"))
+        } else {
+            (dim("width"), dim("height"))
+        };
         let duration_ms = json["format"]["duration"]
             .as_str()
             .and_then(|d| d.parse::<f64>().ok())
             .filter(|d| d.is_finite() && *d >= 0.0)
             .map(|d| millis(Duration::from_secs_f64(d)));
         Ok(ProbeInfo {
-            width: dim("width"),
-            height: dim("height"),
+            width,
+            height,
             duration_ms,
         })
     }

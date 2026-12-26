@@ -101,24 +101,27 @@ export function MediaPage() {
       )}
 
       {canEdit && (
-        <div
-          role="group"
-          aria-label={t('media:dropZone')}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragging(true)
-          }}
-          onDragLeave={() => {
-            setDragging(false)
-          }}
-          onDrop={onDrop}
-          className={cn(
-            'rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground',
-            dragging ? 'border-pink bg-raised' : 'border-line',
-          )}
-        >
-          {dragging ? t('media:dropActive') : t('media:dropHere')}
-        </div>
+        <>
+          <div
+            role="group"
+            aria-label={t('media:dropZone')}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => {
+              setDragging(false)
+            }}
+            onDrop={onDrop}
+            className={cn(
+              'rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground',
+              dragging ? 'border-pink bg-raised' : 'border-line',
+            )}
+          >
+            {dragging ? t('media:dropActive') : t('media:dropHere')}
+          </div>
+          <p className="text-sm text-muted-foreground">{t('media:hiddenData')}</p>
+        </>
       )}
 
       <UploadProgress

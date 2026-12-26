@@ -238,6 +238,7 @@ CREATE TABLE connected_accounts (
     display_name TEXT NOT NULL,
     avatar_url TEXT,
     scopes TEXT[] NOT NULL DEFAULT '{}',
+    formats JSONB,
     status TEXT NOT NULL DEFAULT 'active'
         CHECK (status IN ('active', 'needs_reconnect', 'revoked', 'disconnected')),
     test_account BOOLEAN NOT NULL DEFAULT FALSE,
@@ -461,6 +462,7 @@ CREATE TABLE media_assets (
     height INTEGER,
     duration_ms BIGINT,
     status TEXT NOT NULL CHECK (status IN ('uploading', 'processing', 'ready', 'failed')),
+    animated BOOLEAN NOT NULL DEFAULT FALSE,
     derived_from UUID,
     fit_spec JSONB,
     declared_bytes BIGINT CHECK (declared_bytes >= 0),
@@ -632,7 +634,8 @@ CREATE TABLE deliveries (
         )),
     parked_reason TEXT CHECK (parked_reason IN (
         'owner_disabled', 'account_needs_reconnect', 'platform_unavailable', 'platform_disabled',
-        'live_publish_disabled', 'quota_exceeded', 'outcome_unresolvable'
+        'live_publish_disabled', 'quota_exceeded', 'smaller_copy_not_agreed',
+        'outcome_unresolvable'
     )),
     -- sha256(job_id || account_id), computed in Rust.
     idempotency_key BYTEA NOT NULL,
@@ -640,6 +643,10 @@ CREATE TABLE deliveries (
     lease_expires_at TIMESTAMPTZ,
     cancel_requested_at TIMESTAMPTZ,
     attempt_count INTEGER NOT NULL DEFAULT 0,
+    -- Whether the owner accepted the risk that the post may already be live on the next
+    -- attempt. Set by a retry with acknowledgment; cleared once that attempt reaches the
+    -- platform or loses its lease.
+    risk_accepted BOOLEAN NOT NULL DEFAULT FALSE,
     next_attempt_at TIMESTAMPTZ,
     remote_id TEXT,
     remote_url TEXT,
@@ -647,6 +654,12 @@ CREATE TABLE deliveries (
     remote_publish_at TIMESTAMPTZ,
     direct_counts JSONB,
     last_error JSONB,
+    -- The IDs of the photos the owner agreed to send as a smaller copy on this delivery. The
+    -- agreement covers that photo for this delivery, whatever the final size.
+    smaller_copies_agreed UUID[] NOT NULL DEFAULT '{}',
+    -- When `account_preflight` sent the owner a `smaller_copy_question` about this delivery,
+    -- so the question is asked once.
+    smaller_copies_asked_at TIMESTAMPTZ,
     parked_notified_at TIMESTAMPTZ,
     -- When a `quota_exceeded` park may resume: the bucket's next period. `next_attempt_at`
     -- keeps the due time, which `park_grace` counts from. Set on a move into `parked` only.
@@ -1063,7 +1076,8 @@ CREATE TABLE notifications (
     owner_id UUID REFERENCES users (id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN (
         'delivery_dead_lettered', 'delivery_failed', 'delivery_outcome_unknown', 'delivery_parked',
-        'delivery_stale', 'job_partial', 'account_needs_reconnect', 'account_revoked_by_platform',
+        'smaller_copy_question', 'delivery_stale', 'job_partial', 'account_needs_reconnect',
+        'account_revoked_by_platform',
         'reconnect_by_passed', 'recurrence_skipped', 'delivery_published', 'reconnect_reminder',
         'delegation_changed', 'new_comments', 'user_pending'
     )),

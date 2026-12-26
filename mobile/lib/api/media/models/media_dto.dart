@@ -15,6 +15,9 @@ part 'media_dto.g.dart';
 )
 class MediaDto {
   const MediaDto({
+    /// Whether the picture is animated (GIF, APNG, or animated WebP).
+    required this.animated,
+
     /// The stored size in bytes.
     required this.bytes,
 
@@ -58,6 +61,10 @@ class MediaDto {
 
   factory MediaDto.fromJson(Map<String, Object?> json) =>
       _$MediaDtoFromJson(json);
+
+  /// Whether the picture is animated (GIF, APNG, or animated WebP).
+  @JsonKey(required: true, disallowNullValue: true)
+  final bool animated;
 
   /// The stored size in bytes.
   @JsonKey(
@@ -146,6 +153,7 @@ class MediaDto {
   final int? width;
 
   static const _knownKeys = <String>{
+    "animated",
     "bytes",
     "created_at",
     "derived_from",

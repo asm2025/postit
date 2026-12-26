@@ -7,7 +7,7 @@ use postit_agent_kit::post_text;
 use postit_agent_kit::standard;
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
-    Credentials, Discovered, MediaAsset, OptionsSchema, PublishMode, PublishOutcome,
+    Credentials, Discovered, FormatSpec, MediaAsset, OptionsSchema, PublishMode, PublishOutcome,
     PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, Variant,
     Violation,
 };
@@ -97,6 +97,7 @@ impl TelegramClient {
             Credentials::Fields(fields) => credentials::parse(&fields),
             Credentials::OAuth(_) => Err(AgentError::Authentication {
                 message: "this grant holds no bot token".to_owned(),
+                reason: None,
             }),
         }
     }
@@ -119,6 +120,7 @@ impl AgentClient for TelegramClient {
         let api = self.api(http, &parsed.token);
         let unreachable = || AgentError::AccountUnreachable {
             message: "the bot cannot post to the chat".to_owned(),
+            reason: None,
         };
         let id: i64 = account.remote_id.parse().map_err(|_| unreachable())?;
         let bot = api.get_me().await.map_err(|err| {
@@ -128,6 +130,7 @@ impl AgentClient for TelegramClient {
                     status: Some(404), ..
                 } => AgentError::Authentication {
                     message: "the bot token is not accepted".to_owned(),
+                    reason: None,
                 },
                 other => other,
             }
@@ -143,6 +146,7 @@ impl AgentClient for TelegramClient {
             handle: chat.handle(),
             avatar_url: None,
             status: AccountStatus::Active,
+            formats: None,
         })
     }
 
@@ -160,6 +164,7 @@ impl AgentClient for TelegramClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        _formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
         Ok(compose::violations(variant, media))
     }

@@ -100,12 +100,20 @@ struct PushPayload<'a> {
     tag: Uuid,
 }
 
-/// The payload's JSON for `row` in `locale`.
-fn payload(row: &NotificationRow, locale: Locale) -> Result<Vec<u8>, JobError> {
+/// The payload's JSON for `row` in `locale`, with times in the reader's `timezone`.
+fn payload(row: &NotificationRow, locale: Locale, timezone: &str) -> Result<Vec<u8>, JobError> {
     let kind = row.notice.kind();
-    let args = postit_mail::notice_message_args(&row.notice, locale);
+    let args = postit_mail::notice_message_args_in(&row.notice, locale, timezone);
     let title = t(locale, &format!("push-title-{}", kind.as_str()), &args);
-    let body = t(locale, &format!("push-body-{}", kind.as_str()), &args);
+    let body_id = if matches!(
+        &row.notice,
+        Notice::DeliveryParked(notice) if notice.resumes_at.is_some()
+    ) {
+        "push-body-delivery_parked_resumes".to_owned()
+    } else {
+        format!("push-body-{}", kind.as_str())
+    };
+    let body = t(locale, &body_id, &args);
     serde_json::to_vec(&PushPayload {
         id: row.id.as_uuid(),
         kind,
@@ -196,17 +204,20 @@ impl PushSender {
             Err(DataError::NotFound) => return Ok(()),
             Err(e) => return Err(retry(e)),
         };
-        let locale = UserPreferencesRepo::get(&mut conn, row.user)
+        let prefs = UserPreferencesRepo::get(&mut conn, row.user)
             .await
-            .map_err(retry)?
+            .map_err(retry)?;
+        let locale = prefs
+            .as_ref()
             .and_then(|p| Locale::from_tag(&p.locale))
             .unwrap_or_default();
+        let timezone = prefs.map_or_else(|| "UTC".to_owned(), |p| p.timezone);
         // No connection is held across the push.
         drop(conn);
 
         let device = self.open(&row)?;
         let tag = push_tag(notification.id, &notification.notice);
-        let plaintext = payload(&notification, locale)?;
+        let plaintext = payload(&notification, locale, &timezone)?;
         let body = ece::encrypt(&plaintext, &device.p256dh, &device.auth)
             .map_err(|e| JobError::Fatal(e.to_string()))?;
         let authorization = keys

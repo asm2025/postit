@@ -29,6 +29,7 @@ pub(crate) struct Account {
 fn invalid(field: &str) -> AgentError {
     AgentError::InvalidCredentials {
         field: Some(field.to_owned()),
+        reason: None,
     }
 }
 

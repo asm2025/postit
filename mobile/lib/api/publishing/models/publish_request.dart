@@ -3,6 +3,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../posts/models/schedule_input.dart';
+import 'smaller_copy_dto.dart';
 
 part 'publish_request.g.dart';
 
@@ -24,6 +25,9 @@ class PublishRequest {
 
     /// Whether platforms that can hold the post until `at` do so.
     this.nativeSchedule,
+
+    /// Photos whose smaller-copy notice was on screen when the caller confirmed, per account.
+    this.smallerCopies,
 
     /// The accounts to publish to; a client expands target groups itself.
     required this.targets,
@@ -54,6 +58,14 @@ class PublishRequest {
     includeIfNull: false,
   )
   final bool? nativeSchedule;
+
+  /// Photos whose smaller-copy notice was on screen when the caller confirmed, per account.
+  @JsonKey(
+    name: "smaller_copies",
+    disallowNullValue: true,
+    includeIfNull: false,
+  )
+  final List<SmallerCopyDto>? smallerCopies;
 
   /// The accounts to publish to; a client expands target groups itself.
   @JsonKey(required: true, disallowNullValue: true)

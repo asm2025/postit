@@ -2,6 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../accounts/models/post_notice.dart';
 import 'delivery_state_dto.dart';
 import 'direct_counts_dto.dart';
 import 'last_error_dto.dart';
@@ -56,6 +57,13 @@ class DeliveryDto {
 
     /// The post's public URL.
     this.remoteUrl,
+
+    /// When a parked delivery resumes by itself, or `null` when it waits for its owner.
+    this.resumesAt,
+
+    /// Notices for photos that would be sent as a smaller copy without the owner's agreement,
+    /// for a pending or parked delivery.
+    required this.smallerCopies,
 
     /// Where it is.
     required this.state,
@@ -156,6 +164,20 @@ class DeliveryDto {
   @JsonKey(name: "remote_url", includeIfNull: false)
   final String? remoteUrl;
 
+  /// When a parked delivery resumes by itself, or `null` when it waits for its owner.
+  @JsonKey(
+    name: "resumes_at",
+    includeIfNull: false,
+    fromJson: DeliveryDto._read_resumesAt,
+    toJson: DeliveryDto._write_resumesAt,
+  )
+  final DateTime? resumesAt;
+
+  /// Notices for photos that would be sent as a smaller copy without the owner's agreement,
+  /// for a pending or parked delivery.
+  @JsonKey(name: "smaller_copies", required: true, disallowNullValue: true)
+  final List<PostNotice> smallerCopies;
+
   /// Where it is.
   @JsonKey(
     required: true,
@@ -190,6 +212,8 @@ class DeliveryDto {
     "remote_id",
     "remote_publish_at",
     "remote_url",
+    "resumes_at",
+    "smaller_copies",
     "state",
     "tries",
   };
@@ -231,6 +255,12 @@ class DeliveryDto {
       value == null ? null : DateTime.parse(value as String).toUtc();
 
   static Object? _write_remotePublishAt(DateTime? value) =>
+      value?.toUtc().toIso8601String();
+
+  static DateTime? _read_resumesAt(Object? value) =>
+      value == null ? null : DateTime.parse(value as String).toUtc();
+
+  static Object? _write_resumesAt(DateTime? value) =>
       value?.toUtc().toIso8601String();
 
   static DeliveryStateDto _read_state(Object? value) =>

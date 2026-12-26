@@ -266,6 +266,8 @@ pub(crate) fn measure_unit(measure: TextMeasure) -> &'static str {
         TextMeasure::XWeighted => "weighted characters (a link counts 23, an emoji 2)",
         TextMeasure::Utf16Units => "UTF-16 code units",
         TextMeasure::Bytes => "bytes",
+        TextMeasure::CodePoints => "characters (an emoji can count as several)",
+        TextMeasure::MastodonWeighted => "characters (a link counts 23)",
     }
 }
 

@@ -71,6 +71,24 @@ async fn startup_refuses_unwritable_storage_root(pool: PgPool) {
     assert!(format!("{err:#}").contains("media.storage_root"), "{err:#}");
 }
 
+#[sqlx::test(migrations = "../data/migrations")]
+async fn startup_warns_when_ffmpeg_cannot_run(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut settings = settings(dir.path());
+    settings.media.ffmpeg_path = "no-such-ffmpeg-for-tests".into();
+    let (logs, _guard) = postit_http::testkit::leak::LogCapture::install();
+    compose::media_service(
+        &settings,
+        &pool,
+        &compose::system_ids(),
+        &compose::system_clock(),
+    )
+    .unwrap();
+    let logs = logs.text();
+    assert!(logs.contains("media.ffmpeg_path"), "{logs}");
+    assert!(logs.contains("no-such-ffmpeg-for-tests"), "{logs}");
+}
+
 #[test]
 fn console_lists_media_gc_the_oauth_jobs_and_the_digest() {
     let dir = tempfile::tempdir().unwrap();

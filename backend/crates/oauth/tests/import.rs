@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use common::{found, mock_agent, mock_oauth_agent, platforms};
-use postit_agent_mock::VerifyScript;
+use common::{found, mock_agent, mock_oauth_agent, platforms, text_format};
+use postit_agent_mock::{MockScript, VerifyScript};
 use postit_core::{AccountImportId, PlatformId};
 use postit_data::account_imports::{AccountImport, ImportState, ImportStop};
 use postit_data::audit::AuditContext;
@@ -58,6 +58,7 @@ fn row_script() -> VerifyScript {
 
 struct Fixture {
     service: AccountService,
+    script: MockScript,
     scope: OwnerScope,
 }
 
@@ -73,6 +74,7 @@ async fn fixture_with(pool: &PgPool, settings: postit_config::AccountsSettings) 
     let owner = seed_user(pool, "active").await;
     Fixture {
         service,
+        script,
         scope: OwnerScope::own(owner),
     }
 }
@@ -873,4 +875,22 @@ async fn the_job_audits_with_the_upload_request(pool: PgPool) {
             ("accounts_imported".to_owned(), ip, request.request_id),
         ]
     );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn import_saves_formats(pool: PgPool) {
+    let f = fixture(&pool).await;
+    let limits = vec![text_format(1_300)];
+    f.script.set_formats(Some(limits.clone()));
+
+    let import = run(&f, "account_name,token\na,ok-1\n", true).await;
+
+    assert_eq!(statuses(&import), vec![ImportStatus::Ok]);
+    let report = rows(&import);
+    let account = report[0].account_ids[0];
+    let mut conn = pool.acquire().await.unwrap();
+    let stored = postit_data::accounts::AccountRepo::get(&mut conn, &f.scope, account)
+        .await
+        .unwrap();
+    assert_eq!(stored.formats, Some(limits));
 }

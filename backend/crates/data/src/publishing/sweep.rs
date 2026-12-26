@@ -6,9 +6,10 @@
 
 use chrono::{DateTime, Duration, Utc};
 use postit_core::{
-    AccountId, DeliveryEvent, DeliveryId, DeliveryState, ParkReason, PlatformId, PublishJobId,
-    UserId,
+    AccountId, DeliveryEvent, DeliveryId, DeliveryState, ParkGrace, ParkReason, PlatformId,
+    PublishJobId, UserId, resumes_at,
 };
+use sqlx::postgres::types::PgInterval;
 use sqlx::{Connection, PgConnection};
 
 use super::Dispatch;
@@ -22,8 +23,10 @@ pub struct UnparkInput<'a> {
     /// The time of the sweep.
     pub now: DateTime<Utc>,
     /// How long after its due time a cleared delivery is still sent. A delivery older than this
-    /// stays parked and the owner is asked.
+    /// stays parked and the owner is asked. A quota park counts this from its reset instead.
     pub park_grace: Duration,
+    /// How far after the job's scheduled time a quota reset may fall and still resume by itself.
+    pub quota_grace: Duration,
     /// The platforms this build has an agent for.
     pub compiled_platforms: &'a [PlatformId],
     /// The most deliveries to examine.
@@ -221,6 +224,7 @@ impl Sweep {
                 DeliveryEvent::LeaseExpired,
                 TransitionData {
                     count_attempt: true,
+                    risk_accepted: Some(false),
                     ..TransitionData::default()
                 },
                 now,
@@ -280,6 +284,49 @@ impl Sweep {
                 })
             })
             .collect()
+    }
+
+    /// Live, uncanceled `pending` deliveries due by `until` whose smaller-copy question was
+    /// never asked, ordered by `(next_attempt_at, id)` starting after `after`, at most `limit`.
+    /// A read: the preflight stamps `smaller_copies_asked_at` when it asks.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError::Sql`] on a database failure.
+    pub async fn unasked_due_deliveries(
+        conn: &mut PgConnection,
+        until: DateTime<Utc>,
+        after: Option<(DateTime<Utc>, DeliveryId)>,
+        limit: i64,
+    ) -> Result<Vec<(DateTime<Utc>, DeliveryId)>, DataError> {
+        let (after_at, after_id) = match after {
+            Some((at, id)) => (Some(at), Some(id.as_uuid())),
+            None => (None, None),
+        };
+        let rows = sqlx::query!(
+            r#"SELECT d.next_attempt_at AS "next_attempt_at!", d.id
+               FROM deliveries d
+               JOIN publish_jobs j ON j.id = d.job_id
+               WHERE d.state = 'pending'
+                 AND NOT j.dry_run AND j.canceled_at IS NULL
+                 AND d.operation <> 'direct'
+                 AND d.next_attempt_at <= $1
+                 AND d.smaller_copies_asked_at IS NULL
+                 AND ($2::timestamptz IS NULL
+                      OR (d.next_attempt_at, d.id) > ($2::timestamptz, $3::uuid))
+               ORDER BY d.next_attempt_at, d.id
+               LIMIT $4"#,
+            until,
+            after_at,
+            after_id,
+            limit,
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.next_attempt_at, DeliveryId::from_uuid(row.id)))
+            .collect())
     }
 
     /// The owners and IDs of `active` accounts with a live, uncanceled `pending` delivery due
@@ -418,13 +465,19 @@ impl Sweep {
     ///
     /// A blocker is gone when the owner is `active` again, the account is `active` again, the
     /// platform has an agent in this build, an admin re-enabled the platform, the live-publish
-    /// switch is on, or the quota bucket's `parked_until` has come. Staleness still counts from
-    /// `next_attempt_at`, the delivery's due time, for every reason. `outcome_unresolvable` is
-    /// never cleared here; only the user settles it.
+    /// switch is on, or the quota bucket's `parked_until` has come. `outcome_unresolvable` is
+    /// never cleared here; only the user settles it. `smaller_copy_not_agreed` is never cleared
+    /// here either; only the owner's agreement, or a delegate with `publish` access, clears it.
     ///
-    /// A cleared delivery due within `park_grace` goes back to `pending` (or ends `canceled`
-    /// when its job was canceled meanwhile) and is returned in `resumed`. An older one stays
-    /// parked, gets `parked_notified_at`, and is returned in `needs_owner` that one time.
+    /// For every reason other than quota, staleness counts `park_grace` from `next_attempt_at`,
+    /// the delivery's due time. A quota delivery is stale exactly when [`resumes_at`] answers
+    /// `None`: its reset is more than `quota_grace` after the job's `scheduled_at`, or the
+    /// sweep comes more than `park_grace` after the reset. A quota reset later than the grace
+    /// is already stale while it is still in the future.
+    ///
+    /// A cleared delivery that will resume goes back to `pending` (or ends `canceled` when its
+    /// job was canceled meanwhile) and is returned in `resumed`. A stale one stays parked, gets
+    /// `parked_notified_at`, and is returned in `needs_owner` that one time.
     ///
     /// # Errors
     ///
@@ -436,6 +489,7 @@ impl Sweep {
         let UnparkInput {
             now,
             park_grace,
+            quota_grace,
             compiled_platforms,
             limit,
         } = input;
@@ -443,9 +497,17 @@ impl Sweep {
             .iter()
             .map(|platform| platform.as_str().to_string())
             .collect();
+        let grace = ParkGrace {
+            park: park_grace,
+            quota: quota_grace,
+        };
+        // Exact microseconds as an interval, compared with the timestamp difference so neither
+        // the bind nor adding the grace to a timestamp can lose precision or overflow.
+        let quota_interval = quota_interval(quota_grace);
         let mut tx = conn.begin().await?;
         let candidates = sqlx::query!(
-            r#"SELECT d.id, d.owner_id, d.dispatch_gen, d.next_attempt_at, d.parked_notified_at,
+            r#"SELECT d.id, d.owner_id, d.dispatch_gen, d.next_attempt_at, d.parked_until,
+                      j.scheduled_at, d.parked_notified_at,
                       d.parked_reason AS "parked_reason!"
                FROM deliveries d
                JOIN users u ON u.id = d.owner_id
@@ -463,7 +525,10 @@ impl Sweep {
                           AND (j.dry_run OR COALESCE(
                                 (SELECT value = 'true'::jsonb FROM app_settings
                                  WHERE key = 'publishing.live'), FALSE)))
-                      OR (d.parked_reason = 'quota_exceeded' AND d.parked_until <= $1))
+                      OR (d.parked_reason = 'quota_exceeded'
+                          AND (   d.parked_until <= $1
+                               OR d.parked_until - j.scheduled_at > $5
+                               OR d.parked_until < $4)))
                ORDER BY d.next_attempt_at NULLS FIRST
                LIMIT $3
                FOR UPDATE OF d SKIP LOCKED"#,
@@ -471,6 +536,7 @@ impl Sweep {
             &compiled,
             limit,
             now - park_grace,
+            quota_interval,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -479,9 +545,14 @@ impl Sweep {
         for row in candidates {
             let id = DeliveryId::from_uuid(row.id);
             let reason: ParkReason = row.parked_reason.parse().map_err(corrupt)?;
-            let stale = row
-                .next_attempt_at
-                .is_some_and(|due| now - due > park_grace);
+            let stale = match reason {
+                ParkReason::QuotaExceeded => {
+                    resumes_at(reason, row.parked_until, row.scheduled_at, now, grace).is_none()
+                }
+                _ => row
+                    .next_attempt_at
+                    .is_some_and(|due| now - due > park_grace),
+            };
             if stale {
                 if row.parked_notified_at.is_none() {
                     sqlx::query!(
@@ -572,6 +643,16 @@ impl Sweep {
                     .map_err(corrupt)
             })
             .collect()
+    }
+}
+
+/// `grace` as an exact Postgres interval of microseconds; a duration too large to count in
+/// microseconds saturates high, keeping its quota reset resumable.
+fn quota_interval(grace: Duration) -> PgInterval {
+    PgInterval {
+        months: 0,
+        days: 0,
+        microseconds: grace.num_microseconds().unwrap_or(i64::MAX),
     }
 }
 

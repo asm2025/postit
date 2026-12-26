@@ -1,6 +1,7 @@
 {
   "counter": "{{used}} / {{max}}",
   "problems": "Problems to fix",
+  "notices": "Things to know",
   "unknownAccount": "An account you cannot see",
   "schedule": {
     "date": "Date",

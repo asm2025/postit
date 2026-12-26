@@ -10,6 +10,18 @@ use sqlx::PgPool;
 
 use crate::{FsMediaStore, MediaService, MediaServiceDeps, NativeProbe, Thumbnailer, UrlSigner};
 
+/// Clears the peak concurrent-decode counter used by the shrinker's concurrency test.
+pub fn reset_shrink_decode_peak() {
+    crate::shrink::reset_decode_peak();
+}
+
+/// The largest number of image decodes that overlapped since
+/// [`reset_shrink_decode_peak`]; the shrinker must keep it at one.
+#[must_use]
+pub fn shrink_decode_peak() -> usize {
+    crate::shrink::decode_peak()
+}
+
 /// Media settings with the shipped defaults, storing under `root`, signing with a fixed test
 /// key.
 #[must_use]
@@ -32,6 +44,7 @@ pub fn media_settings(root: &Path) -> MediaSettings {
         image_max_bytes: 52_428_800,
         video_max_bytes: 4_294_967_296,
         thumbnail_max_pixels: 40_000_000,
+        shrink_max_pixels: 64_000_000,
         ffprobe_path: "ffprobe".into(),
         idle_timeout: Duration::from_secs(60),
         complete_timeout: Duration::from_mins(10),

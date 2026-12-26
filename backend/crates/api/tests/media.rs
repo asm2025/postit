@@ -867,3 +867,165 @@ async fn refused_upload_is_not_charged(pool: PgPool) {
     let own = start_session_as(&app, &delegate_token, size).await;
     assert_eq!(own.status, StatusCode::CREATED, "{:?}", own.body);
 }
+
+fn files_under(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn uncleanable_file_is_422_media_not_cleanable(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let mut damaged = png();
+    damaged.truncate(damaged.len() / 2);
+    let res = app
+        .send(upload_request(
+            &token,
+            "broken.png",
+            "image/png",
+            damaged.clone(),
+        ))
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        res.body
+    );
+    assert_eq!(res.body["code"], "media_not_cleanable");
+    assert_eq!(
+        res.body["title"],
+        "postit could not remove the location data from this file. Export it again and upload the new copy."
+    );
+    assert_eq!(
+        files_under(app.media_dir.path()),
+        [] as [std::path::PathBuf; 0]
+    );
+
+    let start = start_session_as(&app, &token, damaged.len()).await;
+    assert_eq!(start.status, StatusCode::CREATED, "{:?}", start.body);
+    let id = start.body["id"].as_str().unwrap();
+    let total = damaged.len();
+    let res = app
+        .send(
+            authed(Method::PUT, &format!("/api/v1/media/uploads/{id}"), &token)
+                .header(
+                    header::CONTENT_RANGE,
+                    format!("bytes 0-{}/{total}", total - 1),
+                )
+                .body(Body::from(damaged))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let done = app
+        .call(
+            Method::POST,
+            &format!("/api/v1/media/uploads/{id}/complete"),
+            Some(&token),
+            None,
+        )
+        .await;
+    assert_eq!(
+        done.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        done.body
+    );
+    assert_eq!(done.body["code"], "media_not_cleanable");
+    assert_eq!(
+        files_under(app.media_dir.path()),
+        [] as [std::path::PathBuf; 0]
+    );
+}
+
+async fn app_without_ffmpeg(pool: PgPool) -> TestApp {
+    let mut app = TestApp::start(pool.clone()).await;
+    let mut settings = postit_media::testkit::media_settings(app.media_dir.path());
+    settings.ffmpeg_path = "no-such-ffmpeg-for-api-tests".into();
+    app.state.media = postit_media::testkit::media_service(
+        pool,
+        settings,
+        std::sync::Arc::new(postit_core::SystemClock),
+    )
+    .unwrap();
+    app.router = postit_api::router::api_router(app.state.clone());
+    app
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn without_ffmpeg_images_still_upload(pool: PgPool) {
+    let app = app_without_ffmpeg(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let video = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../media/tests/fixtures/landscape.mp4"
+    ))
+    .unwrap();
+    let res = app
+        .send(upload_request(&token, "clip.mp4", "video/mp4", video))
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{:?}",
+        res.body
+    );
+    assert_eq!(res.body["code"], "video_uploads_unavailable");
+    assert_eq!(
+        res.body["title"],
+        "This server cannot accept videos. Tell the person who runs it."
+    );
+    assert_eq!(
+        files_under(app.media_dir.path()),
+        [] as [std::path::PathBuf; 0]
+    );
+
+    let image = png();
+    let res = app
+        .send(upload_request(&token, "photo.png", "image/png", image))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    assert_eq!(res.body["status"], "ready");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn media_dto_reports_whether_the_picture_is_animated(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let mut gif = Vec::new();
+    {
+        use image::codecs::gif::GifEncoder;
+        use image::{Frame, Rgba, RgbaImage};
+        let mut encoder = GifEncoder::new(&mut gif);
+        encoder
+            .encode_frames([
+                Frame::new(RgbaImage::from_pixel(8, 8, Rgba([255, 0, 0, 255]))),
+                Frame::new(RgbaImage::from_pixel(8, 8, Rgba([0, 0, 255, 255]))),
+            ])
+            .unwrap();
+    }
+    let res = app
+        .send(upload_request(&token, "anim.gif", "image/gif", gif))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    assert_eq!(res.body["animated"], true);
+
+    let res = app
+        .send(upload_request(&token, "still.png", "image/png", png()))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    assert_eq!(res.body["animated"], false);
+}

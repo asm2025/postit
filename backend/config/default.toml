@@ -174,6 +174,9 @@ csv_max_bytes = 5242880
 csv_max_rows = 1000
 csv_concurrency = 4
 csv_timeout = "5min"
+# Whether user-supplied account hosts (a Mastodon instance, a Bluesky PDS host) may resolve to
+# private or loopback addresses. Link cards always use the strict policy.
+allow_private_hosts = false
 
 [contacts]
 csv_max_bytes = 52428800
@@ -198,8 +201,12 @@ image_max_bytes = 52428800
 video_max_bytes = 4294967296
 # Images with more pixels than this get no thumbnail.
 thumbnail_max_pixels = 40000000
+# Images with more pixels than this cannot be shrunk for a platform whose limit they exceed.
+shrink_max_pixels = 64000000
 # Uploads and downloads are cut off after this long without a byte moving.
 idle_timeout = "60s"
+# Longest the upload-completion request may run, and the deadline for cleaning, probing, and
+# making the thumbnail of any upload.
 complete_timeout = "10min"
 
 [email]
@@ -224,6 +231,7 @@ max_attempts = 5
 lease = "5min"
 sweep_grace = "2min"
 park_grace = "15min"
+quota_grace = "24h"
 processing_timeout = "24h"
 
 [oauth]

@@ -46,6 +46,8 @@ pub enum NotificationKind {
     DeliveryOutcomeUnknown,
     /// A delivery is waiting on something outside the engine.
     DeliveryParked,
+    /// A photo would be sent as a smaller copy, and the owner has not agreed yet.
+    SmallerCopyQuestion,
     /// A parked delivery stayed blocked past the grace period.
     DeliveryStale,
     /// A job finished with some deliveries published and some failed.
@@ -72,11 +74,12 @@ pub enum NotificationKind {
 
 impl NotificationKind {
     /// Every kind, critical first.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::DeliveryDeadLettered,
         Self::DeliveryFailed,
         Self::DeliveryOutcomeUnknown,
         Self::DeliveryParked,
+        Self::SmallerCopyQuestion,
         Self::DeliveryStale,
         Self::JobPartial,
         Self::AccountNeedsReconnect,
@@ -98,6 +101,7 @@ impl NotificationKind {
             Self::DeliveryFailed => "delivery_failed",
             Self::DeliveryOutcomeUnknown => "delivery_outcome_unknown",
             Self::DeliveryParked => "delivery_parked",
+            Self::SmallerCopyQuestion => "smaller_copy_question",
             Self::DeliveryStale => "delivery_stale",
             Self::JobPartial => "job_partial",
             Self::AccountNeedsReconnect => "account_needs_reconnect",
@@ -171,6 +175,10 @@ pub struct DeliveryNotice {
     pub account: AccountLabel,
     /// Why it is parked, for parked and stale notices.
     pub park_reason: Option<ParkReason>,
+    /// When the delivery resumes by itself, or `None` when it waits for its owner. Rows stored
+    /// before this field existed read as `None`.
+    #[serde(default)]
+    pub resumes_at: Option<DateTime<Utc>>,
 }
 
 /// Payload of `job_partial`.
@@ -307,6 +315,8 @@ pub enum Notice {
     DeliveryOutcomeUnknown(DeliveryNotice),
     /// See [`NotificationKind::DeliveryParked`].
     DeliveryParked(DeliveryNotice),
+    /// See [`NotificationKind::SmallerCopyQuestion`].
+    SmallerCopyQuestion(DeliveryNotice),
     /// See [`NotificationKind::DeliveryStale`].
     DeliveryStale(DeliveryNotice),
     /// See [`NotificationKind::JobPartial`].
@@ -340,6 +350,7 @@ impl Notice {
             Self::DeliveryFailed(_) => NotificationKind::DeliveryFailed,
             Self::DeliveryOutcomeUnknown(_) => NotificationKind::DeliveryOutcomeUnknown,
             Self::DeliveryParked(_) => NotificationKind::DeliveryParked,
+            Self::SmallerCopyQuestion(_) => NotificationKind::SmallerCopyQuestion,
             Self::DeliveryStale(_) => NotificationKind::DeliveryStale,
             Self::JobPartial(_) => NotificationKind::JobPartial,
             Self::AccountNeedsReconnect(_) => NotificationKind::AccountNeedsReconnect,
@@ -362,6 +373,7 @@ impl Notice {
             | Self::DeliveryFailed(n)
             | Self::DeliveryOutcomeUnknown(n)
             | Self::DeliveryParked(n)
+            | Self::SmallerCopyQuestion(n)
             | Self::DeliveryStale(n)
             | Self::DeliveryPublished(n) => Some(n.account.account_id),
             Self::AccountNeedsReconnect(n) | Self::AccountRevokedByPlatform(n) => {
@@ -430,6 +442,7 @@ mod tests {
             post_id: PostId::from_uuid(id(4)),
             account: label(),
             park_reason: Some(ParkReason::QuotaExceeded),
+            resumes_at: None,
         }
     }
 
@@ -448,6 +461,7 @@ mod tests {
             Notice::DeliveryFailed(delivery()),
             Notice::DeliveryOutcomeUnknown(delivery()),
             Notice::DeliveryParked(delivery()),
+            Notice::SmallerCopyQuestion(delivery()),
             Notice::DeliveryStale(delivery()),
             Notice::JobPartial(JobNotice {
                 job_id: PublishJobId::from_uuid(id(3)),
@@ -492,6 +506,7 @@ mod tests {
                     | NotificationKind::DeliveryFailed
                     | NotificationKind::DeliveryOutcomeUnknown
                     | NotificationKind::DeliveryParked
+                    | NotificationKind::SmallerCopyQuestion
                     | NotificationKind::DeliveryStale
                     | NotificationKind::DeliveryPublished
                     | NotificationKind::AccountNeedsReconnect
@@ -530,6 +545,24 @@ mod tests {
     }
 
     #[test]
+    fn parked_payload_from_before_resumes_at_reads_as_none() {
+        let payload = json!({
+            "delivery_id": id(2).to_string(),
+            "job_id": id(3).to_string(),
+            "post_id": id(4).to_string(),
+            "account": {
+                "account_id": id(1).to_string(),
+                "account_name": "Main",
+                "platform": "mastodon",
+            },
+            "park_reason": "quota_exceeded",
+        });
+        assert!(!payload.as_object().unwrap().contains_key("resumes_at"));
+        let notice = Notice::from_row("delivery_parked", payload).unwrap();
+        assert_eq!(notice, Notice::DeliveryParked(delivery()));
+    }
+
+    #[test]
     fn defaults_match_the_plan() {
         use NotificationKind as K;
         use Severity::{Critical, Info};
@@ -538,6 +571,7 @@ mod tests {
             (K::DeliveryFailed, Critical, true, true),
             (K::DeliveryOutcomeUnknown, Critical, true, true),
             (K::DeliveryParked, Critical, true, true),
+            (K::SmallerCopyQuestion, Critical, true, true),
             (K::DeliveryStale, Critical, true, true),
             (K::JobPartial, Critical, true, true),
             (K::AccountNeedsReconnect, Critical, true, true),
@@ -571,6 +605,7 @@ mod tests {
             "post_id",
             "account",
             "park_reason",
+            "resumes_at",
             "published",
             "failed",
             "grant_id",

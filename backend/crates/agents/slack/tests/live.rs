@@ -65,6 +65,7 @@ fn asset(mime: &str) -> MediaAsset {
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     }
 }
 
@@ -138,6 +139,9 @@ impl Live {
                     native_publish_at: None,
                     container_ref: None,
                     idempotency_key: DeliveryId::from_uuid(Uuid::now_v7()),
+                    formats: &[],
+                    earlier_attempt: None,
+                    known_posts: &[],
                 },
                 &NoCancel,
             )

@@ -188,6 +188,14 @@
   "@error_unsupported_media_type": {
     "description": "Message for the API error code unsupported_media_type."
   },
+  "error_media_not_cleanable": "postit could not remove the location data from this file. Export it again and upload the new copy.",
+  "@error_media_not_cleanable": {
+    "description": "Message for the API error code media_not_cleanable."
+  },
+  "error_video_uploads_unavailable": "This server cannot accept videos. Tell the person who runs it.",
+  "@error_video_uploads_unavailable": {
+    "description": "Message for the API error code video_uploads_unavailable."
+  },
   "error_unavailable": "The service is starting up. Try again shortly.",
   "@error_unavailable": {
     "description": "Message for the API error code unavailable."
@@ -395,6 +403,14 @@
   "error_not_retryable": "This delivery can't be sent again.",
   "@error_not_retryable": {
     "description": "Message for the API error code not_retryable."
+  },
+  "error_agreement_required": "Agree to send a smaller copy before trying again.",
+  "@error_agreement_required": {
+    "description": "Message for the API error code agreement_required."
+  },
+  "error_smaller_copies_not_confirmed": "Some photos need a smaller copy. Review them and confirm again.",
+  "@error_smaller_copies_not_confirmed": {
+    "description": "Message for the API error code smaller_copies_not_confirmed."
   },
   "error_not_resolvable": "This delivery can't be marked by hand right now.",
   "@error_not_resolvable": {

@@ -2,6 +2,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../accounts/models/message.dart';
+
 part 'last_error_dto.g.dart';
 
 /// The classified error behind a failed or parked delivery.
@@ -17,6 +19,7 @@ class LastErrorDto {
 
     /// The error's code, such as `rate_limited`.
     required this.code,
+    this.message,
     this.additionalProperties = const {},
   });
 
@@ -31,7 +34,10 @@ class LastErrorDto {
   @JsonKey(required: true, disallowNullValue: true)
   final String code;
 
-  static const _knownKeys = <String>{"class", "code"};
+  @JsonKey(includeIfNull: false)
+  final Message? message;
+
+  static const _knownKeys = <String>{"class", "code", "message"};
 
   @JsonKey(
     readValue: LastErrorDto._extras,

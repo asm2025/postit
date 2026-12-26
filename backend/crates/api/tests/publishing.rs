@@ -1292,3 +1292,249 @@ async fn post_shows_live_history_after_an_edit(pool: PgPool) {
         .await;
     assert_eq!(draft.body["has_live_history"], false);
 }
+
+fn shrink_format(max_bytes: u64) -> serde_json::Value {
+    serde_json::to_value(vec![postit_core::FormatSpec {
+        id: postit_core::FormatId::Image,
+        text: postit_core::TextRules {
+            measure: postit_core::TextMeasure::Graphemes,
+            max: 500,
+            required: false,
+            includes_link_and_tags: false,
+        },
+        media: postit_core::MediaRules {
+            min_count: 1,
+            max_count: 4,
+            kinds: vec![postit_core::MediaKind::Image],
+            mime_types: vec!["image/png".to_owned()],
+            max_bytes: Some(max_bytes),
+            max_pixels: Some(4_000_000),
+            shrink_images: true,
+            ..postit_core::MediaRules::none()
+        },
+        selected_by: None,
+    }])
+    .unwrap()
+}
+
+async fn set_account_limit(pool: &PgPool, account: AccountId, max_bytes: u64) {
+    sqlx::query("UPDATE connected_accounts SET formats = $2 WHERE id = $1")
+        .bind(account.as_uuid())
+        .bind(shrink_format(max_bytes))
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn big_media(w: &World) -> String {
+    let media = common::upload_png(&w.app, &w.owner.token).await;
+    sqlx::query(
+        "UPDATE media_assets SET bytes = $2, width = $3, height = $4, animated = FALSE \
+         WHERE id = $1",
+    )
+    .bind(media.parse::<Uuid>().unwrap())
+    .bind(5_100_000_i64)
+    .bind(1_000_i32)
+    .bind(1_000_i32)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    media
+}
+
+async fn post_with_media(w: &World, media: &str) -> (String, String) {
+    let res = w
+        .create_post(json!({
+            "text": "hello",
+            "media": [{"media_id": media}],
+            "targets": ids(&[w.a]),
+        }))
+        .await;
+    assert_eq!(res.status, 201, "{:?}", res.body);
+    (res.body["id"].as_str().unwrap().to_owned(), etag(&res))
+}
+
+/// A live job whose delivery is pending with one unagreed shrinking photo: the account's limit
+/// was lowered after the job was confirmed.
+async fn pending_with_smaller_copy(w: &World) -> (String, String) {
+    set_account_limit(&w.pool, w.a, 10_000_000).await;
+    let media = big_media(w).await;
+    let (post, tag) = post_with_media(w, &media).await;
+    let res = publish(w, Who::Owner, &post, &tag, live(&[w.a])).await;
+    assert_eq!(res.status, 201, "{:?}", res.body);
+    let delivery = delivery_ids(&res.body).remove(0);
+    set_account_limit(&w.pool, w.a, 2_000_000).await;
+    (delivery, media)
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn publish_with_unlisted_shrinking_photo_is_409_with_fresh_check(pool: PgPool) {
+    let w = world(pool).await;
+    set_account_limit(&w.pool, w.a, 2_000_000).await;
+    let media = big_media(&w).await;
+    let (post, tag) = post_with_media(&w, &media).await;
+
+    let res = publish(&w, Who::Owner, &post, &tag, live(&[w.a])).await;
+    assert_problem(&res, 409, "smaller_copies_not_confirmed");
+    let check = &res.body["check"];
+    assert_eq!(check["valid"], true, "{:?}", res.body);
+    assert_eq!(
+        check["targets"][0]["notices"][0]["code"],
+        "image_will_shrink"
+    );
+    assert_eq!(
+        check["targets"][0]["notices"][0]["params"]["media_id"],
+        json!(media)
+    );
+
+    let mut body = live(&[w.a]);
+    body["smaller_copies"] = json!([{"account_id": w.a, "media_id": media}]);
+    let (post, tag) = post_with_media(&w, &media).await;
+    let res = publish(&w, Who::Owner, &post, &tag, body).await;
+    assert_eq!(res.status, 201, "{:?}", res.body);
+    assert_eq!(res.body["deliveries"][0]["smaller_copies"], json!([]));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn quota_delivery_answer_has_resumes_at_only_when_it_will_resume(pool: PgPool) {
+    let w = world(pool).await;
+    let mut body = live(&[w.a, w.b]);
+    body["at"] = json!(soon());
+    let (_, res) = published(&w, &[w.a, w.b], body).await;
+    let ids = delivery_ids(&res.body);
+    let now = Utc::now();
+    let at = |delta: Duration| {
+        chrono::DateTime::from_timestamp_micros((now + delta).timestamp_micros()).unwrap()
+    };
+    let scheduled = at(-Duration::hours(1));
+    let soon_reset = at(Duration::hours(1));
+    let late_reset = at(Duration::hours(25));
+    for (id, until) in [(&ids[0], soon_reset), (&ids[1], late_reset)] {
+        let delivery = Uuid::parse_str(id).unwrap();
+        sqlx::query(
+            "UPDATE publish_jobs SET scheduled_at = $2 \
+             WHERE id = (SELECT job_id FROM deliveries WHERE id = $1)",
+        )
+        .bind(delivery)
+        .bind(scheduled)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE deliveries SET state = 'parked', parked_reason = 'quota_exceeded', \
+             parked_until = $2, next_attempt_at = $3 WHERE id = $1",
+        )
+        .bind(delivery)
+        .bind(until)
+        .bind(scheduled)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    }
+
+    let resuming = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/deliveries/{}", ids[0]),
+            None,
+        )
+        .await;
+    assert_eq!(resuming.status, 200, "{:?}", resuming.body);
+    let got: chrono::DateTime<Utc> =
+        serde_json::from_value(resuming.body["resumes_at"].clone()).unwrap();
+    assert_eq!(got, soon_reset);
+
+    let waiting = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/deliveries/{}", ids[1]),
+            None,
+        )
+        .await;
+    assert_eq!(waiting.status, 200, "{:?}", waiting.body);
+    assert!(waiting.body["resumes_at"].is_null(), "{:?}", waiting.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn delivery_shows_unagreed_smaller_copies(pool: PgPool) {
+    let w = world(pool).await;
+    let (delivery, media) = pending_with_smaller_copy(&w).await;
+
+    let res = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/deliveries/{delivery}"),
+            None,
+        )
+        .await;
+    assert_eq!(res.status, 200, "{:?}", res.body);
+    let notices = res.body["smaller_copies"].as_array().unwrap();
+    assert_eq!(notices.len(), 1, "{:?}", res.body);
+    assert_eq!(notices[0]["code"], "image_will_shrink");
+    assert_eq!(notices[0]["params"]["media_id"], json!(media));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn agree_smaller_copies_without_confirm_is_400(pool: PgPool) {
+    let w = world(pool).await;
+    let (delivery, media) = pending_with_smaller_copy(&w).await;
+
+    let res = w
+        .call(
+            Who::Owner,
+            Method::POST,
+            &format!("/api/v1/deliveries/{delivery}/agree-smaller-copies"),
+            Some(json!({"confirm": false, "media_ids": [media]})),
+        )
+        .await;
+    assert_problem(&res, 400, "confirmation_required");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn agree_smaller_copies_checks_access(pool: PgPool) {
+    let w = world(pool).await;
+    let (delivery, media) = pending_with_smaller_copy(&w).await;
+    let path = format!("/api/v1/deliveries/{delivery}/agree-smaller-copies");
+    let body = json!({"confirm": true, "media_ids": [media]});
+
+    for who in [Who::View, Who::Edit] {
+        let res = w.call(who, Method::POST, &path, Some(body.clone())).await;
+        assert_problem(&res, 403, "capability_required");
+    }
+    let res = w.call(Who::Limited, Method::POST, &path, Some(body)).await;
+    assert_problem(&res, 404, "not_found");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn plain_retry_of_delivery_parked_for_smaller_copy_is_409(pool: PgPool) {
+    let w = world(pool).await;
+    let (delivery, _) = pending_with_smaller_copy(&w).await;
+    assert!(w.app.drain_publishing().await >= 1);
+    let parked = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/deliveries/{delivery}"),
+            None,
+        )
+        .await;
+    assert_eq!(parked.body["state"], "parked", "{:?}", parked.body);
+    assert_eq!(
+        parked.body["parked_reason"], "smaller_copy_not_agreed",
+        "{:?}",
+        parked.body
+    );
+
+    let res = w
+        .call(
+            Who::Owner,
+            Method::POST,
+            &format!("/api/v1/deliveries/{delivery}/retry"),
+            Some(json!({"confirm": true})),
+        )
+        .await;
+    assert_problem(&res, 409, "agreement_required");
+}

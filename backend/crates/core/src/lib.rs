@@ -36,6 +36,7 @@ mod error;
 mod format;
 mod id_generator;
 mod ids;
+mod image_shrinker;
 mod inbox;
 mod media;
 mod message;
@@ -54,8 +55,8 @@ pub use agent::{
     AccountToken, Agent, AgentClient, AgentContext, AgentRegistry, Commenter,
     CredentialCheckContext, CredentialStore, Credentials, DirectPreview, DirectRecipient,
     DirectSendOutcome, DirectSendResult, DirectSender, DomainFinding, DomainFindingCode,
-    DomainRecord, DomainStatus, EventContext, EventOutcome, EventResponse, ExchangeContext,
-    GrantExchange, HttpHandle, HttpHandles, InboundEvent, InboxReader, LinkSigner,
+    DomainRecord, DomainStatus, EarlierAttempt, EventContext, EventOutcome, EventResponse,
+    ExchangeContext, GrantExchange, HttpHandle, HttpHandles, InboundEvent, InboxReader, LinkSigner,
     LinkSignerSource, MERGE_VALUE_MAX_CHARS, MetricsReader, NativeScheduler, OAuthTokens,
     PublishMode, PublishProgress, PublishRequest, RawTokenResponse, ReconcileRequest,
     RegistryError, RemoteTarget, SenderDomainCheck, TEST_SEND_ID, TokenExchange,
@@ -65,8 +66,8 @@ pub use clock::{Clock, SystemClock, TestClock};
 pub use compose::post_text;
 pub use contact_import::ContactImportRejectionCode;
 pub use delivery::{
-    DeliveryEvent, DeliveryState, DeliveryView, JobStatus, ParkReason, ResolvedOutcome,
-    TransitionError, derive_job_status, transition,
+    DeliveryEvent, DeliveryState, DeliveryView, JobStatus, ParkGrace, ParkReason, ResolvedOutcome,
+    TransitionError, derive_job_status, resumes_at, transition,
 };
 pub use descriptor::{
     AgentDescriptor, AgentKind, Capability, ConnectGuide, ConnectMethod, DescriptorError,
@@ -84,6 +85,10 @@ pub use ids::{
     DeliveryId, DirectBatchId, DirectSendId, GrantId, InboxItemId, MediaAssetId, NotificationId,
     OAuthStateId, PendingConnectionId, PostId, PublishJobId, PushEndpointId, RecurrenceId,
     SuppressionId, TargetGroupId, UserId, WritingStyleId,
+};
+pub use image_shrinker::{
+    ImageLimits, ImageShrinker, ImageSource, PreparedImage, ShrinkError, pixel_count,
+    shrinkable_image,
 };
 pub use inbox::{InboxItem, InboxPage};
 pub use media::{
@@ -113,7 +118,10 @@ pub use schema::{
     CredentialFields, CredentialValue, DependsOn, EnumValue, FieldKind, OptionsSchema, SchemaError,
     SchemaField,
 };
-pub use validation::{AspectRatio, AspectRatioError, SuggestedFix, Violation, ViolationCode};
+pub use validation::{
+    AspectRatio, AspectRatioError, NoticeCode, PostNotice, SuggestedFix, Violation, ViolationCode,
+    notices_for_target, validate_target_with_notices,
+};
 pub use validation::{Schedule, ValidationInput, pick_format, validate_target};
 pub use validation::{ScheduleInput, parse_zone, resolve_schedule};
-pub use validation::{TextMeasure, measure};
+pub use validation::{TextMeasure, mastodon_weighted, measure};

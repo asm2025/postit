@@ -46,7 +46,9 @@ export function CredentialsStep({
       }
       if (error.violations.length === 0) general = messageFor(error)
     } else if (error.code === 'credentials_invalid' && error.field) {
-      errors[error.field] = t('accounts:credentials.invalid')
+      errors[error.field] = error.agentMessage ? agentText(error.agentMessage) : t('accounts:credentials.invalid')
+    } else if (error.agentMessage) {
+      general = agentText(error.agentMessage)
     } else {
       general = messageFor(error)
     }

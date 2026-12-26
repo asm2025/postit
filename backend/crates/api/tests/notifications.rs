@@ -83,6 +83,7 @@ fn failed(account: AccountLabel) -> Notice {
         post_id: PostId::from_uuid(Uuid::new_v4()),
         account,
         park_reason: None,
+        resumes_at: None,
     })
 }
 
@@ -482,6 +483,7 @@ async fn old_notifications_keep_their_labels(pool: PgPool) {
                 display_name: "Account a".to_owned(),
                 handle: None,
                 avatar_url: None,
+                formats: None,
             },
         ]));
     let app = TestApp::start_with_agents(

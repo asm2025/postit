@@ -16,8 +16,8 @@ use postit_agent_kit::testkit::{TestContext, responders};
 use postit_agent_slack::{SlackAgent, SlackConfig};
 use postit_core::{
     AccountInfo, AccountRef, Agent, AgentClient, AgentContext, AgentDescriptor, AgentError,
-    CredentialCheckContext, CredentialFields, Credentials, Discovered, MediaAsset, MediaAssetId,
-    MediaAssetState, MediaItem, MediaKind, OptionsSchema, PostKind, PublishOutcome,
+    CredentialCheckContext, CredentialFields, Credentials, Discovered, FormatSpec, MediaAsset,
+    MediaAssetId, MediaAssetState, MediaItem, MediaKind, OptionsSchema, PostKind, PublishOutcome,
     PublishProgress, PublishReceipt, PublishRequest, ReconcileOutcome, ReconcileRequest, UserId,
     Variant, Violation,
 };
@@ -163,6 +163,7 @@ fn asset(mime: &str) -> MediaAsset {
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     }
 }
 
@@ -281,8 +282,9 @@ impl AgentClient for LeakyClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
-        self.0.validate(variant, media).await
+        self.0.validate(variant, media, formats).await
     }
 
     async fn publish(
@@ -301,6 +303,7 @@ impl AgentClient for LeakyClient {
                 },
                 AgentError::Authentication { .. } => AgentError::Authentication {
                     message: format!("{WEBHOOK_URL} was refused"),
+                    reason: None,
                 },
                 other => other,
             })

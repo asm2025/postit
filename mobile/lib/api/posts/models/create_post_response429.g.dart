@@ -15,9 +15,15 @@ CreatePostResponse429 _$CreatePostResponse429FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return CreatePostResponse429(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: CreatePostResponse429._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -44,9 +50,11 @@ CreatePostResponse429 _$CreatePostResponse429FromJson(
 Map<String, dynamic> _$CreatePostResponse429ToJson(
   CreatePostResponse429 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?CreatePostResponse429._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?CreatePostResponse429._write_status(instance.status),

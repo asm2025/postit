@@ -23,6 +23,7 @@ pub const REFRESH_WINDOW: Duration = Duration::minutes(15);
 pub(crate) fn reconnect() -> AgentError {
     AgentError::Authentication {
         message: "the credential is not usable; reconnect the account".to_owned(),
+        reason: None,
     }
 }
 

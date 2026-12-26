@@ -6,7 +6,7 @@
 
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ParseEnumError;
@@ -28,6 +28,8 @@ pub enum ParkReason {
     LivePublishDisabled,
     /// A quota bucket is used up.
     QuotaExceeded,
+    /// A photo would be sent as a smaller copy without the owner's agreement.
+    SmallerCopyNotAgreed,
     /// Reconciliation could not tell whether the post went out; the user must decide.
     OutcomeUnresolvable,
 }
@@ -43,6 +45,7 @@ impl ParkReason {
             Self::PlatformDisabled => "platform_disabled",
             Self::LivePublishDisabled => "live_publish_disabled",
             Self::QuotaExceeded => "quota_exceeded",
+            Self::SmallerCopyNotAgreed => "smaller_copy_not_agreed",
             Self::OutcomeUnresolvable => "outcome_unresolvable",
         }
     }
@@ -59,10 +62,49 @@ impl FromStr for ParkReason {
             "platform_disabled" => Self::PlatformDisabled,
             "live_publish_disabled" => Self::LivePublishDisabled,
             "quota_exceeded" => Self::QuotaExceeded,
+            "smaller_copy_not_agreed" => Self::SmallerCopyNotAgreed,
             "outcome_unresolvable" => Self::OutcomeUnresolvable,
             _ => return Err(ParseEnumError::new("park reason", value)),
         })
     }
+}
+
+/// The two grace periods that decide when a parked delivery resumes by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParkGrace {
+    /// How long past its due time any other parking reason may still resume, once its cause
+    /// clears.
+    pub park: TimeDelta,
+    /// How far after the job's `scheduled_at` a quota reset may fall and still resume by
+    /// itself.
+    pub quota: TimeDelta,
+}
+
+/// When a parked delivery resumes by itself, or `None` when it waits for its owner.
+///
+/// Only a quota park has a promised time: its bucket's reset (`parked_until`), as long as the
+/// reset is at most `grace.quota` after the job's `scheduled_at` and the sweep is at most
+/// `grace.park` after the reset (the server was not down long past it). Every other reason
+/// depends on an outside cause clearing, so it promises no time.
+#[must_use]
+pub fn resumes_at(
+    reason: ParkReason,
+    parked_until: Option<DateTime<Utc>>,
+    scheduled_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+    grace: ParkGrace,
+) -> Option<DateTime<Utc>> {
+    if reason != ParkReason::QuotaExceeded {
+        return None;
+    }
+    let until = parked_until?;
+    let within_quota = scheduled_at
+        .checked_add_signed(grace.quota)
+        .is_some_and(|limit| until <= limit);
+    let within_park = until
+        .checked_add_signed(grace.park)
+        .is_some_and(|limit| now <= limit);
+    (within_quota && within_park).then_some(until)
 }
 
 /// Where a delivery is in its life.
@@ -221,6 +263,9 @@ pub enum DeliveryEvent {
     ReconcileUnresolvable,
     /// The blocker went away.
     Unpark,
+    /// The owner agreed to the smaller copies the delivery needs; it goes back to `pending`.
+    /// This is the only event besides cancel that leaves `smaller_copy_not_agreed`.
+    SmallerCopiesAgreed,
     /// The user asked to try again. The acknowledgment matters only where the post may already
     /// be live; from other states it is ignored.
     UserRetry {
@@ -261,7 +306,9 @@ pub fn transition(
 ) -> Result<DeliveryState, TransitionError> {
     use DeliveryEvent as E;
     use DeliveryState as S;
-    use ParkReason::{AccountNeedsReconnect, OutcomeUnresolvable, QuotaExceeded};
+    use ParkReason::{
+        AccountNeedsReconnect, OutcomeUnresolvable, QuotaExceeded, SmallerCopyNotAgreed,
+    };
 
     let to = match (from, event) {
         (S::Pending, E::Claim) => S::Claimed,
@@ -308,8 +355,15 @@ pub fn transition(
         ) => S::Pending,
         (S::OutcomeUnknown | S::Parked(OutcomeUnresolvable), E::UserResolve(o)) => o.into(),
 
-        (S::Parked(r), E::Unpark) if r != OutcomeUnresolvable => S::Pending,
-        (S::Parked(r), E::UserRetry { .. }) if r != OutcomeUnresolvable => S::Pending,
+        (S::Parked(SmallerCopyNotAgreed), E::SmallerCopiesAgreed) => S::Pending,
+        (S::Parked(r), E::Unpark) if !matches!(r, OutcomeUnresolvable | SmallerCopyNotAgreed) => {
+            S::Pending
+        }
+        (S::Parked(r), E::UserRetry { .. })
+            if !matches!(r, OutcomeUnresolvable | SmallerCopyNotAgreed) =>
+        {
+            S::Pending
+        }
         (S::Parked(_), E::Cancel) => S::Canceled,
 
         (S::DeadLetter, E::UserRetry { .. }) | (S::Failed, E::UserRetry { .. }) => S::Pending,
@@ -429,13 +483,14 @@ mod tests {
     use super::ResolvedOutcome::{Failed, Published};
     use super::*;
 
-    const REASONS: [ParkReason; 7] = [
+    const REASONS: [ParkReason; 8] = [
         ParkReason::OwnerDisabled,
         ParkReason::AccountNeedsReconnect,
         ParkReason::PlatformUnavailable,
         ParkReason::PlatformDisabled,
         ParkReason::LivePublishDisabled,
         QuotaExceeded,
+        ParkReason::SmallerCopyNotAgreed,
         OutcomeUnresolvable,
     ];
 
@@ -521,6 +576,7 @@ mod tests {
             E::ReconcileAbsent,
             E::ReconcileUnresolvable,
             E::Unpark,
+            E::SmallerCopiesAgreed,
             retry(true),
             retry(false),
             E::UserResolve(Published),
@@ -602,11 +658,18 @@ mod tests {
             rows.push((S::Parked(r), E::Cancel, S::Canceled));
             if r != OutcomeUnresolvable {
                 rows.push((S::Claimed, E::Park(r), S::Parked(r)));
+            }
+            if !matches!(r, OutcomeUnresolvable | ParkReason::SmallerCopyNotAgreed) {
                 rows.push((S::Parked(r), E::Unpark, S::Pending));
                 rows.push((S::Parked(r), retry(true), S::Pending));
                 rows.push((S::Parked(r), retry(false), S::Pending));
             }
         }
+        rows.push((
+            S::Parked(ParkReason::SmallerCopyNotAgreed),
+            E::SmallerCopiesAgreed,
+            S::Pending,
+        ));
         rows
     }
 
@@ -666,6 +729,29 @@ mod tests {
             Err(TransitionError::NotAllowed { .. })
         ));
         assert_eq!(transition(from, E::UserResolve(Failed)), Ok(S::Failed));
+    }
+
+    #[test]
+    fn only_an_agreement_leaves_the_reason() {
+        let from = S::Parked(ParkReason::SmallerCopyNotAgreed);
+        for event in [E::Unpark, retry(true), retry(false)] {
+            assert_eq!(
+                transition(from, event),
+                Err(TransitionError::NotAllowed { from, event }),
+                "{event:?}"
+            );
+        }
+        assert_eq!(transition(from, E::SmallerCopiesAgreed), Ok(S::Pending));
+        assert_eq!(transition(from, E::Cancel), Ok(S::Canceled));
+        // Nothing else moves to the reason, or agrees its way out of another state.
+        assert_eq!(
+            transition(S::Claimed, E::Park(ParkReason::SmallerCopyNotAgreed)),
+            Ok(from)
+        );
+        assert!(matches!(
+            transition(S::Pending, E::SmallerCopiesAgreed),
+            Err(TransitionError::NotAllowed { .. })
+        ));
     }
 
     #[test]

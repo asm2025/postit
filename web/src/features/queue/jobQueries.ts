@@ -167,6 +167,23 @@ export function useRetryDelivery() {
   })
 }
 
+export function useAgreeSmallerCopies() {
+  const api = useApi()
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: ({ id, mediaIds }: { id: string; mediaIds: string[] }) =>
+      unwrap(
+        api.POST('/api/v1/deliveries/{id}/agree-smaller-copies', {
+          params: { path: { id } },
+          body: { confirm: true, media_ids: mediaIds },
+        }),
+      ),
+    onSuccess: refresh,
+    // A refusal means the job moved on: read it again once so the page shows the truth.
+    onError: refresh,
+  })
+}
+
 export function useResolveDelivery() {
   const api = useApi()
   const refresh = useRefresh()

@@ -14,9 +14,15 @@ _$AdminSetPublishingSettingsResponse503FromJson(Map<String, dynamic> json) {
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminSetPublishingSettingsResponse503(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminSetPublishingSettingsResponse503._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -50,9 +56,11 @@ _$AdminSetPublishingSettingsResponse503FromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$AdminSetPublishingSettingsResponse503ToJson(
   AdminSetPublishingSettingsResponse503 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminSetPublishingSettingsResponse503._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?AdminSetPublishingSettingsResponse503._write_status(

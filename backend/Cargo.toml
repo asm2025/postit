@@ -24,6 +24,8 @@ members = [
 	"crates/agents/telegram",
 	"crates/agents/discord",
 	"crates/agents/slack",
+	"crates/agents/bluesky",
+	"crates/agents/mastodon",
 	"xtask",
 ]
 default-members = ["crates/server"]
@@ -40,6 +42,7 @@ publish = false
 [workspace.dependencies]
 async-trait = "0"
 emixdb = "0"
+encoding_rs = "0"
 figment = { version = "0", features = ["toml"] }
 secrecy = { version = "0", features = ["serde"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
@@ -68,6 +71,8 @@ postit-agent-email = { path = "crates/agents/email" }
 postit-agent-telegram = { path = "crates/agents/telegram" }
 postit-agent-discord = { path = "crates/agents/discord" }
 postit-agent-slack = { path = "crates/agents/slack" }
+postit-agent-bluesky = { path = "crates/agents/bluesky" }
+postit-agent-mastodon = { path = "crates/agents/mastodon" }
 
 anyhow = "1"
 regex = "1"
@@ -80,6 +85,8 @@ governor = "0.10"
 http-body-util = "0.1"
 ipnet = "2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The agent tests' HTTPS wiremock proxy.
+tokio-rustls = { version = "0", default-features = false, features = ["ring", "tls12"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["catch-panic", "cors", "fs", "limit", "request-id", "sensitive-headers", "set-header", "timeout", "trace", "util"] }
@@ -113,6 +120,7 @@ hickory-resolver = { version = "0.26", default-features = false, features = ["sy
 humantime = "2"
 image = { version = "0", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 imagesize = "0"
+img-parts = "0"
 infer = "0"
 # `rust_crypto` keeps the build free of a C toolchain and shares `p256` and `rsa` with us.
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }

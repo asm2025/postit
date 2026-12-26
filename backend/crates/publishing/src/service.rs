@@ -12,10 +12,10 @@ use std::sync::Arc;
 use chrono::{DateTime, TimeDelta, Utc};
 use postit_core::{
     AccountId, AgentKind, AuditEventId, DeliveryEvent, DeliveryId, DeliveryState, FormatId,
-    MediaAsset, MediaAssetId, MediaItem, PostId, PostKind, PostOverride, PostVersion, PublishJobId,
-    PublishReceipt, PublishSnapshot, ReplyTo, ResolvedOutcome, RetryClass, Schedule, UserId,
-    ValidationInput, Variant, Violation, ViolationCode, pick_format, resolve_variant,
-    validate_target,
+    MediaAsset, MediaAssetId, MediaItem, ParkReason, PostId, PostKind, PostOverride, PostVersion,
+    PublishJobId, PublishReceipt, PublishSnapshot, ReplyTo, ResolvedOutcome, RetryClass, Schedule,
+    UserId, ValidationInput, Variant, Violation, ViolationCode, pick_format, resolve_variant,
+    validate_target_with_notices,
 };
 use postit_data::audit::{AuditContext, AuditEvent, AuditEventKind, AuditLog};
 use postit_data::posts::{Post, PostOverrideRow, PostRepo};
@@ -24,12 +24,14 @@ use postit_data::publishing::{
     JobRepo, JobStatusChange, NewDelivery, NewJob, Operation, PublishJob, TransitionData,
 };
 use postit_data::{Capability, OwnerScope};
+use postit_jobs::JobError;
 use postit_media::MediaServiceError;
 use postit_oauth::{AccountError, BoundClient, NativeCleanup};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 
 use crate::error::{PublishingError, reschedule_error, resolve_error, retry_error};
+use crate::smaller_copies;
 use crate::{
     AssembleError, PollDeliveryStatus, PublishDelivery, PublishingDeps, assemble, direct, notices,
 };
@@ -59,6 +61,8 @@ pub struct PublishInput {
     pub confirm: bool,
     /// The post version the caller reviewed (`If-Match`).
     pub if_match: PostVersion,
+    /// Photos whose smaller-copy notice was on screen when the caller confirmed, per account.
+    pub smaller_copies: Vec<(AccountId, MediaAssetId)>,
 }
 
 /// What a reschedule moved.
@@ -126,12 +130,15 @@ pub(crate) struct Target {
 }
 
 /// The verdict on one requested target: the format its content would go out as, the violations
-/// found (without the `account_id` parameter), and the resolved target when it has none.
+/// found (without the `account_id` parameter), the notices that do not block publishing, and the
+/// resolved target for every account whose variant resolved (set even when `violations` is
+/// non-empty; the caller rejects the job on any violation).
 pub(crate) struct TargetCheck {
     pub(crate) account: AccountId,
     pub(crate) format: Option<FormatId>,
     pub(crate) target: Option<Target>,
     pub(crate) violations: Vec<Violation>,
+    pub(crate) notices: Vec<postit_core::PostNotice>,
 }
 
 impl TargetCheck {
@@ -154,6 +161,39 @@ impl PublishingService {
         }
     }
 
+    /// When `delivery` resumes by itself, or `None` when it is not parked or waits for its
+    /// owner.
+    #[must_use]
+    pub fn resumes_at(&self, delivery: &Delivery, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let DeliveryState::Parked(reason) = delivery.state else {
+            return None;
+        };
+        postit_core::resumes_at(
+            reason,
+            delivery.parked_until,
+            delivery.scheduled_at,
+            now,
+            self.park_grace().ok()?,
+        )
+    }
+
+    /// A `[publishing]` grace period as a chrono duration. Settings validation keeps it small;
+    /// one too large for `now - grace` is refused rather than allowed to overflow.
+    pub(crate) fn grace(duration: std::time::Duration) -> Result<TimeDelta, JobError> {
+        TimeDelta::from_std(duration)
+            .ok()
+            .filter(|delta| *delta <= TimeDelta::days(36_500))
+            .ok_or_else(|| JobError::Fatal("a publishing grace period is out of range".to_owned()))
+    }
+
+    /// The two parking graces as the sweep, notices, and delivery answers read them.
+    pub(crate) fn park_grace(&self) -> Result<postit_core::ParkGrace, JobError> {
+        Ok(postit_core::ParkGrace {
+            park: Self::grace(self.deps.settings.park_grace)?,
+            quota: Self::grace(self.deps.settings.quota_grace)?,
+        })
+    }
+
     /// Creates a publish job for `post`.
     ///
     /// A live job needs [`Capability::Publish`] and `confirm`, a dry run [`Capability::Edit`],
@@ -169,8 +209,9 @@ impl PublishingService {
     /// [`PublishingError::Scope`], [`PublishingError::AccountNotInScope`],
     /// [`PublishingError::ConfirmationRequired`], [`PublishingError::NotFound`] (post or
     /// account), [`PublishingError::VersionConflict`], [`PublishingError::PostLocked`],
-    /// [`PublishingError::ValidationFailed`], [`PublishingError::PlatformDisabled`] and
-    /// [`PublishingError::PlatformUnavailable`], and data or queue failures.
+    /// [`PublishingError::ValidationFailed`], [`PublishingError::SmallerCopiesNotConfirmed`],
+    /// [`PublishingError::PlatformDisabled`] and [`PublishingError::PlatformUnavailable`], and
+    /// data or queue failures.
     pub async fn create_job(
         &self,
         scope: &OwnerScope,
@@ -205,9 +246,16 @@ impl PublishingService {
             Err(other) => return Err(other),
         };
         let (row, base, overrides) = self.read_post(scope, post, input.if_match).await?;
-        let targets = self
+        let checks = self
             .check_targets(scope, &base, &overrides, &input, at, now, violations)
             .await?;
+        let agreements =
+            smaller_copies::agreements_for_checks(&checks, &input.smaller_copies, input.dry_run)
+                .map_err(PublishingError::SmallerCopiesNotConfirmed)?;
+        let targets: Vec<Target> = checks
+            .into_iter()
+            .filter_map(|check| check.target)
+            .collect();
 
         let scheduled_at = at.unwrap_or(now);
         let snapshot = PublishSnapshot {
@@ -225,6 +273,7 @@ impl PublishingService {
                     account: t.account,
                     operation: t.operation,
                     due_at: t.native.then_some(now),
+                    smaller_copies_agreed: agreements.get(&t.account).cloned().unwrap_or_default(),
                 })
                 .collect(),
             scheduled_at,
@@ -551,6 +600,11 @@ impl PublishingService {
             let snapshot = JobRepo::snapshot(&mut conn, found.job_id).await?;
             (found, snapshot)
         };
+        // A delivery held for an unagreed smaller copy is refused as needing the agreement, not
+        // retried: only the agree route clears that reason.
+        if found.state == DeliveryState::Parked(ParkReason::SmallerCopyNotAgreed) {
+            return Err(PublishingError::AgreementRequired);
+        }
         // A delivery that cannot be retried in its state is refused before its post is
         // validated again: a published delivery with deleted media is not retryable, not
         // invalid. The repository checks the state again under its lock.
@@ -698,7 +752,7 @@ impl PublishingService {
         at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
         mut found: Vec<Violation>,
-    ) -> Result<Vec<Target>, PublishingError> {
+    ) -> Result<Vec<TargetCheck>, PublishingError> {
         let checks = self
             .check_targets_for(
                 scope,
@@ -712,10 +766,7 @@ impl PublishingService {
             .await?;
         found.extend(TargetCheck::flatten(&checks));
         if found.is_empty() {
-            Ok(checks
-                .into_iter()
-                .filter_map(|check| check.target)
-                .collect())
+            Ok(checks)
         } else {
             Err(PublishingError::ValidationFailed(found))
         }
@@ -772,6 +823,7 @@ impl PublishingService {
                         format: None,
                         target: None,
                         violations,
+                        notices: Vec::new(),
                     });
                     continue;
                 }
@@ -799,8 +851,9 @@ impl PublishingService {
                 },
                 None => Schedule::Now,
             };
-            violations
-                .extend(validate_with_agent(&bound, &checked, &assets, schedule, now, None).await);
+            let (found, notices) =
+                validate_with_agent(&bound, &checked, &assets, schedule, now, None).await;
+            violations.extend(found);
             let media: Vec<&MediaAsset> = checked
                 .media_ids()
                 .iter()
@@ -821,6 +874,7 @@ impl PublishingService {
                     operation,
                 }),
                 violations,
+                notices,
             });
         }
         Ok(checks)
@@ -854,17 +908,16 @@ impl PublishingService {
         {
             violations.push(direct::audience_violation(&before, &entry));
         }
-        violations.extend(
-            validate_with_agent(
-                &bound,
-                &assembled.variant,
-                &assembled.assets,
-                Schedule::Now,
-                deps.clock.now(),
-                Some(delivery.id),
-            )
-            .await,
-        );
+        let (found, _) = validate_with_agent(
+            &bound,
+            &assembled.variant,
+            &assembled.assets,
+            Schedule::Now,
+            deps.clock.now(),
+            Some(delivery.id),
+        )
+        .await;
+        violations.extend(found);
         if violations.is_empty() {
             Ok(())
         } else {
@@ -1130,7 +1183,7 @@ impl PublishingService {
     }
 
     /// A client bound to `account` of `owner`, its errors mapped.
-    async fn bind(
+    pub(crate) async fn bind(
         &self,
         owner: postit_core::UserId,
         account: AccountId,
@@ -1180,7 +1233,7 @@ impl PublishingService {
     }
 
     /// Records an audit event by the caller, carrying IDs and counts only.
-    async fn audit(
+    pub(crate) async fn audit(
         &self,
         tx: &mut PgConnection,
         kind: AuditEventKind,
@@ -1255,9 +1308,9 @@ fn receipt_of(delivery: &Delivery) -> PublishReceipt {
     }
 }
 
-/// Runs core `validate_target` followed by the agent's own `validate`, merging the two so an
-/// agent check that refines or repeats a core `(code, path, message_key)` replaces it instead
-/// of showing a duplicate violation.
+/// Runs core `validate_target` (and its notices) followed by the agent's own `validate`, merging
+/// the two so an agent check that refines or repeats a core `(code, path, message_key)`
+/// replaces it instead of showing a duplicate violation.
 pub(crate) async fn validate_with_agent(
     bound: &BoundClient,
     variant: &Variant,
@@ -1265,9 +1318,9 @@ pub(crate) async fn validate_with_agent(
     schedule: Schedule,
     now: DateTime<Utc>,
     delivery: Option<DeliveryId>,
-) -> Vec<Violation> {
+) -> (Vec<Violation>, Vec<postit_core::PostNotice>) {
     let descriptor = &bound.descriptor;
-    let mut violations = validate_target(&ValidationInput {
+    let (mut violations, notices) = validate_target_with_notices(&ValidationInput {
         descriptor,
         options_schema: &descriptor.options_schema,
         variant,
@@ -1275,7 +1328,11 @@ pub(crate) async fn validate_with_agent(
         schedule,
         now,
     });
-    match bound.client.validate(variant, assets).await {
+    match bound
+        .client
+        .validate(variant, assets, &descriptor.formats)
+        .await
+    {
         Ok(found) | Err(postit_core::AgentError::Validation(found)) => {
             merge_violations(&mut violations, found);
         }
@@ -1294,7 +1351,7 @@ pub(crate) async fn validate_with_agent(
             }
         }
     }
-    violations
+    (violations, notices)
 }
 
 /// The `message.key` of an `agent_rule` violation, if present.
@@ -1352,7 +1409,7 @@ pub(crate) fn tagged(violations: Vec<Violation>, account: AccountId) -> Vec<Viol
 
 /// One `media_missing` violation per missing asset, at its place in the variant (`media[i]`
 /// or `email.blocks[i]`).
-fn missing_media(variant: Option<&Variant>, ids: &[MediaAssetId]) -> Vec<Violation> {
+pub(crate) fn missing_media(variant: Option<&Variant>, ids: &[MediaAssetId]) -> Vec<Violation> {
     if ids.is_empty() {
         return vec![Violation::new(ViolationCode::MediaMissing)];
     }

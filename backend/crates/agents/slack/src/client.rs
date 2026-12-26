@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use postit_agent_kit::{files, standard};
 use postit_core::{
     AccountInfo, AccountRef, AccountStatus, AgentClient, AgentContext, AgentError, Capability,
-    Credentials, Discovered, DiscoveredAccount, MediaAsset, MediaAssetId, MediaError,
+    Credentials, Discovered, DiscoveredAccount, FormatSpec, MediaAsset, MediaAssetId, MediaError,
     OptionsSchema, PublishMode, PublishOutcome, PublishProgress, PublishReceipt, PublishRequest,
     ReconcileOutcome, ReconcileRequest, Variant, Violation, ViolationCode,
 };
@@ -34,6 +34,7 @@ pub(crate) fn discovered_account(webhook: &Webhook) -> DiscoveredAccount {
         display_name: format!("#{}", webhook.channel),
         handle: None,
         avatar_url: None,
+        formats: None,
     }
 }
 
@@ -58,6 +59,7 @@ impl SlackClient {
             Credentials::Fields(fields) => credentials::parse(&fields),
             Credentials::OAuth(_) => Err(AgentError::Authentication {
                 message: "this grant holds no webhook URL".to_owned(),
+                reason: None,
             }),
         }
     }
@@ -85,6 +87,7 @@ impl AgentClient for SlackClient {
             handle: None,
             avatar_url: None,
             status: AccountStatus::Active,
+            formats: None,
         })
     }
 
@@ -111,6 +114,7 @@ impl AgentClient for SlackClient {
         &self,
         variant: &Variant,
         media: &[MediaAsset],
+        _formats: &[FormatSpec],
     ) -> Result<Vec<Violation>, AgentError> {
         Ok(compose::violations(
             variant,

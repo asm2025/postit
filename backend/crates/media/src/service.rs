@@ -7,7 +7,8 @@ use chrono::{DateTime, Utc};
 use emixdb::dto::{Pagination, ResultSet};
 use postit_config::MediaSettings;
 use postit_core::{
-    ByteStream, Clock, IdGenerator, MediaAsset, MediaAssetId, MediaKind, MediaProbe, ProbeInfo,
+    ByteStream, Clock, IdGenerator, MediaAsset, MediaAssetId, MediaError, MediaKind, MediaProbe,
+    ProbeInfo,
 };
 use postit_data::limits::UserLimitsRepo;
 use postit_data::media::{Media, MediaRepo, MediaStatus, NewMedia, ReadyMedia};
@@ -17,6 +18,7 @@ use sqlx::PgPool;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use url::Url;
 
+use crate::clean::{CleanError, clean_image, clean_video};
 use crate::error::MediaServiceError;
 use crate::intake::{IntakeError, Written, copy_stream};
 use crate::signing::{SignedTarget, UrlSigner};
@@ -185,7 +187,9 @@ impl MediaService {
     ///
     /// [`MediaServiceError::Invalid`] for a bad name or size, or a body that does not match
     /// `declared`; [`MediaServiceError::UnsupportedMediaType`] for a file that is not an
-    /// accepted image or video; [`MediaServiceError::PayloadTooLarge`] and
+    /// accepted image or video; [`MediaServiceError::NotCleanable`] when its hidden data cannot
+    /// be removed; [`MediaServiceError::VideoUploadsUnavailable`] for a video when the server
+    /// has no `ffmpeg`; [`MediaServiceError::PayloadTooLarge`] and
     /// [`MediaServiceError::StorageQuotaExceeded`] before any byte is stored.
     pub async fn upload(
         &self,
@@ -425,16 +429,18 @@ impl MediaService {
         Ok((offset, declared))
     }
 
-    /// Closes an upload whose last byte arrived: hashes, sniffs, probes, makes the thumbnail,
-    /// and marks the asset ready. A refusal of the file marks it failed and removes its files;
-    /// any other failure returns it to an open upload, so completing can be asked for again.
-    /// The work runs to its end even if this future is dropped.
+    /// Closes an upload whose last byte arrived: hashes, sniffs, cleans, probes, makes the
+    /// thumbnail, and marks the asset ready. A refusal of the file marks it failed and removes
+    /// its files; any other failure returns it to an open upload, so completing can be asked
+    /// for again. The work runs to its end even if this future is dropped.
     ///
     /// # Errors
     ///
     /// [`MediaServiceError::UploadOffsetMismatch`] before the last byte,
     /// [`MediaServiceError::UnsupportedMediaType`] for bytes that are not the claimed kind of
-    /// accepted media, and [`MediaServiceError::NotFound`] for a missing or expired session.
+    /// accepted media, [`MediaServiceError::NotCleanable`] when their hidden data cannot be
+    /// removed, [`MediaServiceError::VideoUploadsUnavailable`] for a video when the server has
+    /// no `ffmpeg`, and [`MediaServiceError::NotFound`] for a missing or expired session.
     pub async fn complete(
         &self,
         scope: &OwnerScope,
@@ -490,8 +496,8 @@ impl MediaService {
         }
     }
 
-    /// Sniffs, probes, thumbnails, and marks the asset ready. The caller decides what a failure
-    /// leaves behind.
+    /// Sniffs, cleans, probes, thumbnails, and marks the asset ready. The caller decides what a
+    /// failure leaves behind.
     async fn finish(
         &self,
         scope: &OwnerScope,
@@ -504,50 +510,233 @@ impl MediaService {
         if sniffed.kind != claimed {
             return Err(MediaServiceError::UnsupportedMediaType);
         }
-        let path = self.d.store.resolve(key)?;
-        // Probing and the thumbnail run outside tools on untrusted bytes, so they share one
-        // deadline. A file the probe cannot finish in time is refused; a late thumbnail is
-        // skipped. Dropping a timed-out step kills its child process.
-        let deadline = tokio::time::Instant::now() + self.d.settings.complete_timeout;
-        let info = match tokio::time::timeout_at(deadline, self.d.probe.probe(&path, sniffed.mime))
-            .await
-        {
-            Ok(Ok(info)) => info,
-            Ok(Err(_)) => return Err(MediaServiceError::UnsupportedMediaType),
-            Err(_) => {
-                tracing::warn!(media = %media.id, "probing the upload took too long");
-                return Err(MediaServiceError::UnsupportedMediaType);
+        let cleaned_id = MediaAssetId::from_uuid(self.d.ids.generate());
+        let cleaned_key = key.in_same_folder(cleaned_id);
+        let outcome = self
+            .finish_cleaned(scope, media, key, &cleaned_key, sniffed)
+            .await;
+        match outcome {
+            Ok(ready) => {
+                self.remove_key(key, "could not remove the uploaded file")
+                    .await;
+                Ok(ready)
             }
+            Err(Failure::BeforeSetReady(error)) => {
+                self.remove_cleaned(&cleaned_key).await;
+                Err(error)
+            }
+            // The write may have landed: the cleaned file and its thumbnail stay for media_gc.
+            Err(Failure::AfterSetReady(error)) => Err(error),
+        }
+    }
+
+    /// Cleans the uploaded file under `cleaned_key`, then probes and thumbnails it and marks the
+    /// asset ready. Cleaning, probing, and the thumbnail share one deadline.
+    async fn finish_cleaned(
+        &self,
+        scope: &OwnerScope,
+        media: &Media,
+        key: &StorageKey,
+        cleaned_key: &StorageKey,
+        sniffed: crate::sniff::Sniffed,
+    ) -> Result<Media, Failure> {
+        let deadline = tokio::time::Instant::now() + self.d.settings.complete_timeout;
+        let source = self
+            .d
+            .store
+            .resolve(key)
+            .map_err(|err| Failure::BeforeSetReady(err.into()))?;
+        let cleaned_path = self
+            .d
+            .store
+            .resolve(cleaned_key)
+            .map_err(|err| Failure::BeforeSetReady(err.into()))?;
+        if let Some(parent) = cleaned_path.parent() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|err| Failure::BeforeSetReady(err.into()))?;
+        }
+        let (orientation, animated) = self
+            .clean_upload(media.id, &source, &cleaned_path, sniffed, deadline)
+            .await?;
+        let written = match tokio::time::timeout_at(deadline, hash_stored_file(&cleaned_path)).await
+        {
+            Ok(result) => result.map_err(Failure::BeforeSetReady)?,
+            Err(_) => return Err(cleaning_timed_out(media.id)),
         };
-        let thumb_key = key.thumbnail();
-        let thumb_path = self.d.store.resolve(&thumb_key)?;
+        let info = self
+            .probe_cleaned(media.id, &cleaned_path, sniffed.mime, deadline)
+            .await?;
+        let thumb_key = cleaned_key.thumbnail();
+        let thumb_path = self
+            .d
+            .store
+            .resolve(&thumb_key)
+            .map_err(|err| Failure::BeforeSetReady(err.into()))?;
         let made = tokio::time::timeout_at(
             deadline,
             self.d
                 .thumbnailer
-                .make(&path, sniffed.kind, &info, &thumb_path),
+                .make(&cleaned_path, sniffed.kind, &info, &thumb_path),
         )
         .await
         .unwrap_or_else(|_| {
             tracing::warn!(media = %media.id, "making the thumbnail took too long");
             false
         });
+        let (width, height) = displayed_dimensions(info, orientation);
         let ready = ReadyMedia {
+            storage_key: cleaned_key.as_str().to_string(),
             mime: sniffed.mime.to_string(),
-            bytes: to_i64(written.bytes)?,
+            bytes: to_i64(written.bytes).map_err(Failure::BeforeSetReady)?,
             sha256: written.sha256.unwrap_or_default(),
-            width: dimension(info, |i| i.width),
-            height: dimension(info, |i| i.height),
+            width,
+            height,
             duration_ms: info.duration_ms.and_then(|d| i64::try_from(d).ok()),
             thumbnail_key: made.then(|| thumb_key.as_str().to_string()),
+            animated,
         };
-        let mut conn = self.d.pool.acquire().await?;
-        Ok(MediaRepo::set_ready(&mut conn, scope, media.id, ready).await?)
+        let mut conn = self
+            .d
+            .pool
+            .acquire()
+            .await
+            .map_err(|err| Failure::BeforeSetReady(err.into()))?;
+        MediaRepo::set_ready(&mut conn, scope, media.id, ready)
+            .await
+            .map_err(|err| Failure::AfterSetReady(err.into()))
+    }
+
+    /// Cleans the uploaded file at `source` into `dest`, within `deadline`.
+    async fn clean_upload(
+        &self,
+        media: MediaAssetId,
+        source: &Path,
+        dest: &Path,
+        sniffed: crate::sniff::Sniffed,
+        deadline: tokio::time::Instant,
+    ) -> Result<(u8, bool), Failure> {
+        let cleaned = match sniffed.kind {
+            MediaKind::Image => {
+                tokio::time::timeout_at(deadline, clean_image_file(sniffed.mime, source, dest))
+                    .await
+            }
+            MediaKind::Video => {
+                tokio::time::timeout_at(deadline, async {
+                    clean_video(&self.d.settings.ffmpeg_path, sniffed.mime, source, dest)
+                        .await
+                        .map_err(clean_error)?;
+                    Ok::<_, MediaServiceError>((1u8, false))
+                })
+                .await
+            }
+        };
+        match cleaned {
+            Ok(result) => result.map_err(Failure::BeforeSetReady),
+            Err(_) => Err(cleaning_timed_out(media)),
+        }
+    }
+
+    /// Probes the cleaned file within `deadline`; an I/O failure stays retryable.
+    async fn probe_cleaned(
+        &self,
+        media: MediaAssetId,
+        path: &Path,
+        mime: &str,
+        deadline: tokio::time::Instant,
+    ) -> Result<ProbeInfo, Failure> {
+        match tokio::time::timeout_at(deadline, self.d.probe.probe(path, mime)).await {
+            Ok(Ok(info)) => Ok(info),
+            Ok(Err(MediaError::Io(message))) => Err(Failure::BeforeSetReady(
+                MediaServiceError::Io(std::io::Error::other(message)),
+            )),
+            Ok(Err(_)) => Err(Failure::BeforeSetReady(
+                MediaServiceError::UnsupportedMediaType,
+            )),
+            Err(_) => {
+                tracing::warn!(media = %media, "probing the upload took too long");
+                Err(Failure::BeforeSetReady(
+                    MediaServiceError::UnsupportedMediaType,
+                ))
+            }
+        }
+    }
+
+    async fn remove_cleaned(&self, key: &StorageKey) {
+        self.remove_key(key, "could not remove a cleaned upload")
+            .await;
+        self.remove_key(&key.thumbnail(), "could not remove a cleaned thumbnail")
+            .await;
+    }
+
+    /// Removes the file at `key`; a failure other than "already gone" is logged by key only.
+    async fn remove_key(&self, key: &StorageKey, message: &'static str) {
+        let Ok(path) = self.d.store.resolve(key) else {
+            return;
+        };
+        if let Err(err) = tokio::fs::remove_file(&path).await
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(key = %key.as_str(), error = %err, "{message}");
+        }
     }
 }
 
-fn dimension(info: ProbeInfo, pick: impl Fn(&ProbeInfo) -> Option<u32>) -> Option<i32> {
-    pick(&info).and_then(|v| i32::try_from(v).ok())
+/// Why finishing an upload failed, and whether the ready write may have landed.
+enum Failure {
+    /// The failure happened before `set_ready`; the cleaned file and thumbnail are removed.
+    BeforeSetReady(MediaServiceError),
+    /// `set_ready` itself failed; the cleaned file and thumbnail stay for `media_gc`.
+    AfterSetReady(MediaServiceError),
+}
+
+fn cleaning_timed_out(media: MediaAssetId) -> Failure {
+    tracing::warn!(media = %media, "finishing the upload took too long");
+    Failure::BeforeSetReady(MediaServiceError::UnsupportedMediaType)
+}
+
+fn clean_error(err: CleanError) -> MediaServiceError {
+    match err {
+        CleanError::NotCleanable => MediaServiceError::NotCleanable,
+        CleanError::ToolMissing => MediaServiceError::VideoUploadsUnavailable,
+        CleanError::Io(err) => MediaServiceError::Io(err),
+    }
+}
+
+async fn clean_image_file(
+    mime: &str,
+    source: &Path,
+    dest: &Path,
+) -> Result<(u8, bool), MediaServiceError> {
+    let bytes = tokio::fs::read(source).await?;
+    let mime = mime.to_owned();
+    let (bytes, orientation, animated) = tokio::task::spawn_blocking(move || {
+        clean_image(&mime, &bytes)
+            .map(|cleaned| (cleaned.bytes, cleaned.orientation, cleaned.animated))
+    })
+    .await
+    .map_err(|err| MediaServiceError::Io(std::io::Error::other(err.to_string())))?
+    .map_err(clean_error)?;
+    tokio::fs::write(dest, &bytes).await?;
+    Ok((orientation, animated))
+}
+
+fn displayed_dimensions(info: ProbeInfo, orientation: u8) -> (Option<i32>, Option<i32>) {
+    let swap = matches!(orientation, 5..=8);
+    let width = if swap { info.height } else { info.width };
+    let height = if swap { info.width } else { info.height };
+    (to_i32(width), to_i32(height))
+}
+
+fn to_i32(value: Option<u32>) -> Option<i32> {
+    value.and_then(|v| i32::try_from(v).ok())
+}
+
+/// Hashes a stored file in one streaming pass and captures the head the sniffer needs.
+async fn hash_stored_file(path: &Path) -> Result<Written, MediaServiceError> {
+    let file = tokio::fs::File::open(path).await?;
+    let mut reader = tokio::io::BufReader::with_capacity(64 * 1024, file);
+    Ok(hash_reader(&mut reader).await?)
 }
 
 /// Cuts the file to `declared` bytes (if longer), then hashes it in one streaming pass and
@@ -569,6 +758,10 @@ async fn hash_file(path: &Path, declared: u64) -> Result<Written, MediaServiceEr
         file.set_len(declared).await?;
     }
     let mut reader = tokio::io::BufReader::with_capacity(64 * 1024, file);
+    Ok(hash_reader(&mut reader).await?)
+}
+
+async fn hash_reader<R: tokio::io::AsyncRead + Unpin>(reader: &mut R) -> std::io::Result<Written> {
     let mut hasher = Sha256::new();
     let mut head = Vec::with_capacity(SNIFF_LEN);
     let mut buf = vec![0u8; 64 * 1024];

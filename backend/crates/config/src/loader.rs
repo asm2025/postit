@@ -385,6 +385,7 @@ csv_max_bytes = 5242880
 csv_max_rows = 1000
 csv_concurrency = 4
 csv_timeout = "5min"
+allow_private_hosts = false
 
 [contacts]
 csv_max_bytes = 52428800
@@ -404,6 +405,7 @@ ffmpeg_path = "ffmpeg"
 image_max_bytes = 52428800
 video_max_bytes = 4294967296
 thumbnail_max_pixels = 40000000
+shrink_max_pixels = 64000000
 ffprobe_path = "ffprobe"
 idle_timeout = "60s"
 complete_timeout = "10min"
@@ -424,6 +426,7 @@ max_attempts = 5
 lease = "5min"
 sweep_grace = "2min"
 park_grace = "15min"
+quota_grace = "24h"
 processing_timeout = "24h"
 
 [oauth]
@@ -950,6 +953,7 @@ burst = 0
         );
         assert_eq!(settings.jobs.concurrency.get("publishing"), Some(&4));
         assert_eq!(settings.jobs.concurrency.get("contacts"), Some(&2));
+        assert_eq!(settings.publishing.quota_grace, Duration::from_hours(24));
         let schedules = &settings.jobs.schedules;
         assert_eq!(schedules.delivery_due_sweep, "0 * * * * *");
         assert_eq!(schedules.account_preflight, "0 */10 * * * *");
@@ -1416,6 +1420,7 @@ admin_subject = \"sub-1\"
         let dev = ok_settings(load_with(Environment::Development, &dir, secrets.clone()));
         // Papercut on localhost, without TLS.
         assert!(dev.email.allow_private_hosts);
+        assert!(!dev.accounts.allow_private_hosts);
         assert_eq!(
             dev.email.command_timeout,
             std::time::Duration::from_secs(30)
@@ -1432,6 +1437,7 @@ admin_subject = \"sub-1\"
         );
         let qa = ok_settings(load_with(Environment::Qa, &dir, qa_secrets));
         assert!(!qa.email.allow_private_hosts);
+        assert!(!qa.accounts.allow_private_hosts);
     }
 
     #[test]
@@ -1922,6 +1928,8 @@ client_secret = \"hunter22\"
         for (var, name) in [
             ("POSTIT__PUBLISHING__LEASE", "publishing.lease"),
             ("POSTIT__PUBLISHING__SWEEP_GRACE", "publishing.sweep_grace"),
+            ("POSTIT__PUBLISHING__PARK_GRACE", "publishing.park_grace"),
+            ("POSTIT__PUBLISHING__QUOTA_GRACE", "publishing.quota_grace"),
             ("POSTIT__AI__REQUEST_TIMEOUT", "ai.request_timeout"),
             ("POSTIT__RECURRENCE__LEAD", "recurrence.lead"),
             ("POSTIT__INBOX__ACTIVE_INTERVAL", "inbox.active_interval"),
@@ -1940,6 +1948,7 @@ client_secret = \"hunter22\"
         assert_eq!(s.media.image_max_bytes, 52_428_800);
         assert_eq!(s.media.video_max_bytes, 4_294_967_296);
         assert_eq!(s.media.thumbnail_max_pixels, 40_000_000);
+        assert_eq!(s.media.shrink_max_pixels, 64_000_000);
         assert_eq!(s.media.ffprobe_path, std::path::PathBuf::from("ffprobe"));
         assert_eq!(s.media.idle_timeout, Duration::from_secs(60));
         assert_eq!(s.media.complete_timeout, Duration::from_secs(600));
@@ -1962,6 +1971,11 @@ client_secret = \"hunter22\"
             (
                 "POSTIT__MEDIA__THUMBNAIL_MAX_PIXELS",
                 "media.thumbnail_max_pixels",
+                "0",
+            ),
+            (
+                "POSTIT__MEDIA__SHRINK_MAX_PIXELS",
+                "media.shrink_max_pixels",
                 "0",
             ),
             ("POSTIT__MEDIA__IDLE_TIMEOUT", "media.idle_timeout", "0s"),

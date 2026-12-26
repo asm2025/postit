@@ -80,6 +80,7 @@ export function accountFixture(over: Partial<Account> = {}): Account {
     platform: 'p1',
     display_name: 'Shop',
     remote_account_id: 'remote-1',
+    formats: null,
     status: 'active',
     test_account: false,
     last_checked_at: '2026-11-20T10:00:00Z',

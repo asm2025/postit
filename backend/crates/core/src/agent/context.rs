@@ -12,8 +12,8 @@ use url::Url;
 use super::capability::DirectRecipient;
 use super::exchange::AccountToken;
 use crate::{
-    AccountRef, AgentError, Clock, CredentialFields, DirectSendId, EmailLanguage, MediaHost,
-    MediaStore, UserId,
+    AccountRef, AgentError, Clock, CredentialFields, DirectSendId, EmailLanguage, ImageShrinker,
+    MediaHost, MediaStore, UserId,
 };
 
 /// An HTTP client owned by `postit-http`. Core cannot name the concrete type, so agents get it
@@ -23,14 +23,18 @@ pub trait HttpHandle: Send + Sync + 'static {
     fn as_any(&self) -> &dyn Any;
 }
 
-/// The two HTTP clients an agent may use.
+/// The three HTTP clients an agent may use.
 #[derive(Clone)]
 pub struct HttpHandles {
     /// For the platform's own API hosts.
     pub default: Arc<dyn HttpHandle>,
     /// For hosts the user supplied (a Mastodon instance, an SMTP relay). It applies the
-    /// outbound address policy, so it refuses private and loopback addresses.
+    /// outbound address policy, so it refuses private and loopback addresses unless
+    /// `accounts.allow_private_hosts` lifts them.
     pub user_hosts: Arc<dyn HttpHandle>,
+    /// For pages a post links to (link cards). Always the strict address policy; the setting
+    /// that opens `user_hosts` never applies here.
+    pub web_pages: Arc<dyn HttpHandle>,
 }
 
 /// OAuth tokens for one grant.
@@ -94,6 +98,7 @@ pub trait CredentialStore: Send + Sync {
         let _ = stale;
         Err(AgentError::Authentication {
             message: "this credential cannot be refreshed; reconnect the account".to_owned(),
+            reason: None,
         })
     }
 
@@ -145,6 +150,8 @@ pub struct AgentContext {
     pub media_host: Arc<dyn MediaHost>,
     /// Tracked links for direct sends, bound to the grant's owner.
     pub link_signer: Arc<dyn LinkSigner>,
+    /// Makes smaller copies of still images for platforms with limits the library photo exceeds.
+    pub shrinker: Arc<dyn ImageShrinker>,
     /// The time source.
     pub clock: Arc<dyn Clock>,
 }

@@ -12,7 +12,7 @@ Each phase named in a trigger points back here from its section in
 |---|---|---|
 | 1. The kill switch must stop a running campaign | code | first of C4 and C5; blocks G1 |
 | 2. Address hashes need their own key | code | first of C4 and C5; blocks G1 |
-| 3. When a quota-parked delivery resumes | user's decision, then code | first of F1, F2, F3, and F6 |
+| 3. When a quota-parked delivery resumes | decided 2026-12-25, code | C5 |
 | 4. Pausing a recurrence while an occurrence is stuck | user's decision, then code | E1 |
 | 5. Email analytics older than 180 days | user's decision, then code | E3 |
 
@@ -82,17 +82,19 @@ Each phase named in a trigger points back here from its section in
 
 ## 3. When a quota-parked delivery resumes
 
+- **Resolved** by plan `2026-12-25-c5-bluesky-mastodon` (Task 12): `publishing.quota_grace` (default 24 hours), core's `resumes_at`, the sweep and notice rules, and `resumes_at` on the delivery answer and queue row.
 - **Issue:** the parking rule resumes a delivery only when its due time is at most `publishing.park_grace`
   (15 minutes) in the past, for every reason (`Sweep::unpark`). A daily or monthly quota nearly always
   resets later than that, so a `quota_exceeded` delivery waits for its owner to press retry, although plan
   03, "Quotas" reads as if it continues by itself. YouTube allows about six uploads a day for the whole
   deployment, so this would be a common case there.
-- **Decision for the user:** may a post that waited only for quota go out late without being asked again?
-- **Recommendation:** yes, up to a limit. When `parked_until` is at most 24 hours after the due time, count
-  `park_grace` from `parked_until`. Otherwise keep today's rule and ask the owner. Say in the parked
-  notification which of the two will happen.
-- **Why not now:** it is a product decision, and no agent built so far runs into a platform quota.
-- **Trigger:** the first of F1, F2, F3, and F6 to be planned. Ask the user before writing that plan.
+- **Decided by the user on 2026-12-25:** yes. A delivery stopped only by a platform limit resumes by itself up to 24 hours
+  after its due time. Later than that it stays parked and the owner is asked. The notification gives the time it will
+  resume, so the owner can cancel it before then.
+- **Work:** `docs/specs/2026-12-25-c5-bluesky-mastodon-design.md`, shared part 9, for every platform. When it is built, mark
+  this entry resolved, and remove the "Open decision" notes from the parking rule and from Group F in plan 03.
+- **Why C5:** Bluesky limits video uploads per day, so it is the first agent that runs into a platform quota.
+- **Trigger:** C5. The entry stays open until the code is merged.
 
 ## 4. Pausing a recurrence while an occurrence is stuck
 

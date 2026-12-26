@@ -45,6 +45,7 @@ async fn seed(pool: &PgPool, owner: UserId, status: MediaStatus, key: &StorageKe
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     }
 }
 

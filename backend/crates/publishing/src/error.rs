@@ -28,6 +28,16 @@ pub enum PublishingError {
     /// already be live (`acknowledgment_required`).
     #[error("the retry needs the caller's acknowledgment that the post may be live")]
     AcknowledgmentRequired,
+    /// A retry of a delivery held for a smaller copy the owner has not agreed to
+    /// (`agreement_required`).
+    #[error("the delivery waits for the caller's agreement to send a smaller copy")]
+    AgreementRequired,
+    /// A photo would be sent as a smaller copy without the caller's agreement
+    /// (`smaller_copies_not_confirmed`); carries the fresh check.
+    #[error(
+        "the post has a photo that will be sent as a smaller copy without the caller's agreement"
+    )]
+    SmallerCopiesNotConfirmed(crate::ValidationReport),
     /// Every violation found (`validation_failed`).
     #[error("validation failed with {} violation(s)", .0.len())]
     ValidationFailed(Vec<Violation>),

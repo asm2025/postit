@@ -1,8 +1,9 @@
 ---
 source: crates/notify/tests/email.rs
+assertion_line: 580
 expression: out
 ---
-Subject: 10 things need your attention on postit
+Subject: 11 things need your attention on postit
 
 --- text ---
 These need your attention:
@@ -10,8 +11,9 @@ These need your attention:
 - A post to Corner Shop on mastodon could not be published after several attempts.
 - A post to Corner Shop on mastodon failed.
 - postit could not confirm whether a post to Corner Shop on mastodon went out.
-- A post to Corner Shop on mastodon is on hold: the platform's posting limit was reached.
-- A post to Corner Shop on mastodon has been on hold too long and needs you: the account must be reconnected.
+- A post to Corner Shop on mastodon is on hold and waits for you: the platform's posting limit was reached.
+- A post to Corner Shop on mastodon needs you to agree to sending a smaller copy before it goes out.
+- A post to Corner Shop on mastodon has been on hold too long and waits for you: the account must be reconnected.
 - A post went out, but 3 of its accounts failed.
 - Corner Shop on mastodon needs to be reconnected.
 - mastodon revoked postit's access to Corner Shop.
@@ -28,7 +30,7 @@ You are receiving this email because email notifications are on in your postit s
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
-<title>10 things need your attention on postit</title>
+<title>11 things need your attention on postit</title>
 <style>
 body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
 table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
@@ -134,8 +136,9 @@ body {
 <li>A post to <bdi>Corner Shop</bdi> on mastodon could not be published after several attempts.</li>
 <li>A post to <bdi>Corner Shop</bdi> on mastodon failed.</li>
 <li>postit could not confirm whether a post to <bdi>Corner Shop</bdi> on mastodon went out.</li>
-<li>A post to <bdi>Corner Shop</bdi> on mastodon is on hold: the platform&#39;s posting limit was reached.</li>
-<li>A post to <bdi>Corner Shop</bdi> on mastodon has been on hold too long and needs you: the account must be reconnected.</li>
+<li>A post to <bdi>Corner Shop</bdi> on mastodon is on hold and waits for you: the platform&#39;s posting limit was reached.</li>
+<li>A post to <bdi>Corner Shop</bdi> on mastodon needs you to agree to sending a smaller copy before it goes out.</li>
+<li>A post to <bdi>Corner Shop</bdi> on mastodon has been on hold too long and waits for you: the account must be reconnected.</li>
 <li>A post went out, but 3 of its accounts failed.</li>
 <li><bdi>Corner Shop</bdi> on mastodon needs to be reconnected.</li>
 <li>mastodon revoked postit&#39;s access to <bdi>Corner Shop</bdi>.</li>

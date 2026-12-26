@@ -17,6 +17,7 @@ use postit_core::{
     AccountId, Agent, DeliveryId, DeliveryState, JobStatus, Notice, PlatformId, PostId, PostKind,
     PostVersion, PublishJobId, ResolvedOutcome, UserId, ViolationCode,
 };
+use postit_data::accounts::AccountRepo;
 use postit_data::audit::AuditContext;
 use postit_data::posts::{NewPost, PostRepo};
 use postit_data::publishing::{DeliveryRepo, Dispatch, JobRepo};
@@ -100,6 +101,7 @@ fn live(targets: &[AccountId], if_match: PostVersion) -> PublishInput {
         dry_run: false,
         confirm: true,
         if_match,
+        smaller_copies: Vec::new(),
     }
 }
 
@@ -1574,4 +1576,51 @@ async fn isolation_matrix_for_every_service_call(pool: PgPool) {
         let mut conn = pool.acquire().await.unwrap();
         JobRepo::get(&mut conn, &who.owner, job).await.unwrap();
     }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn create_job_uses_the_account_limit(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    let long = "x".repeat(600);
+    let wider = vec![common::text_format(1_000)];
+    common::save_formats(&fx.env, fx.account, Some(&wider)).await;
+
+    let post = new_post(&pool, fx.env.owner, &long).await;
+    let created = publish(
+        &fx,
+        &fx.env.scope,
+        post,
+        live(&[fx.account], PostVersion(1)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(created.deliveries.len(), 1);
+
+    let narrower = vec![common::text_format(500)];
+    common::save_formats(&fx.env, fx.account, Some(&narrower)).await;
+    let post = new_post(&pool, fx.env.owner, &long).await;
+    let err = publish(
+        &fx,
+        &fx.env.scope,
+        post,
+        live(&[fx.account], PostVersion(1)),
+    )
+    .await
+    .unwrap_err();
+
+    let PublishingError::ValidationFailed(violations) = err else {
+        panic!("{err:?}");
+    };
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.code == ViolationCode::TextTooLong && v.path.as_deref() == Some("text")),
+        "{violations:?}"
+    );
+    // The narrower limit is what the account stores now.
+    let mut conn = pool.acquire().await.unwrap();
+    let stored = AccountRepo::get(&mut conn, &fx.env.scope, fx.account)
+        .await
+        .unwrap();
+    assert_eq!(stored.formats, Some(narrower));
 }

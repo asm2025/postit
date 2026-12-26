@@ -136,6 +136,7 @@ fn asset(kind: MediaKind, mime: &str, bytes: u64, dims: Option<(u32, u32)>) -> M
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     }
 }
 
@@ -197,6 +198,9 @@ async fn publish_with(
                 native_publish_at: None,
                 container_ref: None,
                 idempotency_key: DeliveryId::from_uuid(Uuid::nil()),
+                formats: &[],
+                earlier_attempt: None,
+                known_posts: &[],
             },
             &NoCancel(AtomicBool::new(false)),
         )

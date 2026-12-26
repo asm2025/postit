@@ -15,6 +15,9 @@ LastErrorDto _$LastErrorDtoFromJson(Map<String, dynamic> json) {
   return LastErrorDto(
     class2: json['class'] as String,
     code: json['code'] as String,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     additionalProperties:
         LastErrorDto._extras(json, 'additionalProperties') == null
         ? const {}
@@ -25,4 +28,8 @@ LastErrorDto _$LastErrorDtoFromJson(Map<String, dynamic> json) {
 }
 
 Map<String, dynamic> _$LastErrorDtoToJson(LastErrorDto instance) =>
-    <String, dynamic>{'class': instance.class2, 'code': instance.code};
+    <String, dynamic>{
+      'class': instance.class2,
+      'code': instance.code,
+      'message': ?instance.message?.toJson(),
+    };

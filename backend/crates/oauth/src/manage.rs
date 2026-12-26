@@ -268,12 +268,39 @@ impl AccountService {
             })
             .await;
         match answer {
-            Ok(info) if info.status == PlatformStatus::Active => {
-                let mut conn = self.deps.pool.acquire().await?;
-                AccountRepo::mark_checked(&mut conn, scope, id, self.deps.clock.now()).await?;
-                // The user put the account back (a bot returned to its channel): it works again
-                // while its grant does. A grant that needs a real reconnect keeps its accounts.
-                AccountRepo::mark_active(&mut conn, scope, id).await?;
+            Ok(info) => {
+                let active = info.status == PlatformStatus::Active;
+                let formats = info.formats;
+                if active {
+                    let mut conn = self.deps.pool.acquire().await?;
+                    let mut tx = conn.begin().await?;
+                    AccountRepo::mark_checked(&mut tx, scope, id, self.deps.clock.now()).await?;
+                    // The user put the account back (a bot returned to its channel): it works
+                    // again while its grant does. A grant that needs a real reconnect keeps its
+                    // accounts.
+                    AccountRepo::mark_active(&mut tx, scope, id).await?;
+                    self.save_account_formats(
+                        &mut tx,
+                        scope,
+                        id,
+                        &account.platform,
+                        formats.as_deref(),
+                    )
+                    .await?;
+                    tx.commit().await?;
+                } else {
+                    // The platform answered but says the connection no longer works.
+                    self.mark_needs_reconnect(scope, grant, audit).await?;
+                    let mut conn = self.deps.pool.acquire().await?;
+                    self.save_account_formats(
+                        &mut conn,
+                        scope,
+                        id,
+                        &account.platform,
+                        formats.as_deref(),
+                    )
+                    .await?;
+                }
             }
             // The credential works but this account cannot be reached through it: mark it alone.
             Err(AgentError::AccountUnreachable { .. }) => {
@@ -283,9 +310,8 @@ impl AccountService {
                     .await?;
                 tx.commit().await?;
             }
-            // The platform answered but says the connection no longer works.
-            Ok(_)
-            | Err(AgentError::Authentication { .. } | AgentError::InvalidCredentials { .. }) => {
+            // The platform refused the credential: there is no account answer with limits.
+            Err(AgentError::Authentication { .. } | AgentError::InvalidCredentials { .. }) => {
                 self.mark_needs_reconnect(scope, grant, audit).await?;
             }
             Err(other) => return Err(AccountError::from_agent(other)),

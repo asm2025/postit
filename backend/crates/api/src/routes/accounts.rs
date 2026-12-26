@@ -519,7 +519,11 @@ async fn email_violations(
         schedule: Schedule::Now,
         now: state.clock.now(),
     }));
-    match bound.client.validate(checked, assets).await {
+    match bound
+        .client
+        .validate(checked, assets, &descriptor.formats)
+        .await
+    {
         Ok(found) | Err(AgentError::Validation(found)) => {
             merge_violations(&mut violations, found);
         }

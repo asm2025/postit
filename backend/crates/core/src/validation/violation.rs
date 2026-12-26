@@ -152,7 +152,7 @@ violation_codes! {
     MediaTypeNotAllowed => "media_type_not_allowed",
     /// The media file is over the size limit. Params: `max_bytes` (u64), `actual_bytes` (u64).
     MediaTooLarge => "media_too_large",
-    /// The media dimensions are outside the allowed range. Params: `min_width`, `min_height`, `max_width`, `max_height` (u32, each present only when the format sets it), `width`, `height` (u32).
+    /// The media dimensions are outside the allowed range, or its pixel count is over the limit. Params: `min_width`, `min_height`, `max_width`, `max_height` (u32, each present only when the format sets it), `max_pixels` (u64, present only when the format sets it), `width`, `height` (u32).
     MediaDimensions => "media_dimensions",
     /// The media aspect ratio is outside the allowed range. Params: `min` (string), `max` (string), `actual` (string).
     MediaAspectRatio => "media_aspect_ratio",
@@ -357,6 +357,10 @@ pub struct Violation {
     /// A change that would resolve it, when one exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<SuggestedFix>,
+    /// For an `agent_rule`, its message as a typed value. Its wire form is `params["message"]`;
+    /// this copy lets the engine hand the message out without parsing JSON again.
+    #[serde(skip)]
+    message: Option<Message>,
 }
 
 impl Violation {
@@ -368,6 +372,7 @@ impl Violation {
             path: None,
             params: Map::new(),
             fix: None,
+            message: None,
         }
     }
 
@@ -395,10 +400,22 @@ impl Violation {
     /// A rule only the agent knows, carrying its own message.
     #[must_use]
     pub fn agent_rule(message: Message) -> Self {
-        Self::new(ViolationCode::AgentRule).param(
-            "message",
-            serde_json::json!({"key": message.key.into_owned(), "en": message.en.into_owned()}),
-        )
+        Self::new(ViolationCode::AgentRule)
+            .param(
+                "message",
+                serde_json::json!({"key": message.key.as_ref(), "en": message.en.as_ref()}),
+            )
+            .with_message(message)
+    }
+
+    /// The message of an `agent_rule` violation, when it has one.
+    pub(crate) fn agent_message(&self) -> Option<&Message> {
+        self.message.as_ref()
+    }
+
+    fn with_message(mut self, message: Message) -> Self {
+        self.message = Some(message);
+        self
     }
 }
 

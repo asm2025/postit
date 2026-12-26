@@ -1,10 +1,11 @@
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use anyhow::Context;
 use async_trait::async_trait;
 use postit_api::state::Readiness;
 use postit_config::{Environment, Settings};
-use postit_core::{AgentRegistry, Clock, IdGenerator, SystemClock, SystemIdGenerator};
+use postit_core::{AgentRegistry, Clock, HttpHandles, IdGenerator, SystemClock, SystemIdGenerator};
 use postit_data::limits::UserLimitDefaults;
 use postit_identity::auth::{Authenticate, Authenticator, AuthenticatorParts};
 use postit_identity::cache::PrincipalCache;
@@ -41,7 +42,9 @@ pub fn agent_registry(
             feature = "email",
             feature = "telegram",
             feature = "discord",
-            feature = "slack"
+            feature = "slack",
+            feature = "bluesky",
+            feature = "mastodon"
         )),
         allow(unused_mut)
     )]
@@ -70,6 +73,14 @@ pub fn agent_registry(
     #[cfg(feature = "slack")]
     registry.register(Arc::new(postit_agent_slack::SlackAgent::new(
         postit_agent_slack::SlackConfig::default(),
+    )))?;
+    #[cfg(feature = "bluesky")]
+    registry.register(Arc::new(postit_agent_bluesky::BlueskyAgent::new(Arc::new(
+        postit_core::SystemClock,
+    ))))?;
+    #[cfg(feature = "mastodon")]
+    registry.register(Arc::new(postit_agent_mastodon::MastodonAgent::new(
+        Arc::new(postit_core::SystemClock),
     )))?;
     Ok(registry)
 }
@@ -136,12 +147,35 @@ pub fn email_links(settings: &Settings) -> anyhow::Result<postit_api::email_link
     )
 }
 
+/// The HTTP handles agents receive: the trusted `standard` client, the `user_hosts` public
+/// client whose policy follows `accounts.allow_private_hosts`, and the `web_pages` public
+/// client, which always uses the strict address policy and the link-card URL rules.
+///
+/// # Errors
+///
+/// Fails when either public HTTP client cannot be built.
+pub fn agent_http_handles(
+    settings: &Settings,
+    standard: reqwest::Client,
+) -> anyhow::Result<HttpHandles> {
+    let user_hosts = postit_http::build_public_client(
+        &settings.http,
+        postit_http::AddressPolicy {
+            allow_private: settings.accounts.allow_private_hosts,
+        },
+    )
+    .context("building the public HTTP client")?;
+    let web_pages = postit_http::build_web_pages_client(&settings.http)
+        .context("building the web-pages HTTP client")?;
+    Ok(postit_http::agent_handles(standard, user_hosts, web_pages))
+}
+
 /// The account service over the compiled-in agents, with the OAuth `return_to` allowlist of
 /// `environment`.
 ///
 /// # Errors
 ///
-/// Fails when the public HTTP client cannot be built.
+/// Fails when the public HTTP clients cannot be built.
 #[allow(clippy::too_many_arguments)] // the composition root names every dependency
 pub fn account_service(
     settings: &Settings,
@@ -150,25 +184,19 @@ pub fn account_service(
     http: &reqwest::Client,
     vault: &Vault,
     catalog: Arc<postit_oauth::PlatformCatalog>,
-    media: (
-        Arc<dyn postit_core::MediaStore>,
-        Arc<dyn postit_core::MediaHost>,
-    ),
+    media: &Media,
     email_links: &postit_api::email_links::EmailLinks,
     notifier: &Notifier,
     jobs: &JobQueue,
     ids: &Arc<dyn IdGenerator>,
     clock: &Arc<dyn Clock>,
 ) -> anyhow::Result<postit_oauth::AccountService> {
-    let public =
-        postit_http::build_public_client(&settings.http, postit_http::AddressPolicy::strict())
-            .context("building the public HTTP client")?;
     Ok(postit_oauth::AccountService::new(
         postit_oauth::AccountServiceDeps {
             pool: pool.clone(),
             vault: vault.clone(),
             catalog,
-            http: postit_http::agent_handles(http.clone(), public),
+            http: agent_http_handles(settings, http.clone())?,
             public_url: settings.server.public_url.clone(),
             return_to: postit_oauth::ReturnToAllowlist::new(
                 &settings.app.public_url,
@@ -176,8 +204,9 @@ pub fn account_service(
                 &settings.oauth.return_to_allowlist,
             ),
             callback_deadline: postit_oauth::CALLBACK_DEADLINE,
-            media_store: media.0,
-            media_host: media.1,
+            media_store: Arc::clone(&media.store) as Arc<dyn postit_core::MediaStore>,
+            media_host: Arc::clone(&media.host) as Arc<dyn postit_core::MediaHost>,
+            shrinker: Arc::clone(&media.shrinker),
             link_signer: Arc::new(email_links.clone()),
             clock: Arc::clone(clock),
             ids: Arc::clone(ids),
@@ -461,7 +490,7 @@ pub fn system_clock() -> Arc<dyn Clock> {
     Arc::new(SystemClock)
 }
 
-/// What the media service is built from, and the two views of it other services take.
+/// What the media service is built from, and the views of it other services take.
 pub struct Media {
     /// Uploads, serves, signs, and deletes media.
     pub service: postit_media::MediaService,
@@ -469,6 +498,8 @@ pub struct Media {
     pub store: Arc<postit_media::FsMediaStore>,
     /// Signs public URLs for platforms that fetch media themselves.
     pub host: Arc<postit_media::SignedUrlMediaHost>,
+    /// Makes smaller copies of large still images for agents that send them.
+    pub shrinker: Arc<dyn postit_core::ImageShrinker>,
 }
 
 /// Builds the media service: the storage directory, the probe, the thumbnailer, and the URL
@@ -509,6 +540,20 @@ pub fn media_service(
                 m.storage_root.display()
             )
         })?;
+    // Video cleaning needs `ffmpeg`; without it images still upload and videos are refused.
+    let ffmpeg_usable = Command::new(&m.ffmpeg_path)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if !ffmpeg_usable {
+        tracing::warn!(
+            path = %m.ffmpeg_path.display(),
+            "media.ffmpeg_path cannot be run; video uploads are refused"
+        );
+    }
     let base = m
         .public_base_url
         .clone()
@@ -533,10 +578,15 @@ pub fn media_service(
         ids: Arc::clone(ids),
         settings: m.clone(),
     });
+    let shrinker: Arc<dyn postit_core::ImageShrinker> = Arc::new(postit_media::Shrinker::new(
+        Arc::clone(&store),
+        m.shrink_max_pixels,
+    ));
     Ok(Media {
         service,
         store,
         host,
+        shrinker,
     })
 }
 

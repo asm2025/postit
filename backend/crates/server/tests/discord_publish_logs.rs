@@ -103,10 +103,7 @@ async fn fixture(pool: &PgPool, api_base: &str) -> Fx {
         &http,
         &vault,
         Arc::new(postit_oauth::PlatformCatalog::new(agents, configs)),
-        (
-            Arc::clone(&media.store) as Arc<dyn postit_core::MediaStore>,
-            Arc::clone(&media.host) as Arc<dyn postit_core::MediaHost>,
-        ),
+        &media,
         &compose::email_links(&settings).unwrap(),
         &notifier,
         &jobs,
@@ -201,6 +198,7 @@ async fn publish(fx: &Fx, text: &str, account: postit_core::AccountId) -> Dispat
                 dry_run: false,
                 confirm: true,
                 if_match: PostVersion(version),
+                smaller_copies: Vec::new(),
             },
             AuditContext::default(),
         )

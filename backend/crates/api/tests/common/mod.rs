@@ -92,6 +92,7 @@ pub async fn connect(app: &TestApp, script: &MockScript, owner: UserId, remote: 
         display_name: format!("Account {remote}"),
         handle: None,
         avatar_url: None,
+        formats: None,
     }]));
     let scope = OwnerScope::own(owner);
     let Value::Object(values) = json!({"account_name": remote, "token": "s3cret-token-value"})

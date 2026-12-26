@@ -10,7 +10,7 @@ use chrono::{DateTime, Utc};
 use emixdb::dto::{Pagination, ResultSet};
 use postit_core::{
     AccountId, AiGenerationId, CampaignId, FormatId, MediaAssetId, MediaItem, PostId, PostKind,
-    PostOverride, PostVersion, ReplyTo, Violation,
+    PostNotice, PostOverride, PostVersion, ReplyTo, Violation,
 };
 use postit_data::ai_generations::AiGenerationRepo;
 use postit_data::posts::{
@@ -112,6 +112,8 @@ pub struct TargetReport {
     pub format: Option<FormatId>,
     /// The rules the content breaks for this account.
     pub violations: Vec<Violation>,
+    /// Facts the user should know that do not block publishing.
+    pub notices: Vec<PostNotice>,
 }
 
 /// The verdict of a validate call: one report per target, and the violations that belong to no
@@ -125,7 +127,8 @@ pub struct ValidationReport {
 }
 
 impl ValidationReport {
-    /// Whether a publish of the same content, targets, and time would be accepted.
+    /// Whether a publish of the same content, targets, and time would be accepted. Notices do
+    /// not affect validity.
     #[must_use]
     pub fn valid(&self) -> bool {
         self.violations.is_empty() && self.targets.iter().all(|t| t.violations.is_empty())
@@ -489,6 +492,7 @@ impl PostService {
                 account_id: check.account,
                 format: check.format,
                 violations: check.violations,
+                notices: check.notices,
             })
             .collect();
         Ok(ValidationReport {

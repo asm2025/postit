@@ -103,6 +103,7 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
     if status == 401 || status == 404 || matches!(code, Some(10015 | 50027)) {
         return Some(AgentError::Authentication {
             message: "the webhook URL was revoked or is wrong".to_owned(),
+            reason: None,
         });
     }
     if status == 413 || matches!(code, Some(40005 | 50045)) {

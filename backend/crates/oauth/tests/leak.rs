@@ -3,6 +3,7 @@
 mod common;
 
 use common::{SECRET, mock_agent, platform, platforms};
+use postit_agent_kit::testkit::{PLANTED, planted_errors};
 use postit_agent_mock::VerifyScript;
 use postit_core::DiscoveredAccount;
 use postit_data::OwnerScope;
@@ -33,6 +34,7 @@ async fn secrets_never_leak(pool: PgPool) {
         display_name: "A".to_owned(),
         handle: None,
         avatar_url: None,
+        formats: None,
     }]));
     let service = account_service(pool.clone(), vec![agent], test_accounts_settings());
     let owner = seed_user(&pool, "active").await;
@@ -88,6 +90,30 @@ async fn secrets_never_leak(pool: PgPool) {
     assert!(!format!("{:?}", check.pending.as_ref().unwrap().0).contains(&connect_text));
 }
 
+/// Platform text in any field of any agent error never reaches a connect or account answer;
+/// only the agent's own fixed reason may.
+#[sqlx::test(migrations = "../data/migrations")]
+async fn platform_text_reaches_nobody(pool: PgPool) {
+    platforms(&pool, &["fake"]).await;
+    let (agent, script) = mock_agent("fake");
+    let service = account_service(pool.clone(), vec![agent], test_accounts_settings());
+    let owner = seed_user(&pool, "active").await;
+    let scope = OwnerScope::own(owner);
+
+    for error in planted_errors() {
+        let mapped = postit_oauth::AccountError::from_agent(error.clone());
+        let shown = format!("{mapped} {mapped:?}");
+        assert!(!shown.contains(PLANTED), "{error:?} -> {shown}");
+
+        script.set_verify(VerifyScript::Error(error));
+        let answer = service
+            .start_credentials(&scope, &platform("fake"), values())
+            .await;
+        let shown = format!("{answer:?}");
+        assert!(!shown.contains(PLANTED), "connect answer: {shown}");
+    }
+}
+
 /// A secret pasted into a column that does not look secret (`display_name`) must not reach the
 /// report, the logs, or the audit trail.
 #[sqlx::test(migrations = "../data/migrations")]
@@ -100,6 +126,7 @@ async fn import_report_never_contains_secret(pool: PgPool) {
         display_name: "A".to_owned(),
         handle: None,
         avatar_url: None,
+        formats: None,
     }]));
     let service = account_service(pool.clone(), vec![agent], test_accounts_settings());
     let owner = seed_user(&pool, "active").await;

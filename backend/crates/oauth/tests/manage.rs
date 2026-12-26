@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{connect_all, found, mock_agent, platforms};
+use common::{broken_formats, connect_all, found, mock_agent, platforms, text_format};
 use emixdb::dto::Pagination;
 use postit_agent_mock::{InfoScript, MockScript, VerifyScript};
 use postit_core::{AccountId, UserId, ViolationCode};
@@ -10,6 +10,7 @@ use postit_data::accounts::{AccountStatus, GrantStatus};
 use postit_data::audit::AuditContext;
 use postit_data::testkit::{Callers, callers, seed_user};
 use postit_data::{OwnerScope, ScopeError};
+use postit_http::testkit::leak::LogCapture;
 use postit_oauth::testkit::{account_service, test_accounts_settings};
 use postit_oauth::{AccountError, AccountService, ConnectKind};
 use sqlx::PgPool;
@@ -380,4 +381,79 @@ async fn check_leaves_a_failed_grant_alone(pool: PgPool) {
         .unwrap();
 
     assert_eq!(checked.account.status, AccountStatus::NeedsReconnect);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn check_refreshes_formats(pool: PgPool) {
+    let f = fixture(&pool, &["a"]).await;
+    let accounts = connect_all(&f.service, &f.scope, "fake").await;
+    assert_eq!(accounts[0].formats, None);
+    let refreshed = vec![text_format(1_200)];
+    f.script.set_formats(Some(refreshed.clone()));
+
+    let checked = f
+        .service
+        .check(&f.scope, accounts[0].id, AuditContext::default())
+        .await
+        .unwrap();
+
+    assert_eq!(checked.account.formats, Some(refreshed));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn check_clears_formats_to_null(pool: PgPool) {
+    let f = fixture(&pool, &["a"]).await;
+    f.script.set_formats(Some(vec![text_format(1_200)]));
+    let accounts = connect_all(&f.service, &f.scope, "fake").await;
+    assert!(accounts[0].formats.is_some());
+    f.script.set_formats(None);
+
+    let checked = f
+        .service
+        .check(&f.scope, accounts[0].id, AuditContext::default())
+        .await
+        .unwrap();
+
+    assert_eq!(checked.account.formats, None);
+    let stored: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT formats FROM connected_accounts WHERE id = $1")
+            .bind(accounts[0].id.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        stored.is_none(),
+        "stored formats should be NULL: {stored:?}"
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn broken_formats_keep_the_old_value(pool: PgPool) {
+    let f = fixture(&pool, &["a"]).await;
+    let old = vec![text_format(1_200)];
+    f.script.set_formats(Some(old.clone()));
+    let accounts = connect_all(&f.service, &f.scope, "fake").await;
+    f.script.set_formats(Some(broken_formats()));
+    let (logs, _guard) = LogCapture::install();
+
+    let checked = f
+        .service
+        .check(&f.scope, accounts[0].id, AuditContext::default())
+        .await
+        .unwrap();
+
+    assert_eq!(checked.account.formats, Some(old.clone()));
+    let stored: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT formats FROM connected_accounts WHERE id = $1")
+            .bind(accounts[0].id.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        serde_json::from_value::<Vec<postit_core::FormatSpec>>(stored.unwrap()).unwrap(),
+        old
+    );
+    let text = logs.text();
+    assert!(text.contains("WARN"), "expected a warning log: {text}");
+    assert!(text.contains("keeping the stored ones"), "{text}");
 }

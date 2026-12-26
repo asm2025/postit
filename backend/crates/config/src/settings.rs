@@ -582,6 +582,10 @@ pub struct AccountsSettings {
     /// platform checks run afterward in the `account_import` job and are not bound by it.
     #[serde(with = "crate::duration")]
     pub csv_timeout: Duration,
+    /// Whether hosts an account supplies (a Mastodon instance, a Bluesky PDS host) may resolve
+    /// to private or loopback addresses. Link cards never use this setting: their client
+    /// always applies the strict address policy. `https` is still required for account hosts.
+    pub allow_private_hosts: bool,
 }
 
 /// Contact import and export settings.
@@ -626,7 +630,7 @@ pub struct MediaSettings {
     /// Longest a single fitting job may run.
     #[serde(with = "crate::duration")]
     pub fit_max_duration: Duration,
-    /// The `ffmpeg` executable used to fit media.
+    /// The `ffmpeg` executable used to fit media and clean uploaded videos.
     pub ffmpeg_path: PathBuf,
     /// Largest image accepted, in bytes.
     pub image_max_bytes: u64,
@@ -634,13 +638,16 @@ pub struct MediaSettings {
     pub video_max_bytes: u64,
     /// Images with more pixels than this get no thumbnail.
     pub thumbnail_max_pixels: u64,
+    /// Images with more pixels than this cannot be shrunk for a platform whose limit they
+    /// exceed; the user is asked to upload a smaller version.
+    pub shrink_max_pixels: u64,
     /// The `ffprobe` executable used to probe videos.
     pub ffprobe_path: PathBuf,
     /// How long an upload or download may sit idle before it is cut off.
     #[serde(with = "crate::duration")]
     pub idle_timeout: Duration,
-    /// Longest the upload-completion request may run, and the deadline for probing and making
-    /// the thumbnail of any upload.
+    /// Longest the upload-completion request may run, and the deadline for cleaning, probing,
+    /// and making the thumbnail of any upload.
     #[serde(with = "crate::duration")]
     pub complete_timeout: Duration,
 }
@@ -825,8 +832,9 @@ impl Settings {
     /// `email.hash_key` is under 32 bytes, `push.enabled` lacks
     /// `push.vapid_private_key` or `push.vapid_subject`, `media.signing_key`,
     /// `email.signing_key`, `email.hash_key` and `audit.pseudonym_key` are not four different
-    /// values, `media.single_request_max`, `media.chunk_max`, `media.fit_concurrency` or
-    /// `email.batch_size` is zero, or outside development there is no `vault.keys` entry, no
+    /// values, `media.single_request_max`, `media.chunk_max`, `media.shrink_max_pixels`,
+    /// `media.fit_concurrency` or `email.batch_size` is zero, or outside development there is no
+    /// `vault.keys` entry, no
     /// `media.signing_key`, no `email.signing_key` or no `email.hash_key`, or a vault key or
     /// signing key equals one of
     /// [`DEVELOPMENT_KEYS`]; or `identity_mail.enabled` lacks a socket-address
@@ -1219,6 +1227,7 @@ impl Settings {
             ("publishing.lease", s.publishing.lease),
             ("publishing.sweep_grace", s.publishing.sweep_grace),
             ("publishing.park_grace", s.publishing.park_grace),
+            ("publishing.quota_grace", s.publishing.quota_grace),
             (
                 "publishing.processing_timeout",
                 s.publishing.processing_timeout,
@@ -1279,6 +1288,7 @@ impl Settings {
             ("media.image_max_bytes", m.image_max_bytes),
             ("media.video_max_bytes", m.video_max_bytes),
             ("media.thumbnail_max_pixels", m.thumbnail_max_pixels),
+            ("media.shrink_max_pixels", m.shrink_max_pixels),
             ("media.fit_concurrency", u64::from(m.fit_concurrency)),
         ] {
             if value == 0 {

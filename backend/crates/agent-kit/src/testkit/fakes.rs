@@ -1,7 +1,7 @@
 //! In-memory implementations of the traits in an agent context.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,8 +10,9 @@ use bytes::Bytes;
 use futures::StreamExt;
 use postit_core::{
     AccountRef, AccountToken, AgentError, ByteStream, CredentialStore, Credentials,
-    DirectRecipient, DirectSendId, EmailLanguage, LinkSigner, LinkSignerSource, MediaAsset,
-    MediaAssetId, MediaError, MediaHost, MediaStore, OAuthTokens, UserId,
+    DirectRecipient, DirectSendId, EmailLanguage, ImageLimits, ImageShrinker, ImageSource,
+    LinkSigner, LinkSignerSource, MediaAsset, MediaAssetId, MediaError, MediaHost, MediaStore,
+    OAuthTokens, PreparedImage, ShrinkError, UserId,
 };
 use url::Url;
 
@@ -175,6 +176,7 @@ impl CredentialStore for MemoryCredentialStore {
             .clone()
             .ok_or_else(|| AgentError::Authentication {
                 message: "no credentials stored".to_owned(),
+                reason: None,
             })
     }
 
@@ -196,6 +198,7 @@ impl CredentialStore for MemoryCredentialStore {
             .pop_front()
             .ok_or_else(|| AgentError::Authentication {
                 message: "no refreshed tokens scripted".to_owned(),
+                reason: None,
             })
     }
 
@@ -265,4 +268,108 @@ impl LinkSignerSource for FakeLinkSignerSource {
 
 fn link(path: &str) -> Url {
     Url::parse(&format!("https://links.test/{path}")).expect("a fixed host and a UUID path")
+}
+
+/// An [`ImageShrinker`] for agent tests. By default it returns the source bytes and dimensions
+/// through `store`; script a result or an error to exercise shrinking paths.
+#[derive(Debug)]
+pub struct FakeShrinker {
+    max_source_pixels: AtomicU64,
+    store: Option<Arc<MemoryMediaStore>>,
+    result: Mutex<Option<Result<PreparedImage, ShrinkError>>>,
+    calls: Mutex<Vec<ImageLimits>>,
+}
+
+impl FakeShrinker {
+    /// A shrinker that allows up to 64,000,000 source pixels and has no store.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            max_source_pixels: AtomicU64::new(64_000_000),
+            store: None,
+            result: Mutex::new(None),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// A shrinker that reads stored assets from `store` when no result is scripted.
+    #[must_use]
+    pub fn for_store(store: Arc<MemoryMediaStore>) -> Self {
+        Self {
+            store: Some(store),
+            ..Self::new()
+        }
+    }
+
+    /// Sets the largest source image, in pixels, the shrinker accepts.
+    pub fn set_max_source_pixels(&self, max: u64) {
+        self.max_source_pixels.store(max, Ordering::SeqCst);
+    }
+
+    /// Scripts the image every `shrink` call answers with.
+    pub fn set_result(&self, result: PreparedImage) {
+        *self.result.lock().unwrap() = Some(Ok(result));
+    }
+
+    /// Scripts the error every `shrink` call answers with.
+    pub fn set_error(&self, error: ShrinkError) {
+        *self.result.lock().unwrap() = Some(Err(error));
+    }
+
+    /// The limits passed to every `shrink` call so far, in order.
+    #[must_use]
+    pub fn calls(&self) -> Vec<ImageLimits> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+impl Default for FakeShrinker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl ImageShrinker for FakeShrinker {
+    fn max_source_pixels(&self) -> u64 {
+        self.max_source_pixels.load(Ordering::SeqCst)
+    }
+
+    async fn shrink(
+        &self,
+        source: ImageSource<'_>,
+        limits: ImageLimits,
+    ) -> Result<PreparedImage, ShrinkError> {
+        self.calls.lock().unwrap().push(limits);
+        if let Some(result) = self.result.lock().unwrap().clone() {
+            return result;
+        }
+        match source {
+            ImageSource::Asset(asset) => {
+                let store = self
+                    .store
+                    .as_ref()
+                    .ok_or(ShrinkError::Storage(MediaError::NotFound))?;
+                let mut stream = store.open(asset).await.map_err(ShrinkError::Storage)?;
+                let mut bytes = Vec::new();
+                while let Some(chunk) = stream.next().await {
+                    let chunk = chunk
+                        .map_err(|err| ShrinkError::Storage(MediaError::Io(err.to_string())))?;
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(PreparedImage {
+                    bytes: Bytes::from(bytes),
+                    mime: asset.mime.clone(),
+                    width: asset.width,
+                    height: asset.height,
+                })
+            }
+            ImageSource::Bytes(bytes) => Ok(PreparedImage {
+                bytes,
+                mime: "image/jpeg".to_owned(),
+                width: None,
+                height: None,
+            }),
+        }
+    }
 }

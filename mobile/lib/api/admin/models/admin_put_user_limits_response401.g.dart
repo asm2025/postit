@@ -15,9 +15,15 @@ AdminPutUserLimitsResponse401 _$AdminPutUserLimitsResponse401FromJson(
     disallowNullValues: const ['code', 'status', 'title', 'type'],
   );
   return AdminPutUserLimitsResponse401(
+    check: json['check'] == null
+        ? null
+        : ValidationDto.fromJson(json['check'] as Map<String, dynamic>),
     code: AdminPutUserLimitsResponse401._read_code(json['code']),
     detail: json['detail'] as String?,
     field: json['field'] as String?,
+    message: json['message'] == null
+        ? null
+        : Message.fromJson(json['message'] as Map<String, dynamic>),
     missingScopes: (json['missing_scopes'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -45,9 +51,11 @@ AdminPutUserLimitsResponse401 _$AdminPutUserLimitsResponse401FromJson(
 Map<String, dynamic> _$AdminPutUserLimitsResponse401ToJson(
   AdminPutUserLimitsResponse401 instance,
 ) => <String, dynamic>{
+  'check': ?instance.check?.toJson(),
   'code': ?AdminPutUserLimitsResponse401._write_code(instance.code),
   'detail': ?instance.detail,
   'field': ?instance.field,
+  'message': ?instance.message?.toJson(),
   'missing_scopes': ?instance.missingScopes,
   'request_id': ?instance.requestId,
   'status': ?AdminPutUserLimitsResponse401._write_status(instance.status),

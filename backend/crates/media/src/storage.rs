@@ -19,8 +19,9 @@ const THUMB_SUFFIX: &str = ".thumb.jpg";
 /// parses as a key, so it cannot clash with stored media.
 pub const PARTS_DIR: &str = ".parts";
 
-/// A generated storage key: `{owner_uuid}/{yyyy}/{mm}/{asset_uuid}`, plus `.thumb.jpg` for a
-/// thumbnail.
+/// A generated storage key: `{owner_uuid}/{yyyy}/{mm}/{file_uuid}`, plus `.thumb.jpg` for a
+/// thumbnail. The last part is a generated file ID, not necessarily the asset's ID: an upload
+/// keeps the asset's ID until it is cleaned, and its cleaned file then gets a fresh one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorageKey(String);
 
@@ -66,6 +67,14 @@ impl StorageKey {
         } else {
             Self(format!("{}{THUMB_SUFFIX}", self.0))
         }
+    }
+
+    /// A key for `id` in the same owner, year, and month folder as this key.
+    #[must_use]
+    pub fn in_same_folder(&self, id: MediaAssetId) -> Self {
+        let base = self.0.strip_suffix(THUMB_SUFFIX).unwrap_or(&self.0);
+        let folder = base.rsplit_once('/').map_or("", |(folder, _)| folder);
+        Self(format!("{folder}/{}", id.as_uuid().hyphenated()))
     }
 
     /// The key text.
@@ -276,6 +285,19 @@ mod tests {
         ] {
             assert_eq!(StorageKey::parse(&bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn in_same_folder_keeps_folder_and_swaps_id() {
+        let k = key();
+        let folder = k.as_str().rsplit_once('/').unwrap().0.to_owned();
+        let id = MediaAssetId::from_uuid(Uuid::now_v7());
+        let replaced = k.in_same_folder(id);
+        assert_eq!(
+            replaced.as_str(),
+            format!("{folder}/{}", id.as_uuid().hyphenated())
+        );
+        assert_eq!(k.thumbnail().in_same_folder(id), replaced);
     }
 
     #[test]

@@ -1,8 +1,10 @@
-//! Wire types of the publish, job, and delivery routes. A delivery's last error carries a code
-//! and a retry class only, never a platform's message.
+//! Wire types of the publish, job, and delivery routes. A delivery's last error carries a code,
+//! a retry class, and the agent's own reason when it gave one, never a platform's message.
 
 use chrono::{DateTime, Utc};
-use postit_core::{DeliveryState, JobStatus, ParkReason, ResolvedOutcome, ScheduleInput};
+use postit_core::{
+    DeliveryState, JobStatus, Message, ParkReason, PostNotice, ResolvedOutcome, ScheduleInput,
+};
 use postit_data::publishing::direct::DirectCounts;
 use postit_data::publishing::{CalendarJob, Delivery, JobPhase, JobSummary, Operation};
 use postit_publishing::{CancelReport, RescheduleOutcome};
@@ -85,6 +87,9 @@ pub struct LastErrorDto {
     pub code: String,
     /// How the engine treated it, such as `retryable`.
     pub class: String,
+    /// The agent's own explanation for the user, when it gave one; never a platform's text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
 }
 
 /// How far a direct (email) delivery has got.
@@ -142,6 +147,8 @@ pub struct DeliveryDto {
     pub last_tried_at: Option<DateTime<Utc>>,
     /// When it is next due.
     pub next_attempt_at: Option<DateTime<Utc>>,
+    /// When a parked delivery resumes by itself, or `null` when it waits for its owner.
+    pub resumes_at: Option<DateTime<Utc>>,
     /// The platform's ID for the post.
     pub remote_id: Option<String>,
     /// The post's public URL.
@@ -152,22 +159,35 @@ pub struct DeliveryDto {
     pub last_error: Option<LastErrorDto>,
     /// Progress of a direct send.
     pub direct: Option<DirectCountsDto>,
+    /// Notices for photos that would be sent as a smaller copy without the owner's agreement,
+    /// for a pending or parked delivery.
+    pub smaller_copies: Vec<PostNotice>,
     /// Who created the job it belongs to (a user ID).
     pub created_by: Option<Uuid>,
 }
 
 impl DeliveryDto {
-    /// The delivery as clients see it, with the progress of a direct send.
+    /// The delivery as clients see it, with the progress of a direct send, the notices the
+    /// owner has not agreed to, and when it resumes by itself.
     #[must_use]
-    pub fn new(delivery: Delivery, direct: Option<DirectCounts>) -> Self {
+    pub fn new(
+        delivery: Delivery,
+        direct: Option<DirectCounts>,
+        smaller_copies: Vec<PostNotice>,
+        resumes_at: Option<DateTime<Utc>>,
+    ) -> Self {
         let parked_reason = match delivery.state {
             DeliveryState::Parked(reason) => Some(reason),
             _ => None,
         };
         let last_error = delivery.last_error.as_ref().and_then(|value| {
+            let message = value
+                .get("message")
+                .and_then(|raw| serde_json::from_value::<Message>(raw.clone()).ok());
             Some(LastErrorDto {
                 code: value.get("code")?.as_str()?.to_owned(),
                 class: value.get("class")?.as_str()?.to_owned(),
+                message,
             })
         });
         Self {
@@ -182,11 +202,13 @@ impl DeliveryDto {
             tries: delivery.tries,
             last_tried_at: delivery.last_tried_at,
             next_attempt_at: delivery.next_attempt_at,
+            resumes_at,
             remote_id: delivery.remote_id,
             remote_url: delivery.remote_url,
             remote_publish_at: delivery.remote_publish_at,
             last_error,
             direct: direct.map(Into::into),
+            smaller_copies,
             created_by: delivery.created_by.map(|u| u.as_uuid()),
         }
     }
@@ -280,6 +302,19 @@ pub struct PublishRequest {
     /// The caller's confirmation of a live publish.
     #[serde(default)]
     pub confirm: bool,
+    /// Photos whose smaller-copy notice was on screen when the caller confirmed, per account.
+    #[serde(default)]
+    pub smaller_copies: Vec<SmallerCopyDto>,
+}
+
+/// One photo the caller agrees to send as a smaller copy on one account.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SmallerCopyDto {
+    /// The account whose limit the photo is over.
+    pub account_id: Uuid,
+    /// The photo.
+    pub media_id: Uuid,
 }
 
 /// A new time for a job that has not started. Needs `If-Match` with the job's `ETag`.
@@ -343,6 +378,18 @@ pub struct RetryRequest {
     /// be live.
     #[serde(default)]
     pub acknowledge_outcome_unknown: bool,
+}
+
+/// Agreeing to send photos as a smaller copy on a delivery.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AgreeSmallerCopiesRequest {
+    /// The caller's confirmation of the agreement.
+    #[serde(default)]
+    pub confirm: bool,
+    /// The photos that were shown to the caller.
+    #[serde(default)]
+    pub media_ids: Vec<Uuid>,
 }
 
 /// Settling a delivery whose outcome nobody can verify.

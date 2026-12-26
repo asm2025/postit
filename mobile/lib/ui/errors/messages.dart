@@ -25,6 +25,8 @@ String messageFor(BuildContext context, Object error) {
           'acknowledgment_required': l.error_acknowledgment_required,
           'not_reschedulable': l.error_not_reschedulable,
           'not_retryable': l.error_not_retryable,
+          'agreement_required': l.error_agreement_required,
+          'smaller_copies_not_confirmed': l.error_smaller_copies_not_confirmed,
           'not_resolvable': l.error_not_resolvable,
           'post_locked': l.error_post_locked,
           'rotation_in_progress': l.error_rotation_in_progress,
@@ -65,6 +67,8 @@ String messageFor(BuildContext context, Object error) {
           'ai_provider_failed': l.error_ai_provider_failed,
           'test_send_refused': l.error_test_send_refused,
           'unsupported_media_type': l.error_unsupported_media_type,
+          'media_not_cleanable': l.error_media_not_cleanable,
+          'video_uploads_unavailable': l.error_video_uploads_unavailable,
           'unavailable': l.error_unavailable,
           'internal': l.error_internal,
         }[error.code] ??

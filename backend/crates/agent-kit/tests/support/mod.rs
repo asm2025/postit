@@ -339,6 +339,7 @@ pub async fn echo_fixture(defects: Defects) -> ConformanceFixture {
         sha256: None,
         state: MediaAssetState::Ready,
         derived_from: None,
+        animated: false,
     };
     let account = AccountRef {
         platform: PlatformId::new(PLATFORM).unwrap(),

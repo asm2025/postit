@@ -63,6 +63,8 @@ pub struct MediaDto {
     pub duration_ms: Option<u64>,
     /// Lowercase hex SHA-256 of the stored bytes, once known.
     pub sha256: Option<String>,
+    /// Whether the picture is animated (GIF, APNG, or animated WebP).
+    pub animated: bool,
     /// Where it is in its life.
     pub status: MediaStatusDto,
     /// The name the uploaded file had. Metadata only; it never reaches a path.
@@ -91,6 +93,7 @@ impl From<Media> for MediaDto {
             height: media.height.and_then(|v| u32::try_from(v).ok()),
             duration_ms: media.duration_ms.and_then(|v| u64::try_from(v).ok()),
             sha256: media.sha256.as_deref().map(hex::encode),
+            animated: media.animated,
             status: media.status.into(),
             original_filename: media.original_filename,
             has_thumbnail: media.thumbnail_key.is_some(),

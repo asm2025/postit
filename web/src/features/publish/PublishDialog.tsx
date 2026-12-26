@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ApiError, messageFor } from '@/api/errors'
+import type { components } from '@/api/schema'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { PlatformBadge } from '@/components/kit/PlatformBadge'
@@ -12,6 +13,7 @@ import {
   toScheduleInput,
   type ScheduleValue,
 } from '@/components/kit/ScheduleInput'
+import { NoticeLines, type PostNotice } from '@/components/kit/NoticeList'
 import { ViolationList, type Violation } from '@/components/kit/ViolationList'
 import { parseSchema } from '@/components/kit/schema'
 import { Button } from '@/components/ui/button'
@@ -39,6 +41,26 @@ import { usePublish, usePublishCheck, type PublishJob } from './queries'
 
 const DEFAULT_ZONE = 'UTC'
 
+type TargetReport = components['schemas']['TargetReportDto']
+type SmallerCopy = components['schemas']['SmallerCopyDto']
+
+/** The photos whose notice the summary shows, for the chosen accounts. */
+function smallerCopiesShown(reports: ReadonlyMap<string, TargetReport>, chosen: readonly Account[]): SmallerCopy[] {
+  const photos: SmallerCopy[] = []
+  for (const account of chosen) {
+    const seen = new Set<string>()
+    for (const notice of reports.get(account.id)?.notices ?? []) {
+      if ((notice.code as string) !== 'image_will_shrink') continue
+      const media = (notice.params as Record<string, unknown> | undefined)?.media_id
+      if (typeof media === 'string' && !seen.has(media)) {
+        seen.add(media)
+        photos.push({ account_id: account.id, media_id: media })
+      }
+    }
+  }
+  return photos
+}
+
 function browserZone(): string | null {
   try {
     return new Intl.DateTimeFormat().resolvedOptions().timeZone || null
@@ -53,11 +75,13 @@ function SummaryRow({
   format,
   alreadyAt,
   options,
+  notices,
 }: {
   account: Account
   format: string | null | undefined
   alreadyAt: string | null
   options: Record<string, unknown>
+  notices?: readonly PostNotice[]
 }) {
   const { t } = useTranslation('publish')
   const { date } = useFormat()
@@ -76,6 +100,7 @@ function SummaryRow({
         </bdi>
         {format && <span className="text-muted-foreground">{t(`format.${format as 'text'}`)}</span>}
       </span>
+      <NoticeLines notices={notices} platform={platform?.display_name} />
       {consents.map((f) => (
         <span key={f.name} className="text-xs text-muted-foreground">
           {t('summary.consent', { account: account.display_name, text: f.consentText ? agentText(f.consentText) : '' })}
@@ -175,9 +200,11 @@ export function PublishDialog({
     }
   }, [open, chosen, when, at, useNative])
   const check = usePublishCheck(postId, request, state.etag)
+  const reports = new Map((check.result?.targets ?? []).map((r) => [r.account_id, r]))
+  const shownCopies = smallerCopiesShown(reports, chosen)
   // The tick confirms exactly what the dialog shows: changing the targets, the time, the native switch, the test run,
-  // or the post's version asks again, even when the change is undone.
-  const confirmKey = JSON.stringify([request, dry, state.etag])
+  // the post's version, or the photos shown as smaller copies asks again, even when the change is undone.
+  const confirmKey = JSON.stringify([request, dry, state.etag, shownCopies])
   const [confirmedKey, setConfirmedKey] = useState(confirmKey)
   if (confirmedKey !== confirmKey) {
     setConfirmedKey(confirmKey)
@@ -205,7 +232,11 @@ export function PublishDialog({
     publish.mutate(
       {
         etag: state.etag,
-        body: { ...request, dry_run: dry, ...(dry ? {} : { confirm: true }) },
+        body: {
+          ...request,
+          dry_run: dry,
+          ...(dry ? {} : { confirm: true, ...(shownCopies.length > 0 ? { smaller_copies: shownCopies } : {}) }),
+        },
       },
       {
         onSuccess: (job) => {
@@ -220,6 +251,10 @@ export function PublishDialog({
             setProblem({ violations: e.violations as Violation[] })
           } else if (e instanceof ApiError && e.code === 'post_locked') {
             setProblem({ locked: true })
+          } else if (e instanceof ApiError && e.code === 'smaller_copies_not_confirmed') {
+            if (e.check) check.accept(e.check, request, state.etag)
+            setConfirmed(false)
+            setProblem({ message: messageFor(e) })
           } else {
             setProblem({ message: messageFor(e) })
           }
@@ -228,7 +263,6 @@ export function PublishDialog({
     )
   }
 
-  const reports = new Map((check.result?.targets ?? []).map((r) => [r.account_id, r]))
   const submitLabel = publish.isPending
     ? t('publish:submit.busy')
     : dry
@@ -377,6 +411,7 @@ export function PublishDialog({
                     format={reports.get(a.id)?.format}
                     alreadyAt={last?.published_at ?? null}
                     options={a.id in state.overrides ? state.overrides[a.id].options : {}}
+                    notices={reports.get(a.id)?.notices}
                   />
                 )
               })}
