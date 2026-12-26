@@ -966,6 +966,12 @@ async fn retry_after_counts_on_every_status() {
         (503, Method::GET, Idempotency::Idempotent),
         (503, Method::POST, Idempotency::NonIdempotent),
     ];
+    // The spec names a window header too, and the response carries it beside `Retry-After`
+    // with a much longer wait: `Retry-After` comes first and must win on every status.
+    let headers = RateLimitHeaders(vec![
+        ResetHeader::RetryAfter,
+        ResetHeader::DeltaSeconds(HeaderName::from_static(WINDOW_HEADER)),
+    ]);
 
     for (code, verb, idempotency) in cases {
         let server = MockServer::start().await;
@@ -973,7 +979,9 @@ async fn retry_after_counts_on_every_status() {
         mount(
             &server,
             method_name,
-            ResponseTemplate::new(code).insert_header("Retry-After", "1"),
+            ResponseTemplate::new(code)
+                .insert_header("Retry-After", "1")
+                .insert_header(WINDOW_HEADER, "300"),
             1,
         )
         .await;
@@ -984,7 +992,7 @@ async fn retry_after_counts_on_every_status() {
             verb,
             idempotency,
             &RetryPolicy::default(),
-            &RateLimitHeaders::default(),
+            &headers,
         )
         .await;
 

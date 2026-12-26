@@ -34,13 +34,17 @@ function formatNoticeBytes(bytes: number, locale: AppLocale): string {
 function formatMegapixels(pixels: number, locale: AppLocale): string {
   const value = Math.max(0, pixels) / 1_000_000
   const shown = new Intl.NumberFormat(formatLocale(locale), { maximumFractionDigits: 1 }).format(value)
-  return `${shown} ${value === 1 ? 'megapixel' : 'megapixels'}`
+  // The plural agrees with the value the user sees, not the unrounded one (1.04 MP shows "1").
+  const rounded = Math.round(value * 10) / 10
+  return `${shown} ${rounded === 1 ? 'megapixel' : 'megapixels'}`
 }
 
 /** The position of the photo a notice path names, one-based. */
 function photoNumber(path: string | null | undefined): number {
   const media = /^media\[(\d+)\]$/.exec(path ?? '')
   if (media) return Number(media[1]) + 1
+  // Email block indices count all blocks, not just photos. No email format enables
+  // `shrink_images` today, so this path cannot occur; it keeps a sensible number if one does.
   const block = /^email\.blocks\[(\d+)\]$/.exec(path ?? '')
   if (block) return Number(block[1]) + 1
   return 1
@@ -49,7 +53,9 @@ function photoNumber(path: string | null | undefined): number {
 function NoticeItem({ notice, platform }: { notice: PostNotice; platform: string }) {
   const { t } = useTranslation('violations')
   const { locale } = useFormat()
+  if ((notice.code as string) !== 'image_will_shrink') return null
   const params = (notice.params ?? {}) as Record<string, unknown>
+  // The sentence names one limit. With both over, the byte limit is the one shown.
   const pixelLimit =
     typeof params.max_bytes !== 'number' && typeof params.max_pixels === 'number' ? params.max_pixels : null
   const size =
@@ -79,11 +85,11 @@ export function NoticeLines({
   className,
 }: {
   notices?: readonly PostNotice[]
-  /** The platform's display name, from the API. */
-  platform: string
+  /** The platform's display name, from the API; the sentence waits until it is known. */
+  platform?: string
   className?: string
 }) {
-  if (!notices || notices.length === 0) return null
+  if (!platform || !notices || notices.length === 0) return null
   return (
     <ul className={className ?? 'flex flex-col gap-1.5 ps-1'}>
       {notices.map((notice, i) => (
@@ -116,7 +122,7 @@ export function NoticeList({ targets = [], accounts }: Props) {
               {platform && <PlatformBadge platform={platform} size="sm" showName={false} />}
               <bdi dir="auto">{account?.display_name ?? t('unknownAccount')}</bdi>
             </h3>
-            <NoticeLines notices={report.notices} platform={platform?.display_name ?? account?.platform ?? ''} />
+            <NoticeLines notices={report.notices} platform={platform?.display_name} />
           </section>
         )
       })}

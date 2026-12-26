@@ -830,17 +830,29 @@ impl TryFrom<AccountRow> for Account {
 
 /// The account's stored formats, or `None` when missing or unreadable. An unreadable value
 /// (its shape changed in an upgrade) logs a warning and is treated as `None` until the next
-/// check writes it again, so it never makes the account unusable.
+/// check writes it again, so it never makes the account unusable. The warning is logged once
+/// per account in this process, so reading the row again does not repeat it.
 fn parse_formats(id: Uuid, value: Option<Value>) -> Option<Vec<FormatSpec>> {
     let value = value?;
     match serde_json::from_value(value) {
         Ok(formats) => Some(formats),
         Err(error) => {
-            tracing::warn!(
-                account = %AccountId::from(id),
-                %error,
-                "stored account formats are unreadable; using the platform's own limits"
-            );
+            use std::collections::HashSet;
+            use std::sync::{Mutex, OnceLock};
+
+            static WARNED: OnceLock<Mutex<HashSet<Uuid>>> = OnceLock::new();
+            let first = WARNED
+                .get_or_init(|| Mutex::new(HashSet::new()))
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(id);
+            if first {
+                tracing::warn!(
+                    account = %AccountId::from(id),
+                    %error,
+                    "stored account formats are unreadable; using the platform's own limits"
+                );
+            }
             None
         }
     }

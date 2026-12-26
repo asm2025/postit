@@ -3,9 +3,8 @@
 use chrono::{DateTime, Duration, Utc};
 use postit_agent_mock::{MockAgent, MockScript};
 use postit_core::{
-    AccountId, AccountRef, Agent, DeliveryId, DiscoveredAccount, FormatId, FormatSpec, GrantId,
-    MediaRules, PlatformId, PostId, PostKind, PostVersion, PublishJobId, PublishSnapshot,
-    TextMeasure, TextRules, UserId, Variant,
+    AccountId, AccountRef, Agent, DeliveryId, DiscoveredAccount, FormatSpec, GrantId, PlatformId,
+    PostId, PostKind, PostVersion, PublishJobId, PublishSnapshot, TextMeasure, UserId, Variant,
 };
 use postit_data::OwnerScope;
 use postit_data::accounts::{GrantKind, GrantRepo, NewGrant};
@@ -119,17 +118,7 @@ pub fn found(id: &str) -> DiscoveredAccount {
 
 /// One text format with `max` graphemes, as an account's own limits.
 pub fn text_format(max: u32) -> FormatSpec {
-    FormatSpec {
-        id: FormatId::Text,
-        text: TextRules {
-            measure: TextMeasure::Graphemes,
-            max,
-            required: true,
-            includes_link_and_tags: false,
-        },
-        media: MediaRules::none(),
-        selected_by: None,
-    }
+    postit_agent_kit::text_format(TextMeasure::Graphemes, max)
 }
 
 /// A formats list a descriptor must refuse: two formats with the same ID.

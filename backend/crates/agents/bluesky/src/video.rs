@@ -572,9 +572,13 @@ mod tests {
 
     #[test]
     fn poll_defaults_are_ten_minutes_and_two_seconds() {
-        assert_eq!(UPLOAD_TIMEOUT, Duration::from_mins(30));
         assert_eq!(POLL_TIMEOUT, Duration::from_mins(10));
         assert_eq!(POLL_INTERVAL, Duration::from_secs(2));
+    }
+
+    #[test]
+    fn upload_timeout_is_thirty_minutes() {
+        assert_eq!(UPLOAD_TIMEOUT, Duration::from_mins(30));
     }
 
     #[test]

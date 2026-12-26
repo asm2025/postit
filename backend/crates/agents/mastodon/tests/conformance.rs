@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use common::mock_server::MockMastodon;
+use common::mock_server::{MockMastodon, StatusBehavior};
 use common::{ACCESS_TOKEN, ACCOUNT_ID, Fx, SERVER_DOMAIN};
 use postit_agent_kit::testkit::TestContext;
 use postit_agent_kit::testkit::conformance::{
@@ -313,6 +313,42 @@ async fn without_the_key_lock_a_repeat_after_the_first_finishes_gets_the_first_p
         panic!("{second:?}");
     };
     assert_eq!(receipt.remote_id.as_deref(), Some(stored.id.as_str()));
+    assert_eq!(mock.status_count(), 1);
+}
+
+/// A stored key still answers its status when the server would now refuse a new post.
+#[tokio::test]
+async fn stored_key_answers_even_when_posts_are_refused() {
+    let (fixture, _fx, mock) = fixture_with(false, None, Duration::from_secs(1)).await;
+    let sample = fixture.samples[1].clone();
+    let assets = own_assets(&fixture, &sample);
+    let formats = fixture.agent.descriptor().formats.clone();
+    let key = DeliveryId::from_uuid(Uuid::now_v7());
+    let client = fixture.agent.create_client((fixture.context)()).unwrap();
+    let request = || PublishRequest {
+        variant: &sample,
+        assets: &assets,
+        mode: PublishMode::Live,
+        native_publish_at: None,
+        container_ref: None,
+        idempotency_key: key,
+        formats: &formats,
+        earlier_attempt: None,
+        known_posts: &[],
+    };
+    let first = client.publish(request(), &NoCancel).await.unwrap();
+    let PublishOutcome::Published(first) = first else {
+        panic!("{first:?}");
+    };
+    assert_eq!(mock.status_count(), 1);
+
+    mock.set_status_behavior(StatusBehavior::Refused);
+    let second = client.publish(request(), &NoCancel).await.unwrap();
+    let PublishOutcome::Published(second) = second else {
+        panic!("{second:?}");
+    };
+    assert_eq!(second.remote_id, first.remote_id);
+    assert_eq!(second.remote_url, first.remote_url);
     assert_eq!(mock.status_count(), 1);
 }
 

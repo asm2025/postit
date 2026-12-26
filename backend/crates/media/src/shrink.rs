@@ -273,9 +273,11 @@ fn asset_display_dimensions(
     if let (Some(width), Some(height)) = (asset.width, asset.height) {
         return Ok((Some(width), Some(height)));
     }
+    // The stored pair is used only when both are present: taking one stored value beside one
+    // parsed value could mix raw and displayed (rotation-adjusted) dimensions.
     let (width, height) = image_dimensions(bytes)?;
     let (width, height) = displayed_dimensions(width, height, orientation_of(bytes));
-    Ok((asset.width.or(Some(width)), asset.height.or(Some(height))))
+    Ok((Some(width), Some(height)))
 }
 
 fn shrink_image(bytes: Bytes, limits: ImageLimits) -> Result<PreparedImage, ShrinkError> {

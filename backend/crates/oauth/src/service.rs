@@ -208,6 +208,11 @@ impl AccountService {
     ) -> Result<bool, AccountError> {
         if let Some(formats) = formats {
             let Some(agent) = self.deps.catalog.registry().get(platform) else {
+                tracing::warn!(
+                    %account,
+                    %platform,
+                    "the platform is not in this build's registry; keeping the stored account formats"
+                );
                 return Ok(false);
             };
             if let Err(error) = agent.descriptor().check_formats(formats) {

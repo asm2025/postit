@@ -273,19 +273,21 @@ impl AccountService {
                 let formats = info.formats;
                 if active {
                     let mut conn = self.deps.pool.acquire().await?;
-                    AccountRepo::mark_checked(&mut conn, scope, id, self.deps.clock.now()).await?;
+                    let mut tx = conn.begin().await?;
+                    AccountRepo::mark_checked(&mut tx, scope, id, self.deps.clock.now()).await?;
                     // The user put the account back (a bot returned to its channel): it works
                     // again while its grant does. A grant that needs a real reconnect keeps its
                     // accounts.
-                    AccountRepo::mark_active(&mut conn, scope, id).await?;
+                    AccountRepo::mark_active(&mut tx, scope, id).await?;
                     self.save_account_formats(
-                        &mut conn,
+                        &mut tx,
                         scope,
                         id,
                         &account.platform,
                         formats.as_deref(),
                     )
                     .await?;
+                    tx.commit().await?;
                 } else {
                     // The platform answered but says the connection no longer works.
                     self.mark_needs_reconnect(scope, grant, audit).await?;

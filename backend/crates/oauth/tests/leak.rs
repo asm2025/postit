@@ -3,8 +3,9 @@
 mod common;
 
 use common::{SECRET, mock_agent, platform, platforms};
+use postit_agent_kit::testkit::{PLANTED, planted_errors};
 use postit_agent_mock::VerifyScript;
-use postit_core::{AgentError, Capability, DiscoveredAccount, Message, Violation, ViolationCode};
+use postit_core::DiscoveredAccount;
 use postit_data::OwnerScope;
 use postit_data::audit::AuditContext;
 use postit_data::testkit::seed_user;
@@ -13,63 +14,6 @@ use postit_oauth::AccountImportJob;
 use postit_oauth::testkit::{account_service, test_accounts_settings};
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
-
-const PLANTED: &str = "PLANTED-7f3a";
-
-/// Every agent error with `PLANTED` in each field that can hold the platform's words.
-fn planted_errors() -> Vec<AgentError> {
-    let reason = Some(Message::new_static("fake.reason", "A fixed reason."));
-    vec![
-        AgentError::Authentication {
-            message: PLANTED.to_owned(),
-            reason: None,
-        },
-        AgentError::Authentication {
-            message: PLANTED.to_owned(),
-            reason,
-        },
-        AgentError::AccountUnreachable {
-            message: PLANTED.to_owned(),
-            reason: None,
-        },
-        AgentError::AccountUnreachable {
-            message: PLANTED.to_owned(),
-            reason: Some(Message::new_static("fake.reason", "A fixed reason.")),
-        },
-        AgentError::Authorization {
-            missing_scopes: vec!["read".to_owned()],
-        },
-        AgentError::InvalidCredentials {
-            field: Some("token".to_owned()),
-            reason: None,
-        },
-        AgentError::InvalidCredentials {
-            field: Some("token".to_owned()),
-            reason: Some(Message::new_static("fake.reason", "A fixed reason.")),
-        },
-        AgentError::Validation(vec![Violation::new(ViolationCode::TextRequired)]),
-        AgentError::RateLimited { retry_after: None },
-        AgentError::Quota {
-            bucket: "posts".to_owned(),
-            resets_at: None,
-        },
-        AgentError::Transport {
-            message: PLANTED.to_owned(),
-        },
-        AgentError::Unsupported {
-            capability: Capability::Commenter,
-        },
-        AgentError::Remote {
-            status: Some(400),
-            code: Some(PLANTED.to_owned()),
-            message: PLANTED.to_owned(),
-        },
-        AgentError::OutcomeUnknown {
-            message: PLANTED.to_owned(),
-        },
-        AgentError::Canceled,
-    ]
-}
 
 fn values() -> Map<String, Value> {
     let Value::Object(map) = json!({"account_name": "test-account", "token": SECRET}) else {

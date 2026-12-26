@@ -88,7 +88,7 @@ pub struct LastErrorDto {
     /// How the engine treated it, such as `retryable`.
     pub class: String,
     /// The agent's own explanation for the user, when it gave one; never a platform's text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<Message>,
 }
 

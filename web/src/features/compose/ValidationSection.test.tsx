@@ -72,4 +72,22 @@ describe('ValidationSection', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('uses the singular megapixel for a value that rounds to one', async () => {
+    const user = setup([
+      {
+        code: 'image_will_shrink',
+        path: 'media[0]',
+        params: { media_id: 'm1', bytes: 1_500_000, pixels: 1_040_000, max_pixels: 1_000_000 } as never,
+      },
+    ])
+
+    await user.click(await screen.findByRole('button', { name: 'Check' }))
+
+    expect(
+      await screen.findByText(
+        'Photo 1 is 1 megapixel. Bluesky accepts up to 1 megapixel, so a smaller copy will be sent. The photo in your library is not changed.',
+      ),
+    ).toBeInTheDocument()
+  })
 })

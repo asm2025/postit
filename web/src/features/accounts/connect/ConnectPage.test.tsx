@@ -187,6 +187,7 @@ it("credentials_invalid shows the agent's message at the field", async () => {
   renderApp(null, { routes: app(), route: '/accounts/connect/p1' })
   await fillAndCheck(user)
   expect(await screen.findByText('This token lacks a permission.')).toBeInTheDocument()
+  expect(screen.queryByText('The platform rejected this. Check it and try again.')).not.toBeInTheDocument()
   expect(screen.getByLabelText(/Access token/)).toBeInvalid()
 })
 

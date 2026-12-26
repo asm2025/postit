@@ -309,6 +309,7 @@ impl Sweep {
                JOIN publish_jobs j ON j.id = d.job_id
                WHERE d.state = 'pending'
                  AND NOT j.dry_run AND j.canceled_at IS NULL
+                 AND d.operation <> 'direct'
                  AND d.next_attempt_at <= $1
                  AND d.smaller_copies_asked_at IS NULL
                  AND ($2::timestamptz IS NULL

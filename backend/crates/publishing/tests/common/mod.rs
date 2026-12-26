@@ -9,10 +9,10 @@ use futures::StreamExt;
 use postit_agent_mock::{MockAgent, MockScript};
 use postit_config::PublishingSettings;
 use postit_core::{
-    AccountId, AccountRef, Agent, ByteStream, Clock, DeliveryId, DeliveryState, FormatId,
-    FormatSpec, IdGenerator, MediaAssetId, MediaItem, MediaRules, Notice, PlatformId, PostId,
-    PostKind, PostVersion, PublishJobId, PublishSnapshot, QuotaBucket, ReplyTo, SystemClock,
-    SystemIdGenerator, TextMeasure, TextRules, UserId, Variant,
+    AccountId, AccountRef, Agent, ByteStream, Clock, DeliveryId, DeliveryState, FormatSpec,
+    IdGenerator, MediaAssetId, MediaItem, Notice, PlatformId, PostId, PostKind, PostVersion,
+    PublishJobId, PublishSnapshot, QuotaBucket, ReplyTo, SystemClock, SystemIdGenerator,
+    TextMeasure, UserId, Variant,
 };
 use postit_data::OwnerScope;
 use postit_data::accounts::AccountRepo;
@@ -725,17 +725,7 @@ pub async fn force(pool: &PgPool, id: DeliveryId, state: &str) {
 
 /// One text format with `max` graphemes, as an account's own limits.
 pub fn text_format(max: u32) -> FormatSpec {
-    FormatSpec {
-        id: FormatId::Text,
-        text: TextRules {
-            measure: TextMeasure::Graphemes,
-            max,
-            required: true,
-            includes_link_and_tags: false,
-        },
-        media: MediaRules::none(),
-        selected_by: None,
-    }
+    postit_agent_kit::text_format(TextMeasure::Graphemes, max)
 }
 
 /// Stores `formats` on `account` (or clears them when `None`).

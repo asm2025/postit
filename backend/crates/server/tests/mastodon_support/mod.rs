@@ -52,7 +52,7 @@ mod mock_server {
 #[allow(unused_imports)]
 pub use mock_server::{ACCESS_TOKEN, MockMastodon, StatusBehavior, StatusView, Uploaded};
 
-include!("../../../agents/mastodon/tests/common/test_tls.rs");
+include!("../../../../test-support/test_tls.rs");
 include!("../../../agents/mastodon/tests/common/images.rs");
 
 fn pem_der(pem: &str) -> Vec<u8> {

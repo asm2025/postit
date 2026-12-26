@@ -567,6 +567,144 @@ describe('PublishDialog', () => {
     })
   })
 
+  it('a photo swapped while the dialog is open asks again and agrees only the new photo', async () => {
+    const bluesky = platformFixture('p1', 'Bluesky', { formats: [format] })
+    const notice = (media: string, bytes: number) => ({
+      code: 'image_will_shrink' as const,
+      path: 'media[0]',
+      params: { media_id: media, bytes, max_bytes: 2_000_000 } as never,
+    })
+    const first = {
+      valid: true,
+      violations: [],
+      targets: [
+        {
+          account_id: 'a1',
+          format: 'image' as const,
+          violations: [],
+          notices: [notice('m1', 5_100_000)],
+        },
+      ],
+    }
+    const second = {
+      valid: true,
+      violations: [],
+      targets: [
+        {
+          account_id: 'a1',
+          format: 'image' as const,
+          violations: [],
+          notices: [notice('m2', 6_000_000)],
+        },
+      ],
+    }
+    const { s, user } = setup({
+      post: draftPost({ media: [{ media_id: 'm1', position: 0, alt_text: null }] }),
+      platforms: [bluesky, pixel],
+      validations: [first, second],
+    })
+    const dialog = await openDialog(user)
+    expect(await within(dialog).findByText(/Photo 1 is 5\.1 MB/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
+    s.externalEdit({ media: [{ media_id: 'm2', position: 0, alt_text: null }] })
+    await user.click(within(dialog).getByRole('button', { name: 'Publish now' }))
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(1)
+    })
+
+    const again = await screen.findByRole('dialog', { name: 'Publish this post' })
+    expect(await within(again).findByText(/Photo 1 is 6 MB/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(within(again).queryByText(/Photo 1 is 5\.1 MB/)).toBeNull()
+    const tick = within(again).getByRole('checkbox', { name: /publishes for real/ })
+    expect(tick).not.toBeChecked()
+    expect(within(again).getByRole('button', { name: 'Publish now' })).toBeDisabled()
+
+    await user.click(tick)
+    await user.click(within(again).getByRole('button', { name: 'Publish now' }))
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(2)
+    })
+    expect(s.calls.publishes[1]?.body).toMatchObject({
+      smaller_copies: [{ account_id: 'a1', media_id: 'm2' }],
+    })
+  })
+
+  it('an account added while the dialog is open asks again and agrees only its shown photo', async () => {
+    const bluesky = platformFixture('p1', 'Bluesky', { formats: [format] })
+    const pixelfed = platformFixture('p2', 'Pixelfed', { formats: [format] })
+    const notice = (media: string, bytes: number) => ({
+      code: 'image_will_shrink' as const,
+      path: 'media[0]',
+      params: { media_id: media, bytes, max_bytes: 2_000_000 } as never,
+    })
+    const first = {
+      valid: true,
+      violations: [],
+      targets: [
+        {
+          account_id: 'a1',
+          format: 'image' as const,
+          violations: [],
+          notices: [notice('m1', 5_100_000)],
+        },
+      ],
+    }
+    const second = {
+      valid: true,
+      violations: [],
+      targets: [
+        {
+          account_id: 'a1',
+          format: 'image' as const,
+          violations: [],
+          notices: [notice('m1', 5_100_000)],
+        },
+        {
+          account_id: 'a2',
+          format: 'image' as const,
+          violations: [],
+          notices: [notice('m2', 6_000_000)],
+        },
+      ],
+    }
+    const { s, user } = setup({
+      post: draftPost({
+        targets: ['a1'],
+        media: [{ media_id: 'm1', position: 0, alt_text: null }],
+      }),
+      accounts: [shop, cafe],
+      platforms: [bluesky, pixelfed],
+      validations: [first, second],
+    })
+    const dialog = await openDialog(user)
+    expect(await within(dialog).findByText(/Photo 1 is 5\.1 MB/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
+    s.externalEdit({ targets: ['a1', 'a2'] })
+    await user.click(within(dialog).getByRole('button', { name: 'Publish now' }))
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(1)
+    })
+
+    const again = await screen.findByRole('dialog', { name: 'Publish this post' })
+    expect(await within(again).findByText(/Photo 1 is 6 MB/, {}, { timeout: 3000 })).toBeInTheDocument()
+    const tick = within(again).getByRole('checkbox', { name: /publishes for real/ })
+    expect(tick).not.toBeChecked()
+    expect(within(again).getByRole('button', { name: 'Publish now' })).toBeDisabled()
+
+    await user.click(tick)
+    await user.click(within(again).getByRole('button', { name: 'Publish now' }))
+    await waitFor(() => {
+      expect(s.calls.publishes).toHaveLength(2)
+    })
+    expect(s.calls.publishes[1]?.body).toMatchObject({
+      targets: ['a1', 'a2'],
+      smaller_copies: [
+        { account_id: 'a1', media_id: 'm1' },
+        { account_id: 'a2', media_id: 'm2' },
+      ],
+    })
+  })
+
   it('a 409 smaller_copies_not_confirmed replaces the check and clears the tick without resending', async () => {
     const chirper = platformFixture('p1', 'Chirper', { formats: [format] })
     const pixel = platformFixture('p2', 'Pixelfed', { formats: [format] })

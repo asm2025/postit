@@ -119,7 +119,7 @@ use postit_core::{
     DeliveryId, FormatId, FormatSpec, MediaAssetId, MediaKind, MediaRules, Notice,
     NotificationKind, TextMeasure, TextRules,
 };
-use postit_publishing::preflight::ask_smaller_copy_questions;
+use postit_publishing::preflight::ask_smaller_copy_questions_with_page_limit;
 
 fn image_format(max_bytes: u64) -> FormatSpec {
     FormatSpec {
@@ -298,12 +298,119 @@ async fn nothing_to_ask_hides_nobody(pool: PgPool) {
     }
 
     // A page of two would return only the first two, in every run, without paging in one run.
-    ask_smaller_copy_questions(&fx.service, 2).await.unwrap();
+    ask_smaller_copy_questions_with_page_limit(&fx.service, 2)
+        .await
+        .unwrap();
 
     assert_eq!(question_count(&fx).await, 1);
     for (i, dispatch) in dispatches.iter().enumerate() {
         let stamp = asked_at(&pool, dispatch.delivery).await;
         assert_eq!(stamp.is_some(), i == 3, "delivery {i}");
+    }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn question_is_not_asked_beyond_the_hour(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    save_formats(&fx.env, fx.account, Some(&[image_format(2_000_000)])).await;
+    checked(&pool, fx.account, Some(20)).await;
+    let photo = big_photo(&fx, "big.png", 5_100_000).await;
+    let dispatch = create_job(
+        &pool,
+        fx.env.owner,
+        &[fx.account],
+        JobSpec {
+            media: vec![photo],
+            scheduled_at: Utc::now() + Duration::hours(2),
+            ..JobSpec::live()
+        },
+    )
+    .await
+    .remove(0);
+
+    run_preflight(&fx.service).await.unwrap();
+
+    assert_eq!(question_count(&fx).await, 0);
+    assert_eq!(asked_at(&pool, dispatch.delivery).await, None);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn question_skips_dry_runs_and_canceled_jobs(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    save_formats(&fx.env, fx.account, Some(&[image_format(2_000_000)])).await;
+    checked(&pool, fx.account, Some(20)).await;
+    let photo = big_photo(&fx, "big.png", 5_100_000).await;
+    let dry = create_job(
+        &pool,
+        fx.env.owner,
+        &[fx.account],
+        JobSpec {
+            media: vec![photo],
+            ..JobSpec::dry_run()
+        },
+    )
+    .await
+    .remove(0);
+    let canceled = create_job(
+        &pool,
+        fx.env.owner,
+        &[fx.account],
+        JobSpec {
+            media: vec![photo],
+            ..JobSpec::live()
+        },
+    )
+    .await
+    .remove(0);
+    sqlx::query(
+        "UPDATE publish_jobs SET canceled_at = now()
+         WHERE id = (SELECT job_id FROM deliveries WHERE id = $1)",
+    )
+    .bind(canceled.delivery.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    run_preflight(&fx.service).await.unwrap();
+
+    assert_eq!(question_count(&fx).await, 0);
+    assert_eq!(asked_at(&pool, dry.delivery).await, None);
+    assert_eq!(asked_at(&pool, canceled.delivery).await, None);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn question_paging_breaks_ties_on_equal_due_times(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    save_formats(&fx.env, fx.account, Some(&[image_format(2_000_000)])).await;
+    checked(&pool, fx.account, Some(20)).await;
+    let photo = big_photo(&fx, "big.png", 5_100_000).await;
+    // Every delivery is due at the same instant; a page of two must still reach all four.
+    let due = Utc::now() - Duration::seconds(1);
+    let mut dispatches = Vec::new();
+    for _ in 0..4 {
+        dispatches.push(
+            create_job(
+                &pool,
+                fx.env.owner,
+                &[fx.account],
+                JobSpec {
+                    media: vec![photo],
+                    scheduled_at: due,
+                    ..JobSpec::live()
+                },
+            )
+            .await
+            .remove(0),
+        );
+    }
+
+    ask_smaller_copy_questions_with_page_limit(&fx.service, 2)
+        .await
+        .unwrap();
+
+    assert_eq!(question_count(&fx).await, 4);
+    for dispatch in dispatches {
+        assert!(asked_at(&pool, dispatch.delivery).await.is_some());
     }
 }
 

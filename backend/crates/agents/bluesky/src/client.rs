@@ -235,14 +235,6 @@ fn receipt(session: &Session, key: &str, uri: Option<String>) -> PublishReceipt 
     }
 }
 
-fn session_account_key<'a>(remote_id: &'a str, parsed: &'a Parsed) -> &'a str {
-    if remote_id.is_empty() {
-        parsed.handle.as_str()
-    } else {
-        remote_id
-    }
-}
-
 /// An image ready to upload: bytes, type, and displayed dimensions when known.
 struct PreparedAsset {
     bytes: Bytes,
@@ -310,6 +302,18 @@ impl BlueskyClient {
             })
     }
 
+    async fn sign_in_stored(
+        &self,
+        api: &Api<'_>,
+        parsed: &Parsed,
+        slot: &mut Option<Session>,
+        identifier: &str,
+    ) -> Result<(), AgentError> {
+        let new = self.sign_in(api, parsed, identifier).await?;
+        *slot = Some(new);
+        Ok(())
+    }
+
     /// Refreshes an expired or refused session once, then signs in once more with the DID.
     async fn recover(
         &self,
@@ -332,17 +336,13 @@ impl BlueskyClient {
                         return Err(authentication_expired());
                     }
                     *signed_in = true;
-                    let new = self.sign_in(api, parsed, &current.did).await?;
-                    *slot = Some(new);
-                    Ok(())
+                    self.sign_in_stored(api, parsed, slot, &current.did).await
                 }
                 Err(err) => Err(err),
             }
         } else if !*signed_in {
             *signed_in = true;
-            let new = self.sign_in(api, parsed, &current.did).await?;
-            *slot = Some(new);
-            Ok(())
+            self.sign_in_stored(api, parsed, slot, &current.did).await
         } else {
             Err(authentication_expired())
         }
@@ -362,6 +362,7 @@ impl BlueskyClient {
         let mut slot = self.shared.sessions.lock(key.clone()).await;
         if slot.is_none() {
             let session = self.sign_in(api, parsed, initial_identifier).await?;
+            self.shared.sessions.canonicalize(key, &session.did);
             *slot = Some(session);
         }
         let Some(current) = slot.as_ref().cloned() else {
@@ -404,14 +405,14 @@ impl BlueskyClient {
         &self,
         api: &Api<'_>,
         parsed: &Parsed,
-        account_key: &str,
         initial_identifier: &str,
         op: &O,
     ) -> Result<(Session, T), AgentError>
     where
         O: SessionOp<T>,
     {
-        let key = SessionKey::new(&parsed.server, account_key, &parsed.app_password);
+        // Always key by the typed handle first; the cache aliases it to the DID after sign-in.
+        let key = SessionKey::new(&parsed.server, &parsed.handle, &parsed.app_password);
         let mut refreshed = false;
         let mut signed_in = false;
         loop {
@@ -442,7 +443,6 @@ impl BlueskyClient {
         &self,
         api: &Api<'_>,
         parsed: &Parsed,
-        account_key: &str,
         initial_identifier: &str,
         request: GetSpec<'_>,
     ) -> Result<(Session, Option<T>), AgentError> {
@@ -452,7 +452,7 @@ impl BlueskyClient {
             allow_missing: request.allow_missing,
             output: PhantomData,
         };
-        self.with_session(api, parsed, account_key, initial_identifier, &op)
+        self.with_session(api, parsed, initial_identifier, &op)
             .await
     }
 
@@ -799,27 +799,31 @@ impl AgentClient for BlueskyClient {
         let parsed = self.parsed().await?;
         let user_hosts = self.user_hosts()?;
         let api = self.api(user_hosts);
-        let account_key = if account.remote_id.is_empty() {
+        let actor = if account.remote_id.is_empty() {
             parsed.handle.as_str()
         } else {
             account.remote_id.as_str()
         };
-        let (_session, profile) = self
+        let (session, profile) = self
             .authed_get_optional::<Profile>(
                 &api,
                 &parsed,
-                account_key,
-                account_key,
+                actor,
                 GetSpec {
                     method: "app.bsky.actor.getProfile",
-                    query: &[("actor", account_key)],
+                    query: &[("actor", actor)],
                     allow_missing: crate::api::profile_missing,
                 },
             )
             .await?;
+        let remote_id = if account.remote_id.is_empty() {
+            session.did.clone()
+        } else {
+            account.remote_id.clone()
+        };
         let (display_name, handle, avatar_url) = profile_values(profile.as_ref(), &parsed.handle);
         Ok(AccountInfo {
-            remote_id: account.remote_id.clone(),
+            remote_id,
             display_name,
             handle: Some(format!("@{handle}")),
             avatar_url,
@@ -836,7 +840,6 @@ impl AgentClient for BlueskyClient {
             .authed_get_optional::<Profile>(
                 &api,
                 &parsed,
-                &parsed.handle,
                 &parsed.handle,
                 GetSpec {
                     method: "app.bsky.actor.getProfile",
@@ -900,7 +903,6 @@ impl AgentClient for BlueskyClient {
         let parsed = self.parsed().await?;
         let user_hosts = self.user_hosts()?;
         let api = self.api(user_hosts);
-        let account_key = session_account_key(&variant.target.remote_id, &parsed);
         let op = PublishOp {
             client: self,
             request,
@@ -910,7 +912,7 @@ impl AgentClient for BlueskyClient {
             progress,
         };
         let (_, outcome) = self
-            .with_session(&api, &parsed, account_key, &parsed.handle, &op)
+            .with_session(&api, &parsed, &parsed.handle, &op)
             .await?;
         Ok(outcome)
     }
@@ -939,10 +941,9 @@ impl AgentClient for BlueskyClient {
         let parsed = self.parsed().await?;
         let user_hosts = self.user_hosts()?;
         let api = self.api(user_hosts);
-        let account_key = session_account_key(&request.variant.target.remote_id, &parsed);
         let op = ReconcileOp { key: &key };
         let (_, outcome) = self
-            .with_session(&api, &parsed, account_key, &parsed.handle, &op)
+            .with_session(&api, &parsed, &parsed.handle, &op)
             .await?;
         Ok(outcome)
     }

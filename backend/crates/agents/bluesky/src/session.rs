@@ -64,25 +64,97 @@ impl SessionKey {
 /// The async lock and current session of one key.
 type Slot = Arc<AsyncMutex<Option<Session>>>;
 
-/// Sessions shared by every client of one agent, one async lock per key.
+/// The most sessions one cache keeps; older idle entries are evicted first.
+const MAX_SLOTS: usize = 256;
+
+#[derive(Default)]
+struct Cache {
+    /// Live slots and the tick at which each was last locked.
+    slots: HashMap<SessionKey, (Slot, u64)>,
+    /// Account aliases (such as the typed handle) pointing at the DID-keyed slot.
+    aliases: HashMap<SessionKey, SessionKey>,
+    tick: u64,
+}
+
+/// Sessions shared by every client of one agent, one async lock per key. A session is keyed by
+/// the typed server, the account, and a hash of the app password; after first sign-in the key
+/// is normalized to the account's DID and the handle aliases it, so discovery and later calls
+/// share one session. Bounded: idle slots beyond [`MAX_SLOTS`] are evicted, and the next call
+/// signs in again.
 #[derive(Clone, Default)]
 pub(crate) struct SessionCache {
-    slots: Arc<Mutex<HashMap<SessionKey, Slot>>>,
+    inner: Arc<Mutex<Cache>>,
 }
 
 impl SessionCache {
+    /// Resolves an alias chain to its canonical key.
+    fn resolve(cache: &Cache, mut key: SessionKey) -> SessionKey {
+        while let Some(next) = cache.aliases.get(&key) {
+            key = next.clone();
+        }
+        key
+    }
+
     /// Locks the slot for `key`, creating it when it does not exist yet. The returned guard
     /// holds the account's session while the call runs, so a sign-in or refresh happens once.
     pub(crate) async fn lock(&self, key: SessionKey) -> OwnedMutexGuard<Option<Session>> {
         let slot = {
-            let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
-            Arc::clone(
-                slots
-                    .entry(key)
-                    .or_insert_with(|| Arc::new(AsyncMutex::new(None))),
-            )
+            let mut cache = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+            let key = Self::resolve(&cache, key);
+            cache.tick += 1;
+            let tick = cache.tick;
+            let slot = if let Some((slot, used)) = cache.slots.get_mut(&key) {
+                *used = tick;
+                Arc::clone(slot)
+            } else {
+                let slot = Arc::new(AsyncMutex::new(None));
+                cache.slots.insert(key.clone(), (Arc::clone(&slot), tick));
+                slot
+            };
+            if cache.slots.len() > MAX_SLOTS {
+                let mut idle: Vec<(SessionKey, u64)> = cache
+                    .slots
+                    .iter()
+                    .filter(|(candidate, (slot, _))| {
+                        **candidate != key && Arc::strong_count(slot) == 1
+                    })
+                    .map(|(candidate, (_, used))| (candidate.clone(), *used))
+                    .collect();
+                idle.sort_by_key(|(_, used)| *used);
+                let excess = cache.slots.len() - MAX_SLOTS;
+                for (evicted, _) in idle.into_iter().take(excess) {
+                    cache.slots.remove(&evicted);
+                    cache.aliases.retain(|_, target| *target != evicted);
+                }
+            }
+            slot
         };
         slot.lock_owned().await
+    }
+
+    /// After signing in under `key`, moves the slot to the DID-keyed canonical entry when the
+    /// account was keyed by a handle, leaving the old key as an alias.
+    pub(crate) fn canonicalize(&self, key: &SessionKey, did: &str) {
+        if key.account == did {
+            return;
+        }
+        let canonical = SessionKey {
+            account: did.to_owned(),
+            ..key.clone()
+        };
+        let mut cache = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if cache.aliases.contains_key(key) {
+            return;
+        }
+        if let Some((slot, used)) = cache.slots.remove(key) {
+            match cache.slots.get_mut(&canonical) {
+                Some((_, existing_used)) => *existing_used = (*existing_used).max(used),
+                None => {
+                    cache.slots.insert(canonical.clone(), (slot, used));
+                }
+            }
+        }
+        cache.aliases.insert(key.clone(), canonical);
     }
 }
 

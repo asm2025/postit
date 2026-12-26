@@ -1,5 +1,6 @@
 import i18next from 'i18next'
 import type { components } from '@/api/schema'
+import type { AgentMessage } from '@/i18n/agentText'
 import enCommon from '@/i18n/en-US/common.json'
 
 /** One rule a request broke: the code to translate, its parameters, and where (`options.<field>`). */
@@ -10,10 +11,7 @@ export interface ProblemViolation {
 }
 
 /** An agent's own message: a stable key and its English text. */
-export interface ProblemMessage {
-  key: string
-  en: string
-}
+export type ProblemMessage = AgentMessage
 
 function problemMessage(value: unknown): ProblemMessage | undefined {
   if (value && typeof value === 'object') {

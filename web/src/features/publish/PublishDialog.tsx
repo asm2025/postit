@@ -100,7 +100,7 @@ function SummaryRow({
         </bdi>
         {format && <span className="text-muted-foreground">{t(`format.${format as 'text'}`)}</span>}
       </span>
-      <NoticeLines notices={notices} platform={platform?.display_name ?? account.platform} />
+      <NoticeLines notices={notices} platform={platform?.display_name} />
       {consents.map((f) => (
         <span key={f.name} className="text-xs text-muted-foreground">
           {t('summary.consent', { account: account.display_name, text: f.consentText ? agentText(f.consentText) : '' })}

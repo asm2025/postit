@@ -131,7 +131,8 @@ pub(crate) struct Target {
 
 /// The verdict on one requested target: the format its content would go out as, the violations
 /// found (without the `account_id` parameter), the notices that do not block publishing, and the
-/// resolved target when it has no violations.
+/// resolved target for every account whose variant resolved (set even when `violations` is
+/// non-empty; the caller rejects the job on any violation).
 pub(crate) struct TargetCheck {
     pub(crate) account: AccountId,
     pub(crate) format: Option<FormatId>,

@@ -480,7 +480,7 @@ async fn facet_ranges_are_bytes() {
 #[tokio::test]
 async fn unknown_handle_stays_text() {
     let text = "hi @nobody.example";
-    for code in ["HandleNotFound", "UnableToResolveHandle", "InvalidRequest"] {
+    for code in ["HandleNotFound", "UnableToResolveHandle", "InvalidHandle"] {
         let fx = Fx::start().await;
         mount_session(&fx).await;
         mount_absent(&fx).await;
@@ -514,24 +514,33 @@ async fn unknown_handle_stays_text() {
 
 #[tokio::test]
 async fn failure_to_resolve_posts_nothing() {
-    let fx = Fx::start().await;
-    mount_session(&fx).await;
-    mount_absent(&fx).await;
-    mount_resolve(&fx, |_: &Request| {
-        ResponseTemplate::new(500).set_body_json(json!({"error": "InternalServerError"}))
-    })
-    .await;
-    mount_create_ok(&fx).await;
-    let v = text_variant("hi @ann.bsky.social");
-    let err = fx
-        .client()
-        .publish(request(&v, &[], id(3), PublishMode::Live), &Progress::new())
-        .await
-        .unwrap_err();
-    assert_eq!(err.retry_class(), RetryClass::Retryable, "{err:?}");
-    assert!(matches!(err, AgentError::Transport { .. }), "{err:?}");
-    assert!(requests_to(&fx.tls.mock, UPLOAD_BLOB).await.is_empty());
-    assert!(requests_to(&fx.tls.mock, CREATE_RECORD).await.is_empty());
+    for (status, error) in [(500, "InternalServerError"), (400, "InvalidRequest")] {
+        let fx = Fx::start().await;
+        mount_session(&fx).await;
+        mount_absent(&fx).await;
+        mount_resolve(&fx, move |_: &Request| {
+            ResponseTemplate::new(status).set_body_json(json!({"error": error}))
+        })
+        .await;
+        mount_create_ok(&fx).await;
+        let v = text_variant("hi @ann.bsky.social");
+        let err = fx
+            .client()
+            .publish(request(&v, &[], id(3), PublishMode::Live), &Progress::new())
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.retry_class(),
+            RetryClass::Retryable,
+            "{status} {error}: {err:?}"
+        );
+        assert!(
+            matches!(err, AgentError::Transport { .. }),
+            "{status} {error}: {err:?}"
+        );
+        assert!(requests_to(&fx.tls.mock, UPLOAD_BLOB).await.is_empty());
+        assert!(requests_to(&fx.tls.mock, CREATE_RECORD).await.is_empty());
+    }
 }
 
 #[tokio::test]

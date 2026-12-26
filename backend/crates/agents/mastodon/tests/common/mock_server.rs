@@ -571,6 +571,8 @@ impl MockMastodon {
                 }
             }
         }
+        // A key that already stored a status answers it even when the scripted behavior now
+        // refuses posts: idempotent replay wins over `Refused`.
         if let Some(key) = &key
             && let Some((id, url)) = self.existing_key(key, now)
         {

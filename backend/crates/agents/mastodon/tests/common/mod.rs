@@ -56,7 +56,7 @@ pub fn statuses_list_path() -> String {
 
 pub mod mock_server;
 
-include!("test_tls.rs");
+include!("../../../../../test-support/test_tls.rs");
 include!("images.rs");
 
 fn pem_der(pem: &str) -> Vec<u8> {

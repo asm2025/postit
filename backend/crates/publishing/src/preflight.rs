@@ -63,22 +63,41 @@ pub async fn run_preflight(service: &PublishingService) -> Result<usize, JobErro
             }
         }
     }
-    ask_smaller_copy_questions(service, PREFLIGHT_LIMIT).await?;
+    ask_smaller_copy_questions(service).await?;
     Ok(answered)
 }
 
-/// The question pass of the preflight: every live `pending` delivery due within
+/// The question pass of the preflight: every live `pending` non-direct delivery due within
 /// [`PREFLIGHT_WINDOW`] with no `smaller_copies_asked_at` stamp is compared with its account's
 /// saved limits, whether or not the account was checked in this run. The first time a photo
 /// needs an agreement, the owner gets `smaller_copy_question` and the delivery is stamped so it
 /// is asked once. A delivery with nothing to ask keeps the stamp empty, so a later limit drop
-/// still asks. No platform is called here. Reads pages of `page_limit` deliveries until one is
-/// empty, so unstamped deliveries cannot hide the ones after them.
+/// still asks. No platform is called here.
 ///
 /// # Errors
 ///
 /// [`JobError::Retry`] when a page or a question's write cannot reach the database.
-pub async fn ask_smaller_copy_questions(
+pub async fn ask_smaller_copy_questions(service: &PublishingService) -> Result<(), JobError> {
+    ask_smaller_copy_questions_in_pages(service, PREFLIGHT_LIMIT).await
+}
+
+/// Test hook: [`ask_smaller_copy_questions`] with a chosen page size, so paging can be tested
+/// on a small number of deliveries.
+///
+/// # Errors
+///
+/// The same as [`ask_smaller_copy_questions`].
+#[doc(hidden)]
+pub async fn ask_smaller_copy_questions_with_page_limit(
+    service: &PublishingService,
+    page_limit: i64,
+) -> Result<(), JobError> {
+    ask_smaller_copy_questions_in_pages(service, page_limit).await
+}
+
+/// The question pass, reading pages of `page_limit` deliveries until one is empty, so
+/// unstamped deliveries cannot hide the ones after them.
+async fn ask_smaller_copy_questions_in_pages(
     service: &PublishingService,
     page_limit: i64,
 ) -> Result<(), JobError> {
@@ -149,13 +168,28 @@ async fn question_one(
     if notices.is_empty() {
         return Ok(());
     }
+    let required: Vec<uuid::Uuid> = notices
+        .iter()
+        .filter_map(smaller_copies::notice_media_id)
+        .map(|id| id.as_uuid())
+        .collect();
     let mut tx = deps.pool.begin().await.map_err(sql)?;
+    // Recheck in the transaction: a job cancelled or an agreement recorded between the reads
+    // above and this write must not be stamped or notified.
     let stamped = sqlx::query(
-        "UPDATE deliveries SET smaller_copies_asked_at = $2
-         WHERE id = $1 AND state = 'pending' AND smaller_copies_asked_at IS NULL",
+        "UPDATE deliveries d SET smaller_copies_asked_at = $2
+         FROM publish_jobs j
+         WHERE d.id = $1
+           AND j.id = d.job_id
+           AND d.state = 'pending'
+           AND d.smaller_copies_asked_at IS NULL
+           AND j.canceled_at IS NULL
+           AND d.operation <> 'direct'
+           AND NOT (d.smaller_copies_agreed @> $3::uuid[])",
     )
     .bind(id.as_uuid())
     .bind(now)
+    .bind(&required)
     .execute(&mut *tx)
     .await
     .map_err(sql)?

@@ -45,7 +45,7 @@ pub const CREATE: &str = "com.atproto.server.createSession";
 pub const REFRESH_PATH: &str = "com.atproto.server.refreshSession";
 pub const PROFILE: &str = "app.bsky.actor.getProfile";
 
-include!("test_tls.rs");
+include!("../../../../../test-support/test_tls.rs");
 
 fn pem_der(pem: &str) -> Vec<u8> {
     let body: String = pem

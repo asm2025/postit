@@ -546,10 +546,14 @@ async fn media_poll_timeout_is_retryable() {
         ResponseTemplate::new(202).set_body_json(json!({"id": "v-slow"}))
     })
     .await;
+    // Hold the first poll past the timeout so the test does not depend on how fast a loaded
+    // machine answers: the step returns "still processing" after the deadline has passed.
     Mock::given(method("GET"))
         .and(path("/api/v1/media/v-slow"))
         .respond_with(|_: &Request| {
-            ResponseTemplate::new(202).set_body_json(json!({"id": "v-slow"}))
+            ResponseTemplate::new(202)
+                .set_delay(Duration::from_millis(60))
+                .set_body_json(json!({"id": "v-slow"}))
         })
         .mount(&fx.tls.mock)
         .await;
@@ -582,7 +586,10 @@ async fn media_poll_timeout_is_retryable() {
             request.method.as_str() == "GET" && request.url.path() == "/api/v1/media/v-slow"
         })
         .count();
-    assert!(gets >= 2, "expected polling, got {gets} poll(s)");
+    assert_eq!(
+        gets, 1,
+        "the held poll answered after the timeout: {gets} poll(s)"
+    );
 }
 
 #[tokio::test]

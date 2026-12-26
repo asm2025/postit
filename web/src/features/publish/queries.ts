@@ -106,6 +106,8 @@ export function usePublishCheck(postId: string, request: ValidateRequest | null,
     if (forRequest === null) return
     const forKey = JSON.stringify([forRequest, forVersion])
     if (forKey !== keyRef.current) return
+    // Bump so a check already in flight cannot land over the accepted answer.
+    latest.current += 1
     setError(null)
     setAnswer({ key: forKey, result })
   }, [])

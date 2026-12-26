@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.next_attempt_at AS \"next_attempt_at!\", d.id\n               FROM deliveries d\n               JOIN publish_jobs j ON j.id = d.job_id\n               WHERE d.state = 'pending'\n                 AND NOT j.dry_run AND j.canceled_at IS NULL\n                 AND d.next_attempt_at <= $1\n                 AND d.smaller_copies_asked_at IS NULL\n                 AND ($2::timestamptz IS NULL\n                      OR (d.next_attempt_at, d.id) > ($2::timestamptz, $3::uuid))\n               ORDER BY d.next_attempt_at, d.id\n               LIMIT $4",
+  "query": "SELECT d.next_attempt_at AS \"next_attempt_at!\", d.id\n               FROM deliveries d\n               JOIN publish_jobs j ON j.id = d.job_id\n               WHERE d.state = 'pending'\n                 AND NOT j.dry_run AND j.canceled_at IS NULL\n                 AND d.operation <> 'direct'\n                 AND d.next_attempt_at <= $1\n                 AND d.smaller_copies_asked_at IS NULL\n                 AND ($2::timestamptz IS NULL\n                      OR (d.next_attempt_at, d.id) > ($2::timestamptz, $3::uuid))\n               ORDER BY d.next_attempt_at, d.id\n               LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -39,5 +39,5 @@
       false
     ]
   },
-  "hash": "b57b0a8ba5fbd8e2881a3b2a085e3e6fa5abcbef4a052912aaf2dfa0b5c54aaa"
+  "hash": "692e7635cbec070623d9b01b33582ba3106577fba685d534a7903a216dd6bc70"
 }

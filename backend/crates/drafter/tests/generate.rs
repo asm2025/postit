@@ -485,6 +485,36 @@ async fn prompt_states_the_account_limit(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn prompt_states_the_account_measure(pool: PgPool) {
+    let h = harness(&pool);
+    let owner = owner_with_provider(&pool, &h).await;
+    let a = seed_account(&pool, owner, "textish").await;
+    let formats = vec![FormatSpec {
+        id: FormatId::Text,
+        text: TextRules {
+            measure: TextMeasure::MastodonWeighted,
+            max: 500,
+            required: true,
+            includes_link_and_tags: false,
+        },
+        media: MediaRules::none(),
+        selected_by: None,
+    }];
+    set_account_formats(&pool, a, &formats).await;
+    h.provider.push_text(answer(&[(a, "Spring menu", &[])]));
+
+    h.svc
+        .generate(&OwnerScope::own(owner), request(&[a]))
+        .await
+        .unwrap();
+    let text = texts(&h.provider.last_request().unwrap(), 0);
+    assert!(
+        text.contains("at most 500 characters (a link counts 23)"),
+        "{text}"
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn draft_is_checked_against_the_account_limit(pool: PgPool) {
     let h = harness(&pool);
     let owner = owner_with_provider(&pool, &h).await;

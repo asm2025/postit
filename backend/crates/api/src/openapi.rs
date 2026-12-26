@@ -339,6 +339,8 @@ fn unwrap_described_inline(spec: &mut utoipa::openapi::OpenApi) {
         crate::dto_posts::ValidatePostRequest,
         crate::dto_posts::TargetReportDto,
         crate::dto_posts::ValidationDto,
+        postit_core::Violation,
+        postit_core::PostNotice,
         crate::dto_publishing::CalendarKindDto,
         crate::dto_publishing::CalendarItemDto,
         crate::dto_publishing::CalendarDto,
@@ -478,8 +480,6 @@ struct ApiDoc;
         postit_core::PostOverride,
         postit_core::MediaItem,
         postit_core::ReplyTo,
-        postit_core::Violation,
-        postit_core::PostNotice,
         postit_core::Message,
     ))
 )]

@@ -158,7 +158,7 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
                 reason: Some(reason),
             });
         }
-        if code.eq_ignore_ascii_case("ExpiredToken") {
+        if code.eq_ignore_ascii_case("ExpiredToken") || code.eq_ignore_ascii_case("InvalidToken") {
             return Some(AgentError::Authentication {
                 message: "the Bluesky session has expired".to_owned(),
                 reason: None,
@@ -183,23 +183,37 @@ pub(crate) fn hook(status: u16, excerpt: Option<&str>) -> Option<AgentError> {
     }
 }
 
-/// Whether a sign-in call was refused, rather than failing in transport or account state.
-pub(crate) fn sign_in_refused(err: &AgentError) -> bool {
+/// The XRPC codes `com.atproto.server.createSession` uses to refuse a handle or app password.
+fn credential_code(code: &str) -> bool {
     matches!(
-        err,
-        AgentError::Authentication { .. }
-            | AgentError::Remote {
-                status: Some(400 | 403),
-                ..
-            }
+        code.to_ascii_lowercase().as_str(),
+        "invalididentifier" | "invalidpassword" | "authenticationrequired" | "invalidtoken"
     )
 }
 
-/// Whether the typed server could not be reached or is not a Bluesky server.
+/// Whether a sign-in call was refused for the handle or app password, rather than failing in
+/// transport, account state, or an unexpected server answer.
+pub(crate) fn sign_in_refused(err: &AgentError) -> bool {
+    match err {
+        AgentError::Authentication { .. } => true,
+        AgentError::Remote {
+            status: Some(400 | 403),
+            code: Some(code),
+            ..
+        } => credential_code(code),
+        _ => false,
+    }
+}
+
+/// Whether the typed server could not be reached or answered as not a Bluesky server.
 pub(crate) fn server_unreachable(err: &AgentError) -> bool {
     match err {
         AgentError::Transport { .. } | AgentError::Validation(_) => true,
-        AgentError::Remote { status, .. } => matches!(status, None | Some(404)),
+        AgentError::Remote { status, code, .. } => match status {
+            None | Some(404) => true,
+            Some(400 | 403) => !code.as_deref().is_some_and(credential_code),
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -298,15 +312,22 @@ pub(crate) fn record_missing(err: &AgentError) -> bool {
 
 /// Whether `err` says the handle cannot be resolved. Bluesky answers a missing handle with
 /// `400 HandleNotFound` (other servers may use `UnableToResolveHandle` or `InvalidHandle`);
-/// valid handles are filtered before this call, so a `400`/`404` leaves the mention as text.
+/// a `404`, or one of those codes, leaves the mention as text. Another `400` is an error.
 fn handle_unknown(err: &AgentError) -> bool {
-    matches!(
-        err,
+    match err {
         AgentError::Remote {
-            status: Some(400 | 404),
+            status: Some(404), ..
+        } => true,
+        AgentError::Remote {
+            status: Some(400),
+            code: Some(code),
             ..
-        }
-    )
+        } => matches!(
+            code.to_ascii_lowercase().as_str(),
+            "handlenotfound" | "unabletoresolvehandle" | "invalidhandle"
+        ),
+        _ => false,
+    }
 }
 
 impl<'a> Api<'a> {
@@ -705,18 +726,60 @@ mod tests {
 
     #[test]
     fn sign_in_and_server_errors_are_recognized() {
-        let refused = hook(400, Some(r#"{"error":"InvalidPassword"}"#)).unwrap();
-        assert!(sign_in_refused(&refused));
+        for code in [
+            "InvalidPassword",
+            "InvalidIdentifier",
+            "AuthenticationRequired",
+        ] {
+            let body = json!({"error": code}).to_string();
+            let refused = hook(400, Some(&body)).unwrap();
+            assert!(sign_in_refused(&refused), "{code}");
+            assert!(!server_unreachable(&refused), "{code}");
+        }
         let auth = hook(401, None).unwrap();
         assert!(sign_in_refused(&auth));
         let account = hook(400, Some(r#"{"error":"AccountTakedown"}"#)).unwrap();
         assert!(!sign_in_refused(&account));
 
+        // An unexpected 400 or 403 is a server problem, not a wrong app password.
+        let odd = hook(400, Some(r#"{"error":"InvalidRequest"}"#)).unwrap();
+        assert!(!sign_in_refused(&odd));
+        assert!(server_unreachable(&odd));
+        let no_code = hook(403, None).unwrap();
+        assert!(!sign_in_refused(&no_code));
+        assert!(server_unreachable(&no_code));
+
         let transport = hook(500, None).unwrap();
         assert!(server_unreachable(&transport));
         let missing = hook(404, None).unwrap();
         assert!(server_unreachable(&missing));
-        assert!(!server_unreachable(&refused));
+    }
+
+    #[test]
+    fn expired_and_invalid_tokens_need_a_new_session() {
+        for code in ["ExpiredToken", "InvalidToken"] {
+            let body = json!({"error": code}).to_string();
+            let err = hook(400, Some(&body)).unwrap();
+            assert!(
+                matches!(err, AgentError::Authentication { .. }),
+                "{code}: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_handle_codes_only() {
+        for code in ["HandleNotFound", "UnableToResolveHandle", "InvalidHandle"] {
+            let body = json!({"error": code}).to_string();
+            let err = hook(400, Some(&body)).unwrap();
+            assert!(handle_unknown(&err), "{code}");
+        }
+        let odd = hook(400, Some(r#"{"error":"InvalidRequest"}"#)).unwrap();
+        assert!(!handle_unknown(&odd));
+        let bare = hook(400, None).unwrap();
+        assert!(!handle_unknown(&bare));
+        let missing = hook(404, Some(r#"{"error":"NotFound"}"#)).unwrap();
+        assert!(handle_unknown(&missing));
     }
 
     #[test]

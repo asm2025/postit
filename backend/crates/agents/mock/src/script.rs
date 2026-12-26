@@ -282,8 +282,9 @@ impl MockScript {
         self.overrides().account_info = Some(script);
     }
 
-    /// While set, `account_info` and live `publish` fail with this exact agent error, for
-    /// tests that need a reason or planted platform text.
+    /// While set, `account_info` and `publish` (dry runs included) fail with this exact agent
+    /// error, for tests that need a reason or planted platform text. The one override serves
+    /// both calls.
     pub fn set_error(&self, error: Option<AgentError>) {
         self.overrides().error = error;
     }

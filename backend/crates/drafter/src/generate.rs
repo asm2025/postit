@@ -184,13 +184,6 @@ impl Target {
             .descriptor()
             .with_account_formats(self.account.formats.as_deref())
     }
-
-    fn is_email(&self) -> bool {
-        self.descriptor()
-            .formats
-            .iter()
-            .any(|f| f.id == FormatId::HtmlEmail)
-    }
 }
 
 /// The comment a reply answers and where the reply goes.
@@ -957,7 +950,10 @@ impl DrafterService {
         language: Option<String>,
     ) -> TargetBrief {
         let descriptor = target.descriptor();
-        let is_email = target.is_email();
+        let is_email = descriptor
+            .formats
+            .iter()
+            .any(|f| f.id == FormatId::HtmlEmail);
         let probe = Variant {
             target: target.account_ref(),
             kind: if reply_to.is_some() {

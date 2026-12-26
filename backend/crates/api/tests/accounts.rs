@@ -6,13 +6,13 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use postit_agent_email::testkit::{Script, Sink};
 use postit_agent_email::{EmailAgent, EmailAgentConfig, LookupError, TxtLookup};
+use postit_agent_kit::testkit::{PLANTED, planted_errors};
 use postit_agent_mock::{MockAgent, MockScript, VerifyScript};
 use postit_api::testkit::{ADMIN_SUB, TestApp, TestResponse};
 use postit_config::RateBucket;
 use postit_core::{
-    AccountId, Agent, AgentError, Capability, DiscoveredAccount, FormatId, FormatSpec,
-    MediaAssetId, MediaRules, Message, PlatformId, TEST_SEND_ID, TextMeasure, TextRules, UserId,
-    Violation, ViolationCode,
+    AccountId, Agent, AgentError, DiscoveredAccount, FormatId, FormatSpec, MediaAssetId,
+    MediaRules, Message, PlatformId, TEST_SEND_ID, TextMeasure, TextRules, UserId,
 };
 use postit_data::app_settings::AppSettingsRepo;
 use postit_data::platforms::PlatformRepo;
@@ -199,7 +199,12 @@ async fn account_answer_carries_formats(pool: PgPool) {
         .unwrap()
         .to_owned();
     // The platform reported no limits of its own: the descriptor's apply.
-    assert!(confirmed.body["connected"][0]["account"]["formats"].is_null());
+    assert_eq!(
+        confirmed.body["connected"][0]["account"].get("formats"),
+        Some(&Value::Null),
+        "{}",
+        confirmed.body
+    );
 
     let formats = vec![FormatSpec {
         id: FormatId::Text,
@@ -315,63 +320,6 @@ async fn rejected_credentials_carry_the_agents_reason(pool: PgPool) {
         res.body["message"],
         json!({"key": "fake.token_scope", "en": "This token lacks a permission."})
     );
-}
-
-const PLANTED: &str = "PLANTED-7f3a";
-
-/// Every agent error with `PLANTED` in each field that can hold the platform's words.
-fn planted_errors() -> Vec<AgentError> {
-    let reason = || Some(Message::new_static("fake.reason", "A fixed reason."));
-    vec![
-        AgentError::Authentication {
-            message: PLANTED.to_owned(),
-            reason: None,
-        },
-        AgentError::Authentication {
-            message: PLANTED.to_owned(),
-            reason: reason(),
-        },
-        AgentError::AccountUnreachable {
-            message: PLANTED.to_owned(),
-            reason: None,
-        },
-        AgentError::AccountUnreachable {
-            message: PLANTED.to_owned(),
-            reason: reason(),
-        },
-        AgentError::Authorization {
-            missing_scopes: vec!["read".to_owned()],
-        },
-        AgentError::InvalidCredentials {
-            field: Some("token".to_owned()),
-            reason: None,
-        },
-        AgentError::InvalidCredentials {
-            field: Some("token".to_owned()),
-            reason: reason(),
-        },
-        AgentError::Validation(vec![Violation::new(ViolationCode::TextRequired)]),
-        AgentError::RateLimited { retry_after: None },
-        AgentError::Quota {
-            bucket: "posts".to_owned(),
-            resets_at: None,
-        },
-        AgentError::Transport {
-            message: PLANTED.to_owned(),
-        },
-        AgentError::Unsupported {
-            capability: Capability::Commenter,
-        },
-        AgentError::Remote {
-            status: Some(400),
-            code: Some(PLANTED.to_owned()),
-            message: PLANTED.to_owned(),
-        },
-        AgentError::OutcomeUnknown {
-            message: PLANTED.to_owned(),
-        },
-        AgentError::Canceled,
-    ]
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

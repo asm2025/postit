@@ -1,6 +1,6 @@
 // A throwaway test CA and a server certificate it signed, for `localhost`, `pds.test`, and
-// `127.0.0.1`, valid for ten years. Test material only, never used outside these tests.
-// Shared by the Bluesky agent harness and the server's Bluesky engine tests.
+// `127.0.0.1`, valid for ten years. Test material only, never used outside tests.
+// Shared by the Bluesky and Mastodon agent harnesses and the server's engine tests.
 pub const CA_PEM: &str = "\
 -----BEGIN CERTIFICATE-----
 MIIBmDCCAT2gAwIBAgIUEn9tHRt6s6YITInoobBcUhp4DBUwCgYIKoZIzj0EAwIw

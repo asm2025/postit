@@ -630,7 +630,7 @@ pub struct MediaSettings {
     /// Longest a single fitting job may run.
     #[serde(with = "crate::duration")]
     pub fit_max_duration: Duration,
-    /// The `ffmpeg` executable used to fit media.
+    /// The `ffmpeg` executable used to fit media and clean uploaded videos.
     pub ffmpeg_path: PathBuf,
     /// Largest image accepted, in bytes.
     pub image_max_bytes: u64,

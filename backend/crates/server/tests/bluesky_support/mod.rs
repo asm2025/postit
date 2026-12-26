@@ -68,7 +68,7 @@ const VIDEO_LIMITS: &str = "app.bsky.video.getUploadLimits";
 const VIDEO_UPLOAD: &str = "app.bsky.video.uploadVideo";
 const VIDEO_JOB_STATUS: &str = "app.bsky.video.getJobStatus";
 
-include!("../../../agents/bluesky/tests/common/test_tls.rs");
+include!("../../../../test-support/test_tls.rs");
 
 pub const VIDEO_MP4: &[u8] = include_bytes!("../../../media/tests/fixtures/landscape.mp4");
 

@@ -139,6 +139,11 @@ fn find(media: &[MediaAsset], id: MediaAssetId) -> Option<&MediaAsset> {
 fn notice_for(asset: &MediaAsset, rules: &MediaRules, path: &str) -> Option<PostNotice> {
     if asset.state != MediaAssetState::Ready
         || !rules.kinds.contains(&asset.kind)
+        || (!rules.mime_types.is_empty()
+            && !rules
+                .mime_types
+                .iter()
+                .any(|mime| mime.eq_ignore_ascii_case(&asset.mime)))
         || !will_shrink(asset, rules)
     {
         return None;
@@ -433,6 +438,14 @@ mod tests {
             violations.iter().map(|v| v.code).collect::<Vec<_>>(),
             vec![ViolationCode::MediaTypeNotAllowed]
         );
+        assert!(
+            notices.is_empty(),
+            "a disallowed type blocks publishing; do not promise a shrink: {notices:?}"
+        );
+
+        let right_type = asset("image/png", false, 5_100_000, 100, 100);
+        let (violations, notices) = check(&d, &right_type);
+        assert!(violations.is_empty(), "{violations:?}");
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].code, NoticeCode::ImageWillShrink);
     }

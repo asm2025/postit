@@ -340,9 +340,10 @@ fn decide_transport(
     }
 }
 
-/// `error` with its `retry_after` set from the platform's reset header, when one was parsed,
-/// so a caller that gets the error after attempts or the budget run out still learns when to
-/// try again (`status_error` reads only `Retry-After`).
+/// `error` with its `retry_after` set from the reset header `reset_delay` chose (a configured
+/// window header or `Retry-After`) when one was parsed, so a caller that gets the error after
+/// attempts or the budget run out still learns when to try again (`status_error` reads only
+/// `Retry-After`).
 fn with_reset(error: HttpError, reset: Option<Duration>) -> HttpError {
     match (error, reset) {
         (

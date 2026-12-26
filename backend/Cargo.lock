@@ -3634,6 +3634,7 @@ dependencies = [
  "emixdb",
  "futures",
  "image",
+ "postit-agent-kit",
  "postit-agent-mock",
  "postit-config",
  "postit-core",

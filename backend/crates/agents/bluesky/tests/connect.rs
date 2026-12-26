@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use common::{
     ACCESS, AuthScript, CREATE, DID, Fx, HANDLE, PASSWORD, PROFILE, REFRESH, TlsMock, account,
-    body_json, closed_port, fields, logs, mount_auth_script, mount_profile_stub, profile,
-    requests_to, session_json, session_json_with_did_doc,
+    body_json, closed_port, fields, logs, mount_auth_script, mount_post, mount_profile_stub,
+    profile, requests_to, session_json, session_json_with_did_doc,
 };
 use postit_agent_bluesky::credentials::parse;
 use postit_agent_bluesky::descriptor::descriptor;
@@ -376,6 +376,20 @@ async fn wrong_password_names_app_password() {
 }
 
 #[tokio::test]
+async fn unexpected_server_refusal_names_server() {
+    let fx = Fx::start().await;
+    fx.mount_create_fn(|_: &Request| {
+        ResponseTemplate::new(400).set_body_json(json!({
+            "error": "InvalidRequest",
+            "message": "unexpected answer",
+        }))
+    })
+    .await;
+    let err = fx.verify(&fx.fields()).await.unwrap_err();
+    assert_eq!(field_of(&err).as_deref(), Some("server"));
+}
+
+#[tokio::test]
 async fn unreachable_server_names_server() {
     let port = closed_port().await;
     let fx = Fx::start().await;
@@ -536,6 +550,110 @@ async fn two_calls_share_one_sign_in() {
     assert_eq!(signs_in.load(Ordering::SeqCst), 1);
     assert_eq!(fx.create_requests().await.len(), 1);
     assert_eq!(fx.profile_requests().await.len(), 2);
+}
+
+#[tokio::test]
+async fn discovery_and_account_info_share_one_sign_in() {
+    let fx = Fx::start().await;
+    fx.mount_create(session_json(ACCESS, REFRESH)).await;
+    fx.mount_profile(profile(Some("Ann"), HANDLE, None)).await;
+    let client = fx.client();
+
+    let found = client.discover_accounts().await.unwrap();
+    assert_eq!(found.accounts[0].remote_id, DID);
+    let info = client.account_info(&account("")).await.unwrap();
+    assert_eq!(info.remote_id, DID);
+    assert_eq!(fx.create_requests().await.len(), 1);
+    assert_eq!(fx.profile_requests().await.len(), 2);
+
+    // The other order shares the one session too.
+    let fx = Fx::start().await;
+    fx.mount_create(session_json(ACCESS, REFRESH)).await;
+    fx.mount_profile(profile(Some("Ann"), HANDLE, None)).await;
+    let client = fx.client();
+    client.account_info(&account(DID)).await.unwrap();
+    client.discover_accounts().await.unwrap();
+    assert_eq!(fx.create_requests().await.len(), 1);
+}
+
+#[tokio::test]
+async fn sign_in_after_discovery_upgrades_the_identifier_to_the_did() {
+    let fx = Fx::start().await;
+    let script = AuthScript::default();
+    mount_auth_script(&fx, &script).await;
+    let client = fx.client();
+
+    client.discover_accounts().await.unwrap();
+    assert_eq!(
+        script.create_identifiers.lock().unwrap().as_slice(),
+        [HANDLE]
+    );
+    script.accepted_access.lock().unwrap().clear();
+    *script.valid_refresh.lock().unwrap() = None;
+    let info = client.account_info(&account(DID)).await.unwrap();
+    assert_eq!(info.display_name, "Ann");
+    assert_eq!(
+        script.create_identifiers.lock().unwrap().as_slice(),
+        [HANDLE, DID]
+    );
+    assert_eq!(script.refresh_calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn refresh_goes_to_the_did_docs_server() {
+    let typed = TlsMock::start().await;
+    let real = TlsMock::start().await;
+    let fx = Fx::on(typed);
+    let real_endpoint = format!("https://127.0.0.1:{}", real.port);
+    fx.mount_create(session_json_with_did_doc(
+        ACCESS,
+        REFRESH,
+        &json!({
+            "id": DID,
+            "service": [{
+                "id": "#atproto_pds",
+                "type": "AtprotoPersonalDataServer",
+                "serviceEndpoint": real_endpoint,
+            }],
+        }),
+    ))
+    .await;
+    let fresh = "access-token-2";
+    common::mount_get(&real.mock, PROFILE, move |request: &Request| {
+        let auth = request
+            .headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        if auth == format!("Bearer {fresh}") {
+            ResponseTemplate::new(200).set_body_json(profile(Some("Real"), HANDLE, None))
+        } else {
+            ResponseTemplate::new(401).set_body_json(json!({
+                "error": "ExpiredToken",
+                "message": "expired",
+            }))
+        }
+    })
+    .await;
+    mount_post(&real.mock, "com.atproto.server.refreshSession", {
+        ResponseTemplate::new(200).set_body_json(session_json(fresh, "refresh-token-2"))
+    })
+    .await;
+
+    let info = fx.client().account_info(&account(DID)).await.unwrap();
+    assert_eq!(info.display_name, "Real");
+    assert_eq!(
+        requests_to(&real.mock, "com.atproto.server.refreshSession")
+            .await
+            .len(),
+        1
+    );
+    assert!(
+        requests_to(&fx.tls.mock, "com.atproto.server.refreshSession")
+            .await
+            .is_empty()
+    );
+    assert_eq!(requests_to(&real.mock, PROFILE).await.len(), 2);
 }
 
 #[tokio::test]

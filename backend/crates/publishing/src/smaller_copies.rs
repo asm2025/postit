@@ -17,14 +17,23 @@ use crate::posts::{TargetReport, ValidationReport};
 use crate::service::TargetCheck;
 use crate::{AssembleError, PublishDelivery, PublishingService, assemble};
 
-/// Whether `delivery` can need a smaller-copy lookup at all: a pending or parked non-direct
-/// delivery, whose account's effective format may still turn out to allow shrinking.
-#[must_use]
-pub fn may_need_smaller_copies(delivery: &Delivery) -> bool {
+/// Whether `delivery` is in a state that can need a smaller-copy lookup at all: pending or
+/// parked. The agreement path uses this alone: the account's effective format decides whether
+/// shrinking is possible, not the delivery's operation.
+fn may_need_smaller_copies_lookup(delivery: &Delivery) -> bool {
     matches!(
         delivery.state,
         DeliveryState::Pending | DeliveryState::Parked(_)
-    ) && delivery.operation != Operation::Direct
+    )
+}
+
+/// Whether the DTO and preflight paths can skip `delivery`: a pending or parked non-direct
+/// delivery, whose account's effective format may still turn out to allow shrinking. No direct
+/// format enables shrinking today, so skipping Direct here is only a shortcut; the agreement
+/// path never skips on operation.
+#[must_use]
+pub fn may_need_smaller_copies(delivery: &Delivery) -> bool {
+    may_need_smaller_copies_lookup(delivery) && delivery.operation != Operation::Direct
 }
 
 /// The photo a notice is about, when the notice says it will be sent as a smaller copy.
@@ -264,7 +273,7 @@ async fn notices_for_agreement(
     scope: &OwnerScope,
     delivery: &Delivery,
 ) -> Result<Vec<PostNotice>, PublishingError> {
-    if !may_need_smaller_copies(delivery) {
+    if !may_need_smaller_copies_lookup(delivery) {
         return Ok(Vec::new());
     }
     let snapshot = {

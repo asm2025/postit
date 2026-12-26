@@ -679,8 +679,10 @@ async fn slow_job_ends_as_retryable() {
         elapsed >= chrono::Duration::seconds(600),
         "the ten-minute poll timeout passed too early: {elapsed:?}"
     );
+    // The advancing test clock adds a step per `now()` call, so the measured span runs a
+    // little past the ten-minute deadline; keep the upper bound loose enough for that.
     assert!(
-        elapsed < chrono::Duration::seconds(625),
+        elapsed < chrono::Duration::seconds(650),
         "the ten-minute poll timeout passed too late: {elapsed:?}"
     );
     assert_eq!(progress.saved(), ["job-1"]);
