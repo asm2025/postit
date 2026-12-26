@@ -16,12 +16,14 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 - **Item:** Task 8, Step 4 expected the sign-up verification link opened in another browser to end on postit's sign-in page. On Login V2 it ends on Zitadel's `/ui/v2/login/verify/success` "User verified" page, with no link back to postit. The password reset link in another browser does end on postit's `/login`, and both links in a second tab end at "Waiting for approval". Decide whether "User verified" is acceptable (the person opens postit and signs in) or whether Zitadel's Login V2 redirect needs a setting or upstream change.
 - **Why an agent cannot do it:** it is a product decision about upstream Login V2 behavior; no postit setting controls the post-verification redirect.
 - **Trigger:** before merging.
+- **Resolved 2026-12-27:** the maintainer accepts "User verified" as the end of that link; the person opens postit and signs in. `docs/deployment.md` describes it.
 
 ### Re-pack the vault
 
 - **Item:** run `./vault.sh pack` after `zitadel-login.env` exists, and commit `!ref/vault.7z`. Without it, a fresh clone cannot start the stack from the archive.
 - **Why an agent cannot do it:** only the maintainer packs the vault.
 - **Trigger:** after Task 8, Step 2.
+- **Resolved 2026-12-27:** the maintainer re-packed the vault and committed `!ref/vault.7z`.
 
 ### Look at the login pages
 
