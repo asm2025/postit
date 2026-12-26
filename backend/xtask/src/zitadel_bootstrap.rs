@@ -404,7 +404,10 @@ fn login_translation_body() -> Value {
         "locale": "en",
         "translations": {
             "common": { "title": "Sign in to postit" },
-            "loginname": { "labels": { "loginname": "Email" } },
+            "loginname": {
+                "title": "Sign in to postit",
+                "labels": { "loginname": "Email" }
+            },
             "register": { "description": "Create your postit account." }
         }
     })
@@ -485,6 +488,9 @@ async fn ensure_login(client: &reqwest::Client, token: &str) -> Result<()> {
                     .send()
                     .await?;
                 check::<Value>(resp, "setting the login wording").await?;
+                println!(
+                    "the login shows new wording within an hour, or once postit-zitadel-login restarts"
+                );
             }
             other => bail!("unknown login setting out of date: {other}"),
         }
@@ -1259,7 +1265,10 @@ mod tests {
                 "locale": "en",
                 "translations": {
                     "common": { "title": "Sign in to postit" },
-                    "loginname": { "labels": { "loginname": "Email" } },
+                    "loginname": {
+                        "title": "Sign in to postit",
+                        "labels": { "loginname": "Email" }
+                    },
                     "register": { "description": "Create your postit account." }
                 }
             })
