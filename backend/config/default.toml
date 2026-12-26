@@ -198,6 +198,8 @@ image_max_bytes = 52428800
 video_max_bytes = 4294967296
 # Images with more pixels than this get no thumbnail.
 thumbnail_max_pixels = 40000000
+# Images with more pixels than this cannot be shrunk for a platform whose limit they exceed.
+shrink_max_pixels = 64000000
 # Uploads and downloads are cut off after this long without a byte moving.
 idle_timeout = "60s"
 complete_timeout = "10min"

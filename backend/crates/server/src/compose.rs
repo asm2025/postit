@@ -151,10 +151,7 @@ pub fn account_service(
     http: &reqwest::Client,
     vault: &Vault,
     catalog: Arc<postit_oauth::PlatformCatalog>,
-    media: (
-        Arc<dyn postit_core::MediaStore>,
-        Arc<dyn postit_core::MediaHost>,
-    ),
+    media: &Media,
     email_links: &postit_api::email_links::EmailLinks,
     notifier: &Notifier,
     jobs: &JobQueue,
@@ -177,8 +174,9 @@ pub fn account_service(
                 &settings.oauth.return_to_allowlist,
             ),
             callback_deadline: postit_oauth::CALLBACK_DEADLINE,
-            media_store: media.0,
-            media_host: media.1,
+            media_store: Arc::clone(&media.store) as Arc<dyn postit_core::MediaStore>,
+            media_host: Arc::clone(&media.host) as Arc<dyn postit_core::MediaHost>,
+            shrinker: Arc::clone(&media.shrinker),
             link_signer: Arc::new(email_links.clone()),
             clock: Arc::clone(clock),
             ids: Arc::clone(ids),
@@ -462,7 +460,7 @@ pub fn system_clock() -> Arc<dyn Clock> {
     Arc::new(SystemClock)
 }
 
-/// What the media service is built from, and the two views of it other services take.
+/// What the media service is built from, and the views of it other services take.
 pub struct Media {
     /// Uploads, serves, signs, and deletes media.
     pub service: postit_media::MediaService,
@@ -470,6 +468,8 @@ pub struct Media {
     pub store: Arc<postit_media::FsMediaStore>,
     /// Signs public URLs for platforms that fetch media themselves.
     pub host: Arc<postit_media::SignedUrlMediaHost>,
+    /// Makes smaller copies of large still images for agents that send them.
+    pub shrinker: Arc<dyn postit_core::ImageShrinker>,
 }
 
 /// Builds the media service: the storage directory, the probe, the thumbnailer, and the URL
@@ -548,10 +548,15 @@ pub fn media_service(
         ids: Arc::clone(ids),
         settings: m.clone(),
     });
+    let shrinker: Arc<dyn postit_core::ImageShrinker> = Arc::new(postit_media::Shrinker::new(
+        Arc::clone(&store),
+        m.shrink_max_pixels,
+    ));
     Ok(Media {
         service,
         store,
         host,
+        shrinker,
     })
 }
 

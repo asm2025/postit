@@ -19,6 +19,7 @@ pub mod responders;
 
 pub use context::TestContext;
 pub use fakes::{
-    FakeLinkSigner, FakeLinkSignerSource, MemoryCredentialStore, MemoryMediaHost, MemoryMediaStore,
+    FakeLinkSigner, FakeLinkSignerSource, FakeShrinker, MemoryCredentialStore, MemoryMediaHost,
+    MemoryMediaStore,
 };
 pub use oauth_provider::{MockOAuthProvider, OAuthFailure};

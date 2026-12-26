@@ -347,6 +347,7 @@ The contact CSV import (`POST /contacts/import`). The request reads the file as 
 | `POSTIT__MEDIA__IMAGE_MAX_BYTES` | `52428800` | no | Largest image accepted, in bytes. |
 | `POSTIT__MEDIA__VIDEO_MAX_BYTES` | `4294967296` | no | Largest video accepted, in bytes. |
 | `POSTIT__MEDIA__THUMBNAIL_MAX_PIXELS` | `40000000` | no | Images with more pixels than this get no thumbnail. |
+| `POSTIT__MEDIA__SHRINK_MAX_PIXELS` | `64000000` | no | Images with more pixels than this cannot be shrunk for a platform whose byte or pixel limit they exceed; the user is asked to upload a smaller version. |
 | `POSTIT__MEDIA__IDLE_TIMEOUT` | `60s` | no | How long an upload or download may sit idle before it is cut off. |
 | `POSTIT__MEDIA__COMPLETE_TIMEOUT` | `10min` | no | Longest the upload-completion request may run, and the deadline for probing and making the thumbnail of any upload. |
 

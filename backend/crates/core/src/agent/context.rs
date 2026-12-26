@@ -12,8 +12,8 @@ use url::Url;
 use super::capability::DirectRecipient;
 use super::exchange::AccountToken;
 use crate::{
-    AccountRef, AgentError, Clock, CredentialFields, DirectSendId, EmailLanguage, MediaHost,
-    MediaStore, UserId,
+    AccountRef, AgentError, Clock, CredentialFields, DirectSendId, EmailLanguage, ImageShrinker,
+    MediaHost, MediaStore, UserId,
 };
 
 /// An HTTP client owned by `postit-http`. Core cannot name the concrete type, so agents get it
@@ -146,6 +146,8 @@ pub struct AgentContext {
     pub media_host: Arc<dyn MediaHost>,
     /// Tracked links for direct sends, bound to the grant's owner.
     pub link_signer: Arc<dyn LinkSigner>,
+    /// Makes smaller copies of still images for platforms with limits the library photo exceeds.
+    pub shrinker: Arc<dyn ImageShrinker>,
     /// The time source.
     pub clock: Arc<dyn Clock>,
 }

@@ -404,6 +404,7 @@ ffmpeg_path = "ffmpeg"
 image_max_bytes = 52428800
 video_max_bytes = 4294967296
 thumbnail_max_pixels = 40000000
+shrink_max_pixels = 64000000
 ffprobe_path = "ffprobe"
 idle_timeout = "60s"
 complete_timeout = "10min"
@@ -1940,6 +1941,7 @@ client_secret = \"hunter22\"
         assert_eq!(s.media.image_max_bytes, 52_428_800);
         assert_eq!(s.media.video_max_bytes, 4_294_967_296);
         assert_eq!(s.media.thumbnail_max_pixels, 40_000_000);
+        assert_eq!(s.media.shrink_max_pixels, 64_000_000);
         assert_eq!(s.media.ffprobe_path, std::path::PathBuf::from("ffprobe"));
         assert_eq!(s.media.idle_timeout, Duration::from_secs(60));
         assert_eq!(s.media.complete_timeout, Duration::from_secs(600));
@@ -1962,6 +1964,11 @@ client_secret = \"hunter22\"
             (
                 "POSTIT__MEDIA__THUMBNAIL_MAX_PIXELS",
                 "media.thumbnail_max_pixels",
+                "0",
+            ),
+            (
+                "POSTIT__MEDIA__SHRINK_MAX_PIXELS",
+                "media.shrink_max_pixels",
                 "0",
             ),
             ("POSTIT__MEDIA__IDLE_TIMEOUT", "media.idle_timeout", "0s"),

@@ -36,6 +36,7 @@ mod error;
 mod format;
 mod id_generator;
 mod ids;
+mod image_shrinker;
 mod inbox;
 mod media;
 mod message;
@@ -85,6 +86,7 @@ pub use ids::{
     OAuthStateId, PendingConnectionId, PostId, PublishJobId, PushEndpointId, RecurrenceId,
     SuppressionId, TargetGroupId, UserId, WritingStyleId,
 };
+pub use image_shrinker::{ImageLimits, ImageShrinker, ImageSource, PreparedImage, ShrinkError};
 pub use inbox::{InboxItem, InboxPage};
 pub use media::{
     ByteStream, CONTEXT_MAX_FRAMES, CONTEXT_MAX_SIDE, ContextImage, FrameExtractor, MediaAsset,

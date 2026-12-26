@@ -158,10 +158,7 @@ async fn fixture(
         &http,
         &vault,
         Arc::new(postit_oauth::PlatformCatalog::new(agents, configs)),
-        (
-            Arc::clone(&media.store) as Arc<dyn postit_core::MediaStore>,
-            Arc::clone(&media.host) as Arc<dyn postit_core::MediaHost>,
-        ),
+        &media,
         &compose::email_links(&settings).unwrap(),
         &notifier,
         &jobs,

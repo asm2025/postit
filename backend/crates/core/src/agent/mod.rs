@@ -69,9 +69,10 @@ pub(crate) mod test_support {
     use super::*;
     use crate::{
         AccountInfo, AccountRef, AgentDescriptor, AgentError, AgentKind, ByteStream, ConnectMethod,
-        DirectSendId, Discovered, FormatId, FormatSpec, MediaAsset, MediaError, MediaHost,
-        MediaRules, MediaStore, OptionsSchema, PlatformId, PublishOutcome, PublishReceipt,
-        ReconcileOutcome, TestClock, TextMeasure, TextRules, Variant, Violation,
+        DirectSendId, Discovered, FormatId, FormatSpec, ImageLimits, ImageShrinker, ImageSource,
+        MediaAsset, MediaError, MediaHost, MediaRules, MediaStore, OptionsSchema, PlatformId,
+        PreparedImage, PublishOutcome, PublishReceipt, ReconcileOutcome, ShrinkError, TestClock,
+        TextMeasure, TextRules, Variant, Violation,
     };
 
     static ICON: &[u8] = &[0x89, b'P', b'N', b'G'];
@@ -283,6 +284,23 @@ pub(crate) mod test_support {
         }
     }
 
+    struct FakeShrinker;
+
+    #[async_trait]
+    impl ImageShrinker for FakeShrinker {
+        fn max_source_pixels(&self) -> u64 {
+            64_000_000
+        }
+
+        async fn shrink(
+            &self,
+            _source: ImageSource<'_>,
+            _limits: ImageLimits,
+        ) -> Result<PreparedImage, ShrinkError> {
+            Err(ShrinkError::Unreadable)
+        }
+    }
+
     struct FakeSigner;
 
     impl LinkSigner for FakeSigner {
@@ -324,6 +342,7 @@ pub(crate) mod test_support {
             media_store: Arc::new(FakeStore),
             media_host: Arc::new(FakeHost),
             link_signer: Arc::new(FakeSigner),
+            shrinker: Arc::new(FakeShrinker),
             clock: fake_clock(),
         }
     }

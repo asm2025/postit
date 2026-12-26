@@ -7,7 +7,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use postit_core::{Agent, ConnectMethod, MediaAsset, PlatformId};
+use postit_core::{
+    Agent, ConnectMethod, ImageLimits, ImageShrinker, ImageSource, MediaAsset, PlatformId,
+    PreparedImage, ShrinkError,
+};
 use serde_json::Value;
 use url::Url;
 
@@ -31,6 +34,24 @@ impl postit_core::MediaHost for NoMedia {
         _ttl: Duration,
     ) -> Result<Url, postit_core::MediaError> {
         Err(postit_core::MediaError::NotReady)
+    }
+}
+
+/// No smaller copies in tests: every shrink says the image cannot be read.
+pub struct NoShrinker;
+
+#[async_trait]
+impl ImageShrinker for NoShrinker {
+    fn max_source_pixels(&self) -> u64 {
+        64_000_000
+    }
+
+    async fn shrink(
+        &self,
+        _source: ImageSource<'_>,
+        _limits: ImageLimits,
+    ) -> Result<PreparedImage, ShrinkError> {
+        Err(ShrinkError::Unreadable)
     }
 }
 
@@ -201,6 +222,7 @@ pub fn account_service_with(
         callback_deadline: options.callback_deadline,
         media_store: Arc::new(NoMedia),
         media_host: Arc::new(NoMedia),
+        shrinker: Arc::new(NoShrinker),
         link_signer: options.link_signer,
         clock: Arc::new(postit_core::SystemClock),
         ids: Arc::new(postit_core::SystemIdGenerator),

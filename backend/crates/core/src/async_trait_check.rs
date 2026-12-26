@@ -24,8 +24,8 @@ impl AsyncGreeter for StaticGreeter {
 mod dyn_compat {
     use crate::{
         Agent, AgentClient, Commenter, CredentialStore, DirectSender, FrameExtractor, HttpHandle,
-        InboxReader, LinkSigner, LinkSignerSource, MediaHost, MediaProbe, MediaStore,
-        MetricsReader, NativeScheduler, PublishProgress, SenderDomainCheck,
+        ImageShrinker, InboxReader, LinkSigner, LinkSignerSource, MediaHost, MediaProbe,
+        MediaStore, MetricsReader, NativeScheduler, PublishProgress, SenderDomainCheck,
     };
 
     fn agent(_: &dyn Agent) {}
@@ -39,6 +39,7 @@ mod dyn_compat {
     fn media_store(_: &dyn MediaStore) {}
     fn media_probe(_: &dyn MediaProbe) {}
     fn frame_extractor(_: &dyn FrameExtractor) {}
+    fn image_shrinker(_: &dyn ImageShrinker) {}
     fn media_host(_: &dyn MediaHost) {}
     fn link_signer(_: &dyn LinkSigner) {}
     fn link_signer_source(_: &dyn LinkSignerSource) {}

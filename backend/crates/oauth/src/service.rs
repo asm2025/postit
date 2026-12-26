@@ -8,7 +8,7 @@ use postit_config::AccountsSettings;
 use postit_core::{
     AccountId, AccountRef, AgentClient, AgentContext, AgentDescriptor, Clock,
     CredentialCheckContext, CredentialStore, FormatSpec, GrantId, HttpHandles, IdGenerator,
-    LinkSignerSource, MediaHost, MediaStore, PlatformId, UserId,
+    ImageShrinker, LinkSignerSource, MediaHost, MediaStore, PlatformId, UserId,
 };
 use postit_data::OwnerScope;
 use postit_data::accounts::{AccountRepo, AccountStatus};
@@ -48,6 +48,8 @@ pub struct AccountServiceDeps {
     pub media_store: Arc<dyn MediaStore>,
     /// Makes stored media reachable by URL.
     pub media_host: Arc<dyn MediaHost>,
+    /// Makes smaller copies of large still images for agents that send them.
+    pub shrinker: Arc<dyn ImageShrinker>,
     /// Hands each agent context a link signer bound to the grant's owner, for direct sends.
     pub link_signer: Arc<dyn LinkSignerSource>,
     /// The time source.
@@ -142,6 +144,7 @@ impl AccountService {
             media_store: Arc::clone(&self.deps.media_store),
             media_host: Arc::clone(&self.deps.media_host),
             link_signer: self.deps.link_signer.for_owner(owner),
+            shrinker: Arc::clone(&self.deps.shrinker),
             clock: Arc::clone(&self.deps.clock),
         }
     }

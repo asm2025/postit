@@ -634,6 +634,9 @@ pub struct MediaSettings {
     pub video_max_bytes: u64,
     /// Images with more pixels than this get no thumbnail.
     pub thumbnail_max_pixels: u64,
+    /// Images with more pixels than this cannot be shrunk for a platform whose limit they
+    /// exceed; the user is asked to upload a smaller version.
+    pub shrink_max_pixels: u64,
     /// The `ffprobe` executable used to probe videos.
     pub ffprobe_path: PathBuf,
     /// How long an upload or download may sit idle before it is cut off.
@@ -825,8 +828,9 @@ impl Settings {
     /// `email.hash_key` is under 32 bytes, `push.enabled` lacks
     /// `push.vapid_private_key` or `push.vapid_subject`, `media.signing_key`,
     /// `email.signing_key`, `email.hash_key` and `audit.pseudonym_key` are not four different
-    /// values, `media.single_request_max`, `media.chunk_max`, `media.fit_concurrency` or
-    /// `email.batch_size` is zero, or outside development there is no `vault.keys` entry, no
+    /// values, `media.single_request_max`, `media.chunk_max`, `media.shrink_max_pixels`,
+    /// `media.fit_concurrency` or `email.batch_size` is zero, or outside development there is no
+    /// `vault.keys` entry, no
     /// `media.signing_key`, no `email.signing_key` or no `email.hash_key`, or a vault key or
     /// signing key equals one of
     /// [`DEVELOPMENT_KEYS`]; or `identity_mail.enabled` lacks a socket-address
@@ -1279,6 +1283,7 @@ impl Settings {
             ("media.image_max_bytes", m.image_max_bytes),
             ("media.video_max_bytes", m.video_max_bytes),
             ("media.thumbnail_max_pixels", m.thumbnail_max_pixels),
+            ("media.shrink_max_pixels", m.shrink_max_pixels),
             ("media.fit_concurrency", u64::from(m.fit_concurrency)),
         ] {
             if value == 0 {

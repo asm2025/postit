@@ -28,6 +28,7 @@ pub mod http;
 #[cfg(feature = "mock-oauth")]
 pub mod mock_oauth;
 pub mod poll;
+pub mod shrink;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 pub mod upload;
