@@ -117,6 +117,7 @@ async fn push_never_leaks_the_endpoint_or_keys(pool: PgPool) {
                         platform: PlatformId::new("mastodon").unwrap(),
                     },
                     park_reason: None,
+                    resumes_at: None,
                 }),
             },
         )

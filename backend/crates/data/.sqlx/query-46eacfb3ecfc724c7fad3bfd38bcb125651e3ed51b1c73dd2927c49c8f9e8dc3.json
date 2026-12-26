@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    smaller_copies_agreed, created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE\n             WHERE account_id = $1\n               AND (state IN ('pending', 'parked')\n                    OR (state = 'processing' AND operation = 'direct'))\n             ORDER BY id\n             FOR UPDATE OF deliveries",
+  "query": "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,\n                    dispatch_gen, attempt_count, next_attempt_at, parked_until,\n                    (SELECT j.scheduled_at FROM publish_jobs j\n                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",\n                    remote_id, remote_url,\n                    remote_publish_at, last_error, cancel_requested_at, direct_counts,\n                    smaller_copies_agreed, created_at, updated_at, created_by,\n                    attempts.tries AS \"tries!\", attempts.last_tried_at\n             FROM deliveries\n             JOIN LATERAL (\n                 SELECT count(*) AS tries, max(a.started_at) AS last_tried_at\n                 FROM delivery_attempts a WHERE a.delivery_id = deliveries.id\n             ) attempts ON TRUE\n             WHERE owner_id = $1 AND job_id = $2\n               AND ($3::uuid[] IS NULL OR account_id = ANY($3))\n             ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -115,6 +115,23 @@
       },
       {
         "ordinal": 10,
+        "name": "parked_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "parked_until"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "scheduled_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
         "name": "remote_id",
         "type_info": "Text",
         "origin": {
@@ -125,7 +142,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "remote_url",
         "type_info": "Text",
         "origin": {
@@ -136,7 +153,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "remote_publish_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +164,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "last_error",
         "type_info": "Jsonb",
         "origin": {
@@ -158,7 +175,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "cancel_requested_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +186,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "direct_counts",
         "type_info": "Jsonb",
         "origin": {
@@ -180,7 +197,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "smaller_copies_agreed",
         "type_info": "UuidArray",
         "origin": {
@@ -191,7 +208,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 19,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -202,7 +219,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 20,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -213,7 +230,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 21,
         "name": "created_by",
         "type_info": "Uuid",
         "origin": {
@@ -224,13 +241,13 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 22,
         "name": "tries!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 21,
+        "ordinal": 23,
         "name": "last_tried_at",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -238,7 +255,9 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -253,6 +272,8 @@
       false,
       true,
       true,
+      null,
+      true,
       true,
       true,
       true,
@@ -266,5 +287,5 @@
       null
     ]
   },
-  "hash": "5c881027cca1426caf024629af054f0d8af1268fee5c7f09256d9f01db6f3e59"
+  "hash": "46eacfb3ecfc724c7fad3bfd38bcb125651e3ed51b1c73dd2927c49c8f9e8dc3"
 }

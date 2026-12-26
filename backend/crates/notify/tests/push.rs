@@ -230,6 +230,7 @@ fn delivery(job: PublishJobId) -> DeliveryNotice {
             platform: PlatformId::new("mastodon").unwrap(),
         },
         park_reason: None,
+        resumes_at: None,
     }
 }
 
@@ -443,6 +444,7 @@ async fn smaller_copy_question_pushes_title_and_body(pool: PgPool) {
                 platform: PlatformId::new("mastodon").unwrap(),
             },
             park_reason: None,
+            resumes_at: None,
         }),
     )
     .await;
@@ -458,7 +460,7 @@ async fn smaller_copy_question_pushes_title_and_body(pool: PgPool) {
     assert_eq!(payload["kind"], "smaller_copy_question");
     let title = payload["title"].as_str().unwrap();
     let body = payload["body"].as_str().unwrap();
-    assert!(!title.is_empty());
+    assert_ne!(title, "");
     assert!(body.contains("Corner Shop"), "{body}");
     assert!(body.contains("smaller copy"), "{body}");
     assert!(!body.contains("notice-"), "{body}");

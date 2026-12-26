@@ -83,6 +83,7 @@ fn failed(account: AccountLabel) -> Notice {
         post_id: PostId::from_uuid(Uuid::new_v4()),
         account,
         park_reason: None,
+        resumes_at: None,
     })
 }
 

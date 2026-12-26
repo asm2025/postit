@@ -64,8 +64,8 @@ class ScheduleInputObject implements ScheduleInput {
 sealed class ScheduleInput {
   factory ScheduleInput.fromJson(Object? json) {
     final matches = <String>[
-      if (_matches61(json)) "String",
-      if (_matches62(json)) "Object",
+      if (_matches62(json)) "String",
+      if (_matches63(json)) "Object",
     ];
     if (matches.length != 1) {
       throw FormatException(
@@ -90,15 +90,15 @@ class ScheduleInputString implements ScheduleInput {
   Object? toJson() => value.toUtc().toIso8601String();
 }
 
-bool _matches61(Object? value) => ((value is String));
-bool _matches62(Object? value) =>
+bool _matches62(Object? value) => ((value is String));
+bool _matches63(Object? value) =>
     (value is! Map<String, Object?> || value.containsKey("local")) &&
     (value is! Map<String, Object?> ||
         !value.containsKey("local") ||
-        _matches63(value["local"])) &&
+        _matches64(value["local"])) &&
     (value is! Map<String, Object?> ||
         !value.containsKey("zone") ||
-        _matches64(value["zone"])) &&
+        _matches65(value["zone"])) &&
     ((value is Map<String, Object?>));
-bool _matches63(Object? value) => ((value is String));
-bool _matches64(Object? value) => ((value is String) || (value == null));
+bool _matches64(Object? value) => ((value is String));
+bool _matches65(Object? value) => ((value is String) || (value == null));

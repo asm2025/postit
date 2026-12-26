@@ -1223,6 +1223,7 @@ impl Settings {
             ("publishing.lease", s.publishing.lease),
             ("publishing.sweep_grace", s.publishing.sweep_grace),
             ("publishing.park_grace", s.publishing.park_grace),
+            ("publishing.quota_grace", s.publishing.quota_grace),
             (
                 "publishing.processing_timeout",
                 s.publishing.processing_timeout,

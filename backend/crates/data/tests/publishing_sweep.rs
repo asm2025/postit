@@ -2,17 +2,26 @@
 
 mod common;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use common::{account, at, create_job, post, within};
-use postit_core::{DeliveryEvent, DeliveryId, DeliveryState, ParkReason, PlatformId, UserId};
+use postit_core::{
+    DeliveryId, DeliveryState, ParkGrace, ParkReason, PlatformId, UserId, resumes_at,
+};
 use postit_data::OwnerScope;
 use postit_data::publishing::sweep::{StalledCheck, Sweep, UnparkInput};
-use postit_data::publishing::{Applied, DeliveryRepo, Dispatch, Fence, TransitionData};
+use postit_data::publishing::{DeliveryRepo, Dispatch};
 use postit_data::testkit::seed_user;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 const GRACE: Duration = Duration::minutes(5);
+const PARK_GRACE: Duration = Duration::minutes(15);
+const QUOTA_GRACE: Duration = Duration::hours(24);
+
+fn utc(year: i32, month: u32, day: u32, hour: u32, min: u32, sec: u32) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(year, month, day, hour, min, sec)
+        .unwrap()
+}
 
 fn ago(minutes: i64) -> DateTime<Utc> {
     at(Utc::now() - Duration::minutes(minutes))
@@ -101,7 +110,8 @@ async fn unpark(
         &mut conn,
         UnparkInput {
             now,
-            park_grace: GRACE,
+            park_grace: PARK_GRACE,
+            quota_grace: QUOTA_GRACE,
             compiled_platforms: compiled,
             limit: 100,
         },
@@ -595,93 +605,533 @@ async fn unpark_each_reason_when_cleared(pool: PgPool) {
     assert_eq!(state(&pool, deliveries[2]).await, DeliveryState::Pending);
 }
 
-/// Review Focus 9: a quota park waits for `parked_until`, and `park_grace` still counts from
-/// the delivery's due time.
+/// Sets the job's scheduled time, which a quota park counts its 24 hours from.
+async fn set_scheduled_at(pool: &PgPool, id: DeliveryId, scheduled_at: DateTime<Utc>) {
+    sqlx::query(
+        "UPDATE publish_jobs SET scheduled_at = $2 \
+         WHERE id = (SELECT job_id FROM deliveries WHERE id = $1)",
+    )
+    .bind(id.as_uuid())
+    .bind(scheduled_at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Forces a delivery parked for quota, with its job scheduled at `scheduled_at` and the
+/// bucket resetting at `parked_until`. The due time stays `next_attempt_at`.
+async fn park_quota(
+    pool: &PgPool,
+    id: DeliveryId,
+    scheduled_at: DateTime<Utc>,
+    next_attempt_at: DateTime<Utc>,
+    parked_until: DateTime<Utc>,
+) {
+    set_scheduled_at(pool, id, scheduled_at).await;
+    sqlx::query(
+        "UPDATE deliveries SET state = 'parked', parked_reason = 'quota_exceeded', \
+         parked_until = $2, next_attempt_at = $3, parked_notified_at = NULL WHERE id = $1",
+    )
+    .bind(id.as_uuid())
+    .bind(parked_until)
+    .bind(next_attempt_at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[sqlx::test]
-async fn quota_park_resumes_at_parked_until_and_ages_from_due_time(pool: PgPool) {
-    let (_, deliveries) = fixture(&pool, 2).await;
-    let (soon, late) = (deliveries[0], deliveries[1]);
-    let now = Utc::now();
-    let due = at(now - Duration::minutes(1));
-    let mut conn = pool.acquire().await.unwrap();
-    for (id, until) in [
-        (soon, at(now + Duration::minutes(2))),
-        (late, at(now + Duration::minutes(10))),
-    ] {
-        force(
-            &pool,
-            id,
-            "claimed",
-            None,
-            Some(at(now + Duration::minutes(5))),
-            Some(due),
+async fn quota_resumes_twenty_hours_late(pool: PgPool) {
+    let (owner, deliveries) = fixture(&pool, 1).await;
+    let id = deliveries[0];
+    let due = utc(2026, 11, 2, 0, 0, 0);
+    let until = due + Duration::hours(20);
+    park_quota(&pool, id, due, due, until).await;
+
+    let result = unpark(&pool, until + Duration::seconds(40), &[]).await;
+
+    let resumed: Vec<DeliveryId> = result.resumed.iter().map(|d| d.delivery).collect();
+    assert_eq!(resumed, vec![id]);
+    assert_eq!(result.needs_owner, [] as [(UserId, DeliveryId); 0]);
+    assert_eq!(state(&pool, id).await, DeliveryState::Pending);
+    assert_eq!(park_times(&pool, id).await.0, None);
+    let _ = owner;
+}
+
+#[sqlx::test]
+async fn quota_at_twenty_five_hours_asks_the_owner(pool: PgPool) {
+    let (owner, deliveries) = fixture(&pool, 1).await;
+    let id = deliveries[0];
+    let due = utc(2026, 11, 2, 0, 0, 0);
+    let until = due + Duration::hours(25);
+    park_quota(&pool, id, due, due, until).await;
+
+    let now = until + Duration::seconds(40);
+    let first = unpark(&pool, now, &[]).await;
+    assert_eq!(
+        first.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(first.needs_owner, vec![(owner, id)]);
+    assert_eq!(
+        state(&pool, id).await,
+        DeliveryState::Parked(ParkReason::QuotaExceeded)
+    );
+
+    let second = unpark(&pool, now + Duration::minutes(1), &[]).await;
+    assert_eq!(
+        second.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(second.needs_owner, [] as [(UserId, DeliveryId); 0]);
+}
+
+/// Review Focus 4: due at 00:00 UTC and parked until the next midnight, exactly 24 hours later,
+/// it resumes in a sweep 40 seconds after that midnight.
+#[sqlx::test]
+async fn quota_at_exactly_twenty_four_hours_resumes(pool: PgPool) {
+    let (_, deliveries) = fixture(&pool, 1).await;
+    let id = deliveries[0];
+    let due = utc(2026, 11, 2, 0, 0, 0);
+    let until = utc(2026, 11, 3, 0, 0, 0);
+    assert_eq!(until - due, Duration::hours(24));
+    park_quota(&pool, id, due, due, until).await;
+
+    let result = unpark(&pool, until + Duration::seconds(40), &[]).await;
+
+    let resumed: Vec<DeliveryId> = result.resumed.iter().map(|d| d.delivery).collect();
+    assert_eq!(resumed, vec![id]);
+    assert_eq!(result.needs_owner, [] as [(UserId, DeliveryId); 0]);
+    assert_eq!(state(&pool, id).await, DeliveryState::Pending);
+}
+
+#[sqlx::test]
+async fn quota_after_an_outage_asks_the_owner(pool: PgPool) {
+    let (owner, deliveries) = fixture(&pool, 1).await;
+    let id = deliveries[0];
+    let due = utc(2026, 11, 2, 0, 0, 0);
+    let until = due + Duration::hours(20);
+    park_quota(&pool, id, due, due, until).await;
+
+    // The reset was in time, but the server was down for an hour past it.
+    let result = unpark(&pool, until + Duration::hours(1), &[]).await;
+
+    assert_eq!(
+        result.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(result.needs_owner, vec![(owner, id)]);
+    assert_eq!(
+        state(&pool, id).await,
+        DeliveryState::Parked(ParkReason::QuotaExceeded)
+    );
+}
+
+/// Review Focus 4: unparking moves `next_attempt_at` to the present, but a second limit counts
+/// from the job's `scheduled_at`. Parked and resumed on day one, parked again on day two, it
+/// has no second 24 hours and the owner is asked on day three.
+#[sqlx::test]
+async fn limit_met_again_keeps_the_first_due_time(pool: PgPool) {
+    let (owner, deliveries) = fixture(&pool, 1).await;
+    let id = deliveries[0];
+    let due = utc(2026, 11, 2, 0, 0, 0);
+    let day_two = utc(2026, 11, 3, 0, 0, 0);
+    let day_three = utc(2026, 11, 4, 0, 0, 0);
+    park_quota(&pool, id, due, due, day_two).await;
+
+    let now = day_two + Duration::seconds(40);
+    let first = unpark(&pool, now, &[]).await;
+    let resumed: Vec<DeliveryId> = first.resumed.iter().map(|d| d.delivery).collect();
+    assert_eq!(resumed, vec![id]);
+    assert_eq!(first.needs_owner, [] as [(UserId, DeliveryId); 0]);
+    let (parked_until, next_attempt_at) = park_times(&pool, id).await;
+    assert_eq!(parked_until, None);
+    assert_eq!(next_attempt_at, Some(now), "unparking moves the due time");
+
+    // It hits the daily limit again and parks until the next midnight.
+    sqlx::query(
+        "UPDATE deliveries SET state = 'parked', parked_reason = 'quota_exceeded', \
+         parked_until = $2 WHERE id = $1",
+    )
+    .bind(id.as_uuid())
+    .bind(day_three)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        state(&pool, id).await,
+        DeliveryState::Parked(ParkReason::QuotaExceeded)
+    );
+
+    let second = unpark(&pool, day_three + Duration::seconds(40), &[]).await;
+    assert_eq!(
+        second.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(second.needs_owner, vec![(owner, id)]);
+    assert_eq!(
+        state(&pool, id).await,
+        DeliveryState::Parked(ParkReason::QuotaExceeded)
+    );
+}
+
+#[sqlx::test]
+async fn rescheduled_job_counts_from_its_new_time(pool: PgPool) {
+    let (_, deliveries) = fixture(&pool, 1).await;
+    let id = deliveries[0];
+    let old = utc(2026, 11, 2, 0, 0, 0);
+    let moved = old + Duration::hours(10);
+    let until = moved + Duration::hours(20);
+    // 30 hours after the old time, 20 hours after the new one.
+    assert!(until - old > Duration::hours(24));
+    park_quota(&pool, id, old, old, until).await;
+    set_scheduled_at(&pool, id, moved).await;
+
+    let result = unpark(&pool, until + Duration::seconds(40), &[]).await;
+
+    let resumed: Vec<DeliveryId> = result.resumed.iter().map(|d| d.delivery).collect();
+    assert_eq!(resumed, vec![id]);
+    assert_eq!(result.needs_owner, [] as [(UserId, DeliveryId); 0]);
+    assert_eq!(state(&pool, id).await, DeliveryState::Pending);
+}
+
+#[sqlx::test]
+async fn other_reasons_keep_fifteen_minutes(pool: PgPool) {
+    let (_, deliveries) = fixture(&pool, 5).await;
+    let reasons = [
+        ParkReason::OwnerDisabled,
+        ParkReason::AccountNeedsReconnect,
+        ParkReason::PlatformUnavailable,
+        ParkReason::PlatformDisabled,
+        ParkReason::LivePublishDisabled,
+    ];
+    let now = utc(2026, 11, 2, 12, 0, 0);
+    // Every other blocker is gone.
+    sqlx::query("UPDATE platforms SET enabled = TRUE WHERE id = 'mastodon'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO app_settings (key, value) VALUES ('publishing.live', 'true') \
+         ON CONFLICT (key) DO UPDATE SET value = 'true'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let due = now - Duration::minutes(20);
+    for (id, reason) in deliveries.iter().zip(reasons) {
+        force(&pool, *id, "parked", Some(reason.as_str()), None, Some(due)).await;
+    }
+
+    let first = unpark(&pool, now, &platforms(&["mastodon"])).await;
+    assert_eq!(
+        first.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    let mut asked: Vec<DeliveryId> = first.needs_owner.iter().map(|(_, id)| *id).collect();
+    asked.sort_by_key(DeliveryId::as_uuid);
+    let mut want = deliveries.clone();
+    want.sort_by_key(DeliveryId::as_uuid);
+    assert_eq!(asked, want);
+
+    let second = unpark(&pool, now, &platforms(&["mastodon"])).await;
+    assert_eq!(
+        second.resumed,
+        [] as [postit_data::publishing::sweep::Swept; 0]
+    );
+    assert_eq!(second.needs_owner, [] as [(UserId, DeliveryId); 0]);
+    for (id, reason) in deliveries.iter().zip(reasons) {
+        assert_eq!(state(&pool, *id).await, DeliveryState::Parked(reason));
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Expected {
+    Resumed,
+    Stale,
+    Waiting,
+}
+
+struct Case {
+    reason: ParkReason,
+    parked_until: Option<DateTime<Utc>>,
+    next_attempt_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+    grace: ParkGrace,
+    resumes_at: Option<DateTime<Utc>>,
+    expected: Expected,
+}
+
+#[sqlx::test]
+async fn resumes_at_is_set_exactly_when_it_will_resume(pool: PgPool) {
+    let due = utc(2026, 11, 2, 0, 0, 0);
+    let default = ParkGrace {
+        park: Duration::minutes(15),
+        quota: Duration::hours(24),
+    };
+    let short_quota = ParkGrace {
+        park: Duration::minutes(15),
+        quota: Duration::hours(10),
+    };
+    let quota = ParkReason::QuotaExceeded;
+    let twenty = due + Duration::hours(20);
+    let cases = [
+        // Quota: resumes exactly when a reset within 24 hours has come, within the park grace.
+        Case {
+            reason: quota,
+            parked_until: Some(twenty),
+            next_attempt_at: due,
+            now: twenty + Duration::seconds(10),
+            grace: default,
+            resumes_at: Some(twenty),
+            expected: Expected::Resumed,
+        },
+        Case {
+            reason: quota,
+            parked_until: Some(due + Duration::hours(25)),
+            next_attempt_at: due,
+            now: due + Duration::hours(25) + Duration::seconds(10),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: quota,
+            parked_until: Some(due + Duration::hours(25)),
+            next_attempt_at: due,
+            now: due + Duration::hours(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: quota,
+            parked_until: Some(twenty),
+            next_attempt_at: due,
+            now: twenty + Duration::minutes(16),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: quota,
+            parked_until: Some(twenty),
+            next_attempt_at: due,
+            now: due + Duration::hours(10),
+            grace: default,
+            resumes_at: Some(twenty),
+            expected: Expected::Waiting,
+        },
+        Case {
+            reason: quota,
+            parked_until: Some(twenty),
+            next_attempt_at: due,
+            now: twenty + Duration::seconds(10),
+            grace: short_quota,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        // Every other reason: no self-resume time is promised, and the park grace still counts
+        // from `next_attempt_at`.
+        Case {
+            reason: ParkReason::OwnerDisabled,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Resumed,
+        },
+        Case {
+            reason: ParkReason::OwnerDisabled,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(20),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: ParkReason::AccountNeedsReconnect,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Resumed,
+        },
+        Case {
+            reason: ParkReason::AccountNeedsReconnect,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(20),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: ParkReason::PlatformUnavailable,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Resumed,
+        },
+        Case {
+            reason: ParkReason::PlatformUnavailable,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(20),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: ParkReason::PlatformDisabled,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Resumed,
+        },
+        Case {
+            reason: ParkReason::PlatformDisabled,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(20),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: ParkReason::LivePublishDisabled,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Resumed,
+        },
+        Case {
+            reason: ParkReason::LivePublishDisabled,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(20),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Stale,
+        },
+        Case {
+            reason: ParkReason::OutcomeUnresolvable,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Waiting,
+        },
+        Case {
+            reason: ParkReason::SmallerCopyNotAgreed,
+            parked_until: None,
+            next_attempt_at: due,
+            now: due + Duration::minutes(1),
+            grace: default,
+            resumes_at: None,
+            expected: Expected::Waiting,
+        },
+    ];
+    for (index, case) in cases.into_iter().enumerate() {
+        let owner = seed_user(&pool, "active").await;
+        let scope = OwnerScope::own(owner);
+        let post = post(&pool, owner, "hi").await;
+        let acct = account(&pool, owner, &format!("acct{index}")).await;
+        let created = create_job(&pool, &scope, post, &[acct], due).await;
+        let id = created.deliveries[0].delivery;
+        sqlx::query(
+            "UPDATE deliveries SET state = 'parked', parked_reason = $2, \
+             parked_until = $3, next_attempt_at = $4, parked_notified_at = NULL WHERE id = $1",
         )
-        .await;
-        let applied = DeliveryRepo::apply(
+        .bind(id.as_uuid())
+        .bind(case.reason.as_str())
+        .bind(case.parked_until)
+        .bind(case.next_attempt_at)
+        .execute(&pool)
+        .await
+        .unwrap();
+        // Every blocker is gone, so every clearable reason is cleared.
+        sqlx::query("UPDATE platforms SET enabled = TRUE WHERE id = 'mastodon'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO app_settings (key, value) VALUES ('publishing.live', 'true') \
+             ON CONFLICT (key) DO UPDATE SET value = 'true'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let answer = resumes_at(case.reason, case.parked_until, due, case.now, case.grace);
+        assert_eq!(answer, case.resumes_at, "case {index}: {:?}", case.reason);
+
+        let mut conn = pool.acquire().await.unwrap();
+        let result = Sweep::unpark(
             &mut conn,
-            Fence {
-                id,
-                dispatch_gen: 0,
-                expected: DeliveryState::Claimed,
+            UnparkInput {
+                now: case.now,
+                park_grace: case.grace.park,
+                quota_grace: case.grace.quota,
+                compiled_platforms: &platforms(&["mastodon"]),
+                limit: 100,
             },
-            DeliveryEvent::Park(ParkReason::QuotaExceeded),
-            TransitionData {
-                parked_until: Some(until),
-                ..TransitionData::default()
-            },
-            now,
         )
         .await
         .unwrap();
-        assert!(matches!(applied, Applied::Done { .. }));
-        let (parked_until, next_attempt_at) = park_times(&pool, id).await;
-        assert_eq!(parked_until, Some(until));
-        assert_eq!(next_attempt_at, Some(due), "the due time is untouched");
+        match case.expected {
+            Expected::Resumed => {
+                assert_eq!(
+                    result
+                        .resumed
+                        .iter()
+                        .map(|d| d.delivery)
+                        .collect::<Vec<_>>(),
+                    vec![id],
+                    "case {index}: {:?}",
+                    case.reason
+                );
+                assert!(result.needs_owner.is_empty(), "case {index}");
+                assert_eq!(state(&pool, id).await, DeliveryState::Pending);
+            }
+            Expected::Stale => {
+                assert!(result.resumed.is_empty(), "case {index}: {:?}", case.reason);
+                assert_eq!(
+                    result.needs_owner,
+                    vec![(owner, id)],
+                    "case {index}: {:?}",
+                    case.reason
+                );
+            }
+            Expected::Waiting => {
+                assert!(result.resumed.is_empty(), "case {index}: {:?}", case.reason);
+                assert!(
+                    result.needs_owner.is_empty(),
+                    "case {index}: {:?}",
+                    case.reason
+                );
+            }
+        }
+        // Keep this row out of the later cases' sweeps at other times.
+        sqlx::query(
+            "UPDATE deliveries SET state = 'canceled', parked_reason = NULL, \
+             parked_until = NULL, parked_notified_at = NULL WHERE id = $1",
+        )
+        .bind(id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
     }
-
-    // Before either period rolls over, nothing resumes.
-    let result = unpark(&pool, now, &[]).await;
-    assert_eq!(
-        result.resumed,
-        [] as [postit_data::publishing::sweep::Swept; 0]
-    );
-    assert_eq!(
-        result.needs_owner,
-        [] as [(postit_core::UserId, postit_core::DeliveryId); 0]
-    );
-
-    // `soon` clears 4 minutes after it was due, inside the 5-minute grace: it resumes.
-    let result = unpark(&pool, now + Duration::minutes(3), &[]).await;
-    let resumed: Vec<DeliveryId> = result.resumed.iter().map(|d| d.delivery).collect();
-    assert_eq!(resumed, vec![soon]);
-    assert_eq!(state(&pool, soon).await, DeliveryState::Pending);
-    assert_eq!(
-        park_times(&pool, soon).await.0,
-        None,
-        "leaving parked clears it"
-    );
-
-    // `late` clears 11 minutes after it was due: it stays parked and asks the owner once.
-    let result = unpark(&pool, now + Duration::minutes(11), &[]).await;
-    assert_eq!(
-        result.resumed,
-        [] as [postit_data::publishing::sweep::Swept; 0]
-    );
-    assert_eq!(result.needs_owner.len(), 1);
-    assert_eq!(result.needs_owner[0].1, late);
-    assert_eq!(
-        state(&pool, late).await,
-        DeliveryState::Parked(ParkReason::QuotaExceeded)
-    );
-    let again = unpark(&pool, now + Duration::minutes(12), &[]).await;
-    assert_eq!(
-        again.resumed,
-        [] as [postit_data::publishing::sweep::Swept; 0]
-    );
-    assert_eq!(
-        again.needs_owner,
-        [] as [(postit_core::UserId, postit_core::DeliveryId); 0]
-    );
 }
 
 async fn park_times(

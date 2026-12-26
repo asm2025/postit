@@ -54,6 +54,7 @@ DeliveryDto _$DeliveryDtoFromJson(Map<String, dynamic> json) {
       json['remote_publish_at'],
     ),
     remoteUrl: json['remote_url'] as String?,
+    resumesAt: DeliveryDto._read_resumesAt(json['resumes_at']),
     smallerCopies: (json['smaller_copies'] as List<dynamic>)
         .map((e) => PostNotice.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -88,6 +89,7 @@ Map<String, dynamic> _$DeliveryDtoToJson(
     instance.remotePublishAt,
   ),
   'remote_url': ?instance.remoteUrl,
+  'resumes_at': ?DeliveryDto._write_resumesAt(instance.resumesAt),
   'smaller_copies': instance.smallerCopies.map((e) => e.toJson()).toList(),
   'state': ?DeliveryDto._write_state(instance.state),
   'tries': ?DeliveryDto._write_tries(instance.tries),

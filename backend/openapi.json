@@ -32469,6 +32469,14 @@
             ],
             "description": "The post's public URL."
           },
+          "resumes_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a parked delivery resumes by itself, or `null` when it waits for its owner."
+          },
           "smaller_copies": {
             "type": "array",
             "items": {
@@ -32528,6 +32536,14 @@
           "post_id": {
             "$ref": "#/components/schemas/PostId",
             "description": "Its post."
+          },
+          "resumes_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the delivery resumes by itself, or `None` when it waits for its owner."
           }
         }
       },

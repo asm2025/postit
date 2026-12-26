@@ -475,6 +475,7 @@ async fn the_sweep_never_resumes_it(pool: PgPool) {
         UnparkInput {
             now: Utc::now(),
             park_grace: Duration::minutes(15),
+            quota_grace: Duration::hours(24),
             compiled_platforms: &[common::mock()],
             limit: 100,
         },

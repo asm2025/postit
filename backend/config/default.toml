@@ -226,6 +226,7 @@ max_attempts = 5
 lease = "5min"
 sweep_grace = "2min"
 park_grace = "15min"
+quota_grace = "24h"
 processing_timeout = "24h"
 
 [oauth]

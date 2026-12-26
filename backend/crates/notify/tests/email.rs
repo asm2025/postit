@@ -78,6 +78,7 @@ fn delivery(account: AccountId, name: &str, park_reason: Option<ParkReason>) -> 
         post_id: PostId::from(Uuid::now_v7()),
         account: label(account, name),
         park_reason,
+        resumes_at: None,
     }
 }
 
@@ -513,6 +514,7 @@ fn every_critical_kind() -> Vec<Notice> {
         post_id: PostId::from(fixed_id(4)),
         account: label(acct, "Corner Shop"),
         park_reason: reason,
+        resumes_at: None,
     };
     let reconnect = ReconnectNotice {
         grant_id: GrantId::from(fixed_id(5)),
@@ -556,7 +558,10 @@ fn render_alert(locale: postit_i18n::Locale) -> String {
             .all(|n| n.kind().severity() == postit_core::Severity::Critical)
     );
     let rendered = render(
-        &MailContent::NotificationAlert { notices },
+        &MailContent::NotificationAlert {
+            notices,
+            timezone: "UTC".to_owned(),
+        },
         &Url::parse("https://app.postit.test/app").unwrap(),
         locale,
     )
@@ -603,6 +608,7 @@ fn many_failures(count: usize, name: &str) -> Vec<Notice> {
                 post_id: PostId::from(fixed_id(4)),
                 account: label(acct, &format!("{name}{i:02}")),
                 park_reason: None,
+                resumes_at: None,
             })
         })
         .collect()
@@ -610,11 +616,92 @@ fn many_failures(count: usize, name: &str) -> Vec<Notice> {
 
 fn render_notices(notices: Vec<Notice>, locale: postit_i18n::Locale) -> postit_mail::Rendered {
     render(
-        &MailContent::NotificationAlert { notices },
+        &MailContent::NotificationAlert {
+            notices,
+            timezone: "UTC".to_owned(),
+        },
         &Url::parse("https://app.postit.test").unwrap(),
         locale,
     )
     .unwrap()
+}
+
+/// A quota-parked notice that will resume at `resumes_at` (or wait for its owner when `None`).
+fn quota_parked(account: AccountId, name: &str, resumes_at: Option<DateTime<Utc>>) -> Notice {
+    Notice::DeliveryParked(DeliveryNotice {
+        delivery_id: DeliveryId::from(Uuid::now_v7()),
+        job_id: PublishJobId::from(Uuid::now_v7()),
+        post_id: PostId::from(Uuid::now_v7()),
+        account: label(account, name),
+        park_reason: Some(ParkReason::QuotaExceeded),
+        resumes_at,
+    })
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn parked_notice_with_resumes_at_gives_the_time_in_the_readers_zone(pool: PgPool) {
+    let owner = verified_user(&pool).await;
+    let acct = account(&pool, owner).await;
+    set_prefs(
+        &pool,
+        owner,
+        PreferencesUpdate {
+            timezone: Some("Asia/Riyadh".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await;
+    let resumes_at = Utc.with_ymd_and_hms(2026, 11, 2, 0, 0, 0).unwrap();
+    record(
+        &pool,
+        owner,
+        quota_parked(acct, "Corner Shop", Some(resumes_at)),
+    )
+    .await;
+    let jobs = alert_jobs(&pool).await;
+    let mailer = MemoryMailer::default();
+    run(&handler(&pool, Arc::new(mailer.clone())), &jobs[0].0)
+        .await
+        .unwrap();
+    let sent = mailer.sent();
+    assert_eq!(sent.len(), 1);
+    let text = sent[0].text.as_str();
+    assert!(
+        text.contains(
+            "It resumes at Nov 2, 2026, 3:00 AM Asia/Riyadh; you can cancel it until then."
+        ),
+        "{text}"
+    );
+    assert!(
+        sent[0].html.contains("Nov 2, 2026, 3:00 AM Asia/Riyadh"),
+        "{}",
+        sent[0].html
+    );
+    assert!(
+        sent[0].html.contains("<bdi>Corner Shop</bdi>"),
+        "{}",
+        sent[0].html
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn parked_notice_without_resumes_at_waits_for_the_owner(pool: PgPool) {
+    let owner = verified_user(&pool).await;
+    let acct = account(&pool, owner).await;
+    record(&pool, owner, quota_parked(acct, "Corner Shop", None)).await;
+    let jobs = alert_jobs(&pool).await;
+    let mailer = MemoryMailer::default();
+    run(&handler(&pool, Arc::new(mailer.clone())), &jobs[0].0)
+        .await
+        .unwrap();
+    let sent = mailer.sent();
+    assert_eq!(sent.len(), 1);
+    let text = sent[0].text.as_str();
+    assert!(
+        text.contains("is on hold and waits for you: the platform's posting limit was reached."),
+        "{text}"
+    );
+    assert!(!text.contains("resumes at"), "{text}");
 }
 
 #[test]

@@ -159,6 +159,26 @@ impl PublishingService {
         }
     }
 
+    /// When `delivery` resumes by itself, or `None` when it is not parked or waits for its
+    /// owner.
+    #[must_use]
+    pub fn resumes_at(&self, delivery: &Delivery, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let DeliveryState::Parked(reason) = delivery.state else {
+            return None;
+        };
+        let grace = postit_core::ParkGrace {
+            park: TimeDelta::from_std(self.deps.settings.park_grace).ok()?,
+            quota: TimeDelta::from_std(self.deps.settings.quota_grace).ok()?,
+        };
+        postit_core::resumes_at(
+            reason,
+            delivery.parked_until,
+            delivery.scheduled_at,
+            now,
+            grace,
+        )
+    }
+
     /// Creates a publish job for `post`.
     ///
     /// A live job needs [`Capability::Publish`] and `confirm`, a dry run [`Capability::Edit`],

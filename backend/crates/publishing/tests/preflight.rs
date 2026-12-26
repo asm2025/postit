@@ -334,7 +334,7 @@ async fn asking_calls_no_platform(pool: PgPool) {
     assert_eq!(fx.script.seen_remote_ids().len() - seen_before, 1);
     assert_eq!(fx.script.remote_calls() - calls_before, 1);
     assert_eq!(fx.script.mutating_calls(), 0);
-    assert!(fx.script.posts().is_empty());
+    assert_eq!(fx.script.posts(), [] as [postit_agent_mock::MockPost; 0]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

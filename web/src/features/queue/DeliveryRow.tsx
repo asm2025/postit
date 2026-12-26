@@ -62,7 +62,10 @@ export function DeliveryRow({
       </div>
       {delivery.parked_reason && (
         <p className="text-sm text-muted-foreground">
-          {t(`parkReason.${delivery.parked_reason}`)} {t(`parkHint.${delivery.parked_reason}`)}
+          {t(`parkReason.${delivery.parked_reason}`)}{' '}
+          {delivery.resumes_at
+            ? t('parkHint.resumes', { time: at(delivery.resumes_at) })
+            : t(`parkHint.${delivery.parked_reason}`)}
         </p>
       )}
       {showError && (

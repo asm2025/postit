@@ -16,9 +16,10 @@ alert-footer = You are receiving this email because email notifications are on i
 notice-delivery_dead_lettered = A post to { $account } on { $platform } could not be published after several attempts.
 notice-delivery_failed = A post to { $account } on { $platform } failed.
 notice-delivery_outcome_unknown = postit could not confirm whether a post to { $account } on { $platform } went out.
-notice-delivery_parked = A post to { $account } on { $platform } is on hold: { $reason }.
+notice-delivery_parked = A post to { $account } on { $platform } is on hold and waits for you: { $reason }.
+notice-delivery_parked_resumes = A post to { $account } on { $platform } is on hold: { $reason }. It resumes at { $resumes }; you can cancel it until then.
 notice-smaller_copy_question = A post to { $account } on { $platform } needs you to agree to sending a smaller copy before it goes out.
-notice-delivery_stale = A post to { $account } on { $platform } has been on hold too long and needs you: { $reason }.
+notice-delivery_stale = A post to { $account } on { $platform } has been on hold too long and waits for you: { $reason }.
 notice-job_partial = { $count ->
     [one] A post went out, but one of its accounts failed.
    *[other] A post went out, but { $count } of its accounts failed.
@@ -94,6 +95,7 @@ push-body-delivery_dead_lettered = { notice-delivery_dead_lettered }
 push-body-delivery_failed = { notice-delivery_failed }
 push-body-delivery_outcome_unknown = { notice-delivery_outcome_unknown }
 push-body-delivery_parked = { notice-delivery_parked }
+push-body-delivery_parked_resumes = { notice-delivery_parked_resumes }
 push-body-smaller_copy_question = { notice-smaller_copy_question }
 push-body-delivery_stale = { notice-delivery_stale }
 push-body-job_partial = { notice-job_partial }

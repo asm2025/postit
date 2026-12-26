@@ -195,6 +195,10 @@ pub struct Delivery {
     pub attempt_count: i32,
     /// When it is next due.
     pub next_attempt_at: Option<DateTime<Utc>>,
+    /// When a quota park's bucket resets, while it is parked.
+    pub parked_until: Option<DateTime<Utc>>,
+    /// When the job it belongs to is scheduled.
+    pub scheduled_at: DateTime<Utc>,
     /// The platform's ID for the post.
     pub remote_id: Option<String>,
     /// The post's public URL.
@@ -232,6 +236,8 @@ struct DeliveryRow {
     dispatch_gen: i32,
     attempt_count: i32,
     next_attempt_at: Option<DateTime<Utc>>,
+    parked_until: Option<DateTime<Utc>>,
+    scheduled_at: DateTime<Utc>,
     remote_id: Option<String>,
     remote_url: Option<String>,
     remote_publish_at: Option<DateTime<Utc>>,
@@ -261,6 +267,8 @@ impl TryFrom<DeliveryRow> for Delivery {
             dispatch_gen: row.dispatch_gen,
             attempt_count: row.attempt_count,
             next_attempt_at: row.next_attempt_at,
+            parked_until: row.parked_until,
+            scheduled_at: row.scheduled_at,
             remote_id: row.remote_id,
             remote_url: row.remote_url,
             remote_publish_at: row.remote_publish_at,
@@ -758,7 +766,10 @@ impl DeliveryRepo {
         sqlx::query_as!(
             DeliveryRow,
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
+                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
+                    (SELECT j.scheduled_at FROM publish_jobs j
+                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
+                    remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
@@ -794,7 +805,10 @@ impl DeliveryRepo {
         sqlx::query_as!(
             DeliveryRow,
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
+                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
+                    (SELECT j.scheduled_at FROM publish_jobs j
+                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
+                    remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
@@ -928,7 +942,10 @@ impl DeliveryRepo {
         let rows = sqlx::query_as!(
             DeliveryRow,
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
+                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
+                    (SELECT j.scheduled_at FROM publish_jobs j
+                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
+                    remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
@@ -966,7 +983,10 @@ impl DeliveryRepo {
         let rows = sqlx::query_as!(
             DeliveryRow,
             "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                    dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
+                    dispatch_gen, attempt_count, next_attempt_at, parked_until,
+                    (SELECT j.scheduled_at FROM publish_jobs j
+                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
+                    remote_id, remote_url,
                     remote_publish_at, last_error, cancel_requested_at, direct_counts,
                     smaller_copies_agreed, created_at, updated_at, created_by,
                     attempts.tries AS \"tries!\", attempts.last_tried_at
@@ -1004,6 +1024,7 @@ impl DeliveryRepo {
             DeliveryRow,
             "SELECT d.id, d.job_id, d.post_id, d.account_id, d.operation, d.state,
                     d.parked_reason, d.dispatch_gen, d.attempt_count, d.next_attempt_at,
+                    d.parked_until, j.scheduled_at,
                     d.remote_id, d.remote_url, d.remote_publish_at, d.last_error,
                     d.cancel_requested_at, d.direct_counts, d.smaller_copies_agreed,
                     d.created_at, d.updated_at, d.created_by,
@@ -1464,7 +1485,10 @@ async fn lock_one(
     sqlx::query_as!(
         DeliveryRow,
         "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
+                dispatch_gen, attempt_count, next_attempt_at, parked_until,
+                    (SELECT j.scheduled_at FROM publish_jobs j
+                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
+                    remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
                 smaller_copies_agreed, created_at, updated_at, created_by,
                 attempts.tries AS \"tries!\", attempts.last_tried_at
@@ -1494,7 +1518,10 @@ pub(crate) async fn lock_job_deliveries(
     sqlx::query_as!(
         DeliveryRow,
         "SELECT id, job_id, post_id, account_id, operation, state, parked_reason,
-                dispatch_gen, attempt_count, next_attempt_at, remote_id, remote_url,
+                dispatch_gen, attempt_count, next_attempt_at, parked_until,
+                    (SELECT j.scheduled_at FROM publish_jobs j
+                     WHERE j.id = deliveries.job_id) AS \"scheduled_at!\",
+                    remote_id, remote_url,
                 remote_publish_at, last_error, cancel_requested_at, direct_counts,
                 smaller_copies_agreed, created_at, updated_at, created_by,
                 attempts.tries AS \"tries!\", attempts.last_tried_at

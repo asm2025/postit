@@ -82,6 +82,7 @@ Each phase named in a trigger points back here from its section in
 
 ## 3. When a quota-parked delivery resumes
 
+- **Resolved** by plan `2026-12-25-c5-bluesky-mastodon` (Task 12): `publishing.quota_grace` (default 24 hours), core's `resumes_at`, the sweep and notice rules, and `resumes_at` on the delivery answer and queue row.
 - **Issue:** the parking rule resumes a delivery only when its due time is at most `publishing.park_grace`
   (15 minutes) in the past, for every reason (`Sweep::unpark`). A daily or monthly quota nearly always
   resets later than that, so a `quota_exceeded` delivery waits for its owner to press retry, although plan

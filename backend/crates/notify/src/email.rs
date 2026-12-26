@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use postit_core::UserId;
 use postit_data::notifications::NotificationRepo;
+use postit_data::preferences::UserPreferencesRepo;
 use postit_data::users::UserRecord;
 use postit_mail::{
     LoadOutcome, MailContent, MailContextLoader, MailError, MailKind, MailLoaders, MailParams,
@@ -36,8 +37,12 @@ impl MailContextLoader for NotificationAlertLoader {
         if taken.is_empty() {
             return Ok(LoadOutcome::Skip);
         }
+        let timezone = UserPreferencesRepo::get(conn, recipient.id)
+            .await?
+            .map_or_else(|| "UTC".to_owned(), |prefs| prefs.timezone);
         Ok(LoadOutcome::Send(MailContent::NotificationAlert {
             notices: taken.into_iter().map(|row| row.notice).collect(),
+            timezone,
         }))
     }
 

@@ -354,7 +354,11 @@ async fn quota_park_waits_for_the_period_and_notifies_once(pool: PgPool) {
     let parked = parked_notices(&all);
     assert_eq!(parked.len(), 1);
     assert!(
-        matches!(parked[0], Notice::DeliveryParked(n) if n.park_reason == Some(ParkReason::QuotaExceeded))
+        matches!(parked[0], Notice::DeliveryParked(n)
+            if n.park_reason == Some(ParkReason::QuotaExceeded)
+                && n.resumes_at == parked_until),
+        "{:?}",
+        parked[0]
     );
 }
 

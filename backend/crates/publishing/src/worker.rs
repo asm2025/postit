@@ -460,6 +460,8 @@ async fn park(
                 &mut tx,
                 NoticeSubject::from(claimed),
                 Some(reason),
+                crate::sweep::park_grace(service)?,
+                now,
                 Notice::DeliveryParked,
             )
             .await
@@ -515,6 +517,8 @@ async fn fail_in_one_transaction(
             &mut tx,
             NoticeSubject::from(claimed),
             None,
+            crate::sweep::park_grace(service)?,
+            now,
             Notice::DeliveryFailed,
         )
         .await
@@ -832,7 +836,7 @@ impl Written<'_> {
                 } => {
                     self.after_write(service, &mut tx, follow_up, redispatch, now)
                         .await?;
-                    tell(service, &mut tx, claimed, notice, state, job).await?;
+                    tell(service, &mut tx, claimed, notice, state, job, now).await?;
                 }
                 Applied::Stale => {
                     if let Called::Agent(Ok(PublishOutcome::Published(receipt))) = called {
@@ -924,6 +928,7 @@ pub(crate) async fn tell(
     notice: Option<NotificationKind>,
     state: DeliveryState,
     job: JobStatusChange,
+    now: DateTime<Utc>,
 ) -> Result<(), JobError> {
     if claimed.dry_run {
         return Ok(());
@@ -938,6 +943,8 @@ pub(crate) async fn tell(
             tx,
             NoticeSubject::from(claimed),
             park_reason,
+            crate::sweep::park_grace(service)?,
+            now,
             build,
         )
         .await
@@ -993,6 +1000,7 @@ pub(crate) async fn late_receipt(
         Some(NotificationKind::DeliveryPublished),
         DeliveryState::Published,
         job,
+        now,
     )
     .await
 }
@@ -1027,7 +1035,7 @@ pub(crate) async fn apply_and_tell(
             redispatch,
             job,
         } => {
-            tell(service, tx, claimed, notice, state, job).await?;
+            tell(service, tx, claimed, notice, state, job, now).await?;
             Ok(Wrote::Done { redispatch })
         }
         Applied::Stale => Ok(Wrote::Stale),

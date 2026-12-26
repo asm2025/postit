@@ -66,8 +66,8 @@ pub use clock::{Clock, SystemClock, TestClock};
 pub use compose::post_text;
 pub use contact_import::ContactImportRejectionCode;
 pub use delivery::{
-    DeliveryEvent, DeliveryState, DeliveryView, JobStatus, ParkReason, ResolvedOutcome,
-    TransitionError, derive_job_status, transition,
+    DeliveryEvent, DeliveryState, DeliveryView, JobStatus, ParkGrace, ParkReason, ResolvedOutcome,
+    TransitionError, derive_job_status, resumes_at, transition,
 };
 pub use descriptor::{
     AgentDescriptor, AgentKind, Capability, ConnectGuide, ConnectMethod, DescriptorError,

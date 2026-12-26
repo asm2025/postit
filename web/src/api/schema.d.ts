@@ -3897,6 +3897,11 @@ export interface components {
             /** @description The post's public URL. */
             remote_url?: string | null;
             /**
+             * Format: date-time
+             * @description When a parked delivery resumes by itself, or `null` when it waits for its owner.
+             */
+            resumes_at?: string | null;
+            /**
              * @description Notices for photos that would be sent as a smaller copy without the owner's agreement,
              *     for a pending or parked delivery.
              */
@@ -3925,6 +3930,11 @@ export interface components {
             park_reason?: components["schemas"]["ParkReason"] | null;
             /** @description Its post. */
             post_id: components["schemas"]["PostId"];
+            /**
+             * Format: date-time
+             * @description When the delivery resumes by itself, or `None` when it waits for its owner.
+             */
+            resumes_at?: string | null;
         };
         /**
          * @description Where a delivery is in its life. A parked delivery names why in `parked_reason`.

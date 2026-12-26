@@ -394,7 +394,8 @@ Read by the publishing engine (`postit-publishing`). Publishing jobs run on the 
 | `POSTIT__PUBLISHING__MAX_ATTEMPTS` | `5` | no | Attempts made to publish one delivery before it fails for good. At least 1. An ambiguous round (the outcome is unknown, or a lease expired mid-call) counts as an attempt, so a reconcile that finds no post once the budget is spent ends the delivery `dead_letter` instead of sending again. |
 | `POSTIT__PUBLISHING__LEASE` | `5min` | no | How long a worker holds a delivery before another may take it. The worker renews it every third of the lease and stops at the next safe checkpoint when a renewal reports a cancel or the server is shutting down. |
 | `POSTIT__PUBLISHING__SWEEP_GRACE` | `2min` | no | How long past its lease a delivery waits before the sweep reclaims it, and how long past its due time a processing poll or reconcile may be late before the sweep restarts that chain. |
-| `POSTIT__PUBLISHING__PARK_GRACE` | `15min` | no | How long past its due time a parked delivery may still resume on its own once its cause clears. Past it the delivery stays parked, the owner gets one `delivery_stale` notification, and nothing publishes until the owner retries. |
+| `POSTIT__PUBLISHING__PARK_GRACE` | `15min` | no | How long past its due time a parked delivery may still resume on its own once its cause clears. Past it the delivery stays parked, the owner gets one `delivery_stale` notification, and nothing publishes until the owner retries. A `quota_exceeded` park counts this from its reset (`parked_until`) instead. |
+| `POSTIT__PUBLISHING__QUOTA_GRACE` | `24h` | no | How far after its job's scheduled time a `quota_exceeded` park's reset may fall and still resume by itself. A reset later than this keeps the delivery parked and asks the owner. |
 | `POSTIT__PUBLISHING__PROCESSING_TIMEOUT` | `24h` | no | How long a platform may take to process an uploaded post. |
 
 ### oauth

@@ -1396,6 +1396,68 @@ async fn publish_with_unlisted_shrinking_photo_is_409_with_fresh_check(pool: PgP
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn quota_delivery_answer_has_resumes_at_only_when_it_will_resume(pool: PgPool) {
+    let w = world(pool).await;
+    let mut body = live(&[w.a, w.b]);
+    body["at"] = json!(soon());
+    let (_, res) = published(&w, &[w.a, w.b], body).await;
+    let ids = delivery_ids(&res.body);
+    let now = Utc::now();
+    let at = |delta: Duration| {
+        chrono::DateTime::from_timestamp_micros((now + delta).timestamp_micros()).unwrap()
+    };
+    let scheduled = at(-Duration::hours(1));
+    let soon_reset = at(Duration::hours(1));
+    let late_reset = at(Duration::hours(25));
+    for (id, until) in [(&ids[0], soon_reset), (&ids[1], late_reset)] {
+        let delivery = Uuid::parse_str(id).unwrap();
+        sqlx::query(
+            "UPDATE publish_jobs SET scheduled_at = $2 \
+             WHERE id = (SELECT job_id FROM deliveries WHERE id = $1)",
+        )
+        .bind(delivery)
+        .bind(scheduled)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE deliveries SET state = 'parked', parked_reason = 'quota_exceeded', \
+             parked_until = $2, next_attempt_at = $3 WHERE id = $1",
+        )
+        .bind(delivery)
+        .bind(until)
+        .bind(scheduled)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    }
+
+    let resuming = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/deliveries/{}", ids[0]),
+            None,
+        )
+        .await;
+    assert_eq!(resuming.status, 200, "{:?}", resuming.body);
+    let got: chrono::DateTime<Utc> =
+        serde_json::from_value(resuming.body["resumes_at"].clone()).unwrap();
+    assert_eq!(got, soon_reset);
+
+    let waiting = w
+        .call(
+            Who::Owner,
+            Method::GET,
+            &format!("/api/v1/deliveries/{}", ids[1]),
+            None,
+        )
+        .await;
+    assert_eq!(waiting.status, 200, "{:?}", waiting.body);
+    assert!(waiting.body["resumes_at"].is_null(), "{:?}", waiting.body);
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn delivery_shows_unagreed_smaller_copies(pool: PgPool) {
     let w = world(pool).await;
     let (delivery, media) = pending_with_smaller_copy(&w).await;

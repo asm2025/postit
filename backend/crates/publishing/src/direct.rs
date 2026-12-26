@@ -908,6 +908,7 @@ async fn finish_or_continue(
                 Some(NotificationKind::DeliveryPublished),
                 state,
                 job,
+                now,
             )
             .await?;
             Ok(true)

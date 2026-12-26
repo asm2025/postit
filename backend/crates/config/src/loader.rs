@@ -425,6 +425,7 @@ max_attempts = 5
 lease = "5min"
 sweep_grace = "2min"
 park_grace = "15min"
+quota_grace = "24h"
 processing_timeout = "24h"
 
 [oauth]
@@ -951,6 +952,7 @@ burst = 0
         );
         assert_eq!(settings.jobs.concurrency.get("publishing"), Some(&4));
         assert_eq!(settings.jobs.concurrency.get("contacts"), Some(&2));
+        assert_eq!(settings.publishing.quota_grace, Duration::from_hours(24));
         let schedules = &settings.jobs.schedules;
         assert_eq!(schedules.delivery_due_sweep, "0 * * * * *");
         assert_eq!(schedules.account_preflight, "0 */10 * * * *");
@@ -1923,6 +1925,8 @@ client_secret = \"hunter22\"
         for (var, name) in [
             ("POSTIT__PUBLISHING__LEASE", "publishing.lease"),
             ("POSTIT__PUBLISHING__SWEEP_GRACE", "publishing.sweep_grace"),
+            ("POSTIT__PUBLISHING__PARK_GRACE", "publishing.park_grace"),
+            ("POSTIT__PUBLISHING__QUOTA_GRACE", "publishing.quota_grace"),
             ("POSTIT__AI__REQUEST_TIMEOUT", "ai.request_timeout"),
             ("POSTIT__RECURRENCE__LEAD", "recurrence.lead"),
             ("POSTIT__INBOX__ACTIVE_INTERVAL", "inbox.active_interval"),

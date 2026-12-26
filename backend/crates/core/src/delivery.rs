@@ -6,7 +6,7 @@
 
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ParseEnumError;
@@ -67,6 +67,44 @@ impl FromStr for ParkReason {
             _ => return Err(ParseEnumError::new("park reason", value)),
         })
     }
+}
+
+/// The two grace periods that decide when a parked delivery resumes by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParkGrace {
+    /// How long past its due time any other parking reason may still resume, once its cause
+    /// clears.
+    pub park: TimeDelta,
+    /// How far after the job's `scheduled_at` a quota reset may fall and still resume by
+    /// itself.
+    pub quota: TimeDelta,
+}
+
+/// When a parked delivery resumes by itself, or `None` when it waits for its owner.
+///
+/// Only a quota park has a promised time: its bucket's reset (`parked_until`), as long as the
+/// reset is at most `grace.quota` after the job's `scheduled_at` and the sweep is at most
+/// `grace.park` after the reset (the server was not down long past it). Every other reason
+/// depends on an outside cause clearing, so it promises no time.
+#[must_use]
+pub fn resumes_at(
+    reason: ParkReason,
+    parked_until: Option<DateTime<Utc>>,
+    scheduled_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+    grace: ParkGrace,
+) -> Option<DateTime<Utc>> {
+    if reason != ParkReason::QuotaExceeded {
+        return None;
+    }
+    let until = parked_until?;
+    let within_quota = scheduled_at
+        .checked_add_signed(grace.quota)
+        .is_some_and(|limit| until <= limit);
+    let within_park = until
+        .checked_add_signed(grace.park)
+        .is_some_and(|limit| now <= limit);
+    (within_quota && within_park).then_some(until)
 }
 
 /// Where a delivery is in its life.

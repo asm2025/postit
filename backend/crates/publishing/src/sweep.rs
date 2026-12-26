@@ -7,7 +7,7 @@
 //! all. No duty calls a platform.
 
 use chrono::{DateTime, TimeDelta, Utc};
-use postit_core::{DeliveryId, DeliveryState, Notice, NotificationKind};
+use postit_core::{DeliveryId, DeliveryState, Notice, NotificationKind, ParkGrace};
 use postit_data::publishing::DeliveryRepo;
 use postit_data::publishing::sweep::{StalledCheck, Sweep, Swept, UnparkInput};
 use postit_jobs::{Job, JobError};
@@ -34,9 +34,9 @@ pub struct SweepReport {
     pub unknown: usize,
     /// Direct deliveries whose batch job is gone, with a new one.
     pub orphaned_direct: usize,
-    /// Parked deliveries whose cause cleared inside `park_grace`, back in `pending`.
+    /// Parked deliveries that will resume, back in `pending`.
     pub unparked: usize,
-    /// Parked deliveries whose cause cleared too late; the owner was asked.
+    /// Parked deliveries that will not resume by themselves; the owner was asked.
     pub stale: usize,
     /// Poll and reconcile chains whose next job was lost, restarted.
     pub restarted: usize,
@@ -50,8 +50,10 @@ pub struct SweepReport {
 ///   get a `reconcile_delivery` job with their generation (a multi-step agent resumes from
 ///   `container_ref`), and the owner is told the outcome is unknown;
 /// - direct deliveries whose batch job is gone get a `direct_send_batch` job;
-/// - parked deliveries whose cause cleared within `park_grace` of their due time get a
-///   `publish_delivery` job, and those whose cause cleared later record `delivery_stale` once;
+/// - parked deliveries whose cause cleared in time get a `publish_delivery` job (within
+///   `park_grace` of their due time, or for quota a reset within `quota_grace` of the job's
+///   scheduled time and within `park_grace` of now), and those past it record `delivery_stale`
+///   once;
 /// - poll and reconcile chains whose next job is more than `sweep_grace` overdue get that step
 ///   enqueued again, which the chain's `take_check` admits once.
 ///
@@ -70,6 +72,7 @@ pub async fn run_sweep(service: &PublishingService) -> Result<SweepReport, JobEr
     let graces = Graces {
         sweep: grace(deps.settings.sweep_grace)?,
         park: grace(deps.settings.park_grace)?,
+        quota: grace(deps.settings.quota_grace)?,
     };
     let mut report = SweepReport::default();
     let mut failed = Vec::new();
@@ -97,11 +100,29 @@ pub async fn run_sweep(service: &PublishingService) -> Result<SweepReport, JobEr
     }
 }
 
-/// The two grace periods every duty reads.
+/// The grace periods every duty reads.
 #[derive(Clone, Copy)]
 struct Graces {
     sweep: TimeDelta,
     park: TimeDelta,
+    quota: TimeDelta,
+}
+
+impl Graces {
+    fn park_grace(self) -> ParkGrace {
+        ParkGrace {
+            park: self.park,
+            quota: self.quota,
+        }
+    }
+}
+
+/// The two parking graces as the notice and delivery answers read them.
+pub(crate) fn park_grace(service: &PublishingService) -> Result<ParkGrace, JobError> {
+    Ok(ParkGrace {
+        park: grace(service.deps.settings.park_grace)?,
+        quota: grace(service.deps.settings.quota_grace)?,
+    })
 }
 
 /// One duty of the sweep, run in its own transaction.
@@ -165,7 +186,7 @@ impl Duty {
                 let claims = Sweep::expired_claims(&mut tx, now, SWEEP_LIMIT)
                     .await
                     .map_err(data)?;
-                let reclaimed = redispatch(service, &mut tx, &claims).await?;
+                let reclaimed = redispatch(service, &mut tx, &claims, now).await?;
                 tx.commit().await.map_err(sql)?;
                 report.reclaimed = reclaimed;
             }
@@ -197,7 +218,7 @@ impl Duty {
                 report.orphaned_direct = orphans.len();
             }
             Self::Unpark => {
-                let (resumed, stale) = unpark(service, &mut tx, now, graces.park).await?;
+                let (resumed, stale) = unpark(service, &mut tx, now, graces.park_grace()).await?;
                 tx.commit().await.map_err(sql)?;
                 report.unparked = resumed;
                 report.stale = stale;
@@ -245,35 +266,36 @@ async fn expired_in_flight(
             tx,
             swept,
             Some(NotificationKind::DeliveryOutcomeUnknown),
+            now,
         )
         .await?;
     }
     Ok(unknown)
 }
 
-/// Resumes parked deliveries whose cause cleared within `park_grace`, and records
-/// `delivery_stale` for the ones that cleared later, in `tx`. Returns how many resumed and
-/// how many went stale.
+/// Resumes parked deliveries that will resume, and records `delivery_stale` for the ones that
+/// will not, in `tx`. Returns how many resumed and how many went stale.
 async fn unpark(
     service: &PublishingService,
     tx: &mut PgConnection,
     now: DateTime<Utc>,
-    park_grace: TimeDelta,
+    grace: ParkGrace,
 ) -> Result<(usize, usize), JobError> {
     let unparked = Sweep::unpark(
         &mut *tx,
         UnparkInput {
             now,
-            park_grace,
+            park_grace: grace.park,
+            quota_grace: grace.quota,
             compiled_platforms: &service.deps.compiled_platforms,
             limit: SWEEP_LIMIT,
         },
     )
     .await
     .map_err(data)?;
-    let resumed = redispatch(service, tx, &unparked.resumed).await?;
+    let resumed = redispatch(service, tx, &unparked.resumed, now).await?;
     for (_, delivery) in &unparked.needs_owner {
-        stale(service, tx, *delivery).await?;
+        stale(service, tx, *delivery, grace, now).await?;
     }
     Ok((resumed, unparked.needs_owner.len()))
 }
@@ -318,6 +340,7 @@ async fn redispatch(
     service: &PublishingService,
     tx: &mut PgConnection,
     swept: &[Swept],
+    now: DateTime<Utc>,
 ) -> Result<usize, JobError> {
     let mut enqueued = 0;
     for one in swept {
@@ -332,7 +355,7 @@ async fn redispatch(
             .await?;
             enqueued += 1;
         }
-        tell(service, tx, one, None).await?;
+        tell(service, tx, one, None, now).await?;
     }
     Ok(enqueued)
 }
@@ -345,6 +368,7 @@ async fn tell(
     tx: &mut PgConnection,
     swept: &Swept,
     notice: Option<NotificationKind>,
+    now: DateTime<Utc>,
 ) -> Result<(), JobError> {
     if notice.is_none() && !swept.job.became_partial() {
         return Ok(());
@@ -362,15 +386,18 @@ async fn tell(
         notice,
         swept.state,
         swept.job,
+        now,
     )
     .await
 }
 
-/// Records `delivery_stale` for a live delivery whose cause cleared too long after it was due.
+/// Records `delivery_stale` for a live delivery that will not resume by itself.
 async fn stale(
     service: &PublishingService,
     tx: &mut PgConnection,
     delivery: DeliveryId,
+    grace: ParkGrace,
+    now: DateTime<Utc>,
 ) -> Result<(), JobError> {
     let Some(target) = DeliveryRepo::check_target(&mut *tx, delivery)
         .await
@@ -390,6 +417,8 @@ async fn stale(
         tx,
         NoticeSubject::from(&target.delivery),
         reason,
+        grace,
+        now,
         Notice::DeliveryStale,
     )
     .await

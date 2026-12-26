@@ -21,6 +21,7 @@ postit-jobs.workspace = true
 askama.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 lettre.workspace = true
 serde.workspace = true
 serde_json.workspace = true

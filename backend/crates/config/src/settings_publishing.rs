@@ -25,6 +25,10 @@ pub struct PublishingSettings {
     /// How long a delivery may sit parked before it is surfaced to the owner.
     #[serde(with = "crate::duration")]
     pub park_grace: Duration,
+    /// How far after its job's scheduled time a quota park's reset may fall and still resume
+    /// by itself. Past it the delivery stays parked and the owner is asked.
+    #[serde(with = "crate::duration")]
+    pub quota_grace: Duration,
     /// How long a platform may take to process an uploaded post.
     #[serde(with = "crate::duration")]
     pub processing_timeout: Duration,

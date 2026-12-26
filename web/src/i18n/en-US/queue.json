@@ -66,7 +66,8 @@
     "platform_unavailable": "It continues on its own once the platform is back.",
     "platform_disabled": "It continues once an admin switches the platform on.",
     "live_publish_disabled": "It continues once an admin turns live publishing on.",
-    "quota_exceeded": "It continues when the platform limit resets.",
+    "quota_exceeded": "It waits for you: it will not continue on its own.",
+    "resumes": "It resumes at {{time}}. You can cancel this post until then.",
     "smaller_copy_not_agreed": "Agree to send a smaller copy, or cancel it.",
     "outcome_unresolvable": "Check the account yourself, then mark what happened."
   },

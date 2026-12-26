@@ -175,6 +175,8 @@ pub struct DeliveryNotice {
     pub account: AccountLabel,
     /// Why it is parked, for parked and stale notices.
     pub park_reason: Option<ParkReason>,
+    /// When the delivery resumes by itself, or `None` when it waits for its owner.
+    pub resumes_at: Option<DateTime<Utc>>,
 }
 
 /// Payload of `job_partial`.
@@ -438,6 +440,7 @@ mod tests {
             post_id: PostId::from_uuid(id(4)),
             account: label(),
             park_reason: Some(ParkReason::QuotaExceeded),
+            resumes_at: None,
         }
     }
 

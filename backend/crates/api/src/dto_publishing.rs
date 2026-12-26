@@ -147,6 +147,8 @@ pub struct DeliveryDto {
     pub last_tried_at: Option<DateTime<Utc>>,
     /// When it is next due.
     pub next_attempt_at: Option<DateTime<Utc>>,
+    /// When a parked delivery resumes by itself, or `null` when it waits for its owner.
+    pub resumes_at: Option<DateTime<Utc>>,
     /// The platform's ID for the post.
     pub remote_id: Option<String>,
     /// The post's public URL.
@@ -165,13 +167,14 @@ pub struct DeliveryDto {
 }
 
 impl DeliveryDto {
-    /// The delivery as clients see it, with the progress of a direct send and the notices the
-    /// owner has not agreed to.
+    /// The delivery as clients see it, with the progress of a direct send, the notices the
+    /// owner has not agreed to, and when it resumes by itself.
     #[must_use]
     pub fn new(
         delivery: Delivery,
         direct: Option<DirectCounts>,
         smaller_copies: Vec<PostNotice>,
+        resumes_at: Option<DateTime<Utc>>,
     ) -> Self {
         let parked_reason = match delivery.state {
             DeliveryState::Parked(reason) => Some(reason),
@@ -199,6 +202,7 @@ impl DeliveryDto {
             tries: delivery.tries,
             last_tried_at: delivery.last_tried_at,
             next_attempt_at: delivery.next_attempt_at,
+            resumes_at,
             remote_id: delivery.remote_id,
             remote_url: delivery.remote_url,
             remote_publish_at: delivery.remote_publish_at,

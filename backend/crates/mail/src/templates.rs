@@ -1,4 +1,5 @@
 use askama::Template;
+use chrono::{DateTime, Utc};
 use postit_core::{AccountLabel, CommentsNotice, Notice, ParkReason, SkipReason};
 use postit_i18n::{Args, Locale, t};
 use url::Url;
@@ -33,6 +34,8 @@ pub enum MailContent {
     NotificationAlert {
         /// The notices listed in the email.
         notices: Vec<Notice>,
+        /// The reader's IANA time zone, for the times a notice names.
+        timezone: String,
     },
     /// The daily digest of new comments: one entry per account, counts already summed.
     CommentDigest {
@@ -146,7 +149,9 @@ pub fn render(content: &MailContent, app_url: &Url, locale: Locale) -> Result<Re
         MailContent::UserApproved { display_name } => {
             render_approved(display_name, app_url, locale)
         }
-        MailContent::NotificationAlert { notices } => render_alert(notices, app_url, locale),
+        MailContent::NotificationAlert { notices, timezone } => {
+            render_alert(notices, timezone, app_url, locale)
+        }
         MailContent::CommentDigest { comments } => render_digest(comments, app_url, locale),
     }
 }
@@ -233,16 +238,34 @@ fn notice_label(notice: &Notice) -> Option<&str> {
     }
 }
 
+/// `at` formatted in the reader's zone, for a notice that promises when a post resumes.
+fn resumes_text(at: DateTime<Utc>, timezone: &str) -> String {
+    let tz: chrono_tz::Tz = timezone.parse().unwrap_or(chrono_tz::Tz::UTC);
+    let local = at.with_timezone(&tz);
+    format!("{} {}", local.format("%b %-d, %Y, %-I:%M %p"), tz.name())
+}
+
 /// The arguments of a notice's line, with `label` standing for its label: `$account`
-/// (`$name` for a delegation notice), `$platform`, `$count`, and `$reason`, translated.
-fn notice_args(notice: &Notice, locale: Locale, label: &str) -> Args {
+/// (`$name` for a delegation notice), `$platform`, `$count`, `$reason`, translated, and
+/// `$resumes` for a parked notice that will resume by itself.
+fn notice_args(notice: &Notice, locale: Locale, label: &str, timezone: &str) -> Args {
     let account = |a: &AccountLabel| {
         Args::new()
             .str("account", label)
             .str("platform", a.platform.as_str())
     };
     match notice {
-        Notice::DeliveryParked(n) | Notice::DeliveryStale(n) => account(&n.account).str(
+        Notice::DeliveryParked(n) => {
+            let args = account(&n.account).str(
+                "reason",
+                t(locale, park_reason_id(n.park_reason), &Args::new()),
+            );
+            match n.resumes_at {
+                Some(at) => args.str("resumes", resumes_text(at, timezone)),
+                None => args,
+            }
+        }
+        Notice::DeliveryStale(n) => account(&n.account).str(
             "reason",
             t(locale, park_reason_id(n.park_reason), &Args::new()),
         ),
@@ -266,19 +289,41 @@ fn notice_args(notice: &Notice, locale: Locale, label: &str) -> Args {
 }
 
 /// The arguments of a notice's `notice-<kind>` line in `locale`, label included, for other
-/// renderings of the same notice (the push title and body in `postit-notify`).
+/// renderings of the same notice (the push title and body in `postit-notify`), with times in
+/// UTC.
 #[must_use]
 pub fn notice_message_args(notice: &Notice, locale: Locale) -> Args {
-    notice_args(notice, locale, notice_label(notice).unwrap_or_default())
+    notice_message_args_in(notice, locale, "UTC")
+}
+
+/// [`notice_message_args`] with times in the reader's `timezone`.
+#[must_use]
+pub fn notice_message_args_in(notice: &Notice, locale: Locale, timezone: &str) -> Args {
+    notice_args(
+        notice,
+        locale,
+        notice_label(notice).unwrap_or_default(),
+        timezone,
+    )
 }
 
 /// A notice's line in `locale`, from its `notice-<kind>` message: whole for the text body,
-/// and split around its label for HTML.
-fn notice_line(notice: &Notice, locale: Locale) -> (String, ListLine) {
-    let id = format!("notice-{}", notice.kind().as_str());
+/// and split around its label for HTML. A parked notice that will resume by itself uses its
+/// resumes line.
+fn notice_line(notice: &Notice, locale: Locale, timezone: &str) -> (String, ListLine) {
+    let id = match notice {
+        Notice::DeliveryParked(n) if n.resumes_at.is_some() => {
+            "notice-delivery_parked_resumes".to_owned()
+        }
+        _ => format!("notice-{}", notice.kind().as_str()),
+    };
     let label = notice_label(notice).unwrap_or_default();
-    let text = t(locale, &id, &notice_args(notice, locale, label));
-    let marked = t(locale, &id, &notice_args(notice, locale, LABEL_MARK));
+    let text = t(locale, &id, &notice_args(notice, locale, label, timezone));
+    let marked = t(
+        locale,
+        &id,
+        &notice_args(notice, locale, LABEL_MARK, timezone),
+    );
     let line = match marked.split_once(LABEL_MARK) {
         Some((before, after)) => ListLine {
             before: before.to_owned(),
@@ -350,12 +395,17 @@ fn render_list(list: &ListMail<'_>, app_url: &Url, locale: Locale) -> Result<Ren
     })
 }
 
-fn render_alert(notices: &[Notice], app_url: &Url, locale: Locale) -> Result<Rendered, MailError> {
+fn render_alert(
+    notices: &[Notice],
+    timezone: &str,
+    app_url: &Url,
+    locale: Locale,
+) -> Result<Rendered, MailError> {
     let shown = notices.len().min(MAX_LISTED_LINES);
     let (texts, lines): (Vec<String>, Vec<ListLine>) = notices
         .iter()
         .take(shown)
-        .map(|n| notice_line(n, locale))
+        .map(|n| notice_line(n, locale, timezone))
         .unzip();
     let count = Args::new().num("count", i64::try_from(notices.len()).unwrap_or(i64::MAX));
     let none = Args::new();
@@ -383,7 +433,7 @@ fn render_digest(
     let (texts, lines): (Vec<String>, Vec<ListLine>) = comments
         .iter()
         .take(shown)
-        .map(|c| notice_line(&Notice::NewComments(c.clone()), locale))
+        .map(|c| notice_line(&Notice::NewComments(c.clone()), locale, "UTC"))
         .unzip();
     let total: u64 = comments.iter().map(|c| u64::from(c.count)).sum();
     let count = Args::new().num("count", i64::try_from(total).unwrap_or(i64::MAX));

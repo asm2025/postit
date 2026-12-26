@@ -70,7 +70,13 @@ async fn load_job(
             }
             None => Vec::new(),
         };
-        out.push(DeliveryDto::new(delivery, direct, smaller_copies));
+        let resumes_at = state.publishing.resumes_at(&delivery, state.clock.now());
+        out.push(DeliveryDto::new(
+            delivery,
+            direct,
+            smaller_copies,
+            resumes_at,
+        ));
     }
     Ok(PublishJobDto {
         job: PublishJobSummaryDto::from(job),
@@ -99,7 +105,13 @@ async fn load_delivery(
     } else {
         Vec::new()
     };
-    Ok(DeliveryDto::new(delivery, direct, smaller_copies))
+    let resumes_at = state.publishing.resumes_at(&delivery, state.clock.now());
+    Ok(DeliveryDto::new(
+        delivery,
+        direct,
+        smaller_copies,
+        resumes_at,
+    ))
 }
 
 /// The job's DTO, serialized, with its `ETag` (`"v{version}-{hash}"`: direct-send progress

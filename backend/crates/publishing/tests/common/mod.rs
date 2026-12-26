@@ -70,6 +70,7 @@ pub fn publishing_settings() -> PublishingSettings {
         lease: std::time::Duration::from_mins(5),
         sweep_grace: std::time::Duration::from_mins(2),
         park_grace: std::time::Duration::from_mins(15),
+        quota_grace: std::time::Duration::from_hours(24),
         processing_timeout: std::time::Duration::from_hours(24),
     }
 }

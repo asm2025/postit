@@ -103,6 +103,7 @@ async fn unpark_not_starved_by_notified_stale_rows(pool: PgPool) {
         UnparkInput {
             now: Utc::now(),
             park_grace: Duration::minutes(5),
+            quota_grace: Duration::hours(24),
             compiled_platforms: &[],
             limit: 1,
         },

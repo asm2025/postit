@@ -19,5 +19,6 @@ pub use mailer::{Mailer, MemoryMailer, RenderedMessage, SmtpMailer, bare_address
 pub use outbox::{MailKind, MailOutbox, MailParams, SendEmail};
 pub use send::{SendEmailDeps, SendEmailHandler, console, register};
 pub use templates::{
-    MAX_LISTED_LINES, MailContent, PendingUser, Rendered, notice_message_args, render,
+    MAX_LISTED_LINES, MailContent, PendingUser, Rendered, notice_message_args,
+    notice_message_args_in, render,
 };

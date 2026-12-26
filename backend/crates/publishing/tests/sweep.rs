@@ -73,13 +73,14 @@ async fn lease_ran_out(pool: &PgPool, id: DeliveryId, state: &str) {
     .unwrap();
 }
 
-/// Forces a delivery to `parked` for `reason`, due `minutes_ago`.
+/// Forces a delivery to `parked` for `reason`, due `minutes_ago`. A quota park's reset came
+/// `minutes_ago` too, so its park grace counts from then.
 async fn park(pool: &PgPool, id: DeliveryId, reason: ParkReason, minutes_ago: i32) {
     sqlx::query(
         "UPDATE deliveries SET state = 'parked', parked_reason = $2, \
          next_attempt_at = now() - make_interval(mins => $3), \
          parked_until = CASE WHEN $2 = 'quota_exceeded' \
-                             THEN now() - interval '1 minute' END \
+                             THEN now() - make_interval(mins => $3) END \
          WHERE id = $1",
     )
     .bind(id.as_uuid())
@@ -454,13 +455,13 @@ async fn parked_delivery_stays_parked_while_its_cause_persists(pool: PgPool) {
     );
 }
 
-/// Review Focus 9: a quota park whose `parked_until` comes more than `park_grace` after the
-/// delivery was due stays parked and asks the owner once.
+/// A quota park whose reset came more than `park_grace` ago (the server was down past it)
+/// stays parked and asks the owner once.
 #[sqlx::test(migrations = "../data/migrations")]
 async fn quota_park_cleared_past_grace_asks_the_owner(pool: PgPool) {
     let fx = fixture(&pool).await;
     let id = deliveries(&fx, 1).await[0];
-    // Due 20 minutes ago; the bucket's period rolled over a minute ago.
+    // Due and reset 20 minutes ago, more than the 15-minute park grace before now.
     park(&pool, id, ParkReason::QuotaExceeded, 20).await;
 
     let first = sweep(&fx.service).await;
@@ -474,9 +475,11 @@ async fn quota_park_cleared_past_grace_asks_the_owner(pool: PgPool) {
         DeliveryState::Parked(ParkReason::QuotaExceeded)
     );
     assert_eq!(publishes(&pool, id).await, [] as [serde_json::Value; 0]);
-    assert_eq!(
-        kinds(&notices(&pool, fx.env.owner).await),
-        ["delivery_stale"]
+    let all = notices(&pool, fx.env.owner).await;
+    assert_eq!(kinds(&all), ["delivery_stale"]);
+    assert!(
+        matches!(&all[0], Notice::DeliveryStale(n) if n.resumes_at.is_none()),
+        "{all:?}"
     );
 }
 
