@@ -1,0 +1,21 @@
+<h2 style="font-size: 20px; font-weight: 700; color: #1f1e24; margin: 0 0 16px 0;">
+  Verify your email address
+</h2>
+
+<p style="margin: 0 0 16px 0;">
+  Hello {{ if .PreferredLoginName }}{{ .PreferredLoginName }}{{ else }}there{{ end }},
+</p>
+
+<p style="margin: 0 0 16px 0;">
+  Enter the following verification code on the confirmation screen to verify your email address:
+</p>
+
+<div style="text-align: center;">
+  <div class="code-box">
+    {{ .Code }}
+  </div>
+</div>
+
+<p style="margin: 16px 0 0 0; font-size: 13px; color: #64748b;">
+  This verification code will expire shortly. Do not share this code with anyone.
+</p>
