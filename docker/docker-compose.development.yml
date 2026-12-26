@@ -31,22 +31,32 @@ services:
             # the mount lives here rather than in the base file.
             - "./postgres/init:/docker-entrypoint-initdb.d:ro"
 
+    # Zitadel runs as user 1000 and cannot write to a new volume, so this one-shot service
+    # chowns the login client's token volume before Zitadel starts.
+    postit-zitadel-volume-init:
+        image: postgres:18
+        container_name: postit-zitadel-volume-init
+        user: "0"
+        network_mode: none
+        entrypoint: ["chown", "1000:1000", "/login-client"]
+        volumes:
+            - "postit-zitadel-login-pat:/login-client"
+
     postit-zitadel:
         # Pinned: D0c's identity-mail payload fixtures (backend/crates/mail/tests/fixtures/zitadel)
-        # were captured against this exact version. Re-capture them when bumping it.
-        image: ghcr.io/zitadel/zitadel:v4.19.1
+        # were checked against this exact version. Both Zitadel images move together: the server
+        # and its login container must run the same tag.
+        image: ghcr.io/zitadel/zitadel:v4.23.2
         container_name: postit-zitadel
         restart: unless-stopped
         # --tlsMode external: postit-nginx-infra terminates TLS and proxies plain HTTP.
-        # --externalDomain / --externalPort are the issuer the browser and the server see,
-        # https://postit.local:44300 — changing either on an initialized database needs
+        # ZITADEL_EXTERNALDOMAIN / ZITADEL_EXTERNALPORT are the issuer the browser and the server
+        # see, https://postit.local:44300 — changing either on an initialized database needs
         # `compose down --volumes` and `compose up`, because Zitadel stores the instance domain at first boot.
         command: >
             start-from-init
             --masterkeyFromEnv
             --tlsMode external
-            --externalDomain postit.local
-            --externalPort 44300
             --steps /steps.yaml
         # ZITADEL_MASTERKEY and the database usernames and passwords.
         env_file:
@@ -57,6 +67,10 @@ services:
             ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
             ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
             ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+            ZITADEL_EXTERNALDOMAIN: postit.local
+            ZITADEL_EXTERNALPORT: "44300"
+            ZITADEL_EXTERNALSECURE: "true"
+            ZITADEL_TLS_ENABLED: "false"
             # Zitadel's outbound HTTP client refuses private addresses by default, which blocks the
             # HTTP email provider that posts to the Docker host or to postit-server (D0c). Keep only
             # the cloud-metadata range blocked in development.
@@ -66,11 +80,45 @@ services:
         extra_hosts:
             - "host.docker.internal:host-gateway"
         volumes:
-            # First-instance seed: the admin@postit.com user and the machine user that
-            # `cargo xtask zitadel-bootstrap` authenticates as.
+            # First-instance seed: the admin@postit.com user, the machine user that
+            # `cargo xtask zitadel-bootstrap` authenticates as, and the login client's token.
             - "./zitadel/steps.yaml:/steps.yaml:ro"
+            - "postit-zitadel-login-pat:/login-client"
+        healthcheck:
+            test: ["CMD", "/app/zitadel", "ready"]
+            interval: 3s
+            timeout: 10s
+            retries: 40
+            start_period: 20s
         depends_on:
             postit-postgres:
+                condition: service_healthy
+            postit-zitadel-volume-init:
+                condition: service_completed_successfully
+        networks:
+            - postit-net
+
+    postit-zitadel-login:
+        image: ghcr.io/zitadel/zitadel-login:v4.23.2
+        container_name: postit-zitadel-login
+        restart: unless-stopped
+        env_file:
+            - "../!ref/vault/development/zitadel-login.env"
+        environment:
+            ZITADEL_API_URL: http://postit-zitadel:8080
+            NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+            ZITADEL_SERVICE_USER_TOKEN_FILE: /login-client/login-client.pat
+            CUSTOM_REQUEST_HEADERS: "Host:postit.local:44300,X-Forwarded-Proto:https"
+            EMAIL_VERIFICATION: "true"
+        healthcheck:
+            test: ["CMD", "/usr/local/bin/node", "/app/healthcheck.mjs", "/ui/v2/login/ready"]
+            interval: 3s
+            timeout: 10s
+            retries: 20
+        volumes:
+            - "postit-zitadel-login-pat:/login-client:ro"
+        depends_on:
+            postit-zitadel:
                 condition: service_healthy
         networks:
             - postit-net
@@ -88,7 +136,8 @@ services:
             - "./zitadel/login:/etc/nginx/postit-login:ro"
             - "./shared/nginx/certs:/etc/nginx/certs:ro"
         depends_on:
-            - postit-zitadel
+            postit-zitadel-login:
+                condition: service_healthy
         networks:
             postit-net:
                 # A containerized server (plan 02 P6) reaches Zitadel's discovery document
@@ -191,6 +240,11 @@ services:
                 # connector tries each resolved address in turn, so a refusal moves on to the other one.
                 aliases:
                     - postit.local
+
+volumes:
+    # The login client's personal access token, written once by Zitadel's first boot and read
+    # by postit-zitadel-login. Declared here so `down --volumes` removes it with the database.
+    postit-zitadel-login-pat:
 
 networks:
     postit-net:

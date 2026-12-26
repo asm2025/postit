@@ -12,4 +12,9 @@ db="${db%%\?*}"
     printf '%s %s db=%s in=%s offline=%s\n' "$tool" "$*" "$db" "$(basename "$PWD")" "${SQLX_OFFLINE:-}" >>"$POSTIT_FAKE_DOCKER_LOG"
 fail="FAKE_${tool^^}_FAIL"
 [ "${!fail:-}" != 1 ] || exit 1
+if [ "$tool" = curl ]; then
+    status="${FAKE_CURL_STATUS:-}"
+    case "$*" in *"/ui/v2/login/ready"*) status="${FAKE_CURL_LOGIN_STATUS:-}" ;; esac
+    printf '%s' "$status"
+fi
 exit 0

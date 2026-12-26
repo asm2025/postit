@@ -1,7 +1,15 @@
 FirstInstance:
     InstanceName: postit-dev
+    LoginClientPatPath: /login-client/login-client.pat
+    DefaultLanguage: en
     Org:
         Name: Postit
+        LoginClient:
+            Machine:
+                Username: login-client
+                Name: Zitadel login container
+            Pat:
+                ExpirationDate: "2099-01-01T00:00:00Z"
         Human:
             UserName: admin@postit.com
             FirstName: Postit

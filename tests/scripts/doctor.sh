@@ -293,6 +293,56 @@ test_no_docker_still_reports_every_check() {
     out_has "PASS  zitadel-bootstrap"
 }
 
+# A volume from before Zitadel v4.23.2 keeps the old infra.conf in a running nginx, whose
+# discovery still answers; doctor asks for the login container too.
+test_identity_checks_the_login_too() {
+    POSTIT_DOCTOR_ONLY=identity; setup; unset POSTIT_DOCTOR_OFFLINE
+    export TWIN_FAKES=curl POSTIT_CERT_DIR="$work/certs"
+    mkdir -p "$work/certs"; : >"$work/certs/postit-dev-ca.crt"
+    local fix_sh='./compose.sh up, then ./compose.sh logs development postit-zitadel postit-zitadel-login; a database from before Zitadel v4.23.2 needs ./compose.sh down --volumes, up, and cargo xtask zitadel-bootstrap'
+    local fix_ps='./compose.ps1 up, then ./compose.ps1 logs development postit-zitadel postit-zitadel-login; a database from before Zitadel v4.23.2 needs ./compose.ps1 down -Volumes, up, and cargo xtask zitadel-bootstrap'
+
+    export FAKE_CURL_STATUS=200 FAKE_CURL_LOGIN_STATUS=200
+    twin doctor check development
+    check "both answer: exit 0 ($out)" is "$code" 0
+    out_has "PASS  identity  Zitadel and its login answer on https://postit.local:44300"
+    check "login requested (sh: $log)" has "$log" "/ui/v2/login/ready"
+    check "login requested (ps: $ps_log)" has "$ps_log" "/ui/v2/login/ready"
+
+    export FAKE_CURL_LOGIN_STATUS=404
+    twin doctor check development
+    check "login 404: exit 1 ($out)" is "$code" 1
+    out_has "Zitadel's login did not answer (HTTP 404)"
+    check "sh 404 fix" has "$out" "$fix_sh"
+    check "ps 404 fix" has "$ps_out" "$fix_ps"
+
+    export FAKE_CURL_LOGIN_STATUS=502
+    twin doctor check development
+    check "login 502: exit 1 ($out)" is "$code" 1
+    out_has "Zitadel's login did not answer (HTTP 502)"
+    check "sh 502 fix" has "$out" "$fix_sh"
+    check "ps 502 fix" has "$ps_out" "$fix_ps"
+
+    export FAKE_CURL_STATUS=502
+    unset FAKE_CURL_LOGIN_STATUS
+    twin doctor check development
+    check "discovery 502: exit 1 ($out)" is "$code" 1
+    out_has "postit-nginx-infra cannot reach Zitadel (HTTP 502)"
+    check "sh 502 fix" has "$out" "$fix_sh"
+    check "ps 502 fix" has "$ps_out" "$fix_ps"
+    check "no login request after 502 (sh: $log)" lacks "$log" "/ui/v2/login/ready"
+    check "no login request after 502 (ps: $ps_log)" lacks "$ps_log" "/ui/v2/login/ready"
+
+    unset FAKE_CURL_STATUS
+    twin doctor check development
+    check "no discovery: exit 1 ($out)" is "$code" 1
+    out_has "Zitadel's discovery document did not answer (HTTP none)"
+    check "sh none fix" has "$out" "$fix_sh"
+    check "ps none fix" has "$ps_out" "$fix_ps"
+    check "no login request when discovery failed (sh: $log)" lacks "$log" "/ui/v2/login/ready"
+    check "no login request when discovery failed (ps: $ps_log)" lacks "$ps_log" "/ui/v2/login/ready"
+}
+
 # Windows curl (schannel) cannot check revocation for the dev CA, which has no CRL.
 test_identity_skips_the_revocation_check_on_windows() {
     POSTIT_DOCTOR_ONLY=identity; setup; unset POSTIT_DOCTOR_OFFLINE

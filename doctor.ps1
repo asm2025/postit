@@ -327,19 +327,29 @@ function Test-Identity {
         return
     }
     $discard = if ($IsWindows) { 'NUL' } else { '/dev/null' }
-    $curlArgs = @('-s', '-o', $discard, '-w', '%{http_code}', '-m', '5')
-    # Windows curl (schannel) cannot check revocation for the dev CA, which has no CRL.
-    if ($IsWindows) { $curlArgs += '--ssl-no-revoke' }
-    $curlArgs += @('--cacert', "$certDir/postit-dev-ca.crt", 'https://postit.local:44300/.well-known/openid-configuration')
-    $status = & $curl @curlArgs 2>$null
+    $fix = './compose.ps1 up, then ./compose.ps1 logs development postit-zitadel postit-zitadel-login; a database from before Zitadel v4.23.2 needs ./compose.ps1 down -Volumes, up, and cargo xtask zitadel-bootstrap'
+    $getStatus = {
+        param([string]$Url)
+        $curlArgs = @('-s', '-o', $discard, '-w', '%{http_code}', '-m', '5')
+        # Windows curl (schannel) cannot check revocation for the dev CA, which has no CRL.
+        if ($IsWindows) { $curlArgs += '--ssl-no-revoke' }
+        $curlArgs += @('--cacert', "$certDir/postit-dev-ca.crt", $Url)
+        & $curl @curlArgs 2>$null
+    }
+    $status = & $getStatus 'https://postit.local:44300/.well-known/openid-configuration'
     if ("$status" -eq '200') {
-        Write-Row 'PASS' 'identity' 'Zitadel answers on https://postit.local:44300'
+        $status = & $getStatus 'https://postit.local:44300/ui/v2/login/ready'
+        if ("$status" -eq '200') {
+            Write-Row 'PASS' 'identity' 'Zitadel and its login answer on https://postit.local:44300'
+        } else {
+            $shown = if ($status) { "$status" } else { 'none' }
+            Write-Row 'FAIL' 'identity' "Zitadel's login did not answer (HTTP $shown)" $fix
+        }
     } elseif ("$status" -eq '502') {
-        # nginx resolves postit-zitadel once, at its own start.
-        Write-Row 'FAIL' 'identity' 'postit-nginx-infra cannot reach Zitadel (HTTP 502)' './compose.ps1 restart development postit-nginx-infra, after Zitadel was recreated'
+        Write-Row 'FAIL' 'identity' 'postit-nginx-infra cannot reach Zitadel (HTTP 502)' $fix
     } else {
-        $shown = if ($status) { $status } else { 'none' }
-        Write-Row 'FAIL' 'identity' "Zitadel's discovery document did not answer (HTTP $shown)" './compose.ps1 up, then ./compose.ps1 logs development postit-zitadel'
+        $shown = if ($status) { "$status" } else { 'none' }
+        Write-Row 'FAIL' 'identity' "Zitadel's discovery document did not answer (HTTP $shown)" $fix
     }
 }
 

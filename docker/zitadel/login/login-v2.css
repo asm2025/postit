@@ -1,0 +1,30 @@
+/* Additions to Zitadel's Login V2 pages, injected by postit-nginx-infra (infra.conf). */
+
+/* The theme buttons go to the top corner, in the order system, light, dark, as in postit. */
+div:has(> div > .w-32 > button[aria-haspopup="listbox"]) {
+    position: static;
+    padding-block: 80px;
+}
+div:has(> .w-32 > button[aria-haspopup="listbox"]) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    margin: 0;
+}
+.w-32:has(> button[aria-haspopup="listbox"]) + div {
+    gap: 4px;
+    reading-flow: flex-visual;
+}
+.w-32:has(> button[aria-haspopup="listbox"]) + div > button:nth-child(2) {
+    order: -1;
+}
+
+/* Login V2 writes alerts in amber on pale yellow, a color the branding cannot set. */
+html:not(.dark) .text-yellow-600 {
+    color: #854d0e;
+}
+
+/* English is the only language postit ships, so the language picker has nothing to offer. */
+.w-32:has(> button[aria-haspopup="listbox"]) {
+    display: none;
+}

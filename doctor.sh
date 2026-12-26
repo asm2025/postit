@@ -331,22 +331,29 @@ check_migration() {
 
 check_identity() {
     local curl="${POSTIT_CURL:-curl}" status flags=() discard=/dev/null
+    local fix="./compose.sh up, then ./compose.sh logs development postit-zitadel postit-zitadel-login; a database from before Zitadel v4.23.2 needs ./compose.sh down --volumes, up, and cargo xtask zitadel-bootstrap"
     if ! have "$curl"; then
         row WARN identity "cannot tell without curl" "install curl"
         return 0
     fi
     # Windows curl (schannel) cannot check revocation for the dev CA, which has no CRL.
     ! on_windows || { flags+=(--ssl-no-revoke); discard=NUL; }
-    status="$("$curl" -s -o "$discard" -w '%{http_code}' -m 5 ${flags[@]+"${flags[@]}"} \
-        --cacert "$(native_path "$cert_dir/postit-dev-ca.crt")" \
-        https://postit.local:44300/.well-known/openid-configuration 2>/dev/null || true)"
+    curl_status() {
+        "$curl" -s -o "$discard" -w '%{http_code}' -m 5 ${flags[@]+"${flags[@]}"} \
+            --cacert "$(native_path "$cert_dir/postit-dev-ca.crt")" "$1" 2>/dev/null || true
+    }
+    status="$(curl_status https://postit.local:44300/.well-known/openid-configuration)"
     if [ "$status" = 200 ]; then
-        row PASS identity "Zitadel answers on https://postit.local:44300"
+        status="$(curl_status https://postit.local:44300/ui/v2/login/ready)"
+        if [ "$status" = 200 ]; then
+            row PASS identity "Zitadel and its login answer on https://postit.local:44300"
+        else
+            row FAIL identity "Zitadel's login did not answer (HTTP ${status:-none})" "$fix"
+        fi
     elif [ "$status" = 502 ]; then
-        # nginx resolves postit-zitadel once, at its own start.
-        row FAIL identity "postit-nginx-infra cannot reach Zitadel (HTTP 502)" "./compose.sh restart development postit-nginx-infra, after Zitadel was recreated"
+        row FAIL identity "postit-nginx-infra cannot reach Zitadel (HTTP 502)" "$fix"
     else
-        row FAIL identity "Zitadel's discovery document did not answer (HTTP ${status:-none})" "./compose.sh up, then ./compose.sh logs development postit-zitadel"
+        row FAIL identity "Zitadel's discovery document did not answer (HTTP ${status:-none})" "$fix"
     fi
 }
 

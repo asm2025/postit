@@ -10,4 +10,8 @@ if ($env:POSTIT_FAKE_DOCKER_LOG) {
     [IO.File]::AppendAllText($env:POSTIT_FAKE_DOCKER_LOG, "$Tool $($Rest -join ' ') db=$db in=$in offline=$env:SQLX_OFFLINE`n")
 }
 if ([Environment]::GetEnvironmentVariable("FAKE_$($Tool.ToUpper())_FAIL") -eq '1') { exit 1 }
+if ($Tool -eq 'curl') {
+    $status = if (($Rest -join ' ') -match '/ui/v2/login/ready') { $env:FAKE_CURL_LOGIN_STATUS } else { $env:FAKE_CURL_STATUS }
+    if ($status) { Write-Output $status }
+}
 exit 0
