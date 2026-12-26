@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react'
+import { accountFixture, platformFixture } from '@/test/fixtures'
 import { deliveryFixture } from '@/test/jobsServer'
 import { renderApp } from '@/test/render'
 import { DeliveryRow } from './DeliveryRow'
@@ -65,4 +66,43 @@ it('says a quota-parked delivery waits for the owner when it will not resume by 
     ),
   ).toBeInTheDocument()
   expect(screen.queryByText(/It resumes at/)).toBeNull()
+})
+
+it('names the platform in smaller-copy notices only once its display name is known', async () => {
+  const smaller = [
+    {
+      code: 'image_will_shrink',
+      path: 'media[0]',
+      params: { media_id: 'm1', bytes: 5_100_000, max_bytes: 2_000_000 },
+    },
+  ]
+  const delivery = deliveryFixture({
+    state: 'parked',
+    parked_reason: 'smaller_copy_not_agreed',
+    smaller_copies: smaller as never,
+  })
+  const account = accountFixture({ id: 'a1', display_name: 'Shop', platform: 'p1' })
+  const { unmount } = renderApp(
+    <ul>
+      <DeliveryRow
+        delivery={delivery}
+        deliveries={[delivery]}
+        account={account}
+        platform={platformFixture('p1', 'Chirper')}
+        zone="UTC"
+      />
+    </ul>,
+  )
+  expect(await screen.findByText(/Chirper accepts up to 2 MB/)).toBeInTheDocument()
+  unmount()
+
+  renderApp(
+    <ul>
+      <DeliveryRow delivery={delivery} deliveries={[delivery]} account={account} platform={undefined} zone="UTC" />
+    </ul>,
+  )
+  await screen.findByText('Shop')
+  expect(screen.queryByText(/Photo 1 is/)).toBeNull()
+  expect(screen.queryByText(/p1 accepts/)).toBeNull()
+  expect(screen.queryByText(/the platform accepts/)).toBeNull()
 })

@@ -35,7 +35,7 @@ function smallerCopyMediaIds(delivery: Delivery): string[] {
 export function DeliveryActions({
   delivery,
   deliveries,
-  platformName = 'the platform',
+  platformName,
 }: {
   delivery: Delivery
   /** Every delivery of the job, so a cancel report can say why one could not be canceled. */
@@ -61,6 +61,7 @@ export function DeliveryActions({
   if (!actions.cancel && !actions.retry && !actions.agree && !actions.resolve) return null
 
   const smallerCopies = delivery.smaller_copies
+  const noSmallerCopies = smallerCopies.length === 0
   const mediaIds = smallerCopyMediaIds(delivery)
   const needsAck = actions.acknowledgeUnknown || askAck
   const close = () => {
@@ -235,8 +236,8 @@ export function DeliveryActions({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('agree.title')}</DialogTitle>
-            <DialogDescription>{t('agree.body')}</DialogDescription>
+            <DialogTitle>{noSmallerCopies ? t('agree.empty.title') : t('agree.title')}</DialogTitle>
+            <DialogDescription>{noSmallerCopies ? t('agree.empty.body') : t('agree.body')}</DialogDescription>
           </DialogHeader>
           <NoticeLines notices={smallerCopies} platform={platformName} />
           <label className="flex items-start gap-2 text-sm">
@@ -247,7 +248,7 @@ export function DeliveryActions({
                 setConfirmed(on === true)
               }}
             />
-            {t('agree.confirm')}
+            {noSmallerCopies ? t('agree.empty.confirm') : t('agree.confirm')}
           </label>
           <ErrorText error={problem} />
           <DialogFooter>
@@ -266,7 +267,7 @@ export function DeliveryActions({
                 )
               }}
             >
-              {t('agree.button')}
+              {noSmallerCopies ? t('agree.empty.button') : t('agree.button')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -117,7 +117,13 @@
     "title": "Send a smaller copy?",
     "body": "These photos will be sent as smaller copies. The photos in your library are not changed.",
     "confirm": "Yes, send the smaller copies for real.",
-    "button": "Send smaller copy"
+    "button": "Send smaller copy",
+    "empty": {
+      "title": "Send this post?",
+      "body": "No photo needs a smaller copy now. Confirming clears the hold and sends the post as it is. The photos in your library are not changed.",
+      "confirm": "Yes, send the post for real.",
+      "button": "Send post"
+    }
   },
   "cancel": {
     "canceled_one": "{{count}} canceled.",

@@ -9,6 +9,7 @@
   "format_unsupported": "This platform has no way to post this kind of content ({{inferred}}).",
   "text_required": "Write some text for this post.",
   "text_too_long": "The text is {{actual}} characters; this platform allows {{max}}.",
+  "text_too_long_bytes": "The text is {{actual}} bytes; this platform allows {{max}} bytes.",
   "media_required": "Add a photo or video to this post.",
   "media_count": "This platform takes {{min}} to {{max}} files; the post has {{actual}}.",
   "media_missing": "A file in this post no longer exists. Remove it or upload it again.",

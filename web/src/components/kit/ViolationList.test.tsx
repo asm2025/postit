@@ -57,6 +57,17 @@ describe.each(['ltr', 'rtl'] as const)('ViolationList (%s)', (dir) => {
     expect(screen.getByText('Text:')).toBeInTheDocument()
   })
 
+  it('measures a byte limit in bytes', async () => {
+    const tooLongBytes: Violation = {
+      code: 'text_too_long',
+      path: 'text',
+      params: { actual: 3001, max: 3000, measure: 'bytes' } as never,
+    }
+    renderApp(<ViolationList violations={[tooLongBytes]} accounts={accounts} />)
+
+    expect(await screen.findByText('The text is 3001 bytes; this platform allows 3000 bytes.')).toBeInTheDocument()
+  })
+
   it('labels a file and an option by what they are', async () => {
     renderApp(
       <ViolationList

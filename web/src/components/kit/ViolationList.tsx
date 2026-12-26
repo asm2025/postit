@@ -58,7 +58,10 @@ function Line({
   const message =
     violation.code === 'agent_rule' && params.message
       ? agentText(params.message as AgentMessage)
-      : translate(`violations:${violation.code}`, params)
+      : translate(`violations:${violation.code}`, {
+          ...params,
+          ...(violation.code === 'text_too_long' && params.measure === 'bytes' ? { context: 'bytes' } : {}),
+        })
   const label = fieldLabel(violation.path)
   const fix = violation.fix
   return (

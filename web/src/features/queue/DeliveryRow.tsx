@@ -103,11 +103,7 @@ export function DeliveryRow({
           })}
         </p>
       )}
-      <DeliveryActions
-        delivery={delivery}
-        deliveries={deliveries}
-        platformName={platform?.display_name ?? account?.platform ?? 'the platform'}
-      />
+      <DeliveryActions delivery={delivery} deliveries={deliveries} platformName={platform?.display_name} />
     </li>
   )
 }

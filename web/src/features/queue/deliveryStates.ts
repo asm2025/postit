@@ -31,7 +31,7 @@ export function actionsFor(
   return {
     cancel: ['pending', 'parked', 'claimed', 'in_flight', 'processing'].includes(d.state),
     retry: ['dead_letter', 'failed', 'parked', 'outcome_unknown'].includes(d.state) && !smallerCopyParked,
-    agree: (d.smaller_copies?.length ?? 0) > 0,
+    agree: smallerCopyParked || (d.smaller_copies?.length ?? 0) > 0,
     resolve: d.state === 'outcome_unknown' || unresolvable || d.state === 'dead_letter',
     acknowledgeUnknown: d.state === 'outcome_unknown' || unresolvable,
   }

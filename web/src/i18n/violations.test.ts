@@ -28,7 +28,10 @@ it('every notice code has an English entry', () => {
 })
 
 it('has no entry for a code the API does not send', () => {
-  for (const key of Object.keys(enViolations)) expect([...codes, ...noticeCodes], key).toContain(key)
+  for (const key of Object.keys(enViolations)) {
+    const base = key.replace(/_(bytes|characters)$/, '')
+    expect([...codes, ...noticeCodes], key).toContain(base)
+  }
 })
 
 it('fills a message from the violation parameters', async () => {
@@ -40,6 +43,9 @@ it('fills a message from the violation parameters', async () => {
   })
   expect(i18n.t('text_too_long', { ns: 'violations', actual: 301, max: 280 })).toBe(
     'The text is 301 characters; this platform allows 280.',
+  )
+  expect(i18n.t('text_too_long', { ns: 'violations', actual: 3001, max: 3000, context: 'bytes' })).toBe(
+    'The text is 3001 bytes; this platform allows 3000 bytes.',
   )
   expect(i18n.t('agent_rule', { ns: 'violations', message: { key: 'x', en: 'Use fewer tags.' } })).toBe(
     'Use fewer tags.',

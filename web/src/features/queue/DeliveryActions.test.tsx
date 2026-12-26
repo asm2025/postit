@@ -54,6 +54,17 @@ describe('actionsFor', () => {
     expect(a).toEqual({ cancel: true, retry: true, agree: false, resolve: true, acknowledgeUnknown: true })
     expect(actionsFor({ state: 'parked', parked_reason: 'quota_exceeded' }).resolve).toBe(false)
   })
+
+  it('a parked smaller-copy delivery offers agreement even with no fresh notices', () => {
+    const a = actionsFor({
+      state: 'parked',
+      parked_reason: 'smaller_copy_not_agreed',
+      smaller_copies: [],
+    })
+    expect({ cancel: a.cancel, retry: a.retry, agree: a.agree }).toEqual({ cancel: true, retry: false, agree: true })
+    expect(actionsFor({ state: 'pending', smaller_copies: [] }).agree).toBe(false)
+    expect(actionsFor({ state: 'pending', smaller_copies: [{ code: 'image_will_shrink' }] }).agree).toBe(true)
+  })
 })
 
 describe('DeliveryActions', () => {
@@ -142,6 +153,30 @@ describe('DeliveryActions', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(s.calls.gets).toBe(before + 1) // once, not in a loop
     expect(s.calls.retries).toHaveLength(1)
+  })
+
+  it('a parked smaller-copy delivery with no fresh notices can be cleared', async () => {
+    const { s, user } = setup(
+      deliveryFixture({
+        state: 'parked',
+        parked_reason: 'smaller_copy_not_agreed',
+        smaller_copies: [],
+      }),
+    )
+
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await user.click(await screen.findByRole('button', { name: 'Send smaller copy' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/No photo needs a smaller copy now/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('list')).toBeNull()
+    const send = within(dialog).getByRole('button', { name: 'Send post' })
+    expect(send).toBeDisabled()
+    await user.click(within(dialog).getByRole('checkbox', { name: /send the post for real/ }))
+    await user.click(send)
+
+    await waitFor(() => {
+      expect(s.calls.agreements).toEqual([{ id: 'd1', body: { confirm: true, media_ids: [] } }])
+    })
   })
 
   it('a delivery parked for a smaller copy offers Send smaller copy, with the photos and sizes, and no Try again', async () => {
