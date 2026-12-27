@@ -2,6 +2,8 @@
 
 Date: 2026-12-20. Phase D5 of `docs/contracts/03. publishing roadmap.md`. Needs D4, which is complete.
 
+The views, the toolbar, and the drag described here are replaced by `docs/specs/2026-12-28-calendar-redesign-design.md`.
+
 ## Intent
 
 Users plan around dates. The queue lists what is next but does not show how a week or a month is laid out. D5 adds a calendar page to the web client. People see their scheduled and past live posts by day, filter them by campaign, open any of them, and move a pending one to another day by dragging it. D6 mirrors this on mobile later, so the client logic stays separate from the drag library. Then D6 can port the rules without porting the views.
