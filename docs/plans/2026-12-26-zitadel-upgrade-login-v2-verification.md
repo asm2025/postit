@@ -30,18 +30,21 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 - **Item:** in light and dark, on a desktop and a phone width, look at the login name, password, sign-up, verification, and reset pages. Check the logo, colors, theme buttons, and password eye, and that a password manager offers to save the password.
 - **Why an agent cannot do it:** it is a judgment of appearance, and password managers do not run in the test browser.
 - **Trigger:** after Task 8.
+- **Partial check 2026-12-27.** Reviewed the email, password and registration pages in Chrome 159 on the development stack at 1366 × 768 and 375 × 812 in light and dark modes. The theme buttons switched the colors and logo, the fields fit without horizontal scrolling, and the password eye showed and hid the entered text. Registration needed vertical scrolling at both sizes. The email page briefly showed “Welcome back!” before settling on “Sign in to postit”. In System mode the email page added and removed the dark theme class as the emulated preference changed. Still open are the verification and reset pages and a password manager's save prompt.
 
 ### Press Back on the login page
 
 - **Item:** in Chrome and Firefox, sign in to postit, end the session in Zitadel (sign out in its console), and reload postit. On the password page press Back. postit must show its sign-in page, not "Loading".
 - **Why an agent cannot do it:** the page must come from the browser's back/forward cache, which automated browsers normally turn off; the unit test only simulates the event.
 - **Trigger:** after Task 8, Step 3 passes.
+- **Partial check 2026-12-27.** Signed in through Login V2 in isolated Playwright contexts, cleared only those contexts' cookies to simulate session loss, then reloaded postit. Both Chrome 159 and Firefox 157 reached the password page. Browser Back returned to `/login` with “Sign in to postit” and a visible Sign in button in both. Chrome reported `pageshow.persisted === true`, confirming a back/forward cache restore. Firefox reported `false` even with the Vite WebSocket intercepted on a second run. The console offered “Logout All Users”, which was not used. The exact console sign-out sequence and a confirmed Firefox cache restore remain open.
 
 ### Sign in from the mobile app
 
 - **Item:** on an Android device or emulator, and on iOS if one is available, sign in, close and reopen the app, and sign out.
 - **Why an agent cannot do it:** the smoke test needs a person to type the password in the system browser.
 - **Trigger:** after Task 8, Step 5 passes.
+- **Passed on Android 2026-12-27.** Built the development debug APK from this checkout and installed it in a temporary Pixel_API_35 emulator session. Signed in as the development admin through Login V2 in a Chrome custom tab and reached the admin dashboard. Force-stopped the app and launched it again. The dashboard returned without another sign-in. Profile → Sign out returned to “Sign in to postit”, which remained visible on a second check. The emulator was slow and Chrome had to be restarted before the successful run. No iOS device was available.
 
 ## At the first deployment
 
