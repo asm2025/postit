@@ -9,6 +9,7 @@ import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 
 class TargetGroupsScreen extends ConsumerStatefulWidget {
   const TargetGroupsScreen({super.key});
@@ -58,7 +59,10 @@ class _TargetGroupsScreenState extends ConsumerState<TargetGroupsScreen> {
     final access = ref.watch(workspaceAccessProvider);
     final canEdit = access.atLeast(DelegatedLevel.edit);
     final groups = ref.watch(targetGroupsProvider);
-    final accounts = ref.watch(accountsProvider).value?.items ?? const <AccountDto>[];
+    final accountsState = ref.watch(accountsProvider);
+    final accounts = accountsState.value?.items ?? const <AccountDto>[];
+    // Without the accounts the sheet has nothing to choose from.
+    final canOpen = accountsState is AsyncData;
     final names = {for (final a in accounts) a.id: a.displayName};
 
     return Scaffold(
@@ -82,11 +86,13 @@ class _TargetGroupsScreenState extends ConsumerState<TargetGroupsScreen> {
                     alignment: AlignmentDirectional.centerStart,
                     child: FilledButton(
                       key: const ValueKey('group-new'),
-                      onPressed: () => _openSheet(null, accounts),
+                      onPressed: canOpen ? () => _openSheet(null, accounts) : null,
                       child: Text(l.target_groups_create),
                     ),
                   ),
                 ],
+                if (canEdit && accountsState is AsyncError)
+                  LoadError(state: accountsState, onRetry: () => ref.invalidate(accountsProvider)),
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -126,7 +132,7 @@ class _TargetGroupsScreenState extends ConsumerState<TargetGroupsScreen> {
                                 children: [
                                   OutlinedButton(
                                     key: ValueKey('group-edit-${group.id}'),
-                                    onPressed: () => _openSheet(group, accounts),
+                                    onPressed: canOpen ? () => _openSheet(group, accounts) : null,
                                     child: Text(l.action_edit),
                                   ),
                                   OutlinedButton(
@@ -146,7 +152,7 @@ class _TargetGroupsScreenState extends ConsumerState<TargetGroupsScreen> {
             ),
           ),
         ),
-        AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
+        AsyncError() => LoadError(state: groups, onRetry: () => ref.invalidate(targetGroupsProvider)),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -173,7 +179,6 @@ class _TargetGroupSheetState extends ConsumerState<_TargetGroupSheet> {
     super.initState();
     _name = TextEditingController(text: widget.group?.name ?? '');
     _chosen = {...?widget.group?.accountIds};
-    _chosen.removeWhere((id) => !widget.accounts.any((a) => a.id == id));
   }
 
   @override
@@ -189,6 +194,8 @@ class _TargetGroupSheetState extends ConsumerState<_TargetGroupSheet> {
       for (final account in widget.accounts)
         if (_chosen.contains(account.id)) account.id,
     ];
+    // Members the list does not show, such as disconnected accounts, stay in the group.
+    ordered.addAll(_chosen.difference(ordered.toSet()));
     setState(() {
       _busy = true;
       _error = null;

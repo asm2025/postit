@@ -13,6 +13,7 @@ import 'package:postit/ui/format.dart';
 import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:postit/ui/widgets/status_badge.dart';
 
@@ -39,6 +40,7 @@ class AccountsScreen extends ConsumerWidget {
         AsyncData(:final value) => RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(accountsProvider);
+            if (ref.read(platformsProvider).hasError) ref.invalidate(platformsProvider);
             await ref.read(accountsProvider.future);
           },
           child: SingleChildScrollView(
@@ -145,7 +147,7 @@ class AccountsScreen extends ConsumerWidget {
             ),
           ),
         ),
-        AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
+        AsyncError() => LoadError(state: list, onRetry: () => ref.invalidate(accountsProvider)),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );

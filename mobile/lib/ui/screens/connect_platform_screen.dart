@@ -10,6 +10,7 @@ import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/errors/oauth_result.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -108,7 +109,7 @@ class _ConnectPlatformScreenState extends ConsumerState<ConnectPlatformScreen> {
                             ),
                         ],
                       ),
-              AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
+              AsyncError() => LoadError(state: platforms, onRetry: () => ref.invalidate(platformsProvider)),
               _ => const Center(child: CircularProgressIndicator()),
             },
           ),

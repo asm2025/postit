@@ -148,4 +148,31 @@ void main() {
       expect(values['choice'], 'blue');
     });
   }
+
+  testWidgets('a secret never reaches the keyboard dictionary, shown or hidden', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [zoneProvider.overrideWithValue('UTC')],
+        child: MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: SchemaForm(
+              fields: parseSchema(_schema).where((f) => f.name == 'token').toList(),
+              values: const {},
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    TextField field() => tester.widget<TextField>(find.byType(TextField));
+    expect((field().obscureText, field().autocorrect, field().enableSuggestions), (true, false, false));
+    expect(find.byTooltip('Show'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('schema-secret-toggle-token')));
+    await tester.pump();
+    expect((field().obscureText, field().autocorrect, field().enableSuggestions), (false, false, false));
+    expect(find.byTooltip('Hide'), findsOneWidget);
+  });
 }

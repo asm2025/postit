@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/theme/tokens.dart';
 
 import '../../helpers/fake_users.dart';
+import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
 import '../../helpers/isolates.dart';
 
@@ -97,5 +100,63 @@ void main() {
   testWidgets('a right-to-left name in an English sentence is isolated', (tester) async {
     await greeting(tester, 'דנה', AppLocale.en);
     expect(find.text('Good morning, \u2068דנה\u2069'), findsOneWidget);
+  });
+
+  for (final size in [const Size(400, 800), const Size(900, 700)]) {
+    testWidgets('the workspace banner stays below the status bar at $size', (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 40);
+      final manager = await signedInManager();
+      await pumpApp(
+        tester,
+        size: size,
+        workspaces: [
+          ownWorkspace(),
+          delegatedWorkspace('ownerA', name: 'Olive'),
+        ],
+        overrides: [
+          sessionManagerProvider.overrideWith((ref) async => manager),
+          meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        ],
+      );
+      double topPadding() => MediaQuery.paddingOf(tester.element(find.byType(Scaffold).last)).top;
+      expect(topPadding(), 40);
+
+      final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).last));
+      container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('ownerA');
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.textContaining('You are working in')).dy, greaterThanOrEqualTo(40));
+      expect(topPadding(), 0, reason: 'the page below must not add the status bar again');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('returning to the app picks up workspaces granted meanwhile', (tester) async {
+    final manager = await signedInManager();
+    final workspaces = [ownWorkspace()];
+    await pumpApp(
+      tester,
+      workspaces: workspaces,
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      ],
+    );
+    expect(find.byType(DropdownButton<String>), findsNothing);
+
+    workspaces.add(delegatedWorkspace('ownerA', name: 'Olive'));
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButton<String>), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

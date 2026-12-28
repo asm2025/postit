@@ -22,7 +22,8 @@ class ConnectConfirmScreen extends ConsumerStatefulWidget {
 }
 
 class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
-  late final Set<String> _chosen;
+  String? _connectId;
+  Set<String> _chosen = const {};
   ConfirmResponse? _result;
   String? _error;
   bool _busy = false;
@@ -30,9 +31,26 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
   @override
   void initState() {
     super.initState();
-    final holder = ref.read(pendingConnectionProvider);
-    _chosen = {...?holder?.discovered.map((a) => a.remoteId)};
+    _show(ref.read(pendingConnectionProvider));
   }
+
+  void _show(PendingConnectionHolder? holder) {
+    _connectId = holder?.connectId;
+    _chosen = {...?holder?.discovered.map((a) => a.remoteId)};
+    _result = null;
+    _error = null;
+    _busy = false;
+  }
+
+  /// Drops [holder] unless another connection has taken its place meanwhile.
+  void _drop(PendingConnectionHolder holder) {
+    if (ref.read(pendingConnectionProvider)?.connectId == holder.connectId) {
+      ref.read(pendingConnectionProvider.notifier).clear();
+    }
+  }
+
+  /// Whether the screen still shows [holder], after a wait.
+  bool _shows(PendingConnectionHolder holder) => mounted && _connectId == holder.connectId;
 
   List<String> _orderedChosen(PendingConnectionHolder holder) => [
     for (final account in holder.discovered)
@@ -48,22 +66,23 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
       final result = await ref
           .read(accountsRepositoryProvider)
           .confirmConnection(holder.connectId, _orderedChosen(holder));
-      ref.read(pendingConnectionProvider.notifier).clear();
+      if (!mounted) return;
+      _drop(holder);
       ref
         ..invalidate(accountsProvider)
         ..invalidate(pendingConnectionsProvider);
-      if (mounted) setState(() => _result = result);
+      if (_shows(holder)) setState(() => _result = result);
     } on Object catch (e) {
-      if (!mounted) return;
+      if (!_shows(holder)) return;
       if (_isGone(e)) {
-        ref.read(pendingConnectionProvider.notifier).clear();
+        _drop(holder);
         ref.invalidate(pendingConnectionsProvider);
         setState(() => _error = null);
       } else {
         setState(() => _error = messageFor(context, e));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (_shows(holder)) setState(() => _busy = false);
     }
   }
 
@@ -80,19 +99,20 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
         await ref.read(accountsRepositoryProvider).cancelPending(pendingId);
         ref.invalidate(pendingConnectionsProvider);
       }
-      ref.read(pendingConnectionProvider.notifier).clear();
-      if (mounted) context.go('/profile/accounts');
+      if (!mounted || !_shows(holder)) return;
+      _drop(holder);
+      context.go('/profile/accounts');
     } on Object catch (e) {
-      if (!mounted) return;
+      if (!_shows(holder)) return;
       if (_isGone(e)) {
-        ref.read(pendingConnectionProvider.notifier).clear();
+        _drop(holder);
         ref.invalidate(pendingConnectionsProvider);
         setState(() => _error = null);
       } else {
         setState(() => _error = messageFor(context, e));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (_shows(holder)) setState(() => _busy = false);
     }
   }
 
@@ -101,6 +121,10 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final colors = context.tokens;
+    // Another connection can come back while this screen is open; it starts over with that one.
+    ref.listen(pendingConnectionProvider, (previous, next) {
+      if (next != null && next.connectId != _connectId) setState(() => _show(next));
+    });
     final holder = ref.watch(pendingConnectionProvider);
     final now = ref.watch(clockProvider)();
     final myId = ref.watch(meProvider).value?.id;

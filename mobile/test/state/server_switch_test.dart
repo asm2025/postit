@@ -215,4 +215,18 @@ void main() {
     expect(c.read(activeWorkspaceOwnerIdProvider), isNull);
     expect(c.read(pendingConnectionProvider), isNull);
   });
+
+  test('a chosen server lasts until the app closes when storage is unavailable', () async {
+    final prefs = PreferencesRepository(null);
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig()));
+    final manager = SessionManager(client: FakeAuthClient(), store: MemoryStore(), revoke: (_) async {});
+    final c = container(prefs: prefs, store: MemoryStore(), adapter: adapter, manager: manager);
+
+    await c.read(serverSwitcherProvider).switchTo(Uri.parse('https://other.test'));
+    expect(c.read(activeServerUrlProvider), Uri.parse('https://other.test'));
+
+    await prefs.clearServerUrl();
+    c.invalidate(activeServerUrlProvider);
+    expect(c.read(activeServerUrlProvider), Uri.parse('https://api.test'));
+  });
 }

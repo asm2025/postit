@@ -209,4 +209,24 @@ void main() {
     expect(find.text('Dec 31, 2026'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('pulling down reloads the account and keeps unsaved style edits', (tester) async {
+    final (repo, _) = await pumpDetail(
+      tester,
+      style: fakeWritingStyle('a1', tone: 'Warm', notes: 'Old'),
+    );
+    await tester.enterText(find.byKey(const ValueKey('style-tone')), 'My edit');
+    await tester.pumpAndSettle();
+    repo.accounts[0] = fakeAccount('a1', name: 'Renamed elsewhere');
+    repo.styles['a1'] = fakeWritingStyle('a1', tone: 'Cold', notes: 'New');
+
+    await tester.fling(find.text('Shop').first, const Offset(0, 400), 1200);
+    await tester.pumpAndSettle();
+
+    String field(String key) => tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+    expect(field('account-name-field'), 'Renamed elsewhere');
+    expect(field('style-tone'), 'My edit');
+    expect(field('style-notes'), 'New');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

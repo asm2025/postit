@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/me_repository.dart';
@@ -91,10 +92,22 @@ class _FakeMe implements MeRepository {
   Future<PreferencesDto> putPreferences(String locale) => throw UnimplementedError();
 }
 
+class _Session extends Notifier<SessionState> {
+  @override
+  SessionState build() => const SessionState.signedIn();
+  void set(SessionState next) => state = next;
+}
+
+final _sessionProvider = NotifierProvider<_Session, SessionState>(_Session.new);
+
 ProviderContainer _container(_FakeMe me, {String? deviceZone}) {
   final c = ProviderContainer(
     retry: (retryCount, error) => null,
-    overrides: [meRepositoryProvider.overrideWithValue(me), deviceZoneProvider.overrideWith((ref) async => deviceZone)],
+    overrides: [
+      sessionStateProvider.overrideWith((ref) => ref.watch(_sessionProvider)),
+      meRepositoryProvider.overrideWithValue(me),
+      deviceZoneProvider.overrideWith((ref) async => deviceZone),
+    ],
   );
   addTearDown(c.dispose);
   return c;
@@ -233,5 +246,24 @@ void main() {
     final data = adapter.requests.single.data;
     final decoded = data is String ? jsonDecode(data) : data;
     expect(decoded, {'week_starts_on': null, 'work_days': null});
+  });
+
+  test('signing in again after the session ended loads the new user, not the old zone', () async {
+    final me = _FakeMe(fakePreferences('en-US', timezone: 'Europe/Paris'));
+    final c = _container(me, deviceZone: 'America/Chicago');
+    c.listen(zoneProvider, (_, _) {});
+    await c.read(userPreferencesProvider.future);
+    await c.read(deviceZoneProvider.future);
+    expect(c.read(zoneProvider), 'Europe/Paris');
+
+    c.read(_sessionProvider.notifier).set(const SessionState.signedOut());
+    await expectLater(c.read(userPreferencesProvider.future), throwsA(anything));
+    expect(c.read(zoneProvider), 'America/Chicago');
+
+    me.prefs = fakePreferences('en-US', timezone: null);
+    c.read(_sessionProvider.notifier).set(const SessionState.signedIn());
+    await c.read(userPreferencesProvider.notifier).adoptDeviceTimezone();
+    expect(me.updates.single.toJson(), {'device_timezone': 'America/Chicago'});
+    expect(c.read(userPreferencesProvider).value?.timezone, 'America/Chicago');
   });
 }

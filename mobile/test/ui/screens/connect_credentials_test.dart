@@ -75,6 +75,14 @@ String _path(WidgetTester tester) {
   return GoRouter.of(element).state.uri.path;
 }
 
+class _FlakyPlatforms extends FakePlatformsRepository {
+  _FlakyPlatforms() : super([fakePlatform()]);
+  bool fail = false;
+
+  @override
+  Future<List<AgentDescriptor>> list() async => fail ? throw const ApiError(0, 'network') : super.list();
+}
+
 void main() {
   testWidgets('shows the guide steps and external link from the platform descriptor', (tester) async {
     final platform = _platform(
@@ -312,6 +320,38 @@ void main() {
 
     expect(container.read(pendingConnectionProvider), isNull);
     expect(find.text('This connection expired. Start again.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the platform list can be retried after a failed load', (tester) async {
+    final platforms = _FlakyPlatforms();
+    final manager = await signedInManager();
+    await pumpApp(
+      tester,
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository([])),
+        platformsRepositoryProvider.overrideWithValue(platforms),
+      ],
+    );
+    for (final path in [
+      '/profile/accounts/connect',
+      '/profile/accounts/connect/p1/credentials',
+      '/profile/accounts/import/p1',
+    ]) {
+      platforms.fail = true;
+      final container = ProviderScope.containerOf(tester.element(find.byType(NavigationBar)));
+      container.invalidate(platformsProvider);
+      GoRouter.of(tester.element(find.byType(NavigationBar))).go(path);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget, reason: path);
+      platforms.fail = false;
+      await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('load-error-retry')), findsNothing, reason: path);
+      expect(find.text('Social One'), findsWidgets, reason: path);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

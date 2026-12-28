@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:postit/data/notifications/notice.dart';
 import 'package:postit/data/repositories/notifications_repository.dart';
 import 'package:postit/state/providers.dart';
 
@@ -78,7 +79,34 @@ class NotificationsNotifier extends AsyncNotifier<NoticePage> {
 
   Future<void> refresh() async {
     final page = await ref.read(notificationsRepositoryProvider).list(page: 1, pageSize: pageSize);
-    state = AsyncData(page);
+    if (ref.mounted) state = AsyncData(page);
+  }
+
+  /// Puts notices that arrived since the last load on top and keeps the pages already loaded, so
+  /// the list does not jump under the reader.
+  Future<void> loadNewest() async {
+    final fresh = await ref.read(notificationsRepositoryProvider).list(page: 1, pageSize: pageSize);
+    if (!ref.mounted) return;
+    final current = state.value;
+    final freshIds = {for (final n in fresh.items) n.id};
+    // With nothing in common there may be a gap between the two, so the old pages go.
+    if (current == null || !current.items.any((n) => freshIds.contains(n.id))) {
+      state = AsyncData(fresh);
+      return;
+    }
+    state = AsyncData(
+      NoticePage(
+        items: [
+          ...fresh.items,
+          for (final n in current.items)
+            if (!freshIds.contains(n.id)) n,
+        ],
+        total: fresh.total,
+        page: current.page,
+        pageSize: fresh.pageSize,
+        moreError: current.moreError,
+      ),
+    );
   }
 
   Future<void> loadMore({bool retry = false}) async {
@@ -88,43 +116,50 @@ class NotificationsNotifier extends AsyncNotifier<NoticePage> {
     _loadingMore = true;
     try {
       final next = await ref.read(notificationsRepositoryProvider).list(page: current.page + 1, pageSize: pageSize);
+      // What is on screen now, not what was there before the wait: a notice may have been read.
+      final latest = state.value;
+      if (!ref.mounted || latest == null) return;
+      final known = {for (final n in latest.items) n.id};
       state = AsyncData(
         NoticePage(
-          items: [...current.items, ...next.items],
+          items: [
+            ...latest.items,
+            for (final n in next.items)
+              if (!known.contains(n.id)) n,
+          ],
           total: next.total,
           page: next.page,
           pageSize: next.pageSize,
         ),
       );
     } on Object catch (e) {
-      state = AsyncData(current.copyWith(moreError: e));
+      if (ref.mounted) state = AsyncData((state.value ?? current).copyWith(moreError: e));
     } finally {
       _loadingMore = false;
     }
   }
 
-  Future<void> markRead(String id) async {
-    await ref.read(notificationsRepositoryProvider).markRead(ids: [id]);
-    final current = state.value;
-    if (current != null) {
-      final now = ref.read(clockProvider)().toUtc();
-      state = AsyncData(
-        current.copyWith(items: [for (final n in current.items) n.id == id ? n.copyWith(readAt: now) : n]),
-      );
-    }
-    ref.invalidate(unreadCountProvider);
-  }
+  Future<void> markRead(String id) => _mark((repo) => repo.markRead(ids: [id]), (n) => n.id == id);
 
-  Future<void> markAllRead() async {
-    await ref.read(notificationsRepositoryProvider).markRead(all: true);
-    final current = state.value;
-    if (current != null) {
-      final now = ref.read(clockProvider)().toUtc();
-      state = AsyncData(
-        current.copyWith(items: [for (final n in current.items) n.readAt == null ? n.copyWith(readAt: now) : n]),
-      );
+  Future<void> markAllRead() => _mark((repo) => repo.markRead(all: true), (n) => n.readAt == null);
+
+  Future<void> _mark(Future<void> Function(NotificationsRepository repo) send, bool Function(Notice n) marked) async {
+    // Opening a notice in another workspace closes this list before the server answers.
+    final alive = ref.keepAlive();
+    try {
+      await send(ref.read(notificationsRepositoryProvider));
+      if (!ref.mounted) return;
+      final current = state.value;
+      if (current != null) {
+        final now = ref.read(clockProvider)().toUtc();
+        state = AsyncData(
+          current.copyWith(items: [for (final n in current.items) marked(n) ? n.copyWith(readAt: now) : n]),
+        );
+      }
+      ref.invalidate(unreadCountProvider);
+    } finally {
+      alive.close();
     }
-    ref.invalidate(unreadCountProvider);
   }
 }
 

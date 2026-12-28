@@ -12,6 +12,7 @@ import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/errors/violations.dart';
 import 'package:postit/ui/i18n/agent_text.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:postit/ui/widgets/schema_form.dart';
 import 'package:postit/ui/widgets/schema_parser.dart';
@@ -39,7 +40,7 @@ class ConnectCredentialsScreen extends ConsumerWidget {
         AsyncData() => Center(
           child: Padding(padding: const EdgeInsets.all(24), child: Text(l.connect_unknown_platform)),
         ),
-        AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
+        AsyncError() => LoadError(state: platforms, onRetry: () => ref.invalidate(platformsProvider)),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );

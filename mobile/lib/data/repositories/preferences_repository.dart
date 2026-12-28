@@ -6,6 +6,9 @@ class PreferencesRepository {
   PreferencesRepository(this._prefs);
 
   final SharedPreferences? _prefs;
+
+  /// The address picked since the app started, kept for when storage did not take it.
+  String? _pickedServerUrl;
   static const _themeKey = 'postit.theme';
   static const _localeKey = 'postit.locale';
   static const _localeUnsavedKey = 'postit.localeUnsaved';
@@ -76,6 +79,7 @@ class PreferencesRepository {
 
   /// A server address the user picked on this device, replacing the build's configured one.
   String? get serverUrl {
+    if (_pickedServerUrl case final picked?) return picked;
     try {
       return _prefs?.getString(_serverUrlKey);
     } on Object {
@@ -84,6 +88,7 @@ class PreferencesRepository {
   }
 
   Future<void> setServerUrl(String url) async {
+    _pickedServerUrl = url;
     try {
       await _prefs?.setString(_serverUrlKey, url);
     } on Object {
@@ -92,6 +97,7 @@ class PreferencesRepository {
   }
 
   Future<void> clearServerUrl() async {
+    _pickedServerUrl = null;
     try {
       await _prefs?.remove(_serverUrlKey);
     } on Object {

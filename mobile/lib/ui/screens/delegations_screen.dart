@@ -11,9 +11,12 @@ import 'package:postit/state/delegations.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/errors/show_error.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
+import 'package:postit/ui/widgets/confirm_dialog.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -37,35 +40,6 @@ String _accountsLabel(BuildContext context, AppLocalizations l, DelegationDto d)
 
 String _expiryLabel(BuildContext context, AppLocalizations l, DelegationDto d, String zone) =>
     d.expiresAt == null ? l.delegations_expiry_never : formatDate(context, d.expiresAt!, zone: zone);
-
-Future<bool> _confirmAction(
-  BuildContext context, {
-  required String title,
-  required String body,
-  required String confirmText,
-}) async {
-  final result = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(
-          key: const ValueKey('dialog-cancel'),
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(AppLocalizations.of(ctx).action_cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('dialog-confirm'),
-          style: FilledButton.styleFrom(backgroundColor: ctx.tokens.danger),
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(confirmText),
-        ),
-      ],
-    ),
-  );
-  return result ?? false;
-}
 
 class DelegationsScreen extends ConsumerWidget {
   const DelegationsScreen({super.key, this.tabParam});
@@ -150,10 +124,11 @@ class _GrantedTabState extends ConsumerState<_GrantedTab> {
   }
 
   Future<void> _refresh() async {
+    final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(delegationsProvider(false).notifier).refresh();
-    } on Object {
-      // The provider state owns the error.
+    } on Object catch (e) {
+      showError(messenger, e);
     }
   }
 
@@ -235,7 +210,7 @@ class _GrantedTabState extends ConsumerState<_GrantedTab> {
           },
         ),
       ),
-      AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
+      AsyncError() => LoadError(state: list, onRetry: () => ref.invalidate(delegationsProvider(false))),
       _ => const Center(child: CircularProgressIndicator()),
     };
   }
@@ -268,16 +243,19 @@ class _ReceivedTabState extends ConsumerState<_ReceivedTab> {
   }
 
   Future<void> _refresh() async {
+    // Access given to this user may have changed with the list.
+    ref.invalidate(workspacesProvider);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(delegationsProvider(true).notifier).refresh();
-    } on Object {
-      // The provider state owns the error.
+    } on Object catch (e) {
+      showError(messenger, e);
     }
   }
 
   Future<void> _leave(DelegationDto d, String name) async {
     final l = AppLocalizations.of(context);
-    final ok = await _confirmAction(
+    final ok = await confirmAction(
       context,
       title: l.delegations_leave_title,
       body: l.delegations_leave_confirm(isolate(name)),
@@ -302,7 +280,7 @@ class _ReceivedTabState extends ConsumerState<_ReceivedTab> {
     final zone = ref.watch(zoneProvider);
     final list = ref.watch(delegationsProvider(true));
     final active = ref.watch(activeWorkspaceOwnerIdProvider);
-    return switch (list) {
+    final body = switch (list) {
       AsyncData(:final value) => RefreshIndicator(
         onRefresh: _refresh,
         child: Builder(
@@ -319,12 +297,7 @@ class _ReceivedTabState extends ConsumerState<_ReceivedTab> {
                 if (showEmpty) {
                   return Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Column(
-                      children: [
-                        Text(l.delegations_received_empty),
-                        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!)),
-                      ],
-                    ),
+                    child: Center(child: Text(l.delegations_received_empty)),
                   );
                 }
                 if (i >= value.items.length) {
@@ -387,9 +360,24 @@ class _ReceivedTabState extends ConsumerState<_ReceivedTab> {
           },
         ),
       ),
-      AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
+      AsyncError() => LoadError(state: list, onRetry: () => ref.invalidate(delegationsProvider(true))),
       _ => const Center(child: CircularProgressIndicator()),
     };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(
+              _error!,
+              key: const ValueKey('received-error'),
+              style: TextStyle(color: context.tokens.danger),
+            ),
+          ),
+        Expanded(child: body),
+      ],
+    );
   }
 }
 
@@ -438,24 +426,24 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
     super.dispose();
   }
 
+  /// Any edit drops the person found, so access never goes to someone the field no longer names.
   void _emailChanged(String value) {
     _debounce?.cancel();
+    setState(() {
+      _found = null;
+      _lookedFor = null;
+      _lookupDone = false;
+      _lookupError = null;
+    });
     final email = value.trim();
-    if (email.isEmpty) {
-      setState(() {
-        _found = null;
-        _lookedFor = null;
-        _lookupDone = false;
-        _lookupError = null;
-      });
-      return;
-    }
+    if (email.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 400), () => _lookup(email));
   }
 
   Future<void> _lookup(String email) async {
-    if (!mounted) return;
+    if (!mounted || email.isEmpty) return;
     setState(() {
+      _found = null;
       _lookupError = null;
       _lookupDone = false;
       _lookedFor = email;
@@ -583,7 +571,7 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
     final grant = widget.grant;
     if (grant == null) return;
     final l = AppLocalizations.of(context);
-    final ok = await _confirmAction(
+    final ok = await confirmAction(
       context,
       title: l.delegations_revoke_title,
       body: l.delegations_revoke_confirm(isolate(grant.delegate.displayName)),
@@ -714,16 +702,13 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
                           });
                         },
                       )
-                  else if (accounts.isLoading)
+                  else if (accounts.isLoading && !accounts.hasError)
                     const Padding(
                       padding: EdgeInsets.all(12),
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else if (accounts.hasError)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(messageFor(context, accounts.error!), style: TextStyle(color: colors.danger)),
-                    ),
+                    LoadError(state: accounts, onRetry: () => ref.invalidate(delegationAccountsProvider)),
                 ],
                 const SizedBox(height: 16),
                 Text(l.delegations_grant_expiry, style: text.labelSmall),

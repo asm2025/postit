@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/me_repository.dart';
@@ -24,9 +27,11 @@ class _FakeMe implements MeRepository {
   final updates = <UpdatePreferences>[];
   final calendars = <Map<String, Object?>>[];
   bool failUpdates = false;
+  bool failLoad = false;
+  Completer<void>? calendarGate;
 
   @override
-  Future<PreferencesDto> getPreferences() async => prefs;
+  Future<PreferencesDto> getPreferences() async => failLoad ? throw const ApiError(0, 'network') : prefs;
 
   @override
   Future<PreferencesDto> updatePreferences(UpdatePreferences body) async {
@@ -65,6 +70,7 @@ class _FakeMe implements MeRepository {
   @override
   Future<PreferencesDto> updateCalendarWeek(Map<String, Object?> body) async {
     calendars.add(body);
+    await calendarGate?.future;
     if (failUpdates) throw const ApiError(500, 'internal');
     final p = prefs;
     prefs = PreferencesDto(
@@ -103,6 +109,7 @@ Future<ProviderContainer> _pumpPreferences(
   final container = ProviderContainer(
     retry: (retryCount, error) => null,
     overrides: [
+      sessionStateProvider.overrideWithValue(const SessionState.signedIn()),
       meRepositoryProvider.overrideWithValue(me),
       preferencesProvider.overrideWithValue(PreferencesRepository(null)),
       deviceZoneProvider.overrideWith((ref) async => deviceZone),
@@ -294,6 +301,51 @@ void main() {
     expect(find.byType(ThemeControl), findsOneWidget);
     final path = GoRouter.of(tester.element(find.byType(PreferencesScreen))).state.uri.path;
     expect(path, '/profile/preferences');
+  });
+
+  testWidgets('choosing the zone already shown saves it while none is saved', (tester) async {
+    final me = _FakeMe(fakePreferences('en-US', timezone: null));
+    await _pumpPreferences(tester, me);
+    await tester.tap(find.byKey(const ValueKey('zone-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('zone-search')), 'America/Chicago');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'America/Chicago').last);
+    await tester.pumpAndSettle();
+    expect(me.updates.single.timezone, 'America/Chicago');
+  });
+
+  testWidgets('two quick work day changes are both kept', (tester) async {
+    final me = _FakeMe(fakePreferences('en-US', timezone: 'UTC'));
+    await _pumpPreferences(tester, me);
+    await tester.ensureVisible(find.byKey(const ValueKey('work-days-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('work-days-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownMenuItem<String>).last);
+    await tester.pumpAndSettle();
+    final gate = me.calendarGate = Completer<void>();
+    for (final day in ['saturday', 'sunday']) {
+      await tester.ensureVisible(find.byKey(ValueKey('work-day-$day')));
+      await tester.pump();
+      await tester.tap(find.byKey(ValueKey('work-day-$day')));
+      await tester.pump();
+    }
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(me.calendars.last['work_days'], [
+      'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', //
+    ]);
+  });
+
+  testWidgets('preferences that failed to load can be retried', (tester) async {
+    final me = _FakeMe(fakePreferences('en-US', timezone: 'UTC'))..failLoad = true;
+    await _pumpPreferences(tester, me);
+    expect(find.text('Time zone'), findsNothing);
+    me.failLoad = false;
+    await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('Time zone'), findsOneWidget);
   });
 }
 

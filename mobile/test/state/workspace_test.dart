@@ -162,4 +162,45 @@ void main() {
     expect(c.read(activeWorkspaceOwnerIdProvider), isNull);
     expect(c.read(workspaceNoticeProvider), isTrue);
   });
+
+  test('opening a workspace granted after launch reloads the list and does not bounce back', () async {
+    var granted = false;
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        workspacesProvider.overrideWith(
+          (ref) async => [ownWorkspace(), if (granted) delegatedWorkspace('A', level: 'publish')],
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.listen(workspaceAccessProvider, (_, _) {});
+    await c.read(workspacesProvider.future);
+
+    granted = true;
+    c.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('A');
+    await c.read(workspacesProvider.future);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(c.read(activeWorkspaceOwnerIdProvider), 'A');
+    expect(c.read(workspaceNoticeProvider), isFalse);
+    expect(c.read(workspaceAccessProvider).level, AccessLevel.publish);
+  });
+
+  test('reloading an unchanged workspace list does not rebuild what depends on access', () async {
+    final c = container([
+      ownWorkspace(),
+      delegatedWorkspace('A', level: 'edit', allAccounts: false, accountIds: ['acc1']),
+    ]);
+    await c.read(workspacesProvider.future);
+    c.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('A');
+    await c.read(workspacesProvider.future);
+    var changes = 0;
+    c.listen(workspaceAccessProvider, (_, _) => changes++);
+
+    c.invalidate(workspacesProvider);
+    await c.read(workspacesProvider.future);
+    await Future<void>.delayed(Duration.zero);
+    expect(changes, 0);
+  });
 }

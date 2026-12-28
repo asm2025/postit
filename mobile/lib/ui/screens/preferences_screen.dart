@@ -10,6 +10,7 @@ import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/language_switch.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/theme_control.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -56,6 +57,9 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
   String? _error;
   bool _choosingWorkDays = false;
 
+  /// The work days last chosen, until they are saved, so the next change builds on them.
+  List<WeekdayDto>? _pendingWorkDays;
+
   Future<void> _run(Future<void> Function() action) async {
     setState(() => _error = null);
     try {
@@ -65,13 +69,15 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
     }
   }
 
-  Future<void> _pickZone(String current) async {
+  /// [current] is the zone in use; [saved] is null while that is only the device's, and choosing it
+  /// then still saves it.
+  Future<void> _pickZone(String current, {required String? saved}) async {
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _ZonePickerSheet(selected: current),
     );
-    if (selected == null || !mounted || selected == current) return;
+    if (selected == null || !mounted || selected == saved) return;
     await _run(() => ref.read(userPreferencesProvider.notifier).updateTimezone(selected));
   }
 
@@ -87,7 +93,9 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
       for (final d in weekdaysMondayFirst)
         if (wanted.contains(d.toJson())) d,
     ]);
+    setState(() => _pendingWorkDays = next);
     await _run(() => ref.read(userPreferencesProvider.notifier).updateWorkDays(next));
+    if (mounted && identical(_pendingWorkDays, next)) setState(() => _pendingWorkDays = null);
   }
 
   @override
@@ -98,9 +106,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
       appBar: AppBar(title: Text(l.preferences_title)),
       body: switch (prefs) {
         AsyncData(:final value) => _content(context, l, value),
-        AsyncError(:final error) => Center(
-          child: Padding(padding: const EdgeInsets.all(24), child: Text(messageFor(context, error))),
-        ),
+        AsyncError() => LoadError(state: prefs, onRetry: () => ref.invalidate(userPreferencesProvider)),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -110,7 +116,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
     final text = Theme.of(context).textTheme;
     final colors = context.tokens;
     final autoWeek = automaticWeek(ref.watch(deviceWeekLocaleProvider));
-    final savedWorkDays = prefs.workDays == null ? null : _orderedDays(prefs.workDays!);
+    final savedWorkDays = _pendingWorkDays ?? (prefs.workDays == null ? null : _orderedDays(prefs.workDays!));
     final showWorkDays = savedWorkDays != null || _choosingWorkDays;
     final effectiveWorkDays = savedWorkDays ?? _orderedDays(autoWeek.workDays);
     final firstDayValue = prefs.weekStartsOn?.toJson() ?? 'auto';
@@ -143,7 +149,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
               title: Text(l.preferences_timezone_title),
               subtitle: Text(l.preferences_timezone_hint),
               trailing: Text(ref.watch(zoneProvider), style: text.labelSmall, textDirection: TextDirection.ltr),
-              onTap: () => _pickZone(ref.read(zoneProvider)),
+              onTap: () => _pickZone(ref.read(zoneProvider), saved: prefs.timezone),
             ),
           ),
           const SizedBox(height: 24),
@@ -191,7 +197,10 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
                 return;
               }
               if (value == 'auto') {
-                setState(() => _choosingWorkDays = false);
+                setState(() {
+                  _choosingWorkDays = false;
+                  _pendingWorkDays = null;
+                });
                 if (savedWorkDays != null) {
                   _run(() => ref.read(userPreferencesProvider.notifier).updateWorkDays(null));
                 }

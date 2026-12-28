@@ -9,12 +9,13 @@ import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
-import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/errors/show_error.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/notifications/notification_links.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 
 class AlertsScreen extends ConsumerStatefulWidget {
   const AlertsScreen({super.key});
@@ -25,6 +26,8 @@ class AlertsScreen extends ConsumerStatefulWidget {
 
 class _AlertsScreenState extends ConsumerState<AlertsScreen> {
   final _scroll = ScrollController();
+  bool? _showing;
+  bool _reloading = false;
 
   @override
   void initState() {
@@ -35,23 +38,61 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The tab stays alive while another one, or a page above it, is on screen.
+    final showing = TickerMode.valuesOf(context).enabled;
+    if (showing && _showing == false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.invalidate(unreadCountProvider);
+        _loadNewest();
+      });
+    }
+    _showing = showing;
+  }
+
+  /// Brings in new notices without being asked, so a failure stays quiet.
+  Future<void> _loadNewest() async {
+    if (_reloading) return;
+    if (ref.read(notificationsProvider).hasError) {
+      ref.invalidate(notificationsProvider);
+      return;
+    }
+    _reloading = true;
+    try {
+      await ref.read(notificationsProvider.notifier).loadNewest();
+    } on Object {
+      // The list on screen stays; the next change of the count tries again.
+    } finally {
+      _reloading = false;
+    }
+  }
+
+  Future<void> _reportFailure(Future<void> Function() action) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action();
+    } on Object catch (e) {
+      showError(messenger, e);
+    }
+  }
+
+  @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
   }
 
   Future<void> _refresh() async {
-    try {
-      await ref.read(notificationsProvider.notifier).refresh();
-    } on Object {
-      // Leave the error to the provider state.
-    }
-    ref.invalidate(unreadCountProvider);
+    await _reportFailure(ref.read(notificationsProvider.notifier).refresh);
+    if (mounted) ref.invalidate(unreadCountProvider);
   }
 
   void _open(Notice notice) {
     if (notice.readAt == null) {
-      unawaited(ref.read(notificationsProvider.notifier).markRead(notice.id));
+      final notifier = ref.read(notificationsProvider.notifier);
+      unawaited(_reportFailure(() => notifier.markRead(notice.id)));
     }
     final myId = ref.read(meProvider).value?.id ?? '';
     final link = notificationLinkFor(notice, myUserId: myId);
@@ -70,13 +111,18 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final l = AppLocalizations.of(context);
     final list = ref.watch(notificationsProvider);
     final unread = ref.watch(unreadCountProvider).value ?? 0;
+    ref.listen(unreadCountProvider, (previous, next) {
+      final before = previous?.value;
+      final now = next.value;
+      if (before != null && now != null && now > before) _loadNewest();
+    });
     return Scaffold(
       appBar: AppBar(
         title: Text(l.nav_alerts),
         actions: [
           TextButton(
             key: const ValueKey('alerts-mark-all'),
-            onPressed: unread > 0 ? () => ref.read(notificationsProvider.notifier).markAllRead() : null,
+            onPressed: unread > 0 ? () => _reportFailure(ref.read(notificationsProvider.notifier).markAllRead) : null,
             child: Text(l.alerts_mark_all),
           ),
         ],
@@ -123,7 +169,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   },
                 ),
         ),
-        AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
+        AsyncError() => LoadError(state: list, onRetry: () => ref.invalidate(notificationsProvider)),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );

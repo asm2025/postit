@@ -225,4 +225,10 @@ void main() {
       expect(adapter.requests.single.headers['X-Postit-Act-As'], 'A');
     });
   });
+
+  test('needsActAs also matches a server that lives under a path', () {
+    expect(needsActAs(Uri.parse('https://host.test/base/api/v1/target-groups')), isTrue);
+    expect(needsActAs(Uri.parse('https://host.test/base/api/v1/me')), isFalse);
+    expect(needsActAs(Uri.parse('https://host.test/base/api/v1/delegations/received')), isFalse);
+  });
 }

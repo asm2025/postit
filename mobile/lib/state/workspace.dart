@@ -50,6 +50,18 @@ class Access {
   bool atLeast(DelegatedLevel needed) => own || _rank(level) >= _needed(needed);
 
   bool inLimit(String accountId) => own || allAccounts || accountIds.contains(accountId);
+
+  // By value, so reloading an unchanged workspace list reloads nothing that depends on access.
+  @override
+  bool operator ==(Object other) =>
+      other is Access &&
+      other.own == own &&
+      other.level == level &&
+      other.allAccounts == allAccounts &&
+      listEquals(other.accountIds, accountIds);
+
+  @override
+  int get hashCode => Object.hash(own, level, allAccounts, Object.hashAll(accountIds));
 }
 
 final workspacesRepositoryProvider = Provider<WorkspacesRepository>(
@@ -78,6 +90,8 @@ class ActiveWorkspaceController extends Notifier<String?> {
   @override
   String? build() {
     ref.listen(workspacesProvider, (previous, next) {
+      // A list being reloaded still holds the old rows, which may miss a workspace just granted.
+      if (next.isLoading || next.hasError) return;
       final list = next.value;
       final owner = state;
       if (list == null || owner == null) return;
@@ -89,10 +103,12 @@ class ActiveWorkspaceController extends Notifier<String?> {
     return null;
   }
 
-  /// Switches workspace with no navigation; callers that own the page decide where to go.
+  /// Switches workspace with no navigation; callers that own the page decide where to go. Opening
+  /// someone else's workspace reloads the list, since the grant may be newer than it.
   void switchTo(String? owner) {
     if (state == owner) return;
     state = owner;
+    if (owner != null) ref.invalidate(workspacesProvider);
   }
 
   void resetToOwn() => state = null;

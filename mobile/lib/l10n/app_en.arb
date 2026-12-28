@@ -1032,6 +1032,8 @@
   "delegations_open_workspace": "Open workspace",
   "field_value_not_accepted": "This value was not accepted",
   "schema_unset": "Not set",
+  "schema_secret_show": "Show",
+  "schema_secret_hide": "Hide",
   "accounts_title": "Accounts",
   "accounts_connect": "Connect an account",
   "accounts_groups": "Target groups",
@@ -1362,6 +1364,36 @@
   "import_failed": "This import did not finish.",
   "import_malformed": "This row does not have the same number of columns as the header.",
   "import_display_name": "Display name",
+  "import_this_field": "This value",
+  "import_invalid": "{name} is not valid.",
+  "@import_invalid": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "import_too_long": "{name} is too long.",
+  "@import_too_long": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "import_too_short": "{name} is too short.",
+  "@import_too_short": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "import_expected_text": "text",
+  "import_expected_integer": "a whole number",
+  "import_expected_choice": "one of the listed choices",
+  "import_expected_boolean": "true or false",
+  "import_expected_datetime": "a date and time",
   "import_not_utf8": "Save the file as UTF-8 and try again.",
   "import_status_ok": "Ready to connect",
   "import_status_connected": "Connected",

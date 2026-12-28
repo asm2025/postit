@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/user_preferences.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/workspace_banner.dart';
@@ -21,15 +22,38 @@ class ShellScreen extends ConsumerStatefulWidget {
 class _ShellScreenState extends ConsumerState<ShellScreen> {
   static const _wide = 600.0;
   bool _adopted = false;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    // Access may have been given, changed, or taken away while the app was in the background.
+    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(workspacesProvider));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_adopted || !mounted) return;
       _adopted = true;
       ref.read(userPreferencesProvider.notifier).adoptDeviceTimezone();
     });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// The shell with the workspace banner above it. The banner then takes the status bar's space,
+  /// so the page below must not leave room for it again.
+  Widget _content() {
+    final banner = ref.watch(workspaceBannerVisibleProvider);
+    return Column(
+      children: [
+        SafeArea(top: banner, bottom: false, child: const WorkspaceBanner()),
+        Expanded(
+          child: MediaQuery.removePadding(context: context, removeTop: banner, child: widget.shell),
+        ),
+      ],
+    );
   }
 
   @override
@@ -74,25 +98,13 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
                   ],
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(
-                  child: Column(
-                    children: [
-                      const WorkspaceBanner(),
-                      Expanded(child: shell),
-                    ],
-                  ),
-                ),
+                Expanded(child: _content()),
               ],
             ),
           );
         }
         return Scaffold(
-          body: Column(
-            children: [
-              const WorkspaceBanner(),
-              Expanded(child: shell),
-            ],
-          ),
+          body: _content(),
           bottomNavigationBar: NavigationBar(
             selectedIndex: index,
             onDestinationSelected: go,

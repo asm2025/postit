@@ -230,6 +230,9 @@ class _SchemaFieldState extends State<_SchemaField> {
       final input = TextField(
         controller: _controller,
         obscureText: isSecret && !_secretVisible,
+        // A shown secret is plain text to the keyboard, which would learn and suggest it.
+        autocorrect: !isSecret,
+        enableSuggestions: !isSecret,
         readOnly: isDatetime,
         onTap: isDatetime ? _pickDateTime : null,
         keyboardType: isInteger
@@ -256,6 +259,7 @@ class _SchemaFieldState extends State<_SchemaField> {
                 Expanded(child: _keyedInput(field.name, input)),
                 IconButton(
                   key: ValueKey('schema-secret-toggle-${field.name}'),
+                  tooltip: _secretVisible ? l.schema_secret_hide : l.schema_secret_show,
                   onPressed: () => setState(() => _secretVisible = !_secretVisible),
                   icon: Icon(_secretVisible ? LucideIcons.eyeOff : LucideIcons.eye, size: 20),
                 ),

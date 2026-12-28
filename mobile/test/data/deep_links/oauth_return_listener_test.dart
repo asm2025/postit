@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:app_links_platform_interface/app_links_platform_interface.dart';
-import 'package:material_ui/material_ui.dart' show MaterialApp, Scaffold, SizedBox, ValueKey;
+import 'package:material_ui/material_ui.dart' show CheckboxListTile, MaterialApp, Scaffold, SizedBox, ValueKey;
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -326,6 +326,39 @@ void main() {
     source.add(late);
     await Future<void>.delayed(Duration.zero);
     expect(received, [initial, late]);
+  });
+
+  testWidgets('a second return replaces the finished checklist of the first', (tester) async {
+    PendingConnectionDto info(String id) => PendingConnectionDto.fromJson({
+      'platform': 'p1',
+      'connect': ConnectKindDto.oauth.toJson(),
+      'pending_id': 'p-$id',
+      'expires_at': '2026-12-01T10:00:00Z',
+      'discovered': [
+        {'remote_id': id, 'display_name': 'Account $id'},
+      ],
+    });
+    final repo = FakeAccountsRepository([])
+      ..connectInfoResult = info('r1')
+      ..confirmResponse = ConfirmResponse(connected: const [], skippedElsewhere: 0, unknown: const []);
+    await pumpReady(tester, repo);
+    links.add(Uri.parse('postit-dev://oauth-done?result=ok&connect_id=one'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('connect-done')), findsOneWidget);
+
+    repo.connectInfoResult = info('r2');
+    links.add(Uri.parse('postit-dev://oauth-done?result=ok&connect_id=two'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('connect-done')), findsNothing);
+    expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('discovered-r2'))).value, isTrue);
+
+    repo.connectInfoResult = info('r3');
+    links.add(Uri.parse('postit-dev://oauth-done?result=ok&connect_id=three'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('discovered-r3'))).value, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
 

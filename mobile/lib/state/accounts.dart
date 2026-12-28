@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
+import 'package:postit/data/http/all_pages.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/accounts_repository.dart';
 import 'package:postit/state/providers.dart';
@@ -20,9 +21,12 @@ class AccountsNotifier extends AsyncNotifier<AccountsState> {
   Future<AccountsState> build() async {
     final access = ref.watch(workspaceAccessProvider);
     final repo = ref.watch(accountsRepositoryProvider);
-    final page = await repo.list(includeDisconnected: _includeDisconnected, page: 1, pageSize: 100);
+    final all = await allPages((page, pageSize) async {
+      final next = await repo.list(includeDisconnected: _includeDisconnected, page: page, pageSize: pageSize);
+      return (data: next.data, total: next.total);
+    });
     final visible = [
-      for (final account in page.data)
+      for (final account in all)
         if (access.inLimit(account.id)) account,
     ];
     return AccountsState(items: visible, includeDisconnected: _includeDisconnected);

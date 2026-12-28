@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:postit/data/http/api_error.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/platforms.dart';
@@ -157,6 +158,55 @@ void main() {
     expect(find.byKey(const ValueKey('group-edit-g1')), findsNothing);
     expect(find.byKey(const ValueKey('group-delete-g1')), findsNothing);
     expect(find.byType(TargetGroupsScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('groups cannot be edited until the accounts are loaded', (tester) async {
+    final accounts = FakeAccountsRepository([fakeAccount('a1', name: 'Shop')])..failWith = const ApiError(0, 'network');
+    final groups = FakeTargetGroupsRepository([
+      _group('g1', 'Launch', ['a1']),
+    ]);
+    final manager = await signedInManager();
+    await pumpApp(
+      tester,
+      size: const Size(400, 1200),
+      workspaces: [ownWorkspace()],
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        accountsRepositoryProvider.overrideWithValue(accounts),
+        targetGroupsRepositoryProvider.overrideWithValue(groups),
+        platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform()])),
+      ],
+    );
+    GoRouter.of(tester.element(find.byType(NavigationBar))).go('/profile/target-groups');
+    await tester.pumpAndSettle();
+    bool enabled(String key) => tester.widget<ButtonStyleButton>(find.byKey(ValueKey(key))).onPressed != null;
+    expect(enabled('group-new'), isFalse);
+    expect(enabled('group-edit-g1'), isFalse);
+
+    accounts.failWith = null;
+    await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+    await tester.pumpAndSettle();
+    expect(enabled('group-new'), isTrue);
+    expect(enabled('group-edit-g1'), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('saving keeps members the picker does not list, such as disconnected accounts', (tester) async {
+    final (_, groups) = await pumpGroups(
+      tester,
+      groups: [
+        _group('g1', 'Launch', ['a1', 'gone']),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('group-edit-g1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('group-name')), 'Launch week');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('group-save')));
+    await tester.pumpAndSettle();
+    expect(groups.replaceCalls.single['account_ids'], ['a1', 'gone']);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/ui/format.dart';
+import 'package:postit/ui/i18n/agent_text.dart';
+import 'package:postit/ui/widgets/schema_parser.dart';
 
 /// The user-facing text of a post rule violation, in the language on screen. The server sends
 /// the rule's code and parameters; the text is the app's own, so it changes with the language.
@@ -76,6 +79,54 @@ String violationMessage(BuildContext context, Violation violation) {
     ViolationCodeValue.agentRule => l.violation_agent_rule(_text(p['message'])),
   };
 }
+
+/// The import's own limit on the `display_name` column (`DISPLAY_NAME_MAX` in `postit-oauth`).
+const _displayNameMax = 100;
+
+/// What is wrong with a row of an account import. The server sends only the code and the column,
+/// so the name and limits come from the platform's schema ([spec]); a limit the schema does not
+/// state is left out of the sentence.
+String importViolationMessage(BuildContext context, String code, {String? column, SchemaFieldSpec? spec}) {
+  final l = AppLocalizations.of(context);
+  final kind = spec?.kind;
+  // The one column every platform takes beside its credentials, checked by the import itself.
+  final displayName = spec == null && column == 'display_name';
+  final name = spec != null
+      ? agentText(spec.label)
+      : displayName
+      ? l.import_display_name
+      : column ?? l.import_this_field;
+  final min = kind is StringFieldKind ? kind.minLength : null;
+  final max = switch (kind) {
+    StringFieldKind(:final maxLength) || MultilineFieldKind(:final maxLength) => maxLength,
+    _ => displayName ? _displayNameMax : null,
+  };
+  return switch (code) {
+    'malformed_row' => l.import_malformed,
+    'option_unknown' => l.violation_option_unknown(name),
+    'option_required' => l.violation_option_required(name),
+    'option_type' when kind != null => l.violation_option_type(name, _expected(l, kind)),
+    'option_not_allowed' when kind is EnumFieldKind => l.violation_option_not_allowed(
+      name,
+      kind.values.map((v) => agentText(v.label)).join(', '),
+    ),
+    'option_too_short' =>
+      min == null ? l.import_too_short(name) : l.violation_option_too_short(name, formatNumber(context, min)),
+    'option_too_long' =>
+      max == null ? l.import_too_long(name) : l.violation_option_too_long(name, formatNumber(context, max)),
+    'option_out_of_range' => l.violation_option_out_of_range(name),
+    'option_consent_required' => l.violation_option_consent_required(name),
+    _ => l.import_invalid(name),
+  };
+}
+
+String _expected(AppLocalizations l, SchemaFieldKind kind) => switch (kind) {
+  StringFieldKind() || MultilineFieldKind() => l.import_expected_text,
+  IntegerFieldKind() => l.import_expected_integer,
+  EnumFieldKind() => l.import_expected_choice,
+  BooleanFieldKind() => l.import_expected_boolean,
+  DatetimeFieldKind() => l.import_expected_datetime,
+};
 
 /// A parameter as text: a list reads as a comma separated list, and an agent's own message as
 /// its English text.

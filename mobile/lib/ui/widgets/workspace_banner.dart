@@ -6,6 +6,11 @@ import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 
+/// Whether [WorkspaceBanner] has anything to show.
+final workspaceBannerVisibleProvider = Provider<bool>(
+  (ref) => ref.watch(activeWorkspaceOwnerIdProvider) != null || ref.watch(workspaceNoticeProvider),
+);
+
 /// Above the shell content while acting in someone else's workspace, and the notice after a grant
 /// ends.
 class WorkspaceBanner extends ConsumerWidget {
@@ -33,7 +38,8 @@ class WorkspaceBanner extends ConsumerWidget {
       for (final w in workspaces)
         if (!w.own) w.owner,
     ];
-    final name = current == null ? (owner ?? '') : workspaceOwnerLabel(current.owner, owners);
+    // The list may still be loading right after a switch.
+    final name = current == null ? '…' : workspaceOwnerLabel(current.owner, owners);
     final level = workspaceLevelLabel(l, access.level);
 
     Widget box(List<Widget> children) => Container(

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:postit/data/http/api_error.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/notifications/notice.dart';
 import 'package:postit/data/repositories/notifications_repository.dart';
@@ -37,9 +40,14 @@ class _FakeNotifications implements NotificationsRepository {
 
   List<Notice> _notices;
   final markCalls = <Object?>[];
+  Object? failWith;
+  Completer<void>? markGate;
+
+  void add(Notice notice) => _notices = [notice, ..._notices];
 
   @override
   Future<NoticePage> list({int page = 1, int pageSize = 20}) async {
+    if (failWith case final error?) throw error;
     final start = (page - 1) * pageSize;
     final slice = _notices.skip(start).take(pageSize).toList();
     return NoticePage(items: slice, total: _notices.length, page: page, pageSize: pageSize);
@@ -54,6 +62,8 @@ class _FakeNotifications implements NotificationsRepository {
   @override
   Future<void> markRead({List<String>? ids, bool all = false}) async {
     markCalls.add(all ? 'all' : ids);
+    if (failWith case final error?) throw error;
+    await markGate?.future;
     final now = DateTime(2026, 11, 20, 11);
     _notices = [
       for (final n in _notices)
@@ -186,5 +196,90 @@ void main() {
     expect(repo._notices.every((n) => n.readAt != null), isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  Finder tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+  testWidgets('opening the tab again shows alerts that arrived meanwhile', (tester) async {
+    final repo = _FakeNotifications([_notice('n1', 'user_pending')]);
+    await _pumpAlerts(tester, repo);
+    await tester.tap(tab('Home'));
+    await tester.pumpAndSettle();
+    repo.add(_notice('n2', 'user_pending'));
+    await tester.tap(tab('Alerts'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notice-n2')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a rising unread count reloads the open list', (tester) async {
+    final repo = _FakeNotifications([_notice('n1', 'user_pending')]);
+    await _pumpAlerts(tester, repo);
+    repo.add(_notice('n2', 'user_pending'));
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notice-n2')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a failed first load can be retried', (tester) async {
+    final repo = _FakeNotifications([_notice('n1', 'user_pending')])..failWith = const ApiError(0, 'network');
+    await _pumpAlerts(tester, repo);
+    expect(find.byKey(const ValueKey('notice-n1')), findsNothing);
+    repo.failWith = null;
+    await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notice-n1')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a failed mark all read says so', (tester) async {
+    final repo = _FakeNotifications([_notice('n1', 'user_pending')]);
+    await _pumpAlerts(tester, repo);
+    repo.failWith = const ApiError(0, 'network');
+    await tester.tap(find.byKey(const ValueKey('alerts-mark-all')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(SnackBar), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a notice that opens another workspace still updates the badge', (tester) async {
+    final repo = _FakeNotifications([_notice('n1', 'account_needs_reconnect', ownerId: 'ownerA')]);
+    final gate = repo.markGate = Completer<void>();
+    await _pumpAlerts(tester, repo);
+    await tester.tap(find.byKey(const ValueKey('notice-n1')));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    gate.complete();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final container = ProviderScope.containerOf(tester.element(find.byType(NavigationBar)));
+    expect(container.read(activeWorkspaceOwnerIdProvider), 'ownerA');
+    expect(container.read(unreadCountProvider).value, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('new notices go on top of the pages already loaded, and paging goes on without repeats', () async {
+    final repo = _FakeNotifications([for (var i = 0; i < 45; i++) _notice('n$i', 'user_pending')]);
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [notificationsRepositoryProvider.overrideWithValue(repo)],
+    );
+    addTearDown(c.dispose);
+    c.listen(notificationsProvider, (_, _) {});
+    await c.read(notificationsProvider.future);
+    final notifier = c.read(notificationsProvider.notifier);
+    List<String> ids() => [for (final n in c.read(notificationsProvider).requireValue.items) n.id];
+
+    await notifier.loadMore();
+    expect(ids(), hasLength(40));
+    repo.add(_notice('new', 'user_pending'));
+    await notifier.loadNewest();
+    expect(ids(), ['new', for (var i = 0; i < 40; i++) 'n$i']);
+    await notifier.loadMore();
+    expect(ids(), ['new', for (var i = 0; i < 45; i++) 'n$i']);
   });
 }

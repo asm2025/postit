@@ -161,7 +161,8 @@ void main() {
     expect(row, findsOneWidget);
     expect(find.descendant(of: row, matching: find.text('2')), findsOneWidget);
     expect(find.descendant(of: row, matching: find.text('Fields to fix')), findsOneWidget);
-    expect(find.descendant(of: row, matching: find.textContaining('option_required')), findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text('Bot token is required.')), findsOneWidget);
+    expect(find.textContaining('option_required'), findsNothing);
     expect(find.text('abc'), findsNothing);
 
     await tapButton(tester, 'import-connect');
@@ -326,6 +327,80 @@ void main() {
     await tester.pump();
     expect(repo.importGetCalls, ['imp1', 'imp1']);
     expect(find.byKey(const ValueKey('import-row-1')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('accounts connected by an import show when going back to Accounts', (tester) async {
+    final repo = FakeAccountsRepository([fakeAccount('a1', name: 'Shop')])
+      ..startImportResults.addAll([
+        _import(id: 'dry1', rows: [_row()], counts: {'ok': 1}),
+        _import(id: 'imp2', commit: true, status: 'processing', rowsDone: 0),
+      ])
+      ..importGetQueue.add(
+        _import(
+          id: 'imp2',
+          commit: true,
+          rows: [
+            _row(accountIds: ['a9']),
+          ],
+        ),
+      );
+    await pumpImport(tester, repo);
+    await pickFile(tester);
+    await tapButton(tester, 'import-check');
+    await tester.tap(find.byKey(const ValueKey('import-connect')));
+    await tester.pump();
+    repo.accounts.add(fakeAccount('a9', name: 'Imported'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Shop'), findsOneWidget);
+    expect(find.text('Imported'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('an unfinished import cannot be replaced by another file', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..startImportResults.addAll([
+        _import(id: 'dry1', rows: [_row()], counts: {'ok': 1}),
+        _import(id: 'imp2', commit: true, status: 'awaiting_decision', stopped: 'max_rows', rows: [_row()]),
+      ])
+      ..cancelResult = _import(id: 'imp2', commit: true, status: 'canceled');
+    await pumpImport(tester, repo);
+    await pickFile(tester);
+    await tapButton(tester, 'import-check');
+    await tapButton(tester, 'import-connect');
+    bool canPick() => tester.widget<OutlinedButton>(find.byKey(const ValueKey('import-pick'))).onPressed != null;
+    expect(canPick(), isFalse);
+    expect(find.byKey(const ValueKey('import-continue')), findsOneWidget);
+
+    await tapButton(tester, 'import-cancel');
+    await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+    await tester.pumpAndSettle();
+    expect(canPick(), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('row problems read as sentences, with the limits the schema states', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..startImportResult = _import(
+        rowsTotal: 4,
+        rows: [
+          _row(row: 1, line: 2, status: 'invalid_fields', violations: ['malformed_row']),
+          _row(row: 2, line: 3, status: 'invalid_fields', violations: ['option_too_long'], field: 'display_name'),
+          _row(row: 3, line: 4, status: 'invalid_fields', violations: ['option_too_long'], field: 'token'),
+          _row(row: 4, line: 5, status: 'invalid_fields', violations: ['rule_from_the_future'], field: 'token'),
+        ],
+      );
+    await pumpImport(tester, repo);
+    await pickFile(tester);
+    await tapButton(tester, 'import-check');
+    expect(find.text('This row does not have the same number of columns as the header.'), findsOneWidget);
+    expect(find.text('Display name can be at most 100 characters.'), findsOneWidget);
+    expect(find.text('Bot token is too long.'), findsOneWidget);
+    expect(find.text('Bot token is not valid.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

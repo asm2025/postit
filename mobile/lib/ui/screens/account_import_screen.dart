@@ -8,9 +8,11 @@ import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/errors/violations.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
+import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:postit/ui/widgets/schema_parser.dart';
 
@@ -52,17 +54,27 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     }
   }
 
+  /// Shows what the server last said of the import. A connecting one adds accounts as it goes, so
+  /// the accounts list reloads the next time it is on screen.
+  void _show(AccountImportDto next) {
+    if (next.commit) ref.invalidate(accountsProvider);
+    setState(() => _import = next);
+  }
+
+  /// Whether the import on screen still runs or waits for a decision. Another file would take its
+  /// place and leave no way back to it.
+  bool get _unfinished =>
+      _import?.status == ImportStateDto.processing || _import?.status == ImportStateDto.awaitingDecision;
+
   Future<void> _poll() async {
     final id = _import?.id;
     if (id == null || _polling) return;
     _polling = true;
     try {
       final next = await ref.read(accountsRepositoryProvider).getImport(id);
-      if (!mounted) return;
-      setState(() {
-        _import = next;
-        _error = null;
-      });
+      if (!mounted || _import?.id != id) return;
+      _error = null;
+      _show(next);
       if (next.status != ImportStateDto.processing) _stopPolling();
     } on Object catch (e) {
       // Keep the timer running: the next tick retries until a terminal status.
@@ -105,13 +117,11 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     try {
       final started = await ref.read(accountsRepositoryProvider).importCsv(widget.platform, csv, commit: commit);
       if (!mounted) return;
-      setState(() {
-        _import = started;
-        if (commit) {
-          _csvText = null;
-          _fileName = null;
-        }
-      });
+      if (commit) {
+        _csvText = null;
+        _fileName = null;
+      }
+      _show(started);
       _schedulePoll();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -130,7 +140,7 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     try {
       final next = await ref.read(accountsRepositoryProvider).continueImport(current.id);
       if (!mounted) return;
-      setState(() => _import = next);
+      _show(next);
       _schedulePoll();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -157,7 +167,7 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     try {
       final next = await ref.read(accountsRepositoryProvider).cancelImport(current.id);
       if (!mounted) return;
-      setState(() => _import = next);
+      _show(next);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -193,7 +203,16 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final colors = context.tokens;
-    final platforms = ref.watch(platformsProvider).value ?? const <AgentDescriptor>[];
+    final platformsState = ref.watch(platformsProvider);
+    if (platformsState is! AsyncData<List<AgentDescriptor>>) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l.import_title)),
+        body: platformsState.hasError
+            ? LoadError(state: platformsState, onRetry: () => ref.invalidate(platformsProvider))
+            : const Center(child: CircularProgressIndicator()),
+      );
+    }
+    final platforms = platformsState.value;
     AgentDescriptor? descriptor;
     for (final p in platforms) {
       if (p.platform.toJson() == widget.platform) descriptor = p;
@@ -244,7 +263,7 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
               children: [
                 OutlinedButton(
                   key: const ValueKey('import-pick'),
-                  onPressed: _busy ? null : _pick,
+                  onPressed: _busy || _unfinished ? null : _pick,
                   child: Text(l.import_pick_file),
                 ),
                 if (_fileName != null) Text(_fileName!, key: const ValueKey('import-file-name'), style: text.bodySmall),
@@ -257,7 +276,7 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
               children: [
                 FilledButton(
                   key: const ValueKey('import-check'),
-                  onPressed: _busy || _csvText == null ? null : () => _start(commit: false),
+                  onPressed: _busy || _unfinished || _csvText == null ? null : () => _start(commit: false),
                   child: Text(l.import_check),
                 ),
                 if (dryRunCompleted && okCount > 0 && _csvText != null)
@@ -284,14 +303,19 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(messageFor(context, _error!), style: TextStyle(color: colors.danger)),
               ),
-            if (importDto != null) ..._importState(context, l, importDto),
+            if (importDto != null) ..._importState(context, l, importDto, fields),
           ],
         ),
       ),
     );
   }
 
-  List<Widget> _importState(BuildContext context, AppLocalizations l, AccountImportDto importDto) {
+  List<Widget> _importState(
+    BuildContext context,
+    AppLocalizations l,
+    AccountImportDto importDto,
+    List<SchemaFieldSpec> fields,
+  ) {
     final text = Theme.of(context).textTheme;
     final colors = context.tokens;
     final reason = _stopReason(l, importDto.stopped);
@@ -406,10 +430,18 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
                     if (row.field != null) Text(row.field!, style: text.labelSmall),
                   ],
                 ),
-                if (row.violations.isNotEmpty)
+                for (final code in row.violations)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text(row.violations.join(', '), style: text.bodySmall),
+                    child: Text(
+                      importViolationMessage(
+                        context,
+                        code,
+                        column: row.field,
+                        spec: fields.where((f) => f.name == row.field).firstOrNull,
+                      ),
+                      style: text.bodySmall,
+                    ),
                   ),
               ],
             ),

@@ -6,6 +6,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/user_preferences.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/account_card.dart';
@@ -41,6 +42,7 @@ class HomeScreen extends ConsumerWidget {
           onRefresh: () async {
             ref
               ..invalidate(meProvider)
+              ..invalidate(workspacesProvider)
               ..invalidate(pendingCountProvider)
               ..invalidate(activeAdminCountProvider);
           },

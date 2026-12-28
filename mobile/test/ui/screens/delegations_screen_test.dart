@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:postit/data/http/api_error.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/repositories/delegations_repository.dart';
 import 'package:postit/state/delegations.dart';
@@ -85,6 +88,8 @@ class _FakeDelegations implements DelegationsRepository {
   final revoked = <String>[];
   final left = <String>[];
   final pendingLookup = <String, LookupUserDto?>{};
+  final slowLookup = <String, Completer<LookupUserDto?>>{};
+  Object? leaveError;
 
   @override
   Future<PageDelegationDto> granted({int page = 1, int pageSize = 20}) async =>
@@ -97,6 +102,7 @@ class _FakeDelegations implements DelegationsRepository {
   @override
   Future<LookupUserDto?> lookup(String email) async {
     lookups.add(email);
+    if (slowLookup[email] case final slow?) return slow.future;
     return pendingLookup.containsKey(email)
         ? pendingLookup[email]
         : email == 'dana@postit.test'
@@ -140,7 +146,10 @@ class _FakeDelegations implements DelegationsRepository {
   Future<void> revoke(String id) async => revoked.add(id);
 
   @override
-  Future<void> leave(String id) async => left.add(id);
+  Future<void> leave(String id) async {
+    if (leaveError case final error?) throw error;
+    left.add(id);
+  }
 }
 
 Future<ProviderContainer> _openDelegations(
@@ -342,6 +351,52 @@ void main() {
     expect(set.hour, 14);
     expect(set.minute, 59);
     expect(set.isUtc, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('changing the email never grants access to the person found before', (tester) async {
+    final repo = _FakeDelegations();
+    final slow = repo.slowLookup['bob@postit.test'] = Completer<LookupUserDto?>();
+    await _openDelegations(tester, repo);
+    await tester.tap(find.byKey(const ValueKey('give-access')));
+    await tester.pumpAndSettle();
+    final email = find.byKey(const ValueKey('delegation-email'));
+    final submit = find.byKey(const ValueKey('delegation-submit'));
+    bool enabled() => tester.widget<FilledButton>(submit).onPressed != null;
+
+    await tester.enterText(email, 'dana@postit.test');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(enabled(), isTrue);
+
+    await tester.enterText(email, 'bob@postit.test');
+    await tester.pump();
+    expect(enabled(), isFalse, reason: 'before the new lookup starts');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repo.lookups.last, 'bob@postit.test');
+    expect(enabled(), isFalse, reason: 'while the new lookup runs');
+
+    slow.complete(LookupUserDto.fromJson({'id': 'u3', 'display_name': 'Bob'}));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repo.grantCalls.single['delegate_id'], 'u3');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a failed leave says so and keeps the row', (tester) async {
+    final repo = _FakeDelegations(
+      receivedItems: [_delegation(id: 'd2', ownerName: 'Olive Owner', delegateName: 'Me')],
+    )..leaveError = const ApiError(0, 'network');
+    await _openDelegations(tester, repo, activeOwner: 'ownerA');
+    await tester.tap(find.byKey(const ValueKey('leave-d2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Olive Owner'), findsOneWidget);
+    expect(find.byKey(const ValueKey('received-error')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
