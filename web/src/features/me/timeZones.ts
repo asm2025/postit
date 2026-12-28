@@ -14,9 +14,13 @@ export function zoneOptions(...extra: string[]): { value: string; label: string;
   return [...all].sort().map((z) => ({ value: z, label: z, dir: 'ltr' }))
 }
 
+/** The browser's zone, or null when it names none or one that cannot format times (Chromium's `Etc/Unknown`). */
 export function browserZone(): string | null {
   try {
-    return new Intl.DateTimeFormat().resolvedOptions().timeZone || null
+    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (!zone) return null
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+    return zone
   } catch {
     return null
   }

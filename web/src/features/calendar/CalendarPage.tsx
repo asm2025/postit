@@ -234,7 +234,7 @@ export function CalendarPage() {
 
   const drop = (item: CalendarItem, at: WallTime) => {
     clearSettled()
-    // The grid accepts by the page's minute tick; the time can pass between that and the drop.
+    // The grid checks each position during the drag; the time can pass between that and the drop.
     if (isPast(at, clock.now())) {
       addLines(postName(item), t('calendar:passed'))
       return

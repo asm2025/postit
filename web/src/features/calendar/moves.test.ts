@@ -24,6 +24,15 @@ describe('calendar moves', () => {
     expect(dragTarget('2026-12-20T00:07:33Z', 'Asia/Tokyo', { days: 0, milliseconds: 900_000 }).zone).toBe('Asia/Tokyo')
   })
 
+  it('moves in 15-minute steps from the post own time, also when the distance starts off the slot grid', () => {
+    // Dragged out of "+N more", the distance is measured from the earliest hidden post (10:07), not from a slot.
+    const at = '2026-12-20T01:10:00Z' // 10:10 in Tokyo
+    const minutes = (n: number) => n * 60_000
+    expect(dragTarget(at, 'Asia/Tokyo', { days: 0, milliseconds: minutes(233) }).local).toBe('2026-12-20T14:10:00')
+    expect(dragTarget(at, 'Asia/Tokyo', { days: 0, milliseconds: minutes(-127) }).local).toBe('2026-12-20T08:10:00')
+    expect(dragTarget(at, 'Asia/Tokyo', { days: 1, milliseconds: minutes(-7) }).local).toBe('2026-12-21T10:10:00')
+  })
+
   it('keeps a wall time that a clock change skips, for the server to refuse', () => {
     // New York skips 02:00–03:00 on 2027-03-14: the skipped time is kept, for the server to refuse.
     expect(dragTarget('2027-03-13T07:30:00Z', 'America/New_York', { days: 1, milliseconds: 0 }).local).toBe(

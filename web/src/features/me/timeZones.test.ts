@@ -1,5 +1,5 @@
 import { afterEach, vi } from 'vitest'
-import { effectiveZone } from './timeZones'
+import { browserZone, effectiveZone } from './timeZones'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -19,4 +19,13 @@ it('detects the browser zone when none is passed', () => {
   } as Intl.ResolvedDateTimeFormatOptions)
   expect(effectiveZone(null)).toBe('Asia/Tokyo')
   expect(effectiveZone('UTC')).toBe('UTC')
+})
+
+it('treats a browser zone that cannot format times as unknown', () => {
+  // What Chromium reports when it does not recognize the system's zone.
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+    timeZone: 'Etc/Unknown',
+  } as Intl.ResolvedDateTimeFormatOptions)
+  expect(browserZone()).toBeNull()
+  expect(effectiveZone(null)).toBe('UTC')
 })

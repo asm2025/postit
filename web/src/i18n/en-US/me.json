@@ -12,7 +12,9 @@
     "body": "Your account is disabled or is being deleted. Contact an admin if you think this is a mistake."
   },
   "error": {
-    "title": "Something went wrong"
+    "title": "Something went wrong",
+    "pageLoad": "This page could not be loaded. Reload to try again.",
+    "reload": "Reload"
   },
   "forbidden": {
     "title": "Not allowed",

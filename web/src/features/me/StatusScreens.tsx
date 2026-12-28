@@ -64,6 +64,24 @@ export function ErrorScreen({ message, onRetry }: { message: string; onRetry: ()
   )
 }
 
+/** Shown inside the shell when a page's code cannot be loaded, for example after a deployment replaced it. */
+export function PageLoadError() {
+  const { t } = useTranslation(['me', 'common'])
+  return (
+    <div role="alert" className="flex flex-col items-start gap-4 p-6">
+      <h1 className="font-display text-3xl font-bold">{t('me:error.title')}</h1>
+      <p className="text-muted-foreground">{t('me:error.pageLoad')}</p>
+      <Button
+        onClick={() => {
+          window.location.reload()
+        }}
+      >
+        {t('me:error.reload')}
+      </Button>
+    </div>
+  )
+}
+
 export function Forbidden() {
   const { t } = useTranslation('me')
   return (

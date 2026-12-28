@@ -233,6 +233,14 @@ describe.each(['ltr', 'rtl'] as const)('PostDetails (%s)', (dir) => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('stays inside the window and scrolls a long post', async () => {
+    mockBackend()
+    renderDetails()
+    const dialog = await screen.findByRole('dialog', { name: 'Post details' })
+    expect(dialog).toHaveClass('max-w-[min(28rem,var(--radix-popover-content-available-width))]')
+    expect(dialog).toHaveClass('max-h-(--radix-popover-content-available-height)', 'overflow-y-auto')
+  })
+
   it('covers the block at least as wide as it and 18.75rem, grows from its corner, and respects reduced motion', async () => {
     mockBackend()
     renderDetails({ anchor: rect(120, 80, 320, 32) })

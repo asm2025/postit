@@ -6,7 +6,7 @@ import { NotFoundPage } from '@/components/shell/NotFoundPage'
 import { CallbackPage } from '@/features/me/CallbackPage'
 import { Gate, RequireAdmin, RequireSession } from '@/features/me/Gate'
 import { LoginPage } from '@/features/me/LoginPage'
-import { Loading } from '@/features/me/StatusScreens'
+import { Loading, PageLoadError } from '@/features/me/StatusScreens'
 import { ProfilePage } from '@/features/me/ProfilePage'
 import { PlatformsPage } from '@/features/admin/PlatformsPage'
 import { PublishingPage } from '@/features/admin/PublishingPage'
@@ -107,6 +107,7 @@ export const pageRoutes: RouteObject[] = [
         <CalendarPage />
       </Suspense>
     ),
+    errorElement: <PageLoadError />,
   },
   { path: 'history', element: <HistoryPage /> },
   { path: 'publish-jobs/:id', element: <PublishJobPage />, handle: { Trail: PublishJobTrail } satisfies TrailHandle },

@@ -59,8 +59,13 @@ export function PostDetails({ entry, anchor, zone, campaignName, onMove, onClose
         sideOffset={-anchor.height}
         dir={dir}
         aria-label={t('calendar:details.label')}
+        onFocusOutside={(event) => {
+          // A press on the text or the link closes the "+N more" list the post was opened from, and FullCalendar then focuses the
+          // list's link. That is not the user leaving the post.
+          if (event.target instanceof Element && event.target.closest('.postit-calendar-more')) event.preventDefault()
+        }}
         className={cn(
-          'w-auto min-w-[18.75rem] rounded-lg border border-line bg-raised p-3 text-foreground shadow-md ring-0',
+          'max-h-(--radix-popover-content-available-height) w-auto max-w-[min(28rem,var(--radix-popover-content-available-width))] min-w-[18.75rem] overflow-y-auto rounded-lg border border-line bg-raised p-3 text-foreground shadow-md ring-0',
           'duration-200 ease-out motion-reduce:animate-none motion-reduce:transition-none',
           finished && 'text-muted-foreground',
         )}

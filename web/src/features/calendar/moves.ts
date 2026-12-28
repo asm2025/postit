@@ -9,13 +9,18 @@ export interface WallTime {
 
 const WALL_DAY = 24 * 60 * 60 * 1000
 const HOUR = 3_600_000
+const STEP = 15 * 60 * 1000
 
-/** Moves a post's wall-clock time by a drag distance, keeping a time a clock change skips for the server to refuse. */
+/**
+ * Moves a post's wall-clock time by a drag distance, keeping a time a clock change skips for the server to refuse.
+ * The distance is rounded up to whole 15-minute steps: a post dragged out of "+N more" is measured from the earliest
+ * hidden post's own time, which is past the start of its slot, so the distance comes out short.
+ */
 export function dragTarget(scheduledAt: string, zone: string, delta: { days: number; milliseconds: number }): WallTime {
   const at = Date.parse(scheduledAt)
   const [y, m, d] = dateIn(at, zone).split('-').map(Number)
   const [h, min, s] = timeIn(at, zone).split(':').map(Number)
-  const wall = Date.UTC(y, m - 1, d, h, min, s) + delta.days * WALL_DAY + delta.milliseconds
+  const wall = Date.UTC(y, m - 1, d, h, min, s) + delta.days * WALL_DAY + Math.ceil(delta.milliseconds / STEP) * STEP
   const iso = new Date(wall).toISOString()
   return { local: `${iso.slice(0, 10)}T${iso.slice(11, 19)}`, zone }
 }

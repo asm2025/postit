@@ -104,6 +104,7 @@ export function CalendarGrid({
   const rafRef = useRef<number[]>([])
   const centeredRef = useRef<string | null>(null)
   const stopEdgeRef = useRef<(() => void) | null>(null)
+  const pickedRef = useRef<CalendarItem | null>(null)
 
   const scrollTime = useOpeningScroll(view, date, zone)
   const workDaysKey = week.workDays.join(',')
@@ -156,9 +157,13 @@ export function CalendarGrid({
   }
 
   const handleEventDrop = (info: EventDropInfo) => {
-    const item = byJob.get(info.event.id)
-    if (!item) return
     info.revert()
+    // The item as it was picked up, with its tag: a change that a refetch brought in during the drag, or that took
+    // the post away, is then refused by the server instead of overwritten unseen.
+    const picked = pickedRef.current
+    pickedRef.current = null
+    const item = picked?.job_id === info.event.id ? picked : byJob.get(info.event.id)
+    if (!item) return
     onDrop(
       item,
       dragTarget(item.scheduled_at, zone, {
@@ -177,7 +182,8 @@ export function CalendarGrid({
     stopEdgeRef.current?.()
     stopEdgeRef.current = null
   }
-  const handleDragStart = () => {
+  const handleDragStart = (info: { event: { id: string } }) => {
+    pickedRef.current = byJob.get(info.event.id) ?? null
     stopEdgeScroll()
     const frame = frameRef.current
     if (frame) stopEdgeRef.current = startEdgeScroll(frame)
