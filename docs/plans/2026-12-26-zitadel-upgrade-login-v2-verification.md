@@ -43,6 +43,8 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 
 - **Repeat check 2026-12-28.** After clearing cookies in isolated signed-in browser contexts and reloading, Back from the password page returned to `/login` with Sign in visible in Chrome 159 and Firefox 157. Only Chrome reported `pageshow.persisted`. Firefox cache restoration and the console sign-out sequence remain open.
 
+- **Static build check 2026-12-28.** Repeated the cookie-loss check against the existing web build served by Vite preview without the development WebSocket. Back returned to `/login` with Sign in visible in both browsers. Chrome restored the page from cache. Firefox still reported `pageshow.persisted === false` with ten session history viewers allowed. This run did not end sessions in the Zitadel console.
+
 - **Sign-in regression run 2026-12-28.** All three `signin.spec.ts` tests passed on the native development stack, covering reload, a different login hint and sign-out.
 
 ### Sign in from the mobile app

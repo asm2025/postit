@@ -10,6 +10,7 @@ import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/errors/oauth_result.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -87,8 +88,9 @@ class _ConnectPlatformScreenState extends ConsumerState<ConnectPlatformScreen> {
                             Card(
                               key: ValueKey('platform-${platform.platform.toJson()}'),
                               child: ListTile(
-                                leading: PlatformBadge(platform: platform, showName: false),
-                                title: PlatformBadge(platform: platform),
+                                // The title already says the name.
+                                leading: ExcludeSemantics(child: PlatformBadge(platform: platform, showName: false)),
+                                title: AutoDirectionText(platform.displayName),
                                 subtitle: Text(
                                   platform.connect.method == ConnectMethodMethod.credentials
                                       ? l.connect_via_credentials

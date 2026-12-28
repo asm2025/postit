@@ -15,6 +15,11 @@ person to judge the screens. Each entry says why an agent cannot do it and when 
   intent routing and process death; the widget tests fake the deep-link stream and never exercise the
   merged manifest or the browser handoff.
 - **Trigger:** before merging D6a.
+- **Partial check 2026-12-28.** Built the development debug APK and installed it on a temporary Pixel_API_35 emulator. Android reported exactly one activity for each link. `postit-dev://oauth-done` resolved to postit's MainActivity and `postit-dev://auth/callback` to AppAuth's RedirectUriReceiverActivity. All 396 Flutter tests passed. Intent resolution alone does not establish that the connected account opens on the checklist.
+
+- **Blocked 2026-12-28.** Chrome returned directly to the signed-in admin dashboard without a chooser. From Home → Accounts and Profile → Accounts, the app showed “Can't reach postit. Check your connection and try again.” Retry gave the same result. The API logged successful platform and notification requests but no matching Android `GET /api/v1/accounts`. Connect was inaccessible, so both normal and cold-start mock OAuth returns remain open. Profile → Sign out returned to Sign in to postit.
+
+- **Resolved 2026-12-28 on Pixel_API_35.** Rebuilt the development debug APK with the provider-container fix and ran the three real-provider regression tests successfully. Android found exactly one handler per link. Sign-in returned from Chrome to the admin dashboard. Approving Mock OAuth opened “Choose the accounts to connect” with `@oauth` checked in the same process (3525). Canceled that pending connection and started a fresh one. With Chrome on the approval page, force-stopped postit and verified the process was gone. Approve launched a new process (8130) and opened the same checklist in the admin's own workspace without another sign-in. Neither flow showed a chooser. Both OAuth callbacks returned HTTP 303 and both checklist fetches returned 200. Confirm connected one account, left Active as Mock OAuth in development. Profile → Sign out returned to Sign in to postit.
 
 ## 2. First-launch server screen and switching hosts
 
@@ -24,6 +29,9 @@ person to judge the screens. Each entry says why an agent cannot do it and when 
 - **Why an agent cannot do it:** it needs a second deployed host and a clean install; tests cover the
   probe, sign-out, and preference paths against fakes.
 - **Trigger:** when a second host exists (plan 03 G1 at the latest).
+- **Partial check 2026-12-28.** After clearing postit's app data in the disposable emulator, the first launch showed Choose your server with `https://postit.local:44310`. Continue reached Sign in to postit, and Sign in opened the development Login V2 page in a Chrome custom tab. No second deployment was available.
+
+- **Relaunch passed 2026-12-28.** After signing out, force-stopping postit and launching it again, Sign in to postit appeared directly. The server choice survived the restart.
 
 ## 3. Walk every D6a screen in light and dark, on a phone and wide
 
@@ -35,6 +43,18 @@ person to judge the screens. Each entry says why an agent cannot do it and when 
 - **Why an agent cannot do it:** it needs a person to judge the visual result on a real device or
   emulator at both widths and in both themes; the widget tests check behavior and keys, not appearance.
 - **Trigger:** before merging D6a.
+
+- **Partial check 2026-12-28.** Sampled the light and dark layouts at about 411 and 640 logical pixels wide on Pixel_API_35. Profile fit in both themes at both widths. The bottom tabs changed to a side rail at the wide size. Also inspected the server and sign-in flow, Home, Alerts, Preferences and the list screens. The emulator reported several Android service timeouts during startup, including one app timeout. The clean launch eventually completed.
+- **Finding.** Target groups and Delegations → Granted showed the same connection error as Accounts. Delegations → Received showed the empty state and the API logged HTTP 200. The failing routes all take the workspace branch of `ActAsInterceptor`, which reads the active owner even in the user's own workspace. Check that read first when debugging. The cause is unconfirmed. Recheck the blocked account screens, the full width and theme matrix, contrast, touch targets and RTL after the list issue is resolved.
+- **Finding fixed in code 2026-12-28, device recheck open.** The cause was a provider cycle. `apiDioProvider` read the active workspace through its own `ref`, while the active workspace listens to the workspace list, which loads through that same client. Riverpod refused the read, the request was never sent, and the app showed the failure as a connection error. The handling of `forbidden` and `delegation_invalid` answers failed the same way. The callbacks now go through the provider container, and `mobile/test/state/api_dio_graph_test.dart` covers all three cases without overriding the workspace or `/me` providers. Items 1 and 3 can now be rechecked on a device with a build that has this fix.
+
+- **Flutter layout check 2026-12-28.** Temporary widget fixtures exercised the five tabs, Preferences, Delegations, Target groups, Accounts, account detail with DNS and writing style, CSV import, Connect, the credentials guide and the checklist. Inspected 112 renders across 360 and 640 logical pixels, light and dark themes and both text directions. The rail and tabs, checklist actions and form controls mirrored. No layout exceptions or Flutter Android tap-target warnings. Separate fixtures covered the server, sign-in and status screens. These checks used test data and forced directionality because the app ships English only.
+- **Contrast finding.** Flutter measured 3.68:1 for white text on light-theme pink primary buttons, including Connect and New group. The theme colors `#FFFFFF` and `#DF528A` confirm the result below the design system's 4.5:1 minimum. Flutter also flagged small rendered labels including Name in postit and DKIM selector. The nominal muted text and ground colors measure 4.55:1 in light and 7.63:1 in dark, so the small-label warnings need visual review.
+
+- **Device recheck 2026-12-28.** The provider-cycle failure is resolved. Accounts, Target groups and Delegations → Granted all loaded and returned HTTP 200, as did Received, account detail and writing style. Checked the server, startup, sign-in, Home, Alerts, Profile, Preferences, Delegations, Accounts, Target groups, Connect, Telegram guide, mock checklist, account detail, writing style and CSV picker/import screen on the rebuilt APK. Sampled light and dark at about 411 and 640 logical pixels. The full combinations above were tested in Flutter. DNS, unavailable and pending states and forced RTL still need on-device review. No credentials were submitted to external platforms and no CSV was imported. Android services timed out during boot. The successful disposable Pixel session needed a host route to `10.0.2.2` on its Wi-Fi interface.
+- **Visual finding, still open.** Connect an account displays two copies of each platform icon on the Pixel at both widths. In `connect_platform_screen.dart`, the tile's leading widget draws the icon and its title draws the icon again with the platform name. Review this and the contrast finding before closing item 3.
+- **Visual finding fixed in code 2026-12-28, device recheck open.** Each Connect tile now draws the icon once, with the name as its title, and a screen reader hears the name once. `mobile/test/ui/screens/connect_credentials_test.dart` covers it.
+- **Contrast finding needs no change.** White on light `accent` at 3.7:1 is a known exception in `docs/design/system/README.md`, kept from the email templates, and `mobile/test/ui/theme/contrast_test.dart` holds it there. The buttons meet its conditions: 15px labels at weight 600. The small-label warnings still need the visual review noted above.
 
 ## 4. iOS sign-in and OAuth return
 

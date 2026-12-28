@@ -8,6 +8,7 @@ import 'package:postit/state/accounts.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/ui/widgets/platform_badge.dart';
 
 import '../../helpers/fake_accounts.dart';
 import '../../helpers/fake_users.dart';
@@ -84,6 +85,23 @@ class _FlakyPlatforms extends FakePlatformsRepository {
 }
 
 void main() {
+  testWidgets('each platform shows its icon and its name once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpApp(
+      tester,
+      accounts: FakeAccountsRepository([]),
+      platforms: [_platform()],
+      path: '/profile/accounts/connect',
+    );
+
+    final card = find.byKey(const ValueKey('platform-p1'));
+    expect(find.descendant(of: card, matching: find.byType(PlatformBadge)), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Social One')), findsOneWidget);
+    expect('Social One'.allMatches(tester.getSemantics(find.text('Social One')).label), hasLength(1));
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('shows the guide steps and external link from the platform descriptor', (tester) async {
     final platform = _platform(
       steps: [

@@ -16,6 +16,9 @@ resolved with the result; when all are resolved, `git mv` this file to
 - **Why an agent cannot do it:** the vault archive needs the maintainer's password, and agents
   never repack the real vault.
 - **Trigger:** before the next qa or production deployment.
+- **Checked 2026-12-28.** Neither extracted `qa/postit.env` nor `production/postit.env` contained `POSTIT__EMAIL__HASH_KEY`. The archive was not inspected. No secrets were changed.
+- **Partially completed 2026-12-28.** Ran `./vault.ps1 init qa` and `./vault.ps1 init production`. Verified that each extracted file gained one distinct 43-character email hash key and all existing settings were preserved. The maintainer still needs to repack and commit `!ref/vault.7z` before deployment. Preserve these keys when updating the archive.
+- **Resolved 2026-12-28.** The maintainer repacked `!ref/vault.7z` after both keys were added.
 
 ## Before G1
 
