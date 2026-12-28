@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE user_preferences SET locale = $2\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed",
+  "query": "INSERT INTO user_preferences (user_id, timezone, locale)\n               VALUES ($1, $2, $3)\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed,\n                         week_starts_on, work_days",
   "describe": {
     "columns": [
       {
@@ -123,27 +123,52 @@
             "name": "checklist_dismissed"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "week_starts_on",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "week_starts_on"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "work_days",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "work_days"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
+        "Text",
         "Text"
       ]
     },
     "nullable": [
       false,
       false,
-      false,
-      false,
-      false,
       true,
       false,
       false,
       true,
+      false,
+      false,
       true,
-      false
+      true,
+      false,
+      true,
+      true
     ]
   },
-  "hash": "f4736a7029ae0e6a6a67fdace8e91fcc1bed86aea1754ce8f056bd52ab10ad29"
+  "hash": "bf9ccc3b9250f1cadf130a616e21590458c20353182e41531c5c44c860b74c15"
 }

@@ -39,6 +39,36 @@ pub enum Weekday {
 }
 
 impl Weekday {
+    /// The day's lowercase English name, as stored in preferences and sent on the wire.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mo => "monday",
+            Self::Tu => "tuesday",
+            Self::We => "wednesday",
+            Self::Th => "thursday",
+            Self::Fr => "friday",
+            Self::Sa => "saturday",
+            Self::Su => "sunday",
+        }
+    }
+
+    /// The day named `name` (a lowercase English name such as `"monday"`), or `None` for
+    /// anything else.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "monday" => Self::Mo,
+            "tuesday" => Self::Tu,
+            "wednesday" => Self::We,
+            "thursday" => Self::Th,
+            "friday" => Self::Fr,
+            "saturday" => Self::Sa,
+            "sunday" => Self::Su,
+            _ => return None,
+        })
+    }
+
     const fn as_str(self) -> &'static str {
         match self {
             Self::Mo => "MO",

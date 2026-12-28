@@ -824,6 +824,82 @@ async fn push_endpoint_hash_is_unique_per_user(pool: PgPool) {
     );
 }
 
+async fn set_week_starts_on(pool: &PgPool, user: Uuid, day: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE user_preferences SET week_starts_on = $2 WHERE user_id = $1")
+        .bind(user)
+        .bind(day)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
+async fn set_work_days(pool: &PgPool, user: Uuid, days: Vec<&str>) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE user_preferences SET work_days = $2 WHERE user_id = $1")
+        .bind(user)
+        .bind(days)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
+#[sqlx::test]
+async fn week_columns_refuse_bad_values(pool: PgPool) {
+    let user = seed_user(&pool, "active").await.as_uuid();
+    sqlx::query("INSERT INTO user_preferences (user_id) VALUES ($1)")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap_or_else(|e| unreachable!("{e}"));
+
+    let err = set_week_starts_on(&pool, user, "Monday").await.err();
+    assert_eq!(err.as_ref().and_then(kind), Some(ErrorKind::CheckViolation));
+    for day in [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ] {
+        set_week_starts_on(&pool, user, day)
+            .await
+            .unwrap_or_else(|e| unreachable!("{day}: {e}"));
+    }
+
+    for bad in [vec![], vec!["monday", "monday"], vec!["Monday"]] {
+        let err = set_work_days(&pool, user, bad.clone()).await.err();
+        assert_eq!(
+            err.as_ref().and_then(kind),
+            Some(ErrorKind::CheckViolation),
+            "{bad:?}"
+        );
+    }
+    let err = sqlx::query(
+        "UPDATE user_preferences SET work_days = ARRAY['monday', NULL]::text[] WHERE user_id = $1",
+    )
+    .bind(user)
+    .execute(&pool)
+    .await
+    .err();
+    assert_eq!(err.as_ref().and_then(kind), Some(ErrorKind::CheckViolation));
+    set_work_days(
+        &pool,
+        user,
+        vec![
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+        ],
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("seven days: {e}"));
+}
+
 #[sqlx::test]
 async fn notification_preference_columns_have_defaults(pool: PgPool) {
     let user = seed_user(&pool, "active").await.as_uuid();

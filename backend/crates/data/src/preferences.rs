@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use postit_core::{NotificationKind, UserId};
+use postit_core::{NotificationKind, UserId, Weekday};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Connection, PgConnection};
@@ -55,8 +55,10 @@ impl NotificationSwitches {
 pub struct PreferencesUpdate {
     /// A BCP 47 language tag.
     pub locale: Option<String>,
-    /// An IANA time zone name.
+    /// An IANA time zone name; changes the stored zone.
     pub timezone: Option<String>,
+    /// The IANA time zone name a client detected; saved only while no zone is stored.
+    pub device_timezone: Option<String>,
     /// The master switch for emails about activity.
     pub email_notifications: Option<bool>,
     /// Per-kind overrides, merged per kind: a kind given here replaces that kind's stored
@@ -71,6 +73,12 @@ pub struct PreferencesUpdate {
     pub setup_completed: Option<bool>,
     /// Whether the setup checklist is hidden.
     pub checklist_dismissed: Option<bool>,
+    /// The first day of the week; the outer `None` changes nothing, the inner `None` returns
+    /// it to automatic.
+    pub week_starts_on: Option<Option<Weekday>>,
+    /// The work week; the outer `None` changes nothing, the inner `None` returns it to
+    /// automatic.
+    pub work_days: Option<Option<Vec<Weekday>>>,
 }
 
 /// A user's settings, one row per user.
@@ -81,8 +89,9 @@ pub struct UserPreferences {
     pub user_id: UserId,
     /// Whether the user wants emails about their activity.
     pub email_notifications: bool,
-    /// IANA time zone name used to display and schedule times.
-    pub timezone: String,
+    /// IANA time zone name used to display and schedule times; `None` until the user picks
+    /// one or a client saves the device's.
+    pub timezone: Option<String>,
     /// BCP 47 language tag for the user's interface and emails.
     pub locale: String,
     /// Whether AI prompts are kept after generation.
@@ -99,13 +108,26 @@ pub struct UserPreferences {
     pub setup_completed_at: Option<DateTime<Utc>>,
     /// Whether the user hid the dashboard's setup checklist.
     pub checklist_dismissed: bool,
+    /// The first day of the week on the calendar; `None` follows the client's language and
+    /// region.
+    pub week_starts_on: Option<Weekday>,
+    /// The work week on the calendar; `None` follows the client's language and region.
+    pub work_days: Option<Vec<Weekday>>,
+}
+
+impl UserPreferences {
+    /// The user's time zone, or `UTC` when none was saved.
+    #[must_use]
+    pub fn zone_or_utc(&self) -> &str {
+        self.timezone.as_deref().unwrap_or("UTC")
+    }
 }
 
 #[allow(clippy::struct_excessive_bools)] // mirrors the columns
 struct Row {
     user_id: uuid::Uuid,
     email_notifications: bool,
-    timezone: String,
+    timezone: Option<String>,
     locale: String,
     store_ai_prompts: bool,
     last_approval_email_at: Option<DateTime<Utc>>,
@@ -114,12 +136,28 @@ struct Row {
     last_comment_digest_at: Option<DateTime<Utc>>,
     setup_completed_at: Option<DateTime<Utc>>,
     checklist_dismissed: bool,
+    week_starts_on: Option<String>,
+    work_days: Option<Vec<String>>,
+}
+
+fn parse_day(name: &str) -> Result<Weekday, DataError> {
+    Weekday::from_name(name).ok_or_else(|| corrupt(crate::users::ParseEnumError(name.to_owned())))
 }
 
 impl TryFrom<Row> for UserPreferences {
     type Error = DataError;
 
     fn try_from(row: Row) -> Result<Self, DataError> {
+        let week_starts_on = row.week_starts_on.as_deref().map(parse_day).transpose()?;
+        let work_days = row
+            .work_days
+            .as_deref()
+            .map(|days| {
+                days.iter()
+                    .map(|day| parse_day(day))
+                    .collect::<Result<Vec<_>, DataError>>()
+            })
+            .transpose()?;
         Ok(Self {
             user_id: UserId::from(row.user_id),
             email_notifications: row.email_notifications,
@@ -133,6 +171,8 @@ impl TryFrom<Row> for UserPreferences {
             last_comment_digest_at: row.last_comment_digest_at,
             setup_completed_at: row.setup_completed_at,
             checklist_dismissed: row.checklist_dismissed,
+            week_starts_on,
+            work_days,
         })
     }
 }
@@ -163,7 +203,7 @@ impl UserPreferencesRepo {
     pub async fn create_default(
         conn: &mut PgConnection,
         user_id: UserId,
-        timezone: &str,
+        timezone: Option<&str>,
         locale: &str,
     ) -> Result<UserPreferences, DataError> {
         let row = sqlx::query_as!(
@@ -172,7 +212,8 @@ impl UserPreferencesRepo {
                VALUES ($1, $2, $3)
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
                          last_approval_email_at, notification_switches, comment_digest,
-                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed,
+                         week_starts_on, work_days"#,
             user_id.as_uuid(),
             timezone,
             locale,
@@ -193,7 +234,7 @@ impl UserPreferencesRepo {
             Row,
             r#"SELECT user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,
                       notification_switches, comment_digest, last_comment_digest_at,
-                      setup_completed_at, checklist_dismissed
+                      setup_completed_at, checklist_dismissed, week_starts_on, work_days
                FROM user_preferences WHERE user_id = $1"#,
             user_id.as_uuid(),
         )
@@ -220,7 +261,8 @@ impl UserPreferencesRepo {
                WHERE user_id = $1
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
                          last_approval_email_at, notification_switches, comment_digest,
-                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed,
+                         week_starts_on, work_days"#,
             user_id.as_uuid(),
             email_notifications,
             timezone,
@@ -248,7 +290,8 @@ impl UserPreferencesRepo {
                WHERE user_id = $1
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
                          last_approval_email_at, notification_switches, comment_digest,
-                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed,
+                         week_starts_on, work_days"#,
             user_id.as_uuid(),
             locale,
         )
@@ -322,26 +365,43 @@ impl UserPreferencesRepo {
                 Some(serde_json::to_value(&merged).map_err(corrupt)?)
             }
         };
+        let week_starts_on = update.week_starts_on.flatten().map(Weekday::name);
+        let work_days = match &update.work_days {
+            Some(Some(days)) => Some(
+                days.iter()
+                    .map(|day| day.name().to_owned())
+                    .collect::<Vec<_>>(),
+            ),
+            Some(None) | None => None,
+        };
         let row = sqlx::query_as!(
             Row,
             r#"UPDATE user_preferences
                SET locale = COALESCE($2, locale),
-                   timezone = COALESCE($3, timezone),
-                   email_notifications = COALESCE($4, email_notifications),
-                   notification_switches = COALESCE($5, notification_switches),
-                   comment_digest = COALESCE($6, comment_digest),
-                   store_ai_prompts = COALESCE($7, store_ai_prompts),
-                   setup_completed_at = CASE WHEN $8::bool IS TRUE
+                   timezone = COALESCE($3, timezone, $4),
+                   week_starts_on = CASE WHEN $5::bool THEN $6 ELSE week_starts_on END,
+                   work_days = CASE WHEN $7::bool THEN $8 ELSE work_days END,
+                   email_notifications = COALESCE($9, email_notifications),
+                   notification_switches = COALESCE($10, notification_switches),
+                   comment_digest = COALESCE($11, comment_digest),
+                   store_ai_prompts = COALESCE($12, store_ai_prompts),
+                   setup_completed_at = CASE WHEN $13::bool IS TRUE
                                              THEN COALESCE(setup_completed_at, now())
                                              ELSE setup_completed_at END,
-                   checklist_dismissed = COALESCE($9, checklist_dismissed)
+                   checklist_dismissed = COALESCE($14, checklist_dismissed)
                WHERE user_id = $1
                RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,
                          last_approval_email_at, notification_switches, comment_digest,
-                         last_comment_digest_at, setup_completed_at, checklist_dismissed"#,
+                         last_comment_digest_at, setup_completed_at, checklist_dismissed,
+                         week_starts_on, work_days"#,
             user_id.as_uuid(),
             update.locale.as_deref(),
             update.timezone.as_deref(),
+            update.device_timezone.as_deref(),
+            update.week_starts_on.is_some(),
+            week_starts_on,
+            update.work_days.is_some(),
+            work_days.as_deref(),
             update.email_notifications,
             switches,
             update.comment_digest,
@@ -393,7 +453,7 @@ impl UserPreferencesRepo {
         conn: &mut PgConnection,
     ) -> Result<Vec<DigestCandidate>, DataError> {
         let rows = sqlx::query!(
-            r#"SELECT p.user_id, p.timezone, p.last_comment_digest_at
+            r#"SELECT p.user_id, COALESCE(p.timezone, 'UTC') AS "timezone!", p.last_comment_digest_at
                FROM user_preferences p JOIN users u ON u.id = p.user_id
                WHERE p.comment_digest AND p.email_notifications AND u.status = 'active'
                  AND u.email_verified AND u.email IS NOT NULL

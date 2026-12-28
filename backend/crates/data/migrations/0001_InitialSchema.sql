@@ -46,7 +46,9 @@ CREATE INDEX audit_events_subject_idx ON audit_events (subject_user_id);
 CREATE TABLE user_preferences (
     user_id UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     email_notifications BOOLEAN NOT NULL DEFAULT TRUE,
-    timezone TEXT NOT NULL DEFAULT 'UTC',
+    -- IANA zone name; NULL until the user picks one or a client saves the device's. A stored
+    -- UTC is a choice like any other.
+    timezone TEXT,
     locale TEXT NOT NULL DEFAULT 'en-US',
     store_ai_prompts BOOLEAN NOT NULL DEFAULT FALSE,
     last_approval_email_at TIMESTAMPTZ,
@@ -57,7 +59,19 @@ CREATE TABLE user_preferences (
     -- When the user finished or skipped first-run setup; never cleared.
     setup_completed_at TIMESTAMPTZ,
     -- Whether the user hid the dashboard's setup checklist.
-    checklist_dismissed BOOLEAN NOT NULL DEFAULT FALSE
+    checklist_dismissed BOOLEAN NOT NULL DEFAULT FALSE,
+
+    -- The first day of the week on the calendar; NULL follows the client's language and region.
+    week_starts_on TEXT CHECK (week_starts_on IN
+        ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')),
+    -- The work week on the calendar: one to seven distinct days; NULL as above.
+    work_days TEXT[] CHECK (
+        array_position(work_days, NULL) IS NULL
+        AND cardinality(work_days) BETWEEN 1 AND 7
+        AND cardinality(work_days) = ('monday' = ANY (work_days))::int
+            + ('tuesday' = ANY (work_days))::int + ('wednesday' = ANY (work_days))::int
+            + ('thursday' = ANY (work_days))::int + ('friday' = ANY (work_days))::int
+            + ('saturday' = ANY (work_days))::int + ('sunday' = ANY (work_days))::int)
 );
 
 -- from 0005_idempotency_keys.sql

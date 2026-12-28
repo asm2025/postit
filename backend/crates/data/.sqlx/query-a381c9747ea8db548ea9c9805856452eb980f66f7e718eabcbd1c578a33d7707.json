@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.user_id, p.timezone, p.last_comment_digest_at\n               FROM user_preferences p JOIN users u ON u.id = p.user_id\n               WHERE p.comment_digest AND p.email_notifications AND u.status = 'active'\n                 AND u.email_verified AND u.email IS NOT NULL\n               ORDER BY p.user_id",
+  "query": "SELECT p.user_id, COALESCE(p.timezone, 'UTC') AS \"timezone!\", p.last_comment_digest_at\n               FROM user_preferences p JOIN users u ON u.id = p.user_id\n               WHERE p.comment_digest AND p.email_notifications AND u.status = 'active'\n                 AND u.email_verified AND u.email IS NOT NULL\n               ORDER BY p.user_id",
   "describe": {
     "columns": [
       {
@@ -16,14 +16,9 @@
       },
       {
         "ordinal": 1,
-        "name": "timezone",
+        "name": "timezone!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "user_preferences",
-            "name": "timezone"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 2,
@@ -42,9 +37,9 @@
     },
     "nullable": [
       false,
-      false,
+      null,
       true
     ]
   },
-  "hash": "f624abb049f7ab615f66adaab743b1f246f3b9053076edbf2db0bb37dfbc6913"
+  "hash": "a381c9747ea8db548ea9c9805856452eb980f66f7e718eabcbd1c578a33d7707"
 }

@@ -38,17 +38,18 @@ export function TimeZoneSetting() {
   const data = prefs.data
   const detected = browserZone()
   const [asked, setAsked] = useState(alreadyAsked)
+  const savedZone = data?.timezone ?? DEFAULT_ZONE
   // The detected zone may be an alias the engine's list leaves out (Asia/Calcutta); it must still show.
   const options = useMemo(
-    () => zoneOptions(...(data ? [data.timezone] : []), ...(detected ? [detected] : [])),
-    [data, detected],
+    () => zoneOptions(...(data ? [savedZone] : []), ...(detected ? [detected] : [])),
+    [data, savedZone, detected],
   )
   if (!data) return null
   // Still on the default, the browser's zone is the likelier truth: shown, and saved when chosen.
-  const prefilled = data.timezone === DEFAULT_ZONE && detected !== null && detected !== DEFAULT_ZONE
-  const zone = prefilled ? detected : data.timezone
+  const prefilled = savedZone === DEFAULT_ZONE && detected !== null && detected !== DEFAULT_ZONE
+  const zone = prefilled ? detected : savedZone
   // A zone the user saved on purpose differs from this browser's: ask once, and take either answer.
-  const ask = !asked && !prefilled && detected !== null && detected !== data.timezone
+  const ask = !asked && !prefilled && detected !== null && detected !== savedZone
 
   const answer = (useBrowser: boolean) => {
     markAsked()
@@ -64,7 +65,7 @@ export function TimeZoneSetting() {
           aria-label={t('notifications.timezone.askLabel')}
           className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3"
         >
-          <p className="text-sm">{t('notifications.timezone.ask', { zone: detected, saved: data.timezone })}</p>
+          <p className="text-sm">{t('notifications.timezone.ask', { zone: detected, saved: savedZone })}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -81,7 +82,7 @@ export function TimeZoneSetting() {
                 answer(false)
               }}
             >
-              {t('notifications.timezone.keep', { zone: data.timezone })}
+              {t('notifications.timezone.keep', { zone: savedZone })}
             </Button>
           </div>
         </div>

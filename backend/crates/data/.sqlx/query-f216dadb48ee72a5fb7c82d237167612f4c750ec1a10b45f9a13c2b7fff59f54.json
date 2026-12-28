@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,\n                      notification_switches, comment_digest, last_comment_digest_at,\n                      setup_completed_at, checklist_dismissed\n               FROM user_preferences WHERE user_id = $1",
+  "query": "SELECT user_id, email_notifications, timezone, locale, store_ai_prompts, last_approval_email_at,\n                      notification_switches, comment_digest, last_comment_digest_at,\n                      setup_completed_at, checklist_dismissed, week_starts_on, work_days\n               FROM user_preferences WHERE user_id = $1",
   "describe": {
     "columns": [
       {
@@ -123,6 +123,28 @@
             "name": "checklist_dismissed"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "week_starts_on",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "week_starts_on"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "work_days",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "work_days"
+          }
+        }
       }
     ],
     "parameters": {
@@ -133,16 +155,18 @@
     "nullable": [
       false,
       false,
-      false,
-      false,
-      false,
       true,
       false,
       false,
       true,
+      false,
+      false,
       true,
-      false
+      true,
+      false,
+      true,
+      true
     ]
   },
-  "hash": "e6155042ddef8a1b5c9f334c5701af8238767357b89125fd0f8f00cb54226d95"
+  "hash": "f216dadb48ee72a5fb7c82d237167612f4c750ec1a10b45f9a13c2b7fff59f54"
 }

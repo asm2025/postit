@@ -47,7 +47,7 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
   const post = list.get('post')
   const from = list.get('from')
   const to = list.get('to')
-  const zone = prefs.data?.timezone
+  const zone = prefs.data?.timezone ?? undefined
   const jobs = usePublishJobs(
     {
       phase,

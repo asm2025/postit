@@ -240,6 +240,7 @@ export 'me/models/preferences_dto.dart';
 export 'me/models/role_dto.dart';
 export 'me/models/update_preferences.dart';
 export 'me/models/user_dto.dart';
+export 'me/models/weekday_dto.dart';
 export 'me/models/workspace_dto.dart';
 export 'media/media_client.dart';
 export 'media/models/media_dto.dart';

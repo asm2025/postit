@@ -56,7 +56,7 @@ export function PublishJobPage() {
     return <Loading />
   }
   const { job: data, etag } = job.data
-  const zone = prefs.data?.timezone
+  const zone = prefs.data?.timezone ?? undefined
   const when = zone ? zoned(data.scheduled_at, zone) : dateTime(data.scheduled_at)
   const who = createdByLabel(data.created_by, {
     me: me.data?.id ?? null,

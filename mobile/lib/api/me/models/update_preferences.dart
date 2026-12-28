@@ -4,11 +4,13 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'kind_switch_update.dart';
 import 'locale_dto.dart';
+import 'weekday_dto.dart';
 
 part 'update_preferences.g.dart';
 
-/// Changes the caller's preferences. Every field is optional; null or absent leaves the
-/// stored value.
+/// Changes the caller's preferences. Every field is optional. Absent or null leaves the stored
+/// value for every field except `week_starts_on` and `work_days`, where null returns the
+/// setting to automatic; `device_timezone` is saved only while no zone is stored.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -21,6 +23,10 @@ class UpdatePreferences {
 
     /// Whether comment notifications are emailed as a daily digest.
     this.commentDigest,
+
+    /// The IANA time zone name the client detected. Saved only while the caller has no stored
+    /// zone, and checked like `timezone`; anything else is rejected with `validation_failed`.
+    this.deviceTimezone,
 
     /// The master switch for emails about activity.
     this.emailNotifications,
@@ -36,8 +42,14 @@ class UpdatePreferences {
     /// Per-kind changes, merged per kind: kinds not listed keep their choice.
     this.switches,
 
-    /// An IANA time zone name; anything else is rejected with `validation_failed`.
+    /// An IANA time zone name; anything else is rejected with `validation_failed`. Absent or
+    /// null leaves the stored zone, which may still be unset.
     this.timezone,
+    this.weekStartsOn,
+
+    /// The work week on the calendar: one to seven different days. Absent leaves it unchanged;
+    /// null returns it to automatic. Returned and stored in week order, Monday first.
+    this.workDays,
   });
 
   factory UpdatePreferences.fromJson(Map<String, Object?> json) =>
@@ -50,6 +62,11 @@ class UpdatePreferences {
   /// Whether comment notifications are emailed as a daily digest.
   @JsonKey(name: "comment_digest", includeIfNull: false)
   final bool? commentDigest;
+
+  /// The IANA time zone name the client detected. Saved only while the caller has no stored
+  /// zone, and checked like `timezone`; anything else is rejected with `validation_failed`.
+  @JsonKey(name: "device_timezone", includeIfNull: false)
+  final String? deviceTimezone;
 
   /// The master switch for emails about activity.
   @JsonKey(name: "email_notifications", includeIfNull: false)
@@ -75,14 +92,47 @@ class UpdatePreferences {
   @JsonKey(includeIfNull: false)
   final List<KindSwitchUpdate>? switches;
 
-  /// An IANA time zone name; anything else is rejected with `validation_failed`.
+  /// An IANA time zone name; anything else is rejected with `validation_failed`. Absent or
+  /// null leaves the stored zone, which may still be unset.
   @JsonKey(includeIfNull: false)
   final String? timezone;
+
+  @JsonKey(
+    name: "week_starts_on",
+    includeIfNull: false,
+    fromJson: UpdatePreferences._read_weekStartsOn,
+    toJson: UpdatePreferences._write_weekStartsOn,
+  )
+  final WeekdayDto? weekStartsOn;
+
+  /// The work week on the calendar: one to seven different days. Absent leaves it unchanged;
+  /// null returns it to automatic. Returned and stored in week order, Monday first.
+  @JsonKey(
+    name: "work_days",
+    includeIfNull: false,
+    fromJson: UpdatePreferences._read_workDays,
+    toJson: UpdatePreferences._write_workDays,
+  )
+  final List<WeekdayDto>? workDays;
 
   static LocaleDto? _read_locale(Object? value) =>
       value == null ? null : LocaleDto.fromJson(value);
 
   static Object? _write_locale(LocaleDto? value) => value?.toJson();
+
+  static WeekdayDto? _read_weekStartsOn(Object? value) =>
+      value == null ? null : WeekdayDto.fromJson(value);
+
+  static Object? _write_weekStartsOn(WeekdayDto? value) => value?.toJson();
+
+  static List<WeekdayDto>? _read_workDays(Object? value) => value == null
+      ? null
+      : (value as List<Object?>)
+            .map((item) => WeekdayDto.fromJson(item))
+            .toList();
+
+  static Object? _write_workDays(List<WeekdayDto>? value) =>
+      value?.map((item) => item.toJson()).toList();
 
   Map<String, Object?> toJson() => _$UpdatePreferencesToJson(this);
 }

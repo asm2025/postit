@@ -3,12 +3,14 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use postit_core::NotificationKind;
+use postit_core::{NotificationKind, Weekday};
 use postit_data::users::{UserRecord, UserRole, UserStatus};
 use postit_i18n::Locale;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+use crate::dto_contacts::present;
 
 /// A user's role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -153,6 +155,54 @@ impl From<Locale> for LocaleDto {
     }
 }
 
+/// A day of the week, Monday first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum WeekdayDto {
+    /// Monday.
+    Monday,
+    /// Tuesday.
+    Tuesday,
+    /// Wednesday.
+    Wednesday,
+    /// Thursday.
+    Thursday,
+    /// Friday.
+    Friday,
+    /// Saturday.
+    Saturday,
+    /// Sunday.
+    Sunday,
+}
+
+impl From<Weekday> for WeekdayDto {
+    fn from(day: Weekday) -> Self {
+        match day {
+            Weekday::Mo => Self::Monday,
+            Weekday::Tu => Self::Tuesday,
+            Weekday::We => Self::Wednesday,
+            Weekday::Th => Self::Thursday,
+            Weekday::Fr => Self::Friday,
+            Weekday::Sa => Self::Saturday,
+            Weekday::Su => Self::Sunday,
+        }
+    }
+}
+
+impl From<WeekdayDto> for Weekday {
+    fn from(day: WeekdayDto) -> Self {
+        match day {
+            WeekdayDto::Monday => Self::Mo,
+            WeekdayDto::Tuesday => Self::Tu,
+            WeekdayDto::Wednesday => Self::We,
+            WeekdayDto::Thursday => Self::Th,
+            WeekdayDto::Friday => Self::Fr,
+            WeekdayDto::Saturday => Self::Sa,
+            WeekdayDto::Sunday => Self::Su,
+        }
+    }
+}
+
 /// The caller's preferences.
 #[derive(Debug, Serialize, ToSchema)]
 #[allow(clippy::struct_excessive_bools)] // the wire shape: one switch per setting
@@ -160,8 +210,15 @@ pub struct PreferencesDto {
     /// The language of the interface and of emails sent to the caller.
     pub locale: LocaleDto,
     /// IANA time zone name (for example `Asia/Riyadh`); times are shown and digests are
-    /// scheduled in it.
-    pub timezone: String,
+    /// scheduled in it. Null until the caller chooses one or a client saves the device's;
+    /// `UTC` is a choice like any other.
+    pub timezone: Option<String>,
+    /// The first day of the week on the calendar; null follows the client's language and
+    /// region.
+    pub week_starts_on: Option<WeekdayDto>,
+    /// The work week on the calendar, Monday first; null follows the client's language and
+    /// region.
+    pub work_days: Option<Vec<WeekdayDto>>,
     /// The master switch for emails about activity.
     pub email_notifications: bool,
     /// Whether comment notifications are emailed as a daily digest.
@@ -202,15 +259,30 @@ pub struct KindSwitchUpdate {
     pub email: Option<bool>,
 }
 
-/// Changes the caller's preferences. Every field is optional; null or absent leaves the
-/// stored value.
+/// Changes the caller's preferences. Every field is optional. Absent or null leaves the stored
+/// value for every field except `week_starts_on` and `work_days`, where null returns the
+/// setting to automatic; `device_timezone` is saved only while no zone is stored.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdatePreferences {
     /// `en-US` or `ar`.
     pub locale: Option<LocaleDto>,
-    /// An IANA time zone name; anything else is rejected with `validation_failed`.
+    /// An IANA time zone name; anything else is rejected with `validation_failed`. Absent or
+    /// null leaves the stored zone, which may still be unset.
     pub timezone: Option<String>,
+    /// The IANA time zone name the client detected. Saved only while the caller has no stored
+    /// zone, and checked like `timezone`; anything else is rejected with `validation_failed`.
+    pub device_timezone: Option<String>,
+    /// The first day of the week on the calendar. Absent leaves it unchanged; null returns it
+    /// to automatic (the client's language and region).
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<WeekdayDto>)]
+    pub week_starts_on: Option<Option<WeekdayDto>>,
+    /// The work week on the calendar: one to seven different days. Absent leaves it unchanged;
+    /// null returns it to automatic. Returned and stored in week order, Monday first.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Vec<WeekdayDto>>)]
+    pub work_days: Option<Option<Vec<WeekdayDto>>>,
     /// The master switch for emails about activity.
     pub email_notifications: Option<bool>,
     /// Whether comment notifications are emailed as a daily digest.

@@ -277,6 +277,7 @@ fn unwrap_described_inline(spec: &mut utoipa::openapi::OpenApi) {
         crate::dto::AuthConfigDto,
         crate::dto::DeleteMeRequest,
         crate::dto::LocaleDto,
+        crate::dto::WeekdayDto,
         crate::dto::PreferencesDto,
         crate::dto::UpdatePreferences,
         crate::dto::KindSwitchDto,

@@ -543,7 +543,10 @@ async fn daily_cap(
     let zone = UserPreferencesRepo::get(&mut conn, claimed.owner_id)
         .await
         .map_err(data)?
-        .map_or_else(|| "UTC".to_owned(), |preferences| preferences.timezone);
+        .map_or_else(
+            || "UTC".to_owned(),
+            |preferences| preferences.zone_or_utc().to_owned(),
+        );
     let (today, resume_at) = local_day(&zone, now);
     Ok(DailyCap {
         key: AccountQuotaKey {

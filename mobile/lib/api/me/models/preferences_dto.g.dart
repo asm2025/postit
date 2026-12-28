@@ -16,7 +16,6 @@ PreferencesDto _$PreferencesDtoFromJson(Map<String, dynamic> json) {
       'locale',
       'store_ai_prompts',
       'switches',
-      'timezone',
     ],
     disallowNullValues: const [
       'checklist_dismissed',
@@ -25,7 +24,6 @@ PreferencesDto _$PreferencesDtoFromJson(Map<String, dynamic> json) {
       'locale',
       'store_ai_prompts',
       'switches',
-      'timezone',
     ],
   );
   return PreferencesDto(
@@ -40,7 +38,9 @@ PreferencesDto _$PreferencesDtoFromJson(Map<String, dynamic> json) {
     switches: (json['switches'] as List<dynamic>)
         .map((e) => KindSwitchDto.fromJson(e as Map<String, dynamic>))
         .toList(),
-    timezone: json['timezone'] as String,
+    timezone: json['timezone'] as String?,
+    weekStartsOn: PreferencesDto._read_weekStartsOn(json['week_starts_on']),
+    workDays: PreferencesDto._read_workDays(json['work_days']),
     additionalProperties:
         PreferencesDto._extras(json, 'additionalProperties') == null
         ? const {}
@@ -50,16 +50,19 @@ PreferencesDto _$PreferencesDtoFromJson(Map<String, dynamic> json) {
   );
 }
 
-Map<String, dynamic> _$PreferencesDtoToJson(PreferencesDto instance) =>
-    <String, dynamic>{
-      'checklist_dismissed': instance.checklistDismissed,
-      'comment_digest': instance.commentDigest,
-      'email_notifications': instance.emailNotifications,
-      'locale': ?PreferencesDto._write_locale(instance.locale),
-      'setup_completed_at': ?PreferencesDto._write_setupCompletedAt(
-        instance.setupCompletedAt,
-      ),
-      'store_ai_prompts': instance.storeAiPrompts,
-      'switches': instance.switches.map((e) => e.toJson()).toList(),
-      'timezone': instance.timezone,
-    };
+Map<String, dynamic> _$PreferencesDtoToJson(
+  PreferencesDto instance,
+) => <String, dynamic>{
+  'checklist_dismissed': instance.checklistDismissed,
+  'comment_digest': instance.commentDigest,
+  'email_notifications': instance.emailNotifications,
+  'locale': ?PreferencesDto._write_locale(instance.locale),
+  'setup_completed_at': ?PreferencesDto._write_setupCompletedAt(
+    instance.setupCompletedAt,
+  ),
+  'store_ai_prompts': instance.storeAiPrompts,
+  'switches': instance.switches.map((e) => e.toJson()).toList(),
+  'timezone': ?instance.timezone,
+  'week_starts_on': ?PreferencesDto._write_weekStartsOn(instance.weekStartsOn),
+  'work_days': ?PreferencesDto._write_workDays(instance.workDays),
+};

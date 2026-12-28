@@ -194,7 +194,7 @@ async fn get_returns_every_kind_with_defaults(pool: PgPool) {
         .call(Method::GET, PATH, Some(&app.token(ADMIN_SUB)), None)
         .await;
     assert_eq!(res.status, StatusCode::OK);
-    assert!(res.body["timezone"].is_string());
+    assert!(res.body["timezone"].is_null());
     assert_eq!(res.body["email_notifications"], true);
     assert_eq!(res.body["comment_digest"], false);
     let kinds: Vec<_> = postit_core::NotificationKind::ALL
@@ -468,6 +468,220 @@ async fn setup_completed_false_is_422(pool: PgPool) {
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     let get = app.call(Method::GET, PATH, Some(&token), None).await;
     assert!(get.body["setup_completed_at"].is_string());
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn week_settings_round_trip(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let get = app.call(Method::GET, PATH, Some(&token), None).await;
+    assert_eq!(get.status, StatusCode::OK);
+    assert_eq!(get.body["week_starts_on"], json!(null));
+    assert_eq!(get.body["work_days"], json!(null));
+
+    let put = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({
+                "week_starts_on": "saturday",
+                "work_days": ["sunday", "monday", "wednesday"],
+            })),
+        )
+        .await;
+    assert_eq!(put.status, StatusCode::OK, "{}", put.body);
+    assert_eq!(put.body["week_starts_on"], "saturday");
+    assert_eq!(
+        put.body["work_days"],
+        json!(["monday", "wednesday", "sunday"])
+    );
+
+    let timezone = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"timezone": "Asia/Tokyo"})),
+        )
+        .await;
+    assert_eq!(timezone.status, StatusCode::OK, "{}", timezone.body);
+    assert_eq!(timezone.body["week_starts_on"], "saturday");
+    assert_eq!(
+        timezone.body["work_days"],
+        json!(["monday", "wednesday", "sunday"])
+    );
+
+    let cleared = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"week_starts_on": null, "work_days": null})),
+        )
+        .await;
+    assert_eq!(cleared.status, StatusCode::OK, "{}", cleared.body);
+    assert_eq!(cleared.body["week_starts_on"], json!(null));
+    assert_eq!(cleared.body["work_days"], json!(null));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn invalid_week_settings_are_422(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let before = app.call(Method::GET, PATH, Some(&token), None).await;
+    for body in [
+        json!({"week_starts_on": "Monday"}),
+        json!({"week_starts_on": ""}),
+        json!({"work_days": []}),
+        json!({"work_days": ["monday", "monday"]}),
+        json!({"work_days": ["funday"]}),
+        json!({"work_days": [null]}),
+    ] {
+        let res = app
+            .call(Method::PUT, PATH, Some(&token), Some(body.clone()))
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{body}: {}",
+            res.body
+        );
+        assert_eq!(res.body["code"], "validation_failed", "{body}");
+        let after = app.call(Method::GET, PATH, Some(&token), None).await;
+        assert_eq!(
+            after.body["week_starts_on"], before.body["week_starts_on"],
+            "{body}"
+        );
+        assert_eq!(after.body["work_days"], before.body["work_days"], "{body}");
+    }
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn week_settings_belong_to_the_caller(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let (a, b) = (app.token(ADMIN_SUB), app.token("bob"));
+    let put = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&a),
+            Some(json!({
+                "week_starts_on": "saturday",
+                "work_days": ["sunday", "monday"],
+            })),
+        )
+        .await;
+    assert_eq!(put.status, StatusCode::OK, "{}", put.body);
+    let theirs = app.call(Method::GET, PATH, Some(&b), None).await;
+    assert_eq!(theirs.status, StatusCode::OK);
+    assert_eq!(theirs.body["week_starts_on"], json!(null));
+    assert_eq!(theirs.body["work_days"], json!(null));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn zone_is_null_until_saved(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let res = app
+        .call(Method::GET, PATH, Some(&app.token(ADMIN_SUB)), None)
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["timezone"], json!(null));
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn device_zone_fills_only_an_unset_zone(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+
+    let tokyo = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"device_timezone": "Asia/Tokyo"})),
+        )
+        .await;
+    assert_eq!(tokyo.status, StatusCode::OK, "{}", tokyo.body);
+    assert_eq!(tokyo.body["timezone"], "Asia/Tokyo");
+
+    let paris = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"device_timezone": "Europe/Paris"})),
+        )
+        .await;
+    assert_eq!(paris.status, StatusCode::OK, "{}", paris.body);
+    assert_eq!(paris.body["timezone"], "Asia/Tokyo");
+
+    let chosen_utc = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"timezone": "UTC"})),
+        )
+        .await;
+    assert_eq!(chosen_utc.status, StatusCode::OK, "{}", chosen_utc.body);
+    assert_eq!(chosen_utc.body["timezone"], "UTC");
+
+    let device_again = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"device_timezone": "Europe/Paris"})),
+        )
+        .await;
+    assert_eq!(device_again.status, StatusCode::OK, "{}", device_again.body);
+    assert_eq!(device_again.body["timezone"], "UTC");
+
+    let changed = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"timezone": "Europe/Paris"})),
+        )
+        .await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
+    assert_eq!(changed.body["timezone"], "Europe/Paris");
+
+    let bob = app.token("bob");
+    let both = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&bob),
+            Some(json!({"timezone": "UTC", "device_timezone": "Asia/Tokyo"})),
+        )
+        .await;
+    assert_eq!(both.status, StatusCode::OK, "{}", both.body);
+    assert_eq!(both.body["timezone"], "UTC");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn invalid_device_zone_is_422(pool: PgPool) {
+    let app = TestApp::start(pool).await;
+    let token = app.token(ADMIN_SUB);
+    let before = app.call(Method::GET, PATH, Some(&token), None).await;
+    let res = app
+        .call(
+            Method::PUT,
+            PATH,
+            Some(&token),
+            Some(json!({"device_timezone": "Mars/Olympus"})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.body["code"], "validation_failed");
+    let text = res.body.to_string();
+    assert!(text.contains("device_timezone"), "{text}");
+    assert!(!text.contains("Olympus"), "{text}");
+    let after = app.call(Method::GET, PATH, Some(&token), None).await;
+    assert_eq!(after.body["timezone"], before.body["timezone"]);
 }
 
 #[sqlx::test(migrations = "../data/migrations")]

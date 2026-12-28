@@ -39,7 +39,7 @@ impl MailContextLoader for NotificationAlertLoader {
         }
         let timezone = UserPreferencesRepo::get(conn, recipient.id)
             .await?
-            .map_or_else(|| "UTC".to_owned(), |prefs| prefs.timezone);
+            .map_or_else(|| "UTC".to_owned(), |prefs| prefs.zone_or_utc().to_owned());
         Ok(LoadOutcome::Send(MailContent::NotificationAlert {
             notices: taken.into_iter().map(|row| row.notice).collect(),
             timezone,

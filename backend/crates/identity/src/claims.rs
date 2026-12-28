@@ -226,7 +226,7 @@ impl<S: JwksSource> ClaimsTransformer<S> {
         ctx: AuditContext,
         locale: Locale,
     ) -> Result<UserRecord, IdentityError> {
-        UserPreferencesRepo::create_default(tx, user.id, "UTC", locale.tag())
+        UserPreferencesRepo::create_default(tx, user.id, None, locale.tag())
             .await
             .map_err(IdentityError::from)?;
 

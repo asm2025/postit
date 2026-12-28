@@ -52,7 +52,7 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
   }, [])
   const [zone, setZone] = useState(() => {
     const detected = browserZone()
-    return prefs.timezone === DEFAULT_ZONE && detected ? detected : prefs.timezone
+    return prefs.timezone === DEFAULT_ZONE && detected ? detected : (prefs.timezone ?? DEFAULT_ZONE)
   })
   const [description, setDescription] = useState(brand.description)
   const [audience, setAudience] = useState(brand.audience)
@@ -75,7 +75,7 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
       },
     )
   }
-  const options = useMemo(() => zoneOptions(prefs.timezone, zone), [prefs.timezone, zone])
+  const options = useMemo(() => zoneOptions(prefs.timezone ?? DEFAULT_ZONE, zone), [prefs.timezone, zone])
   const goTo = (to: string) => {
     // Comes back here once the account or provider exists.
     setReturnPath('/setup')

@@ -211,7 +211,9 @@ impl PushSender {
             .as_ref()
             .and_then(|p| Locale::from_tag(&p.locale))
             .unwrap_or_default();
-        let timezone = prefs.map_or_else(|| "UTC".to_owned(), |p| p.timezone);
+        let timezone = prefs
+            .as_ref()
+            .map_or_else(|| "UTC".to_owned(), |p| p.zone_or_utc().to_owned());
         // No connection is held across the push.
         drop(conn);
 

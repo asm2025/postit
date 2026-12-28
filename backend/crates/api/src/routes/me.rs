@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use postit_core::NotificationKind;
+use postit_core::{NotificationKind, Weekday};
 use postit_data::preferences::{
     ChannelSwitch, NotificationSwitches, PreferencesUpdate, UserPreferences, UserPreferencesRepo,
 };
@@ -14,6 +14,7 @@ use postit_i18n::Locale;
 
 use crate::dto::{
     DeleteMeRequest, KindSwitchDto, LocaleDto, MeDto, PreferencesDto, UpdatePreferences, UserDto,
+    WeekdayDto,
 };
 use crate::dto_delegations::WorkspaceDto;
 use crate::error::{ApiError, ErrorCode, ProblemDetails};
@@ -108,6 +109,11 @@ fn preferences_dto(prefs: &UserPreferences) -> PreferencesDto {
     PreferencesDto {
         locale: LocaleDto::from(locale),
         timezone: prefs.timezone.clone(),
+        week_starts_on: prefs.week_starts_on.map(WeekdayDto::from),
+        work_days: prefs
+            .work_days
+            .as_ref()
+            .map(|days| days.iter().copied().map(WeekdayDto::from).collect()),
         email_notifications: prefs.email_notifications,
         comment_digest: prefs.comment_digest,
         store_ai_prompts: prefs.store_ai_prompts,
@@ -134,6 +140,24 @@ fn to_update(body: UpdatePreferences) -> Result<PreferencesUpdate, ApiError> {
     {
         return Err(validation("timezone must be an IANA time zone name"));
     }
+    if let Some(tz) = &body.device_timezone
+        && postit_core::parse_zone(tz).is_none()
+    {
+        return Err(validation("device_timezone must be an IANA time zone name"));
+    }
+    let week_starts_on = body.week_starts_on.map(|day| day.map(Weekday::from));
+    let work_days = match body.work_days {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(days)) => {
+            let mut sorted: Vec<Weekday> = days.into_iter().map(Weekday::from).collect();
+            sorted.sort_unstable();
+            if sorted.is_empty() || sorted.windows(2).any(|pair| pair[0] == pair[1]) {
+                return Err(validation("work_days must be one to seven different days"));
+            }
+            Some(Some(sorted))
+        }
+    };
     if body.setup_completed == Some(false) {
         return Err(validation("setup_completed cannot be set back to false"));
     }
@@ -157,12 +181,15 @@ fn to_update(body: UpdatePreferences) -> Result<PreferencesUpdate, ApiError> {
     Ok(PreferencesUpdate {
         locale: body.locale.map(|l| Locale::from(l).tag().to_owned()),
         timezone: body.timezone,
+        device_timezone: body.device_timezone,
         email_notifications: body.email_notifications,
         switches,
         comment_digest: body.comment_digest,
         store_ai_prompts: body.store_ai_prompts,
         setup_completed: body.setup_completed,
         checklist_dismissed: body.checklist_dismissed,
+        week_starts_on,
+        work_days,
     })
 }
 
@@ -170,11 +197,11 @@ fn to_update(body: UpdatePreferences) -> Result<PreferencesUpdate, ApiError> {
 ///
 /// # Errors
 ///
-/// Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone,
-/// `setup_completed: false`, or an email switch on a kind that is never emailed.
+/// Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone
+/// or week setting, `setup_completed: false`, or an email switch on a kind that is never emailed.
 #[utoipa::path(put, path = "/api/v1/me/preferences", tag = "me", security(("oidc" = [])),
     request_body = UpdatePreferences,
-    responses((status = 200, body = PreferencesDto), (status = 422, description = "`validation_failed` (invalid time zone, `setup_completed: false`, or an email switch on a kind that is never emailed)", body = ProblemDetails, content_type = "application/problem+json"), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled` (disabled or deleting account) or `owner_only` (`X-Postit-Act-As` sent; this route does not accept it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json"), (status = 503, description = "`unavailable` (signing keys not loaded yet)", body = ProblemDetails, content_type = "application/problem+json")))]
+    responses((status = 200, body = PreferencesDto), (status = 422, description = "`validation_failed` (invalid time zone or week setting, `setup_completed: false`, or an email switch on a kind that is never emailed)", body = ProblemDetails, content_type = "application/problem+json"), (status = 401, description = "No valid bearer token (`unauthenticated`)", body = ProblemDetails, content_type = "application/problem+json"), (status = 403, description = "`account_disabled` (disabled or deleting account) or `owner_only` (`X-Postit-Act-As` sent; this route does not accept it)", body = ProblemDetails, content_type = "application/problem+json"), (status = 429, description = "`rate_limited`; see `Retry-After`", body = ProblemDetails, content_type = "application/problem+json"), (status = 500, description = "`internal`", body = ProblemDetails, content_type = "application/problem+json"), (status = 503, description = "`unavailable` (signing keys not loaded yet)", body = ProblemDetails, content_type = "application/problem+json")))]
 pub async fn put_preferences(
     State(state): State<AppState>,
     Auth(principal): Auth,

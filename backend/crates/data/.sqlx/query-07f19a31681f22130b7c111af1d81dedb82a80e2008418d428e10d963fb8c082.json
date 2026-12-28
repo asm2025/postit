@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE user_preferences\n               SET locale = COALESCE($2, locale),\n                   timezone = COALESCE($3, timezone),\n                   email_notifications = COALESCE($4, email_notifications),\n                   notification_switches = COALESCE($5, notification_switches),\n                   comment_digest = COALESCE($6, comment_digest),\n                   store_ai_prompts = COALESCE($7, store_ai_prompts),\n                   setup_completed_at = CASE WHEN $8::bool IS TRUE\n                                             THEN COALESCE(setup_completed_at, now())\n                                             ELSE setup_completed_at END,\n                   checklist_dismissed = COALESCE($9, checklist_dismissed)\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed",
+  "query": "UPDATE user_preferences\n               SET locale = COALESCE($2, locale),\n                   timezone = COALESCE($3, timezone, $4),\n                   week_starts_on = CASE WHEN $5::bool THEN $6 ELSE week_starts_on END,\n                   work_days = CASE WHEN $7::bool THEN $8 ELSE work_days END,\n                   email_notifications = COALESCE($9, email_notifications),\n                   notification_switches = COALESCE($10, notification_switches),\n                   comment_digest = COALESCE($11, comment_digest),\n                   store_ai_prompts = COALESCE($12, store_ai_prompts),\n                   setup_completed_at = CASE WHEN $13::bool IS TRUE\n                                             THEN COALESCE(setup_completed_at, now())\n                                             ELSE setup_completed_at END,\n                   checklist_dismissed = COALESCE($14, checklist_dismissed)\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed,\n                         week_starts_on, work_days",
   "describe": {
     "columns": [
       {
@@ -123,6 +123,28 @@
             "name": "checklist_dismissed"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "week_starts_on",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "week_starts_on"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "work_days",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "work_days"
+          }
+        }
       }
     ],
     "parameters": {
@@ -130,6 +152,11 @@
         "Uuid",
         "Text",
         "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "TextArray",
         "Bool",
         "Jsonb",
         "Bool",
@@ -141,16 +168,18 @@
     "nullable": [
       false,
       false,
-      false,
-      false,
-      false,
       true,
       false,
       false,
       true,
+      false,
+      false,
       true,
-      false
+      true,
+      false,
+      true,
+      true
     ]
   },
-  "hash": "2feacdd267fbcdc4b2a7b8a6835563e77d2f202cea6e0a36e0eed152b8651dcf"
+  "hash": "07f19a31681f22130b7c111af1d81dedb82a80e2008418d428e10d963fb8c082"
 }

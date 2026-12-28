@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'kind_switch_dto.dart';
 import 'locale_dto.dart';
+import 'weekday_dto.dart';
 
 part 'preferences_dto.g.dart';
 
@@ -39,8 +40,14 @@ class PreferencesDto {
     required this.switches,
 
     /// IANA time zone name (for example `Asia/Riyadh`); times are shown and digests are
-    /// scheduled in it.
-    required this.timezone,
+    /// scheduled in it. Null until the caller chooses one or a client saves the device's;
+    /// `UTC` is a choice like any other.
+    this.timezone,
+    this.weekStartsOn,
+
+    /// The work week on the calendar, Monday first; null follows the client's language and
+    /// region.
+    this.workDays,
     this.additionalProperties = const {},
   });
 
@@ -88,9 +95,28 @@ class PreferencesDto {
   final List<KindSwitchDto> switches;
 
   /// IANA time zone name (for example `Asia/Riyadh`); times are shown and digests are
-  /// scheduled in it.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String timezone;
+  /// scheduled in it. Null until the caller chooses one or a client saves the device's;
+  /// `UTC` is a choice like any other.
+  @JsonKey(includeIfNull: false)
+  final String? timezone;
+
+  @JsonKey(
+    name: "week_starts_on",
+    includeIfNull: false,
+    fromJson: PreferencesDto._read_weekStartsOn,
+    toJson: PreferencesDto._write_weekStartsOn,
+  )
+  final WeekdayDto? weekStartsOn;
+
+  /// The work week on the calendar, Monday first; null follows the client's language and
+  /// region.
+  @JsonKey(
+    name: "work_days",
+    includeIfNull: false,
+    fromJson: PreferencesDto._read_workDays,
+    toJson: PreferencesDto._write_workDays,
+  )
+  final List<WeekdayDto>? workDays;
 
   static const _knownKeys = <String>{
     "checklist_dismissed",
@@ -101,6 +127,8 @@ class PreferencesDto {
     "store_ai_prompts",
     "switches",
     "timezone",
+    "week_starts_on",
+    "work_days",
   };
 
   @JsonKey(
@@ -119,6 +147,20 @@ class PreferencesDto {
 
   static Object? _write_setupCompletedAt(DateTime? value) =>
       value?.toUtc().toIso8601String();
+
+  static WeekdayDto? _read_weekStartsOn(Object? value) =>
+      value == null ? null : WeekdayDto.fromJson(value);
+
+  static Object? _write_weekStartsOn(WeekdayDto? value) => value?.toJson();
+
+  static List<WeekdayDto>? _read_workDays(Object? value) => value == null
+      ? null
+      : (value as List<Object?>)
+            .map((item) => WeekdayDto.fromJson(item))
+            .toList();
+
+  static Object? _write_workDays(List<WeekdayDto>? value) =>
+      value?.map((item) => item.toJson()).toList();
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

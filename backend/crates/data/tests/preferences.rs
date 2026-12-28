@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use postit_core::UserId;
+use postit_core::{UserId, Weekday};
 use postit_data::preferences::{PreferencesUpdate, UserPreferencesRepo};
 use postit_data::users::UsersRepo;
 use sqlx::PgPool;
@@ -29,11 +29,11 @@ async fn create_default_sets_timezone_and_defaults(pool: PgPool) {
     let user_id = provisioned_user(&mut conn).await;
 
     let prefs =
-        UserPreferencesRepo::create_default(&mut conn, user_id, "America/New_York", "en-US")
+        UserPreferencesRepo::create_default(&mut conn, user_id, Some("America/New_York"), "en-US")
             .await
             .unwrap_or_else(|e| unreachable!("create_default: {e}"));
 
-    assert_eq!(prefs.timezone, "America/New_York");
+    assert_eq!(prefs.timezone.as_deref(), Some("America/New_York"));
     assert!(prefs.email_notifications);
     assert!(!prefs.store_ai_prompts);
     assert!(prefs.last_approval_email_at.is_none());
@@ -46,7 +46,7 @@ async fn update_changes_fields(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("acquire: {e}"));
     let user_id = provisioned_user(&mut conn).await;
-    UserPreferencesRepo::create_default(&mut conn, user_id, "UTC", "en-US")
+    UserPreferencesRepo::create_default(&mut conn, user_id, Some("UTC"), "en-US")
         .await
         .unwrap_or_else(|e| unreachable!("create_default: {e}"));
 
@@ -55,7 +55,7 @@ async fn update_changes_fields(pool: PgPool) {
         .unwrap_or_else(|e| unreachable!("update: {e}"));
 
     assert!(!prefs.email_notifications);
-    assert_eq!(prefs.timezone, "Europe/London");
+    assert_eq!(prefs.timezone.as_deref(), Some("Europe/London"));
     assert!(prefs.store_ai_prompts);
 }
 
@@ -95,7 +95,7 @@ async fn set_last_approval_email_at_creates_a_missing_preferences_row(pool: PgPo
         unreachable!("no preferences row after the upsert");
     };
     assert_eq!(prefs.last_approval_email_at, Some(at));
-    assert_eq!(prefs.timezone, "UTC");
+    assert_eq!(prefs.timezone, None);
     assert!(prefs.email_notifications);
     assert!(!prefs.store_ai_prompts);
 }
@@ -107,7 +107,7 @@ async fn set_last_approval_email_at_updates_an_existing_row_and_keeps_other_fiel
         .await
         .unwrap_or_else(|e| unreachable!("acquire: {e}"));
     let user_id = provisioned_user(&mut conn).await;
-    UserPreferencesRepo::create_default(&mut conn, user_id, "Europe/London", "en-US")
+    UserPreferencesRepo::create_default(&mut conn, user_id, Some("Europe/London"), "en-US")
         .await
         .unwrap_or_else(|e| unreachable!("create_default: {e}"));
     let first = chrono::DateTime::from_timestamp(1_800_000_000, 0)
@@ -128,7 +128,7 @@ async fn set_last_approval_email_at_updates_an_existing_row_and_keeps_other_fiel
         unreachable!("preferences row vanished");
     };
     assert_eq!(prefs.last_approval_email_at, Some(second));
-    assert_eq!(prefs.timezone, "Europe/London");
+    assert_eq!(prefs.timezone.as_deref(), Some("Europe/London"));
 }
 
 #[sqlx::test]
@@ -138,7 +138,7 @@ async fn create_default_stores_locale(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("acquire: {e}"));
     let user_id = provisioned_user(&mut conn).await;
-    UserPreferencesRepo::create_default(&mut conn, user_id, "UTC", "fr")
+    UserPreferencesRepo::create_default(&mut conn, user_id, Some("UTC"), "fr")
         .await
         .unwrap_or_else(|e| unreachable!("create_default: {e}"));
 
@@ -158,7 +158,7 @@ async fn set_locale_updates_only_locale(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("acquire: {e}"));
     let user_id = provisioned_user(&mut conn).await;
-    UserPreferencesRepo::create_default(&mut conn, user_id, "Europe/London", "en-US")
+    UserPreferencesRepo::create_default(&mut conn, user_id, Some("Europe/London"), "en-US")
         .await
         .unwrap_or_else(|e| unreachable!("create_default: {e}"));
 
@@ -167,7 +167,7 @@ async fn set_locale_updates_only_locale(pool: PgPool) {
         .unwrap_or_else(|e| unreachable!("set_locale: {e}"));
 
     assert_eq!(prefs.locale, "fr");
-    assert_eq!(prefs.timezone, "Europe/London");
+    assert_eq!(prefs.timezone.as_deref(), Some("Europe/London"));
     assert!(prefs.email_notifications);
     assert!(!prefs.store_ai_prompts);
 }
@@ -258,7 +258,7 @@ mod switches {
         )
         .await
         .unwrap();
-        assert_eq!(created.timezone, "Asia/Riyadh");
+        assert_eq!(created.timezone.as_deref(), Some("Asia/Riyadh"));
         assert_eq!(created.locale, "en-US");
         assert!(created.email_notifications);
         assert!(!created.comment_digest);
@@ -275,7 +275,7 @@ mod switches {
         )
         .await
         .unwrap();
-        assert_eq!(changed.timezone, "Asia/Riyadh");
+        assert_eq!(changed.timezone.as_deref(), Some("Asia/Riyadh"));
         assert!(changed.comment_digest);
         assert!(!changed.email_notifications);
         assert!(!changed.store_ai_prompts, "off unless turned on");
@@ -374,7 +374,7 @@ async fn setup_completed_is_set_once(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("acquire: {e}"));
     let user_id = provisioned_user(&mut conn).await;
-    let fresh = UserPreferencesRepo::create_default(&mut conn, user_id, "UTC", "en-US")
+    let fresh = UserPreferencesRepo::create_default(&mut conn, user_id, Some("UTC"), "en-US")
         .await
         .unwrap();
     assert!(fresh.setup_completed_at.is_none());
@@ -414,7 +414,7 @@ async fn checklist_dismissed_round_trips(pool: PgPool) {
         .await
         .unwrap_or_else(|e| unreachable!("acquire: {e}"));
     let user_id = provisioned_user(&mut conn).await;
-    UserPreferencesRepo::create_default(&mut conn, user_id, "UTC", "en-US")
+    UserPreferencesRepo::create_default(&mut conn, user_id, Some("UTC"), "en-US")
         .await
         .unwrap();
     let on = PreferencesUpdate {
@@ -450,4 +450,174 @@ async fn checklist_dismissed_round_trips(pool: PgPool) {
         .unwrap();
     assert!(!updated.checklist_dismissed);
     assert!(updated.setup_completed_at.is_none());
+}
+
+#[sqlx::test]
+async fn week_settings_absent_null_and_value(pool: PgPool) {
+    let mut conn = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let user_id = provisioned_user(&mut conn).await;
+
+    let fresh = UserPreferencesRepo::upsert(&mut conn, user_id, &PreferencesUpdate::default())
+        .await
+        .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(fresh.week_starts_on, None);
+    assert_eq!(fresh.work_days, None);
+
+    let days = vec![Weekday::Mo, Weekday::We, Weekday::Su];
+    let set = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            week_starts_on: Some(Some(Weekday::Sa)),
+            work_days: Some(Some(days.clone())),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(set.week_starts_on, Some(Weekday::Sa));
+    assert_eq!(set.work_days, Some(days));
+
+    let other = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            comment_digest: Some(true),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(other.week_starts_on, Some(Weekday::Sa));
+    assert_eq!(
+        other.work_days,
+        Some(vec![Weekday::Mo, Weekday::We, Weekday::Su])
+    );
+
+    let cleared = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            week_starts_on: Some(None),
+            work_days: Some(None),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(cleared.week_starts_on, None);
+    assert_eq!(cleared.work_days, None);
+}
+
+#[sqlx::test]
+async fn device_zone_fills_only_an_unset_zone(pool: PgPool) {
+    let mut conn = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let user_id = provisioned_user(&mut conn).await;
+
+    let first = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            device_timezone: Some("Asia/Tokyo".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(first.timezone.as_deref(), Some("Asia/Tokyo"));
+
+    let second = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            device_timezone: Some("Europe/Paris".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(second.timezone.as_deref(), Some("Asia/Tokyo"));
+
+    let chosen = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            timezone: Some("UTC".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(chosen.timezone.as_deref(), Some("UTC"));
+
+    let device_again = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            device_timezone: Some("Europe/Paris".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(device_again.timezone.as_deref(), Some("UTC"));
+
+    let changed = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            timezone: Some("Europe/Paris".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(changed.timezone.as_deref(), Some("Europe/Paris"));
+
+    let other_user = postit_data::testkit::seed_user(&pool, "active").await;
+    let both = UserPreferencesRepo::upsert(
+        &mut conn,
+        other_user,
+        &PreferencesUpdate {
+            timezone: Some("UTC".to_owned()),
+            device_timezone: Some("Asia/Tokyo".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(both.timezone.as_deref(), Some("UTC"));
+}
+
+#[sqlx::test]
+async fn zone_or_utc_reads_an_unset_zone_as_utc(pool: PgPool) {
+    let mut conn = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let user_id = provisioned_user(&mut conn).await;
+
+    let unset = UserPreferencesRepo::upsert(&mut conn, user_id, &PreferencesUpdate::default())
+        .await
+        .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(unset.timezone, None);
+    assert_eq!(unset.zone_or_utc(), "UTC");
+
+    let set = UserPreferencesRepo::upsert(
+        &mut conn,
+        user_id,
+        &PreferencesUpdate {
+            timezone: Some("Asia/Tokyo".to_owned()),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| unreachable!("upsert: {e}"));
+    assert_eq!(set.zone_or_utc(), "Asia/Tokyo");
 }

@@ -1643,8 +1643,8 @@ export interface paths {
          * Changes the caller's preferences. Reachable while the account is still pending approval.
          * @description # Errors
          *
-         *     Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone,
-         *     `setup_completed: false`, or an email switch on a kind that is never emailed.
+         *     Returns 401 without a valid token, 403 for a disabled account, 422 for an invalid time zone
+         *     or week setting, `setup_completed: false`, or an email switch on a kind that is never emailed.
          */
         put: operations["put_preferences"];
         post?: never;
@@ -5431,9 +5431,16 @@ export interface components {
             switches: components["schemas"]["KindSwitchDto"][];
             /**
              * @description IANA time zone name (for example `Asia/Riyadh`); times are shown and digests are
-             *     scheduled in it.
+             *     scheduled in it. Null until the caller chooses one or a client saves the device's;
+             *     `UTC` is a choice like any other.
              */
-            timezone: string;
+            timezone?: string | null;
+            week_starts_on?: components["schemas"]["WeekdayDto"] | null;
+            /**
+             * @description The work week on the calendar, Monday first; null follows the client's language and
+             *     region.
+             */
+            work_days?: components["schemas"]["WeekdayDto"][] | null;
         };
         /** @description The RFC 9457 `application/problem+json` body every error response carries. */
         ProblemDetails: {
@@ -6113,14 +6120,20 @@ export interface components {
             tags?: string[] | null;
         };
         /**
-         * @description Changes the caller's preferences. Every field is optional; null or absent leaves the
-         *     stored value.
+         * @description Changes the caller's preferences. Every field is optional. Absent or null leaves the stored
+         *     value for every field except `week_starts_on` and `work_days`, where null returns the
+         *     setting to automatic; `device_timezone` is saved only while no zone is stored.
          */
         UpdatePreferences: {
             /** @description Whether the setup checklist is hidden. */
             checklist_dismissed?: boolean | null;
             /** @description Whether comment notifications are emailed as a daily digest. */
             comment_digest?: boolean | null;
+            /**
+             * @description The IANA time zone name the client detected. Saved only while the caller has no stored
+             *     zone, and checked like `timezone`; anything else is rejected with `validation_failed`.
+             */
+            device_timezone?: string | null;
             /** @description The master switch for emails about activity. */
             email_notifications?: boolean | null;
             locale?: components["schemas"]["LocaleDto"] | null;
@@ -6133,8 +6146,17 @@ export interface components {
             store_ai_prompts?: boolean | null;
             /** @description Per-kind changes, merged per kind: kinds not listed keep their choice. */
             switches?: components["schemas"]["KindSwitchUpdate"][] | null;
-            /** @description An IANA time zone name; anything else is rejected with `validation_failed`. */
+            /**
+             * @description An IANA time zone name; anything else is rejected with `validation_failed`. Absent or
+             *     null leaves the stored zone, which may still be unset.
+             */
             timezone?: string | null;
+            week_starts_on?: components["schemas"]["WeekdayDto"] | null;
+            /**
+             * @description The work week on the calendar: one to seven different days. Absent leaves it unchanged;
+             *     null returns it to automatic. Returned and stored in week order, Monday first.
+             */
+            work_days?: components["schemas"]["WeekdayDto"][] | null;
         };
         /** @description Where an upload stands after a chunk. */
         UploadOffsetDto: {
@@ -6371,6 +6393,11 @@ export interface components {
          * @enum {string}
          */
         ViolationCode: "targets_required" | "target_duplicate" | "schedule_in_past" | "schedule_time_nonexistent" | "schedule_time_ambiguous" | "schedule_zone_unknown" | "native_schedule_outside_window" | "format_unsupported" | "text_required" | "text_too_long" | "media_required" | "media_count" | "media_missing" | "media_kind_not_allowed" | "media_type_not_allowed" | "media_too_large" | "media_dimensions" | "media_aspect_ratio" | "media_duration" | "media_not_ready" | "reply_to_required" | "reply_to_not_allowed" | "override_media_not_in_post" | "override_media_duplicate" | "email_document_required" | "email_subject_required" | "email_too_large" | "email_postal_address_required" | "email_merge_tag_invalid" | "option_unknown" | "option_required" | "option_type" | "option_not_allowed" | "option_too_short" | "option_too_long" | "option_out_of_range" | "option_consent_required" | "agent_rule";
+        /**
+         * @description A day of the week, Monday first.
+         * @enum {string}
+         */
+        WeekdayDto: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
         /** @description A workspace the caller can act in: their own, or one a live grant opens. */
         WorkspaceDto: {
             /**
@@ -15713,7 +15740,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `validation_failed` (invalid time zone, `setup_completed: false`, or an email switch on a kind that is never emailed) */
+            /** @description `validation_failed` (invalid time zone or week setting, `setup_completed: false`, or an email switch on a kind that is never emailed) */
             422: {
                 headers: {
                     [name: string]: unknown;

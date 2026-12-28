@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO user_preferences (user_id, timezone, locale)\n               VALUES ($1, $2, $3)\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed",
+  "query": "UPDATE user_preferences\n               SET email_notifications = $2, timezone = $3, store_ai_prompts = $4\n               WHERE user_id = $1\n               RETURNING user_id, email_notifications, timezone, locale, store_ai_prompts,\n                         last_approval_email_at, notification_switches, comment_digest,\n                         last_comment_digest_at, setup_completed_at, checklist_dismissed,\n                         week_starts_on, work_days",
   "describe": {
     "columns": [
       {
@@ -123,28 +123,53 @@
             "name": "checklist_dismissed"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "week_starts_on",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "week_starts_on"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "work_days",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "work_days"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
+        "Bool",
         "Text",
-        "Text"
+        "Bool"
       ]
     },
     "nullable": [
       false,
       false,
-      false,
-      false,
-      false,
       true,
       false,
       false,
       true,
+      false,
+      false,
       true,
-      false
+      true,
+      false,
+      true,
+      true
     ]
   },
-  "hash": "52df5dccd7dceaf1ed33f3d64a83208a395c574aa688cce3c3309250a8ce09ea"
+  "hash": "4f9ad4b171ed9490c31b82e2ce3b9cd77f88de9c36c08091dea2955507fb5fb3"
 }

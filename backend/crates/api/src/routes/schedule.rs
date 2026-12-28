@@ -15,7 +15,7 @@ pub(crate) async fn actor_zone(state: &AppState, scope: &OwnerScope) -> Result<S
     let mut conn = state.pool.acquire().await.map_err(DataError::from)?;
     Ok(UserPreferencesRepo::get(&mut conn, scope.actor)
         .await?
-        .map_or_else(|| "UTC".to_owned(), |prefs| prefs.timezone))
+        .map_or_else(|| "UTC".to_owned(), |prefs| prefs.zone_or_utc().to_owned()))
 }
 
 /// Resolves `input` in the actor's zone. `Ok(Err(violation))` is a schedule the client must

@@ -233,6 +233,33 @@ async fn digest_runs_at_local_eight_for_offset_zones(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../data/migrations")]
+async fn unset_zone_gets_the_digest_at_8_utc(pool: PgPool) {
+    let user = verified_user(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    UserPreferencesRepo::upsert(
+        &mut conn,
+        user,
+        &PreferencesUpdate {
+            comment_digest: Some(true),
+            email_notifications: Some(true),
+            ..PreferencesUpdate::default()
+        },
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let start = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+    let fired = simulate(&pool, user, start, 48).await;
+    assert_eq!(
+        fired,
+        vec![
+            Utc.with_ymd_and_hms(2026, 6, 1, 8, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 6, 2, 8, 0, 0).unwrap(),
+        ]
+    );
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
 async fn digest_off_sends_nothing(pool: PgPool) {
     let user = verified_user(&pool).await;
     let tick = Utc.with_ymd_and_hms(2026, 6, 1, 8, 0, 0).unwrap();
