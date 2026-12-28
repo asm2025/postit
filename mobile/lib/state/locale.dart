@@ -3,6 +3,15 @@ import 'dart:ui' show Locale, PlatformDispatcher;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/state/providers.dart';
 
+/// The first preferred locale whose language code is in [supported], by language code.
+String? firstSupportedLanguage(Iterable<Locale> preferred, Set<String> supported) {
+  for (final locale in preferred) {
+    final code = locale.languageCode.toLowerCase();
+    if (supported.contains(code)) return code;
+  }
+  return null;
+}
+
 /// The languages the interface ships in, named by their language code. A right-to-left language
 /// needs no code of its own: Flutter's localizations set the text direction from the locale, and
 /// layouts use directional insets and alignments.
@@ -30,12 +39,16 @@ enum AppLocale {
     final language = (tag ?? '').toLowerCase().split(RegExp('[-_]')).first;
     return values.firstWhere((l) => l.name == language, orElse: () => AppLocale.en);
   }
+
+  /// The first preferred device locale the app ships in, else English.
+  static AppLocale fromLocales(Iterable<Locale> locales) {
+    final code = firstSupportedLanguage(locales, {for (final l in values) l.name});
+    return values.firstWhere((l) => l.name == code, orElse: () => AppLocale.en);
+  }
 }
 
 /// The device language, mapped to a supported one. Overridden in tests.
-final deviceLocaleProvider = Provider<AppLocale>(
-  (ref) => AppLocale.fromTag(PlatformDispatcher.instance.locale.languageCode),
-);
+final deviceLocaleProvider = Provider<AppLocale>((ref) => AppLocale.fromLocales(PlatformDispatcher.instance.locales));
 
 class LocaleController extends Notifier<AppLocale> {
   /// A language picked without saving it to the account (on the sign-in screen, say); the next sync

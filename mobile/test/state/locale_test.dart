@@ -62,6 +62,22 @@ void main() {
     expect(AppLocale.multilingual, AppLocale.values.length > 1);
   });
 
+  test('firstSupportedLanguage keeps the device order over a supported set', () {
+    const supported = {'en', 'fr'};
+    expect(
+      firstSupportedLanguage([const Locale('de'), const Locale('fr', 'CA'), const Locale('en', 'US')], supported),
+      'fr',
+    );
+    expect(firstSupportedLanguage([const Locale('en', 'GB'), const Locale('fr')], supported), 'en');
+    expect(firstSupportedLanguage([const Locale('de'), const Locale('ja')], supported), isNull);
+    expect(firstSupportedLanguage([], supported), isNull);
+  });
+
+  test('fromLocales falls back to English when none match', () {
+    expect(AppLocale.fromLocales([const Locale('de'), const Locale('ja')]), AppLocale.en);
+    expect(AppLocale.fromLocales([const Locale('de'), const Locale('en', 'GB')]), AppLocale.en);
+  });
+
   test('starts from the device locale', () {
     expect(_container().read(localeProvider), AppLocale.en);
   });
