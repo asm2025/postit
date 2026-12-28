@@ -6,6 +6,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/data/files/csv_picker.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
+import 'package:postit/state/import_follower.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/errors/violations.dart';
@@ -34,10 +35,18 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
   bool _busy = false;
   bool _polling = false;
   Timer? _timer;
+  late final ImportFollower _follower;
+
+  @override
+  void initState() {
+    super.initState();
+    _follower = ref.read(importFollowerProvider);
+  }
 
   @override
   void dispose() {
     _timer?.cancel();
+    if (_import case final open?) _follower.follow(open);
     _csvText = null;
     super.dispose();
   }
@@ -50,7 +59,7 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
   void _schedulePoll() {
     _stopPolling();
     if (_import?.status == ImportStateDto.processing) {
-      _timer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
+      _timer = Timer.periodic(importPollInterval, (_) => _poll());
     }
   }
 
@@ -116,7 +125,7 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     });
     try {
       final started = await ref.read(accountsRepositoryProvider).importCsv(widget.platform, csv, commit: commit);
-      if (!mounted) return;
+      if (!mounted) return _follower.follow(started);
       if (commit) {
         _csvText = null;
         _fileName = null;
@@ -139,7 +148,7 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     });
     try {
       final next = await ref.read(accountsRepositoryProvider).continueImport(current.id);
-      if (!mounted) return;
+      if (!mounted) return _follower.follow(next);
       _show(next);
       _schedulePoll();
     } on Object catch (e) {

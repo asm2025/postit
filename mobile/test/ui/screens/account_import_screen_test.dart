@@ -11,10 +11,12 @@ import 'package:postit/data/http/api_error.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/workspace.dart';
 
 import '../../helpers/fake_accounts.dart';
 import '../../helpers/fake_file_picker.dart';
 import '../../helpers/fake_users.dart';
+import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
 
 AgentDescriptor _platform() => AgentDescriptor.fromJson({
@@ -104,6 +106,7 @@ void main() {
     await pumpApp(
       tester,
       size: const Size(400, 1400),
+      workspaces: [ownWorkspace(), delegatedWorkspace('ownerA')],
       overrides: [
         sessionManagerProvider.overrideWith((ref) async => manager),
         meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
@@ -401,6 +404,71 @@ void main() {
     expect(find.text('Display name can be at most 100 characters.'), findsOneWidget);
     expect(find.text('Bot token is too long.'), findsOneWidget);
     expect(find.text('Bot token is not valid.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('accounts still being connected after the screen closes show without a refresh', (tester) async {
+    final repo = FakeAccountsRepository([fakeAccount('a1', name: 'Shop')])
+      ..startImportResults.addAll([
+        _import(id: 'dry1', rows: [_row()], counts: {'ok': 1}),
+        _import(id: 'imp2', commit: true, status: 'processing', rowsDone: 0),
+      ])
+      ..importGetErrors.add(const ApiError(503, 'unavailable'))
+      ..importGetQueue.addAll([
+        _import(id: 'imp2', commit: true, status: 'processing', rowsDone: 0),
+        _import(
+          id: 'imp2',
+          commit: true,
+          rows: [
+            _row(accountIds: ['a9']),
+          ],
+        ),
+      ]);
+    await pumpImport(tester, repo);
+    await pickFile(tester);
+    await tapButton(tester, 'import-check');
+    await tester.tap(find.byKey(const ValueKey('import-connect')));
+    await tester.pump();
+    await tester.pageBack();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Shop'), findsOneWidget);
+    expect(repo.importGetCalls, isEmpty);
+
+    repo.accounts.add(fakeAccount('a9', name: 'Imported'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Imported'), findsNothing, reason: 'nothing connected yet, so nothing reloads');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Imported'), findsOneWidget);
+
+    final calls = repo.importGetCalls.length;
+    await tester.pump(const Duration(seconds: 10));
+    expect(repo.importGetCalls, hasLength(calls), reason: 'a finished import is not asked for again');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a closed import is not followed into another workspace', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..startImportResults.addAll([
+        _import(id: 'dry1', rows: [_row()], counts: {'ok': 1}),
+        _import(id: 'imp2', commit: true, status: 'processing', rowsDone: 0),
+      ]);
+    final container = await pumpImport(tester, repo);
+    await pickFile(tester);
+    await tapButton(tester, 'import-check');
+    await tester.tap(find.byKey(const ValueKey('import-connect')));
+    await tester.pump();
+    container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('ownerA');
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const ValueKey('import-pick')), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    expect(repo.importGetCalls, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

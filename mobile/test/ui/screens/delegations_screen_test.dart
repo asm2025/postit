@@ -90,14 +90,15 @@ class _FakeDelegations implements DelegationsRepository {
   final pendingLookup = <String, LookupUserDto?>{};
   final slowLookup = <String, Completer<LookupUserDto?>>{};
   Object? leaveError;
+  Object? listError;
 
   @override
   Future<PageDelegationDto> granted({int page = 1, int pageSize = 20}) async =>
-      PageDelegationDto.fromJson(_page(grantedItems));
+      listError == null ? PageDelegationDto.fromJson(_page(grantedItems)) : throw listError!;
 
   @override
   Future<PageDelegationDto> received({int page = 1, int pageSize = 20}) async =>
-      PageDelegationDto.fromJson(_page(receivedItems));
+      listError == null ? PageDelegationDto.fromJson(_page(receivedItems)) : throw listError!;
 
   @override
   Future<LookupUserDto?> lookup(String email) async {
@@ -399,4 +400,22 @@ void main() {
     expect(find.byKey(const ValueKey('received-error')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final tab in ['Granted', 'Received']) {
+    testWidgets('a failed refresh of $tab says so and keeps the list', (tester) async {
+      final repo = _FakeDelegations(
+        grantedItems: [_delegation(id: 'd1', delegateName: 'Dana Delegate')],
+        receivedItems: [_delegation(id: 'd2', ownerName: 'Dana Delegate', delegateName: 'Me')],
+      );
+      await _openDelegations(tester, repo);
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      repo.listError = const ApiError(0, 'network');
+      await tester.fling(find.text('Dana Delegate'), const Offset(0, 400), 1200);
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Dana Delegate'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }
