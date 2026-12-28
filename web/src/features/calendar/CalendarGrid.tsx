@@ -83,6 +83,9 @@ function eventEnd(scheduledAt: string, zone: string): string {
   return new Date(Math.min(start + QUARTER_HOUR_MS, midnight)).toISOString()
 }
 
+/** "+2 more" in its own direction: it starts with no direction, so a right-to-left page would read "more 2+". */
+const renderMoreLink = (info: { text: string }): ReactNode => <bdi dir="auto">{info.text}</bdi>
+
 /** The calendar grid drawn by FullCalendar, in postit's colors and controlled by its caller. */
 export function CalendarGrid({
   view,
@@ -310,6 +313,7 @@ export function CalendarGrid({
           moreLinkInnerClass="postit-calendar-more-inner"
           popoverCloseClass="postit-calendar-close"
           moreLinkText={moreLinkText}
+          moreLinkContent={renderMoreLink}
           closeHint={t('close')}
           noEventsText=""
         />

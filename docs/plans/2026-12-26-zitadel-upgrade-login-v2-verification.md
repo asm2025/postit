@@ -32,12 +32,18 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 - **Trigger:** after Task 8.
 - **Partial check 2026-12-27.** Reviewed the email, password and registration pages in Chrome 159 on the development stack at 1366 × 768 and 375 × 812 in light and dark modes. The theme buttons switched the colors and logo, the fields fit without horizontal scrolling, and the password eye showed and hid the entered text. Registration needed vertical scrolling at both sizes. The email page briefly showed “Welcome back!” before settling on “Sign in to postit”. In System mode the email page added and removed the dark theme class as the emulated preference changed. Still open are the verification and reset pages and a password manager's save prompt.
 
+- **Layout check 2026-12-28.** Opened Verify user, User verified and Set Password directly for the development member in Chromium at 375 × 812 and 1366 × 812. All three switched logo and colors with the system theme and fit both widths without horizontal scrolling. Set Password needed vertical scrolling and showed an eye on both password fields. The page reported sending a new code. No code or password was submitted. A password manager's save prompt remains open.
+
 ### Press Back on the login page
 
 - **Item:** in Chrome and Firefox, sign in to postit, end the session in Zitadel (sign out in its console), and reload postit. On the password page press Back. postit must show its sign-in page, not "Loading".
 - **Why an agent cannot do it:** the page must come from the browser's back/forward cache, which automated browsers normally turn off; the unit test only simulates the event.
 - **Trigger:** after Task 8, Step 3 passes.
 - **Partial check 2026-12-27.** Signed in through Login V2 in isolated Playwright contexts, cleared only those contexts' cookies to simulate session loss, then reloaded postit. Both Chrome 159 and Firefox 157 reached the password page. Browser Back returned to `/login` with “Sign in to postit” and a visible Sign in button in both. Chrome reported `pageshow.persisted === true`, confirming a back/forward cache restore. Firefox reported `false` even with the Vite WebSocket intercepted on a second run. The console offered “Logout All Users”, which was not used. The exact console sign-out sequence and a confirmed Firefox cache restore remain open.
+
+- **Repeat check 2026-12-28.** After clearing cookies in isolated signed-in browser contexts and reloading, Back from the password page returned to `/login` with Sign in visible in Chrome 159 and Firefox 157. Only Chrome reported `pageshow.persisted`. Firefox cache restoration and the console sign-out sequence remain open.
+
+- **Sign-in regression run 2026-12-28.** All three `signin.spec.ts` tests passed on the native development stack, covering reload, a different login hint and sign-out.
 
 ### Sign in from the mobile app
 

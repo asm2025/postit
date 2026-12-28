@@ -53,6 +53,13 @@ describe.each(['ltr', 'rtl'] as const)('PostBlock (%s)', (dir) => {
     expect(screen.getByText('Teaser').closest('[aria-hidden="true"]')).not.toBeNull()
   })
 
+  it('keeps the time in its own reading direction, so right-to-left does not show "AM 9:07"', () => {
+    render(<PostBlock entry={entryFixture()} zone="Asia/Tokyo" />)
+    const time = screen.getByText('9:07 AM')
+    expect(time.tagName).toBe('BDI')
+    expect(time).toHaveAttribute('dir', 'auto')
+  })
+
   it('shows the existing no-text string for an empty first line', () => {
     render(
       <button type="button">

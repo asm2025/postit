@@ -234,8 +234,20 @@ describe('breadcrumb trail', () => {
 
   it('shows the generic name while the account loads', async () => {
     mock()
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    server.use(
+      http.get(`${API}/api/v1/accounts/:id`, async () => {
+        await held
+        return HttpResponse.json(account)
+      }),
+    )
     inShell(`/accounts/${ID}`)
     expect(within(await trail()).getByText('Account')).toHaveAttribute('aria-current', 'page')
+    answer()
+    expect(await within(await trail()).findByText('Shop')).toBeInTheDocument()
   })
 
   it('wraps the name in bdi and keeps its full text in the title', async () => {

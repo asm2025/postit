@@ -437,7 +437,7 @@ expect(edgeStep(900, frame)).toBe(10)                            // at most 10 p
 
 **Files:**
 - Modify: `web/e2e/d5.spec.ts`, `docs/design/system/components/Calendar/{README.md,preview.html}`, `docs/contracts/03. publishing roadmap.md` (D5), `AGENTS.md` (project state), `docs/plans/2026-12-20-d5-web-calendar-verification.md`
-- Create: `docs/plans/2026-12-28-calendar-redesign-verification.md`
+- Create: `docs/plans/2026-12-28-calendar-redesign-verification-done.md`
 - Delete: `web/e2e/d5.spec.ts-snapshots/calendar-month-{ltr,rtl}-win32.png`, replaced by the new set
 
 - [ ] **Step 1: Rewrite the end-to-end spec.** Add the two fields to `fixedDecember`'s preferences, and route `/posts/{id}`. Cases:

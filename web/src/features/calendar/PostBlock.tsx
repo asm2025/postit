@@ -53,7 +53,10 @@ export function PostBlock({ entry, zone }: Props) {
     >
       <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-1">
         <PostGlyph status={item.status} />
-        <span className="shrink-0 font-mono text-[11px] tabular-nums">{time}</span>
+        {/* A time starts with a digit, which has no direction: alone in a right-to-left row it would read "AM 9:07". */}
+        <bdi dir="auto" className="shrink-0 font-mono text-[11px] tabular-nums">
+          {time}
+        </bdi>
         <bdi dir="auto" className="min-w-0 flex-1 truncate">
           {text}
         </bdi>

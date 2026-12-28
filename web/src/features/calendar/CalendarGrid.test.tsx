@@ -143,6 +143,14 @@ describe.each(['ltr', 'rtl'] as const)('CalendarGrid (%s)', (dir) => {
     expect(close).toHaveClass('postit-calendar-close')
   })
 
+  it('keeps "+N more" in its own reading direction', async () => {
+    const items = [1, 2, 3, 4, 5].map((n) =>
+      entryFixture({ job_id: `j${String(n)}`, scheduled_at: `2026-12-20T0${String(n)}:00:00Z` }),
+    )
+    renderGrid({ view: 'month', items })
+    expect((await screen.findByText('+2 more')).tagName).toBe('BDI')
+  })
+
   it('leaves the no-posts text to the page in an empty Agenda', async () => {
     const { container } = renderGrid({ view: 'agenda', items: [] })
     await waitFor(() => {
