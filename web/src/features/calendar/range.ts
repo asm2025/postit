@@ -5,7 +5,7 @@ import type { DayItem } from './queries'
 /** The calendar's four views. */
 export type CalendarView = 'month' | 'week' | 'workweek' | 'agenda'
 
-const AGENDA_DAYS = 30
+export const AGENDA_DAYS = 30
 
 /** The days a view shows: the 6-week month grid, a week (Work week keeps all seven for loading), or 30 agenda days. */
 export function viewDays(view: CalendarView, anchor: Ymd, firstDay: number): Ymd[] {

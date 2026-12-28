@@ -74,13 +74,23 @@ export function PostMenu({ item, at, onMove, onClose }: MenuProps) {
   )
 }
 
+let lastPointerType: string | null = null
+
+/**
+ * Remembers the latest pointer or key event's kind, so a touch context menu is rejected even on browsers whose
+ * `contextmenu` event has no `pointerType`.
+ */
+export function notePointerType(pointerType: string | null): void {
+  lastPointerType = pointerType
+}
+
 /**
  * Where the menu opens for a context-menu event: nowhere for touch, the pointer when it is over the block, and the
  * block's lower inline-start corner for the keyboard, which has no pointer.
  */
 export function menuPoint(event: MouseEvent, block: HTMLElement): { x: number; y: number } | null {
   const pointerType = (event as MouseEvent & { pointerType?: string }).pointerType
-  if (pointerType === 'touch') return null
+  if (pointerType === 'touch' || lastPointerType === 'touch') return null
   const rect = block.getBoundingClientRect()
   const overBlock =
     event.clientX >= rect.left &&

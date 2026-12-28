@@ -1,5 +1,5 @@
 import { scheduleInstant } from '@/components/kit/ScheduleInput'
-import { dateIn, timeIn } from '@/lib/zone'
+import { dateIn, timeIn, zoneOffsetMs } from '@/lib/zone'
 import type { CalendarView } from './range'
 
 export interface WallTime {
@@ -8,7 +8,7 @@ export interface WallTime {
 }
 
 const WALL_DAY = 24 * 60 * 60 * 1000
-const QUARTER_HOUR = 15 * 60 * 1000
+const HOUR = 3_600_000
 
 /** Moves a post's wall-clock time by a drag distance, keeping a time a clock change skips for the server to refuse. */
 export function dragTarget(scheduledAt: string, zone: string, delta: { days: number; milliseconds: number }): WallTime {
@@ -20,10 +20,35 @@ export function dragTarget(scheduledAt: string, zone: string, delta: { days: num
   return { local: `${iso.slice(0, 10)}T${iso.slice(11, 19)}`, zone }
 }
 
-/** Whether a wall time is at or before `nowMs`. */
+/** Every instant a wall-clock time stands for in its zone; empty when the time does not exist. */
+function wallInstants(at: WallTime): number[] {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(at.local)
+  if (!m) return []
+  const [year, month, day, hour, minute] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
+  const sec = m.at(6)
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute, Number(sec ?? 0))
+  const local = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${sec ?? '00'}`
+  // Offsets in force around the wall time (its own day and a day either side) cover both sides of a clock change.
+  const offsets = new Set<number>()
+  for (const shift of [-24, -18, -12, -6, 0, 6, 12, 18, 24]) {
+    offsets.add(zoneOffsetMs(at.zone, asUtc + shift * HOUR))
+  }
+  const found = new Set<number>()
+  for (const offset of offsets) {
+    const candidate = asUtc - offset
+    if (`${dateIn(candidate, at.zone)}T${timeIn(candidate, at.zone)}` === local) found.add(candidate)
+  }
+  return [...found].sort((a, b) => a - b)
+}
+
+/** Whether a wall time is at or before `nowMs`; an ambiguous one is past only when all its instants are. */
 export function isPast(at: WallTime, nowMs: number): boolean {
-  const ms = scheduleInstant(at)
-  return ms === null || ms <= nowMs
+  const instants = wallInstants(at)
+  if (instants.length === 0) {
+    const ms = scheduleInstant(at)
+    return ms === null || ms <= nowMs
+  }
+  return instants.every((ms) => ms <= nowMs)
 }
 
 /**
@@ -43,10 +68,13 @@ export function slotTime(slotMs: number, zone: string, view: CalendarView, nowMs
   if (day < today) return null
   if (day > today) return `${day}T09:00`
   const nine = scheduleInstant({ local: `${day}T09:00:00`, zone })
-  const candidate =
-    nine !== null && nine > nowMs ? nine : Math.floor(nowMs / QUARTER_HOUR) * QUARTER_HOUR + QUARTER_HOUR
-  if (dateIn(candidate, zone) !== day) return null
-  return `${day}T${timeIn(candidate, zone).slice(0, 5)}`
+  if (nine !== null && nine > nowMs) return `${day}T09:00`
+  const [hour, minute] = timeIn(nowMs, zone).split(':').map(Number)
+  const next = (Math.floor((hour * 60 + minute) / 15) + 1) * 15
+  if (next >= 24 * 60) return null
+  const hh = String(Math.floor(next / 60)).padStart(2, '0')
+  const mm = String(next % 60).padStart(2, '0')
+  return `${day}T${hh}:${mm}`
 }
 
 /** The scroll position Week views open at: an hour above now, never before midnight (`HH:MM:00`). */

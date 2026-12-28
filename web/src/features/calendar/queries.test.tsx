@@ -451,8 +451,21 @@ describe('calendar queries', () => {
     })
     const item = itemFixture({ scheduled_at: 'not-a-date' })
     const result = await handle.move!.mutateAsync({ item, at: { local: 'not-a-date', zone: 'UTC' } })
-    expect(result).toMatchObject({ kind: 'offline' })
+    expect(result).toEqual({ kind: 'invalid' })
     expect(api).toHaveLength(0)
+  })
+
+  it('a malformed item date still moves at a valid wall time', async () => {
+    const api = patchApi(() => HttpResponse.json({ moved: ['d1'], failed: [] }))
+    calendarApi([])
+    const { handle } = setup([R1])
+    await waitFor(() => {
+      expect(handle.ranges?.isPending).toBe(false)
+    })
+    const item = itemFixture({ scheduled_at: 'not-a-date' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
+    expect(result).toEqual({ kind: 'moved', held: 0 })
+    expect(api).toHaveLength(1)
   })
 
   it('reports held deliveries', async () => {

@@ -37,6 +37,23 @@ describe('calendar moves', () => {
     expect(isPast({ local: '2026-12-20T12:11:00', zone: 'Asia/Tokyo' }, now)).toBe(false)
   })
 
+  it('calls an ambiguous fall-back time past only when all its occurrences are', () => {
+    // New York repeats 01:30 on 2026-11-01: the first is 05:30Z (EDT), the second 06:30Z (EST).
+    const at = { local: '2026-11-01T01:30:00', zone: 'America/New_York' }
+    expect(isPast(at, Date.parse('2026-11-01T05:29:00Z'))).toBe(false)
+    expect(isPast(at, Date.parse('2026-11-01T05:30:00Z'))).toBe(false)
+    expect(isPast(at, Date.parse('2026-11-01T06:00:00Z'))).toBe(false)
+    expect(isPast(at, Date.parse('2026-11-01T06:30:00Z'))).toBe(true)
+  })
+
+  it('rounds the next Month quarter hour on the local wall clock', () => {
+    const day = (ymd: string) => startOfDay(ymd, 'Asia/Tokyo')
+    expect(slotTime(day('2026-12-20'), 'Asia/Tokyo', 'month', Date.parse('2026-12-20T03:15:00Z'))).toBe(
+      '2026-12-20T12:30',
+    )
+    expect(slotTime(day('2026-12-20'), 'Asia/Tokyo', 'month', Date.parse('2026-12-20T14:45:00Z'))).toBeNull()
+  })
+
   it('gives the time an empty slot starts a post at', () => {
     const now = Date.parse('2026-12-20T03:10:00Z') // 12:10 in Tokyo
     const day = (ymd: string) => startOfDay(ymd, 'Asia/Tokyo')

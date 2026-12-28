@@ -90,6 +90,9 @@ function GridStub(props: CalendarGridProps) {
                   if (event.key === 'Enter') {
                     event.preventDefault()
                     props.onOpen(entry.item, event.currentTarget)
+                  } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+                    event.preventDefault()
+                    props.onMenu(entry.item, { x: 0, y: 0 }, event.currentTarget)
                   }
                 }}
                 onContextMenu={(event) => {
@@ -684,11 +687,96 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     await waitFor(() => {
       expect(screen.queryByRole('menu')).toBeNull()
     })
+    expect(document.activeElement).toBe(block)
     expect(locationText()).toBe(before)
     clickSlot(cell)
     await waitFor(() => {
       expect(locationText()).toBe('/compose/new?at=2026-12-21T09:00')
     })
+  })
+
+  it('returns focus to the block when the menu closes with Escape, including from the keyboard', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    block.focus()
+    fireEvent.keyDown(block, { key: 'F10', shiftKey: true, bubbles: true })
+    await screen.findByRole('menu', { name: 'Post actions' })
+    const user = userEvent.setup()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+    expect(document.activeElement).toBe(block)
+  })
+
+  it('returns focus to the block when the menu closes with an outside click', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    openContextMenu(block)
+    await screen.findByRole('menu', { name: 'Post actions' })
+    const heading = document.querySelector('h1')!
+    fireEvent.pointerDown(heading, { bubbles: true, cancelable: true })
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+    expect(document.activeElement).toBe(block)
+  })
+
+  it('finds the replaced block when the menu closes', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    openContextMenu(block)
+    await screen.findByRole('menu', { name: 'Post actions' })
+    const replacement = document.createElement('div')
+    replacement.dataset.jobId = 'j1'
+    replacement.tabIndex = 0
+    block.replaceWith(replacement)
+    const user = userEvent.setup()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+    expect(document.activeElement).toBe(replacement)
+  })
+
+  it('opening the menu while a post is enlarged closes the enlarged post', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    await userEvent.setup().click(block)
+    expect(await screen.findByRole('dialog', { name: 'Post details' })).toBeInTheDocument()
+    openContextMenu(block)
+    expect(await screen.findByRole('menu', { name: 'Post actions' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Post details' })).toBeNull()
+  })
+
+  it('takes no space for the second row when it has nothing to show', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
+    })
+    const live = screen.getByTestId('calendar-lines')
+    expect(live.parentElement).toHaveClass('sr-only')
   })
 
   it('with "+N more" open, an empty-slot click closes it and stays; the next click opens the composer', async () => {

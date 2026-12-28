@@ -23,10 +23,10 @@ import type { Week } from '@/features/me/week'
 import { useClock } from '@/lib/clock'
 import { addDays, dateIn, startOfDay, type Ymd } from '@/lib/zone'
 import { PostBlock } from './PostBlock'
-import { menuPoint } from './PostMenu'
+import { menuPoint, notePointerType } from './PostMenu'
 import { dragTarget, openingScroll, slotTime, type WallTime } from './moves'
 import type { CalendarItem, DayItem } from './queries'
-import type { CalendarView } from './range'
+import { AGENDA_DAYS, type CalendarView } from './range'
 import { centerOffset, gridMinWidth, startEdgeScroll } from './sideScroll'
 import '@fullcalendar/react/skeleton.css'
 import '@fullcalendar/react/themes/breezy/theme.css'
@@ -116,7 +116,7 @@ export function CalendarGrid({
       dayGridMonth: {},
       timeGridWeek: {},
       workweek: { type: 'timeGrid', duration: { weeks: 1 }, hiddenDays },
-      agenda: { type: 'list', duration: { days: 30 } },
+      agenda: { type: 'list', duration: { days: AGENDA_DAYS } },
     }),
     [hiddenDays],
   )
@@ -239,6 +239,8 @@ export function CalendarGrid({
     return () => {
       for (const id of rafRef.current) cancelAnimationFrame(id)
       rafRef.current = []
+      // A guard canceled by this cleanup (a StrictMode remount) must let the next datesSet center again.
+      centeredRef.current = null
       stopEdgeRef.current?.()
       stopEdgeRef.current = null
     }
@@ -253,6 +255,12 @@ export function CalendarGrid({
       className="postit-calendar-frame"
       style={{ overflowX: 'auto', height: '100%' }}
       onContextMenu={handleContextMenu}
+      onPointerDownCapture={(event) => {
+        notePointerType((event.nativeEvent as { pointerType?: string }).pointerType ?? null)
+      }}
+      onKeyDownCapture={() => {
+        notePointerType(null)
+      }}
     >
       <div style={{ minWidth, height: '100%' }}>
         <FullCalendar
@@ -297,7 +305,7 @@ export function CalendarGrid({
           popoverCloseClass="postit-calendar-close"
           moreLinkText={moreLinkText}
           closeHint={t('close')}
-          noEventsText={t('empty')}
+          noEventsText=""
         />
       </div>
     </div>

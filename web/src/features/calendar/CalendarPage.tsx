@@ -81,6 +81,7 @@ interface DetailsState {
 interface MenuState {
   jobId: string
   at: { x: number; y: number }
+  block: HTMLElement
 }
 
 /** The calendar page: month, week, work week, and agenda views over the calendar REST range. */
@@ -217,6 +218,8 @@ export function CalendarPage() {
           result.message
         ),
       )
+    } else if (result.kind === 'invalid') {
+      addLines(post, t('calendar:invalid'))
     } else if (result.kind === 'offline') {
       addLines(post, result.message)
     } else {
@@ -247,14 +250,33 @@ export function CalendarPage() {
     setDetails({ jobId: item.job_id, anchor: block.getBoundingClientRect() })
   }
 
+  const focusBlock = (jobId: string, block: HTMLElement) => {
+    const target = block.isConnected
+      ? block
+      : [...document.querySelectorAll<HTMLElement>('[data-job-id]')].find((el) => el.dataset.jobId === jobId)
+    target?.focus()
+  }
+
   const closeDetails = () => {
     const returnTo = detailsReturn.current
     setDetails(null)
-    if (returnTo === null) return
-    const target = returnTo.block.isConnected
-      ? returnTo.block
-      : [...document.querySelectorAll<HTMLElement>('[data-job-id]')].find((el) => el.dataset.jobId === returnTo.jobId)
-    target?.focus()
+    if (returnTo !== null) focusBlock(returnTo.jobId, returnTo.block)
+  }
+
+  const openMenu = (item: CalendarItem, at: { x: number; y: number }, block: HTMLElement) => {
+    setDetails(null)
+    detailsReturn.current = null
+    setMenu({ jobId: item.job_id, at, block })
+  }
+
+  const closeMenu = () => {
+    const returnTo = menu
+    setMenu(null)
+    if (returnTo !== null) {
+      queueMicrotask(() => {
+        focusBlock(returnTo.jobId, returnTo.block)
+      })
+    }
   }
 
   const openSlot = (local: string) => {
@@ -265,12 +287,14 @@ export function CalendarPage() {
   }
 
   const handleGridPointerDown = () => {
-    closingRef.current =
-      details !== null || menu !== null || document.querySelector('.postit-calendar-popover') !== null
+    const detailsOpen = details !== null && detailEntry !== undefined
+    const menuOpen = menu !== null && menuEntry !== undefined
+    closingRef.current = detailsOpen || menuOpen || document.querySelector('.postit-calendar-popover') !== null
   }
 
   const hiddenCount = view === 'workweek' ? hiddenPosts(visible, days, week, zone) : 0
   const showEmpty = !cal.isPending && cal.error == null && visible.length === 0
+  const secondRow = hiddenCount > 0 || showEmpty || lines.length > 0
 
   const replaceOnError = cal.error != null && cal.items.length === 0 && !cal.isPending
   const dialogItem = dialog ? cal.items.find((i) => i.job_id === dialog.jobId) : undefined
@@ -306,7 +330,7 @@ export function CalendarPage() {
         </PageHeader>
       </div>
 
-      <div className="flex shrink-0 flex-col gap-2">
+      <div className={secondRow ? 'flex shrink-0 flex-col gap-2' : 'sr-only'}>
         {hiddenCount > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-sm">
             <span role="status">{t('hidden', { count: hiddenCount })}</span>
@@ -328,7 +352,7 @@ export function CalendarPage() {
           </p>
         )}
         {/* Always mounted: screen readers announce changes inside a live region, not a region that appears. */}
-        <div role="status" className={lines.length === 0 ? 'sr-only' : undefined}>
+        <div role="status" data-testid="calendar-lines" className={lines.length === 0 ? 'sr-only' : undefined}>
           {lines.length > 0 && (
             <ul className="rounded-xl border border-line bg-raised px-4 py-2 text-sm">
               {lines.map((line, i) => (
@@ -365,9 +389,7 @@ export function CalendarPage() {
                 items={visible}
                 canMove={canMove}
                 onOpen={openDetails}
-                onMenu={(item, at) => {
-                  setMenu({ jobId: item.job_id, at })
-                }}
+                onMenu={openMenu}
                 onDrop={drop}
                 onSlot={access.atLeast('edit') ? openSlot : undefined}
               />
@@ -397,13 +419,12 @@ export function CalendarPage() {
                 onMove={
                   canMove && menuEntry.item.status === 'scheduled'
                     ? () => {
+                        setMenu(null)
                         openMove(menuEntry.item)
                       }
                     : undefined
                 }
-                onClose={() => {
-                  setMenu(null)
-                }}
+                onClose={closeMenu}
               />
             )}
           </div>

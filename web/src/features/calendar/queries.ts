@@ -31,6 +31,7 @@ export type MoveResult =
   | { kind: 'changed' }
   | { kind: 'pickTime'; violations: Violation[] }
   | { kind: 'refused'; message: string; violations: Violation[] }
+  | { kind: 'invalid' }
   | { kind: 'offline'; message: string }
 
 /** The items of the requested ranges: known kinds only, merged by job, soonest first. */
@@ -107,7 +108,7 @@ export function useMoveCalendarItem() {
     networkMode: 'always',
     mutationFn: async ({ item, at }: MoveVars): Promise<MoveResult> => {
       try {
-        if (scheduleInstant(at) === null) return { kind: 'offline', message: messageFor(at) }
+        if (scheduleInstant(at) === null) return { kind: 'invalid' }
         const outcome = await unwrap(
           api.PATCH('/api/v1/publish-jobs/{id}', {
             params: { path: { id: item.job_id } },

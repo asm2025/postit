@@ -143,9 +143,12 @@ describe.each(['ltr', 'rtl'] as const)('CalendarGrid (%s)', (dir) => {
     expect(close).toHaveClass('postit-calendar-close')
   })
 
-  it('shows the localized no-posts text in an empty Agenda', async () => {
-    renderGrid({ view: 'agenda', items: [] })
-    expect(await screen.findByText('Nothing scheduled in these days.')).toBeInTheDocument()
+  it('leaves the no-posts text to the page in an empty Agenda', async () => {
+    const { container } = renderGrid({ view: 'agenda', items: [] })
+    await waitFor(() => {
+      expect(container.querySelector('.postit-fc')).not.toBeNull()
+    })
+    expect(screen.queryByText('Nothing scheduled in these days.')).toBeNull()
   })
 
   it('hides days outside the work days in Work week and shows seven with seven work days', async () => {
@@ -263,6 +266,19 @@ describe.each(['ltr', 'rtl'] as const)('CalendarGrid (%s)', (dir) => {
     fireEvent(block, touch)
     expect(touch.defaultPrevented).toBe(true)
     expect(onMenu).not.toHaveBeenCalled()
+
+    // A browser whose touch contextmenu has no pointerType: the pointerdown before it says it was touch.
+    onMenu.mockClear()
+    fireEvent.pointerDown(block, { bubbles: true, pointerType: 'touch' })
+    const bareTouch = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 210 })
+    fireEvent(block, bareTouch)
+    expect(bareTouch.defaultPrevented).toBe(true)
+    expect(onMenu).not.toHaveBeenCalled()
+
+    fireEvent.pointerDown(block, { bubbles: true, pointerType: 'mouse' })
+    const mouseAgain = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 210 })
+    fireEvent(block, mouseAgain)
+    expect(onMenu).toHaveBeenCalledTimes(1)
   })
 
   it('follows view and date changes through the controller', async () => {

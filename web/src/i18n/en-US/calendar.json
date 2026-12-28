@@ -46,5 +46,6 @@
   "moved": "Moved to {{time}}.",
   "started": "This post already started or was canceled, so it stayed where it was.",
   "changed": "This post changed or started going out in the meantime, so it stayed where it was.",
-  "passed": "That time has already passed, so this post stayed where it was."
+  "passed": "That time has already passed, so this post stayed where it was.",
+  "invalid": "That time is not valid, so this post stayed where it was."
 }

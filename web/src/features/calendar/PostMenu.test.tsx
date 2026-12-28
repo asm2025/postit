@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderApp } from '@/test/render'
-import { menuPoint, PostMenu } from './PostMenu'
+import { menuPoint, notePointerType, PostMenu } from './PostMenu'
 import type { CalendarItem } from './queries'
 
 function itemFixture(over: Partial<CalendarItem> = {}): CalendarItem {
@@ -53,6 +53,7 @@ describe.each(['ltr', 'rtl'] as const)('PostMenu (%s)', (dir) => {
   })
   beforeEach(() => {
     document.documentElement.dir = dir
+    notePointerType(null)
   })
   afterEach(() => {
     document.documentElement.dir = 'ltr'
@@ -108,11 +109,16 @@ describe.each(['ltr', 'rtl'] as const)('PostMenu (%s)', (dir) => {
     })
   })
 
-  it('returns null for a touch press', () => {
+  it('returns null for a touch press, also when contextmenu omits pointerType', () => {
     const block = stubBlock()
     const event = new MouseEvent('contextmenu', { clientX: 140, clientY: 210 })
     Object.defineProperty(event, 'pointerType', { value: 'touch' })
     expect(menuPoint(event, block)).toBeNull()
+    notePointerType('touch')
+    const bare = new MouseEvent('contextmenu', { clientX: 140, clientY: 210 })
+    expect(menuPoint(bare, block)).toBeNull()
+    notePointerType('mouse')
+    expect(menuPoint(bare, block)).toEqual({ x: 140, y: 210 })
   })
 
   it('opens at the pointer when it is over the block', () => {

@@ -110,7 +110,9 @@ describe('calendar ranges', () => {
       entry('2026-12-31T10:00:00Z'), // Thursday
       entry('2027-01-02T10:00:00Z'), // Saturday
       entry('2027-01-03T10:00:00Z'), // Sunday of the next week
+      entry('2026-12-27T16:00:00Z'), // Monday 1:00 in Tokyo, though Sunday in UTC
     ]
     expect(hiddenPosts(items, days, { firstDay: 0, workDays: [1, 2, 3, 4, 5] }, 'Asia/Tokyo')).toBe(2)
+    expect(hiddenPosts(items, days, { firstDay: 0, workDays: [1, 2, 3, 4, 5] }, 'UTC')).toBe(3)
   })
 })
