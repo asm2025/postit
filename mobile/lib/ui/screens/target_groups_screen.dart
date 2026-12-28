@@ -173,6 +173,7 @@ class _TargetGroupSheetState extends ConsumerState<_TargetGroupSheet> {
     super.initState();
     _name = TextEditingController(text: widget.group?.name ?? '');
     _chosen = {...?widget.group?.accountIds};
+    _chosen.removeWhere((id) => !widget.accounts.any((a) => a.id == id));
   }
 
   @override
@@ -187,8 +188,6 @@ class _TargetGroupSheetState extends ConsumerState<_TargetGroupSheet> {
     final ordered = [
       for (final account in widget.accounts)
         if (_chosen.contains(account.id)) account.id,
-      for (final id in _chosen)
-        if (!widget.accounts.any((a) => a.id == id)) id,
     ];
     setState(() {
       _busy = true;
