@@ -16,10 +16,12 @@ before merging this plan unless noted.
 - **Why an agent cannot do it:** the agent can write the spec, run it against the dev stack, and inspect the
   generated images, but accepting them as the design baseline in both themes is a person's visual judgment.
 - **Trigger:** before merging this plan.
-- **E2E run status (2026-12-28):** the agent ran the full spec with `--update-snapshots` on the freshly reset
-  development database, on the native dev stack (`cargo dev` from `backend/` and `pnpm dev`):
-  16 passed. That run wrote the six screenshots above; accepting them as the visual baseline is still the
-  person's check in this entry.
+- **E2E run status (2026-12-28):** the original Task 8 run passed 16/16 with `--update-snapshots` on a
+  freshly reset development database, on the native dev stack (`cargo dev` from `backend/` and `pnpm dev`).
+  The later final fix-wave run, on the same dev stack, first removed 4 accumulated live-flow test posts left
+  by earlier spec runs (a targeted delete, not a database reset), then ran the full spec with
+  `--update-snapshots` again and passed 16/16; that run regenerated the six screenshots above. Accepting
+  them as the visual baseline is still the person's check in this entry.
 
 ## 2. On a real phone or tablet
 
