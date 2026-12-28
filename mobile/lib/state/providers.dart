@@ -122,20 +122,28 @@ final Provider<Dio> apiDioProvider = Provider<Dio>((ref) {
     trust: trustFor(config, ref.watch(trustProvider), baseUrl),
     acceptLanguage: () => ref.read(localeProvider).apiTag,
   );
+  // The workspace and `/me` providers load through this client, so using them from its own `ref`
+  // is a dependency cycle, which Riverpod refuses with an error that fails the request. These
+  // callbacks run per request, never while building, so they go through the container.
+  final container = ref.container;
   dio.interceptors
     ..add(
       ActAsInterceptor(
-        owner: () => ref.read(activeWorkspaceOwnerIdProvider),
+        owner: () => container.read(activeWorkspaceOwnerIdProvider),
         onDelegationInvalid: () {
-          if (ref.read(activeWorkspaceOwnerIdProvider) == null) return;
-          ref.read(activeWorkspaceOwnerIdProvider.notifier).resetToOwn();
-          ref.read(workspaceNoticeProvider.notifier).show();
-          ref.invalidate(workspacesProvider);
+          if (!ref.mounted || container.read(activeWorkspaceOwnerIdProvider) == null) return;
+          container.read(activeWorkspaceOwnerIdProvider.notifier).resetToOwn();
+          container.read(workspaceNoticeProvider.notifier).show();
+          container.invalidate(workspacesProvider);
         },
       ),
     )
     ..add(AuthInterceptor(manager, dio))
-    ..add(RecheckInterceptor(() => ref.invalidate(meProvider)));
+    ..add(
+      RecheckInterceptor(() {
+        if (ref.mounted) container.invalidate(meProvider);
+      }),
+    );
   return dio;
 });
 
