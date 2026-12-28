@@ -188,7 +188,16 @@ function stable(value: unknown): string {
 
 const sameValue = (a: unknown, b: unknown) => stable(a) === stable(b)
 const sorted = (xs: string[]) => [...xs].sort()
-const normalized = (c: Content) => ({ base: c.base, targets: sorted(c.targets), overrides: c.overrides })
+/**
+ * An override as it is compared. A `link` of `null` takes the shared link off this account, which is not the same as
+ * having no `link`, so it is told apart here: `stable` counts a `null` as missing.
+ */
+const comparable = (o: TargetOverride | undefined) => o && { ...o, removesLink: o.patch.link === null }
+const normalized = (c: Content) => ({
+  base: c.base,
+  targets: sorted(c.targets),
+  overrides: Object.fromEntries(Object.entries(c.overrides).map(([account, o]) => [account, comparable(o)])),
+})
 
 /** The entries of `record` whose key passes `keep`, as a new object. */
 function pick<T>(record: Record<string, T>, keep: (key: string) => boolean): Record<string, T> {
@@ -350,7 +359,7 @@ export function isDirty(state: ComposerState): boolean {
 export function changedOverrides(state: ComposerState): { put: string[]; remove: string[] } {
   const saved = state.saved?.overrides ?? {}
   const put = Object.keys(state.overrides).filter(
-    (a) => state.targets.includes(a) && !sameValue(state.overrides[a], saved[a]),
+    (a) => state.targets.includes(a) && !sameValue(comparable(state.overrides[a]), comparable(saved[a])),
   )
   const remove = Object.keys(saved).filter((a) => !(a in state.overrides))
   return { put, remove }
