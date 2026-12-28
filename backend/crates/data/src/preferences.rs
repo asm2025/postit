@@ -471,3 +471,21 @@ impl UserPreferencesRepo {
             .collect())
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_day_reads_known_names() {
+        assert_eq!(parse_day("monday").unwrap(), Weekday::Mo);
+        assert_eq!(parse_day("sunday").unwrap(), Weekday::Su);
+    }
+
+    #[test]
+    fn parse_day_rejects_a_corrupt_stored_name() {
+        let err = parse_day("funday").unwrap_err();
+        assert!(matches!(err, DataError::Sql(sqlx::Error::Decode(_))));
+    }
+}

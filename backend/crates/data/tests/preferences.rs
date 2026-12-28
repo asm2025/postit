@@ -596,6 +596,44 @@ async fn device_zone_fills_only_an_unset_zone(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn concurrent_device_zone_never_overwrites_a_choice(pool: PgPool) {
+    let mut conn = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let user_id = provisioned_user(&mut conn).await;
+
+    let mut first = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let mut second = pool
+        .acquire()
+        .await
+        .unwrap_or_else(|e| unreachable!("acquire: {e}"));
+    let choice = PreferencesUpdate {
+        timezone: Some("Europe/Paris".to_owned()),
+        ..PreferencesUpdate::default()
+    };
+    let device = PreferencesUpdate {
+        device_timezone: Some("Asia/Tokyo".to_owned()),
+        ..PreferencesUpdate::default()
+    };
+    let (chosen, detected) = tokio::join!(
+        UserPreferencesRepo::upsert(&mut first, user_id, &choice),
+        UserPreferencesRepo::upsert(&mut second, user_id, &device),
+    );
+    chosen.unwrap_or_else(|e| unreachable!("choice: {e}"));
+    detected.unwrap_or_else(|e| unreachable!("device: {e}"));
+
+    let stored = UserPreferencesRepo::get(&mut conn, user_id)
+        .await
+        .unwrap_or_else(|e| unreachable!("get: {e}"))
+        .unwrap_or_else(|| unreachable!("no preferences row"));
+    assert_eq!(stored.timezone.as_deref(), Some("Europe/Paris"));
+}
+
+#[sqlx::test]
 async fn zone_or_utc_reads_an_unset_zone_as_utc(pool: PgPool) {
     let mut conn = pool
         .acquire()
