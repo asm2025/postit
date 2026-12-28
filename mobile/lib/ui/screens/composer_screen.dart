@@ -10,7 +10,9 @@ import 'package:postit/state/composer_state.dart';
 import 'package:postit/state/media.dart';
 import 'package:postit/state/open_composer.dart';
 import 'package:postit/state/platforms.dart';
+import 'package:postit/state/validation.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/compose/fixes.dart';
 import 'package:postit/ui/compose/formats.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/compose/text_measure.dart';
@@ -22,7 +24,11 @@ import 'package:postit/ui/widgets/confirm_dialog.dart';
 import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/media_picker_sheet.dart';
 import 'package:postit/ui/widgets/media_thumb.dart';
+import 'package:postit/ui/widgets/notice_list.dart';
+import 'package:postit/ui/widgets/target_override_section.dart';
+import 'package:postit/ui/widgets/target_picker_sheet.dart';
 import 'package:postit/ui/widgets/text_counter.dart';
+import 'package:postit/ui/widgets/violation_list.dart';
 import 'package:postit/ui/widgets/unsaved_conflict_card.dart';
 
 List<({int count, int max})> _countersFor(
@@ -133,6 +139,12 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     }
   }
 
+  Future<void> _chooseTargets(ComposerSession session, ComposerSessionController controller) async {
+    final picked = await showTargetPickerSheet(context, selected: session.state.targets);
+    if (picked == null || !mounted) return;
+    controller.dispatch(SetTargets(picked));
+  }
+
   Future<void> _openLockedQueue(String postId) async {
     if (!await confirmLeaveComposer(context, ref) || !mounted) return;
     ref.read(openComposerProvider).forget();
@@ -147,6 +159,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     final tokens = context.tokens;
     final session = ref.watch(composerSessionProvider(_token));
     final controller = ref.read(composerSessionProvider(_token).notifier);
+    final validation = ref.watch(validationProvider(_token));
+    final validationController = ref.read(validationProvider(_token).notifier);
     final access = ref.watch(workspaceAccessProvider);
     final canEdit = access.atLeast(DelegatedLevel.edit);
     final accounts = ref.watch(accountsProvider).value?.items ?? const <AccountDto>[];
@@ -229,6 +243,108 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                   counters: counters,
                   dispatch: controller.dispatch,
                 ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: Text(l.composer_targets_label, style: text.titleMedium)),
+                    if (canEdit)
+                      TextButton(
+                        key: const ValueKey('composer-choose-targets'),
+                        onPressed: () => _chooseTargets(session, controller),
+                        child: Text(l.composer_choose_targets),
+                      ),
+                  ],
+                ),
+                if (session.state.targets.isEmpty)
+                  Text(l.composer_no_targets, style: text.bodySmall)
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final targetId in session.state.targets)
+                        InputChip(
+                          key: ValueKey('composer-target-$targetId'),
+                          label: AutoDirectionText(
+                            accounts.where((account) => account.id == targetId).firstOrNull?.displayName ?? targetId,
+                          ),
+                          deleteIcon: canEdit ? const Icon(LucideIcons.x, size: 16) : null,
+                          onDeleted: canEdit
+                              ? () => controller.dispatch(
+                                  SetTargets([
+                                    for (final id in session.state.targets)
+                                      if (id != targetId) id,
+                                  ]),
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+                for (final targetId in session.state.targets)
+                  if (accounts.where((account) => account.id == targetId).firstOrNull case final account?)
+                    if (platforms.where((platform) => platform.platform.toJson() == account.platform).firstOrNull
+                        case final platform?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: TargetOverrideSection(
+                          key: ValueKey('target-override-$targetId'),
+                          account: account,
+                          platform: platform,
+                          state: session.state,
+                          onChanged: (override) => controller.dispatch(SetOverride(targetId, override)),
+                        ),
+                      ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('composer-check'),
+                      onPressed: validation.checking
+                          ? null
+                          : () async {
+                              await validationController.check();
+                            },
+                      icon: const Icon(LucideIcons.shieldCheck, size: 20),
+                      label: Text(l.composer_check),
+                    ),
+                    if (validation.pausedSeconds > 0) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          l.composer_paused(validation.pausedSeconds),
+                          key: const ValueKey('composer-validation-paused'),
+                          style: text.bodySmall?.copyWith(color: tokens.warning),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (validation.error case final error?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(messageFor(context, error), style: text.bodySmall?.copyWith(color: tokens.danger)),
+                  ),
+                if (validation.result case final result?) ...[
+                  const SizedBox(height: 8),
+                  if (result.valid &&
+                      result.violations.isEmpty &&
+                      result.targets.every((target) => target.violations.isEmpty))
+                    Text(l.composer_valid, key: const ValueKey('composer-valid'), style: text.bodySmall),
+                  ViolationList(
+                    violations: result.violations,
+                    targets: result.targets,
+                    accounts: accounts,
+                    platforms: platforms,
+                    onFix: canEdit
+                        ? (accountId, violation) {
+                            final outcome = applyViolationFix(session.state, accountId, violation);
+                            final action = outcome.action;
+                            if (action != null) controller.dispatch(action);
+                          }
+                        : null,
+                  ),
+                  NoticeList(targets: result.targets, accounts: accounts, platforms: platforms),
+                ],
                 if (session.saveError case final error?)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),

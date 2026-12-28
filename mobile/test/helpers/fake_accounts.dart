@@ -104,6 +104,9 @@ class FakeAccountsRepository implements AccountsRepository {
   final importGetCalls = <String>[];
   final continueCalls = <String>[];
   final cancelImportCalls = <String>[];
+  OptionsSchema publishOptionsSchema = const OptionsSchema();
+  Object? publishOptionsError;
+  final publishOptionsCalls = <String>[];
   AccountImportDto? continueResult;
   AccountImportDto? cancelResult;
 
@@ -111,6 +114,13 @@ class FakeAccountsRepository implements AccountsRepository {
     final i = accounts.indexWhere((a) => a.id == id);
     accounts[i] = change(accounts[i]);
     return accounts[i];
+  }
+
+  @override
+  Future<OptionsSchema> publishOptions(String id) async {
+    publishOptionsCalls.add(id);
+    if (publishOptionsError case final error?) throw error;
+    return publishOptionsSchema;
   }
 
   @override

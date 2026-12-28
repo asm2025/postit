@@ -1576,5 +1576,22 @@
   "composer_conflict_reapply": "Reapply my changes",
   "composer_conflict_copy": "Copy text",
   "composer_conflict_dismiss": "Dismiss",
-  "composer_counter_label": "Text length"
+  "composer_counter_label": "Text length",
+  "composer_targets_label": "Targets",
+  "composer_choose_targets": "Choose accounts",
+  "composer_no_targets": "No accounts chosen yet.",
+  "composer_check": "Check",
+  "composer_valid": "No problems found.",
+  "composer_paused": "Checks are paused for {seconds} s.",
+  "@composer_paused": {"placeholders": {"seconds": {"type": "int"}}},
+  "target_picker_title": "Choose accounts",
+  "target_picker_done": "Done",
+  "target_shared": "Use shared post",
+  "target_own": "Customize for this account",
+  "target_remove_link": "Remove link",
+  "target_files": "Files",
+  "target_options_title": "Options",
+  "target_format_hint": "Format: {format}",
+  "@target_format_hint": {"placeholders": {"format": {"type": "String"}}},
+  "target_direct_placeholder": "Email content arrives in a later version."
 }

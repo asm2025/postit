@@ -16,12 +16,14 @@ class SchemaForm extends ConsumerWidget {
     required this.values,
     required this.onChanged,
     this.errors = const {},
+    this.enabled = true,
   });
 
   final List<SchemaFieldSpec> fields;
   final Map<String, Object?> values;
   final ValueChanged<Map<String, Object?>> onChanged;
   final Map<String, String> errors;
+  final bool enabled;
 
   void _set(String name, Object? value) {
     final next = Map<String, Object?>.from(values);
@@ -49,6 +51,7 @@ class SchemaForm extends ConsumerWidget {
                 value: values[field.name],
                 error: errors[field.name],
                 zone: zone,
+                enabled: enabled,
                 onChanged: (value) => _set(field.name, value),
               ),
             ),
@@ -79,6 +82,7 @@ class _SchemaField extends StatefulWidget {
     required this.value,
     required this.error,
     required this.zone,
+    required this.enabled,
     required this.onChanged,
   });
 
@@ -86,6 +90,7 @@ class _SchemaField extends StatefulWidget {
   final Object? value;
   final String? error;
   final String zone;
+  final bool enabled;
   final ValueChanged<Object?> onChanged;
 
   @override
@@ -202,7 +207,7 @@ class _SchemaFieldState extends State<_SchemaField> {
               Checkbox(
                 key: ValueKey('schema-input-${field.name}'),
                 value: widget.value == true,
-                onChanged: (value) => widget.onChanged(value ?? false),
+                onChanged: widget.enabled ? (value) => widget.onChanged(value ?? false) : null,
               ),
               const SizedBox(width: 8),
               Expanded(child: Text(agentText(field.consentText!), style: text.bodyMedium)),
@@ -229,12 +234,13 @@ class _SchemaFieldState extends State<_SchemaField> {
       };
       final input = TextField(
         controller: _controller,
+        enabled: widget.enabled,
         obscureText: isSecret && !_secretVisible,
         // A shown secret is plain text to the keyboard, which would learn and suggest it.
         autocorrect: !isSecret,
         enableSuggestions: !isSecret,
         readOnly: isDatetime,
-        onTap: isDatetime ? _pickDateTime : null,
+        onTap: isDatetime && widget.enabled ? _pickDateTime : null,
         keyboardType: isInteger
             ? const TextInputType.numberWithOptions(signed: true)
             : isMultiline
@@ -242,7 +248,7 @@ class _SchemaFieldState extends State<_SchemaField> {
             : TextInputType.text,
         maxLines: isMultiline ? 4 : 1,
         maxLength: maxLength,
-        onChanged: isDatetime
+        onChanged: isDatetime || !widget.enabled
             ? null
             : (value) {
                 if (isInteger) {
@@ -260,7 +266,7 @@ class _SchemaFieldState extends State<_SchemaField> {
                 IconButton(
                   key: ValueKey('schema-secret-toggle-${field.name}'),
                   tooltip: _secretVisible ? l.schema_secret_hide : l.schema_secret_show,
-                  onPressed: () => setState(() => _secretVisible = !_secretVisible),
+                  onPressed: widget.enabled ? () => setState(() => _secretVisible = !_secretVisible) : null,
                   icon: Icon(_secretVisible ? LucideIcons.eyeOff : LucideIcons.eye, size: 20),
                 ),
               ],
@@ -277,7 +283,7 @@ class _SchemaFieldState extends State<_SchemaField> {
             if (!field.required) DropdownMenuItem(value: '', child: Text(l.schema_unset)),
             for (final value in kind.values) DropdownMenuItem(value: value.value, child: Text(agentText(value.label))),
           ],
-          onChanged: (value) => widget.onChanged(value == null || value.isEmpty ? null : value),
+          onChanged: widget.enabled ? (value) => widget.onChanged(value == null || value.isEmpty ? null : value) : null,
         ),
       );
     } else if (kind is BooleanFieldKind) {
@@ -287,7 +293,7 @@ class _SchemaFieldState extends State<_SchemaField> {
           Switch(
             key: ValueKey('schema-input-${field.name}'),
             value: widget.value == true,
-            onChanged: (value) => widget.onChanged(value),
+            onChanged: widget.enabled ? (value) => widget.onChanged(value) : null,
           ),
         ],
       );
