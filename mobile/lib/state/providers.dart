@@ -139,9 +139,10 @@ final Provider<Dio> apiDioProvider = Provider<Dio>((ref) {
   return dio;
 });
 
-final Provider<MeRepository> meRepositoryProvider = Provider<MeRepository>(
-  (ref) => MeRepository(MeClient(ref.watch(apiDioProvider))),
-);
+final Provider<MeRepository> meRepositoryProvider = Provider<MeRepository>((ref) {
+  final dio = ref.watch(apiDioProvider);
+  return MeRepository(MeClient(dio), dio: dio);
+});
 final Provider<UsersRepository> usersRepositoryProvider = Provider<UsersRepository>(
   (ref) => UsersRepository(UsersClient(ref.watch(apiDioProvider))),
 );

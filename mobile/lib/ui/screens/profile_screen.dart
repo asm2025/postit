@@ -4,7 +4,6 @@ import 'package:postit/api/exports.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
-import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
@@ -13,8 +12,6 @@ import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/account_card.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/label_text.dart';
-import 'package:postit/ui/widgets/language_switch.dart';
-import 'package:postit/ui/widgets/theme_control.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -80,6 +77,15 @@ class ProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Card(
                     child: ListTile(
+                      leading: const Icon(LucideIcons.settings, size: 20),
+                      title: Text(l.preferences_title),
+                      trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                      onTap: () => context.go('/profile/preferences'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: ListTile(
                       leading: const Icon(LucideIcons.server, size: 20),
                       title: Text(l.profile_server),
                       subtitle: Text(ref.watch(activeServerUrlProvider).toString(), style: text.labelSmall),
@@ -90,16 +96,6 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                   if (isAdmin) ...[const SizedBox(height: 8), const _AdminUsersTile()],
-                  if (AppLocale.multilingual) ...[
-                    const SizedBox(height: 24),
-                    LabelText(l.language_label),
-                    const SizedBox(height: 8),
-                    const LanguageSwitch(persist: true),
-                  ],
-                  const SizedBox(height: 24),
-                  LabelText(l.profile_theme),
-                  const SizedBox(height: 8),
-                  const ThemeControl(),
                   const SizedBox(height: 24),
                   const _SignOutButton(),
                 ],

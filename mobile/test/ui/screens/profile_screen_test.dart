@@ -18,6 +18,12 @@ class _FakeMe implements MeRepository {
   @override
   Future<MeDto> get() async => fakeMe(StatusDto.active);
   @override
+  Future<PreferencesDto> updatePreferences(UpdatePreferences body) => throw UnimplementedError();
+
+  @override
+  Future<PreferencesDto> updateCalendarWeek(Map<String, Object?> body) => throw UnimplementedError();
+
+  @override
   Future<void> delete(String displayName) async => deleted.add(displayName);
   @override
   Future<PreferencesDto> getPreferences() async => fakePreferences('en-US');

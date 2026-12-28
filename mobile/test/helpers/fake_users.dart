@@ -97,12 +97,23 @@ class FakeUsersRepository implements UsersRepository {
 }
 
 /// The caller's preferences as `GET /me/preferences` returns them, in [locale] (a language tag).
-PreferencesDto fakePreferences(String locale) => PreferencesDto(
+PreferencesDto fakePreferences(
+  String locale, {
+  String? timezone = 'UTC',
+  bool emailNotifications = true,
+  bool commentDigest = false,
+  bool storeAiPrompts = false,
+  List<KindSwitchDto> switches = const [],
+  WeekdayDto? weekStartsOn,
+  List<WeekdayDto>? workDays,
+}) => PreferencesDto(
   locale: LocaleDto.fromJson(locale),
-  timezone: 'UTC',
-  emailNotifications: true,
-  commentDigest: false,
-  storeAiPrompts: false,
-  switches: const [],
+  timezone: timezone,
+  emailNotifications: emailNotifications,
+  commentDigest: commentDigest,
+  storeAiPrompts: storeAiPrompts,
+  switches: switches,
   checklistDismissed: false,
+  weekStartsOn: weekStartsOn,
+  workDays: workDays,
 );

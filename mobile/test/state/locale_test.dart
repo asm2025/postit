@@ -35,6 +35,12 @@ class _FakeMe implements MeRepository {
   Future<MeDto> get() => throw UnimplementedError();
 
   @override
+  Future<PreferencesDto> updatePreferences(UpdatePreferences body) => throw UnimplementedError();
+
+  @override
+  Future<PreferencesDto> updateCalendarWeek(Map<String, Object?> body) => throw UnimplementedError();
+
+  @override
   Future<void> delete(String displayName) => throw UnimplementedError();
 }
 

@@ -8,6 +8,7 @@ import 'package:postit/state/server.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
+import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
 import 'package:postit/ui/screens/server_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
@@ -84,6 +85,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/profile',
                 builder: (_, _) => const ProfileScreen(),
                 routes: [
+                  GoRoute(path: 'preferences', builder: (_, _) => const PreferencesScreen()),
                   GoRoute(
                     path: 'users',
                     builder: (_, _) => const UsersScreen(),

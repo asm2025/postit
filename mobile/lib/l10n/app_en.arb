@@ -827,5 +827,78 @@
         "type": "String"
       }
     }
-  }
+  },
+  "preferences_title": "Preferences",
+  "preferences_timezone_title": "Time zone",
+  "preferences_timezone_hint": "Times and the digest follow this zone.",
+  "preferences_timezone_search": "Search time zones",
+  "preferences_timezone_none": "No time zones match.",
+  "preferences_calendar_title": "Calendar",
+  "preferences_calendar_hint": "These are your own settings, in every workspace.",
+  "preferences_first_day_label": "First day of the week",
+  "preferences_first_day_auto": "Automatic ({day})",
+  "@preferences_first_day_auto": {
+    "description": "Automatic first day of the week, naming the current automatic day.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "preferences_work_days_label": "Work days",
+  "preferences_work_days_auto": "Automatic ({days})",
+  "@preferences_work_days_auto": {
+    "description": "Automatic work days, naming the current automatic days.",
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "preferences_work_days_choose": "Choose days",
+  "preferences_work_days_range": "{from} to {to}",
+  "@preferences_work_days_range": {
+    "description": "A contiguous range of work days.",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "preferences_appearance_title": "Appearance",
+  "preferences_notifications_title": "Notifications",
+  "preferences_notifications_intro": "Choose how postit tells you about your posts and accounts.",
+  "preferences_email_label": "Email me about activity",
+  "preferences_email_hint": "The master switch for every email below.",
+  "preferences_digest_label": "Daily comment digest",
+  "preferences_digest_hint": "One email each morning at 8 a.m. in your time zone with new comments.",
+  "preferences_kinds_heading": "By kind",
+  "preferences_push": "Push",
+  "preferences_email": "Email",
+  "weekday_monday": "Monday",
+  "weekday_tuesday": "Tuesday",
+  "weekday_wednesday": "Wednesday",
+  "weekday_thursday": "Thursday",
+  "weekday_friday": "Friday",
+  "weekday_saturday": "Saturday",
+  "weekday_sunday": "Sunday",
+  "notification_kind_delivery_dead_lettered": "Post not published",
+  "notification_kind_delivery_failed": "Post failed",
+  "notification_kind_delivery_outcome_unknown": "Post status unknown",
+  "notification_kind_delivery_parked": "Post on hold",
+  "notification_kind_smaller_copy_question": "Post needs a smaller copy",
+  "notification_kind_delivery_stale": "Post needs you",
+  "notification_kind_job_partial": "Post partly published",
+  "notification_kind_account_needs_reconnect": "Reconnect an account",
+  "notification_kind_account_revoked_by_platform": "Account access revoked",
+  "notification_kind_reconnect_by_passed": "Reconnect date passed",
+  "notification_kind_recurrence_skipped": "Recurring post skipped",
+  "notification_kind_delivery_published": "Post published",
+  "notification_kind_reconnect_reminder": "Reconnect soon",
+  "notification_kind_delegation_changed": "Shared access changed",
+  "notification_kind_new_comments": "New comments",
+  "notification_kind_user_pending": "New user waiting"
 }

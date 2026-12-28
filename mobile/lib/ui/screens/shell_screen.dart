@@ -3,18 +3,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/workspace_banner.dart';
 
 /// Home, Calendar, New, Alerts and Profile. Workspace screens nest under these tabs.
-class ShellScreen extends ConsumerWidget {
+class ShellScreen extends ConsumerStatefulWidget {
   const ShellScreen({super.key, required this.shell});
   final StatefulNavigationShell shell;
 
+  @override
+  ConsumerState<ShellScreen> createState() => _ShellScreenState();
+}
+
+class _ShellScreenState extends ConsumerState<ShellScreen> {
   static const _wide = 600.0;
+  bool _adopted = false;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_adopted || !mounted) return;
+      _adopted = true;
+      ref.read(userPreferencesProvider.notifier).adoptDeviceTimezone();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = widget.shell;
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
     final items = [
