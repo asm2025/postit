@@ -53,6 +53,8 @@ export function mockPostsServer(
     groups?: components['schemas']['TargetGroupDto'][]
     /** The saved time zone `GET /me/preferences` answers; null for none saved yet. */
     timezone?: string | null
+    /** A promise the preferences read waits on, to hold the dialog before preferences settle. */
+    preferencesGate?: Promise<void>
     /** What the validate routes answer, one per call; then a clean result. */
     validations?: components['schemas']['ValidationDto'][]
     /** Milliseconds each validate call waits before answering, one per call, to make an answer late. */
@@ -128,7 +130,10 @@ export function mockPostsServer(
     http.get(`${API}/api/v1/accounts`, () => HttpResponse.json(page(accounts))),
     http.get(`${API}/api/v1/platforms`, () => HttpResponse.json(platforms)),
     http.get(`${API}/api/v1/platforms/:id/icon`, () => new HttpResponse(null, { status: 404 })),
-    http.get(`${API}/api/v1/me/preferences`, () => HttpResponse.json(preferencesFixture({ timezone }))),
+    http.get(`${API}/api/v1/me/preferences`, async () => {
+      if (opts.preferencesGate) await opts.preferencesGate
+      return HttpResponse.json(preferencesFixture({ timezone }))
+    }),
     http.put(`${API}/api/v1/me/preferences`, async ({ request }) => {
       const body = (await request.json()) as { timezone?: string }
       if (body.timezone) timezone = body.timezone

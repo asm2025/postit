@@ -26,7 +26,7 @@ export function browserZone(): string | null {
 export function effectiveZone(saved: string | null, browser?: string | null): string {
   if (saved != null) return saved
   const detected = browser === undefined ? browserZone() : browser
-  return detected ?? DEFAULT_ZONE
+  return detected != null && detected !== '' ? detected : DEFAULT_ZONE
 }
 
 /** The zone in force for the signed-in user, or undefined until their preferences load. */

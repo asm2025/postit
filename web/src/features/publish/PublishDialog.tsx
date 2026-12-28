@@ -177,8 +177,9 @@ export function PublishDialog({
   // in that zone too: the zone the person sees is the zone the time means. A saved UTC is a choice.
   const prefilled = prefs.data !== undefined && savedZone === null
   const zone = effectiveZone(savedZone, browser)
-  // The slot from the calendar is read once, in the zone in force, after the preferences settle: a later URL
-  // change or zone save must not move a time the user has already edited.
+  // The slot from the calendar is read once per opening, in the zone in force, after the preferences settle: a
+  // later URL change or zone save must not move a time the user has already edited.
+  if (!open && slotRead) setSlotRead(false)
   if (!slotRead && open && !prefs.isPending) {
     setSlotRead(true)
     const start = slotStart(startAt, zone, clock.now())
@@ -214,13 +215,13 @@ export function PublishDialog({
   const useNative = nativeOffered && native
 
   const request = useMemo(() => {
-    if (!open || chosen.length === 0 || (when === 'later' && at === null)) return null
+    if (!open || prefs.isPending || chosen.length === 0 || (when === 'later' && at === null)) return null
     return {
       targets: chosen.map((a) => a.id),
       native_schedule: useNative,
       ...(when === 'later' && at ? { at: toScheduleInput(at) } : {}),
     }
-  }, [open, chosen, when, at, useNative])
+  }, [open, prefs.isPending, chosen, when, at, useNative])
   const check = usePublishCheck(postId, request, state.etag)
   const reports = new Map((check.result?.targets ?? []).map((r) => [r.account_id, r]))
   const shownCopies = smallerCopiesShown(reports, chosen)

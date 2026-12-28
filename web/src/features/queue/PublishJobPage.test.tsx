@@ -118,6 +118,20 @@ describe('PublishJobPage', () => {
     expect(screen.getByText('You')).toBeInTheDocument()
   })
 
+  it('holds the job page until preferences load instead of showing another zone first', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    setup({ timezone: 'Europe/Paris', preferencesGate: gate })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByText(/Jun 1, 2036/)).toBeNull()
+    expect(screen.queryByText(/\bUTC\b/)).toBeNull()
+    release()
+    expect(await screen.findByText(/Jun 1, 2036/)).toBeInTheDocument()
+    expect(screen.getByText(/11:30/)).toBeInTheDocument()
+  })
+
   it('created by names the owner, a delegate, or someone with access', async () => {
     const owner = setup({ job: jobFixture({ created_by: 'dee' }), delegates: [{ id: 'dee', name: 'Dee Delegate' }] })
     expect(await screen.findByText('Dee Delegate')).toBeInTheDocument()
@@ -318,6 +332,66 @@ describe('PublishJobPage job actions', () => {
     // The answer carried no ETag, so the job was read again.
     await waitFor(() => {
       expect(s.calls.gets).toBeGreaterThanOrEqual(2)
+    })
+  })
+
+  it('retrying Move to… after a 412 sends the refreshed tag', async () => {
+    const { s, user } = setup({ job: scheduled() })
+    await screen.findByRole('button', { name: 'Change the time' })
+    const first = s.etag()
+    s.faults.patch.push({ status: 412, code: 'version_conflict' })
+    await user.click(screen.getByRole('button', { name: 'Change the time' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Date'), '2036-07-01')
+    await user.type(within(dialog).getByLabelText('Time'), '10:00')
+    s.update({}) // someone else changed the job while the dialog is open: the server is at a new version
+    const refreshed = s.etag()
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+
+    expect(await within(dialog).findByText('Someone else changed this. Reload and try again.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(s.calls.patches).toHaveLength(1)
+    })
+    expect(s.calls.patches[0]?.ifMatch).toBe(first)
+    await waitFor(() => {
+      expect(s.calls.gets).toBeGreaterThanOrEqual(2)
+    })
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Move it' })).toBeEnabled()
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await waitFor(() => {
+      expect(s.calls.patches).toHaveLength(2)
+    })
+    expect(s.calls.patches[1]?.ifMatch).toBe(refreshed)
+  })
+
+  it('keeps Move to… open until the answer lands, so a refusal is seen', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { s, user } = setup({ job: scheduled(), patchGate: gate })
+    s.faults.patch.push({ status: 409, code: 'not_reschedulable' })
+    await user.click(await screen.findByRole('button', { name: 'Change the time' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Date'), '2036-07-01')
+    await user.type(within(dialog).getByLabelText('Time'), '10:00')
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await waitFor(() => {
+      expect(s.calls.patches).toHaveLength(1)
+    })
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    release()
+    expect(
+      await within(dialog).findByText("This post has already started going out, so its time can't change."),
+    ).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
     })
   })
 

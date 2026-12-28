@@ -40,8 +40,10 @@ const loaded = async () => {
   })
 }
 
-const settle = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 30))
+const expectPuts = async (expected: unknown[]) => {
+  await waitFor(() => {
+    expect(puts).toEqual(expected)
+  })
 }
 
 beforeEach(() => {
@@ -57,10 +59,7 @@ it('saves the browser zone once when none is saved and setup is finished', async
   mockApi()
   renderApp(<Probe />)
   await loaded()
-  await waitFor(() => {
-    expect(puts).toEqual([{ device_timezone: 'America/Chicago' }])
-  })
-  await settle()
+  await expectPuts([{ device_timezone: 'America/Chicago' }])
   expect(puts).toHaveLength(1)
 })
 
@@ -69,8 +68,7 @@ it.each(['UTC', 'Europe/Paris'])('never replaces a saved zone (%s)', async (zone
   mockApi({ timezone: zone })
   renderApp(<Probe />)
   await loaded()
-  await settle()
-  expect(puts).toEqual([])
+  await expectPuts([])
 })
 
 it('waits while setup is unfinished', async () => {
@@ -78,8 +76,7 @@ it('waits while setup is unfinished', async () => {
   mockApi({ setup_completed_at: null })
   renderApp(<Probe />)
   await loaded()
-  await settle()
-  expect(puts).toEqual([])
+  await expectPuts([])
 })
 
 it('does nothing without a browser zone', async () => {
@@ -87,8 +84,7 @@ it('does nothing without a browser zone', async () => {
   mockApi()
   renderApp(<Probe />)
   await loaded()
-  await settle()
-  expect(puts).toEqual([])
+  await expectPuts([])
 })
 
 it('a failed save shows nothing and is not repeated until the next load', async () => {
@@ -96,11 +92,8 @@ it('a failed save shows nothing and is not repeated until the next load', async 
   mockApi({}, 500)
   const first = renderApp(<Probe />)
   await loaded()
-  await waitFor(() => {
-    expect(puts).toHaveLength(1)
-  })
+  await expectPuts([{ device_timezone: 'America/Chicago' }])
   expect(screen.queryByRole('alert')).toBeNull()
-  await settle()
   expect(puts).toHaveLength(1)
 
   first.unmount()

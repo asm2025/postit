@@ -881,18 +881,68 @@ describe('PublishDialog', () => {
       expect(within(dialog).getByRole('button', { name: 'Publish now' })).toBeInTheDocument()
     })
 
-    it.each(['2026-12-20T11:00', '2026-02-31T09:00', 'soon'])('opens on Now for at=%s', async (at) => {
-      const { s, user } = setupAt(at)
-      const dialog = await openDialog(user)
+    it.each(['2026-12-20T11:00', '2026-02-31T09:00', '2026-12-21T09:15:00', '2026-12-21T25:00', 'soon'])(
+      'opens on Now for at=%s',
+      async (at) => {
+        const { s, user } = setupAt(at)
+        const dialog = await openDialog(user)
 
+        await waitFor(() => {
+          expect(within(dialog).getByRole('radio', { name: 'Now' })).toBeChecked()
+        })
+        expect(within(dialog).queryByLabelText('Date')).toBeNull()
+        await waitFor(() => {
+          expect(s.calls.validates.length).toBeGreaterThan(0)
+        })
+        expect(s.calls.validates.at(-1)?.body).not.toHaveProperty('at')
+      },
+    )
+
+    it('schedules from the slot after the confirmation tick', async () => {
+      const { s, user } = setupAt('2026-12-21T09:15')
+      const dialog = await openDialog(user)
       await waitFor(() => {
-        expect(within(dialog).getByRole('radio', { name: 'Now' })).toBeChecked()
+        expect(within(dialog).getByRole('radio', { name: 'Later' })).toBeChecked()
       })
-      expect(within(dialog).queryByLabelText('Date')).toBeNull()
+      await ready(dialog)
+      await user.click(within(dialog).getByRole('checkbox', { name: /publishes for real/ }))
       await waitFor(() => {
-        expect(s.calls.validates.length).toBeGreaterThan(0)
+        expect(within(dialog).getByRole('button', { name: 'Schedule it' })).toBeEnabled()
       })
-      expect(s.calls.validates.at(-1)?.body).not.toHaveProperty('at')
+      await user.click(within(dialog).getByRole('button', { name: 'Schedule it' }))
+      await waitFor(() => {
+        expect(s.calls.publishes).toHaveLength(1)
+      })
+      expect(s.calls.publishes[0]?.body).toMatchObject({
+        targets: ['a1'],
+        dry_run: false,
+        confirm: true,
+        at: { local: '2026-12-21T09:15:00', zone: 'Asia/Tokyo' },
+      })
+    })
+
+    it('waits for preferences before the first check, so the slot time is checked at once', async () => {
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const clock = createTestClock(NOW)
+      const { s, user } = setup(
+        { timezone: 'Asia/Tokyo', preferencesGate: gate },
+        { route: '/compose/p1?at=2026-12-21T09:15', clock },
+      )
+      const dialog = await openDialog(user)
+      expect(s.calls.validates).toHaveLength(0)
+      release()
+      await waitFor(() => {
+        expect(within(dialog).getByRole('radio', { name: 'Later' })).toBeChecked()
+      })
+      await waitFor(() => {
+        expect(s.calls.validates).toHaveLength(1)
+      })
+      expect(s.calls.validates[0]?.body).toMatchObject({
+        at: { local: '2026-12-21T09:15:00', zone: 'Asia/Tokyo' },
+      })
     })
 
     it('keeps the slot time when the first save of a new post changes the address', async () => {

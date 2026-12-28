@@ -10,6 +10,7 @@ it('uses the saved zone, else the browser zone, else UTC', () => {
   expect(effectiveZone('UTC', 'Asia/Tokyo')).toBe('UTC')
   expect(effectiveZone('Europe/Paris', 'Asia/Tokyo')).toBe('Europe/Paris')
   expect(effectiveZone(null, null)).toBe('UTC')
+  expect(effectiveZone(null, '')).toBe('UTC')
 })
 
 it('detects the browser zone when none is passed', () => {

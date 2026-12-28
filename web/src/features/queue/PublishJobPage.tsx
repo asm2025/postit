@@ -11,7 +11,8 @@ import { useAllAccounts } from '@/features/accounts/queries'
 import { useGranted } from '@/features/delegations/queries'
 import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useMe } from '@/features/me/useMe'
-import { useZone } from '@/features/me/timeZones'
+import { effectiveZone, useZone } from '@/features/me/timeZones'
+import { usePreferences } from '@/features/me/usePreferences'
 import { usePlatforms } from '@/features/platforms/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { useWorkspace } from '@/workspace/context'
@@ -31,6 +32,7 @@ export function PublishJobPage() {
   const access = useAccess()
   const workspace = useWorkspace()
   const me = useMe()
+  const prefs = usePreferences()
   const zone = useZone()
   const platforms = usePlatforms()
   const accounts = useAllAccounts({ includeDisconnected: true })
@@ -55,7 +57,9 @@ export function PublishJobPage() {
     }
     return <Loading />
   }
+  if (zone === undefined && prefs.isPending) return <Loading />
   const { job: data, etag } = job.data
+  const dialogZone = zone ?? effectiveZone(null)
   const when = zone ? zoned(data.scheduled_at, zone) : dateTime(data.scheduled_at)
   const who = createdByLabel(data.created_by, {
     me: me.data?.id ?? null,
@@ -155,7 +159,7 @@ export function PublishJobPage() {
         }}
         jobId={id}
         etag={etag}
-        zone={zone ?? 'UTC'}
+        zone={dialogZone}
         currentLabel={when}
         onMoved={(outcome) => {
           setMoving(false)

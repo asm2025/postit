@@ -112,6 +112,68 @@ it('turning a work day off sends the remaining days', async () => {
   })
 })
 
+it('two quick toggles build on the latest choice and send complete sets', async () => {
+  language('en-US')
+  let prefs = preferencesFixture({ week_starts_on: null, work_days: null })
+  const updates: Record<string, unknown>[] = []
+  const pending: (() => void)[] = []
+  server.use(
+    http.get(`${API}/api/v1/me/preferences`, () => HttpResponse.json(prefs)),
+    http.put(`${API}/api/v1/me/preferences`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      updates.push(body)
+      await new Promise<void>((resolve) => {
+        pending.push(resolve)
+      })
+      prefs = { ...prefs, ...body }
+      return HttpResponse.json(prefs)
+    }),
+  )
+  const user = userEvent.setup()
+  renderApp(<CalendarSettings />)
+  await user.click(await workDays())
+  await user.click(await screen.findByRole('option', { name: 'Choose days' }))
+  await user.click(await screen.findByRole('checkbox', { name: 'Friday' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Thursday' }))
+  expect(screen.getByRole('checkbox', { name: 'Friday' })).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Thursday' })).not.toBeChecked()
+  await waitFor(() => {
+    expect(updates).toEqual([{ work_days: ['monday', 'tuesday', 'wednesday', 'thursday'] }])
+  })
+  pending.shift()?.()
+  await waitFor(() => {
+    expect(updates).toHaveLength(2)
+  })
+  expect(updates[1]).toEqual({ work_days: ['monday', 'tuesday', 'wednesday'] })
+  pending.shift()?.()
+})
+
+it('choosing days and then Automatic with no saved work days sends nothing', async () => {
+  language('en-US')
+  const updates = mockApi()
+  const user = userEvent.setup()
+  renderApp(<CalendarSettings />)
+  await user.click(await workDays())
+  await user.click(await screen.findByRole('option', { name: 'Choose days' }))
+  await user.click(await workDays())
+  await user.click(await screen.findByRole('option', { name: 'Automatic (Monday to Friday)' }))
+  await waitFor(() => {
+    expect(screen.queryByRole('checkbox', { name: 'Monday' })).toBeNull()
+  })
+  expect(updates).toEqual([])
+})
+
+it('shows an error when preferences fail to load', async () => {
+  language('en-US')
+  server.use(
+    http.get(`${API}/api/v1/me/preferences`, () =>
+      HttpResponse.json({ code: 'internal', status: 500, title: 'x' }, { status: 500 }),
+    ),
+  )
+  renderApp(<CalendarSettings />)
+  expect(await screen.findByRole('alert')).toHaveTextContent(/went wrong/i)
+})
+
 it('the last checked work day cannot be unchecked', async () => {
   language('en-US')
   mockApi({ work_days: ['friday'] })

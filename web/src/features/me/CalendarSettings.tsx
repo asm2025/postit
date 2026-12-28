@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { FormField } from '@/components/kit/FormField'
@@ -15,6 +15,9 @@ export function CalendarSettings() {
   const prefs = usePreferences()
   const update = useUpdatePreferences()
   const [choosing, setChoosing] = useState(false)
+  const [draft, setDraft] = useState<Weekday[] | null>(null)
+  const toggle = useRef(0)
+  if (prefs.isError) return <ErrorText error={prefs.error} />
   const data = prefs.data
   if (!data) return null
 
@@ -41,14 +44,32 @@ export function CalendarSettings() {
     { value: 'choose', label: t('calendar.workDays.choose') },
   ]
   const savedDays = data.work_days ?? null
-  const showDays = savedDays !== null || choosing
-  const workDays = savedDays !== null ? savedDays.map(dayIndex).sort((a, b) => a - b) : autoWeek.workDays
+  const shownDays = draft ?? savedDays
+  const showDays = shownDays !== null || choosing
+  const workDays = (shownDays !== null ? shownDays.map(dayIndex) : autoWeek.workDays).sort((a, b) => a - b)
   const toggleDay = (day: Weekday, on: boolean) => {
     const next = new Set(workDays)
     if (on) next.add(dayIndex(day))
     else next.delete(dayIndex(day))
     const indices = [...next].sort((a, b) => a - b)
-    update.mutate({ work_days: WEEKDAYS.filter((d) => indices.includes(dayIndex(d))) })
+    const nextDays = WEEKDAYS.filter((d) => indices.includes(dayIndex(d)))
+    const mine = ++toggle.current
+    setDraft(nextDays)
+    update.mutate(
+      { work_days: nextDays },
+      {
+        onError: () => {
+          if (mine === toggle.current) setDraft(null)
+        },
+      },
+    )
+  }
+  const chooseAutomatic = () => {
+    const wasShown = shownDays !== null
+    toggle.current += 1
+    setChoosing(false)
+    setDraft(null)
+    if (wasShown) update.mutate({ work_days: null })
   }
 
   return (
@@ -79,8 +100,7 @@ export function CalendarSettings() {
               setChoosing(true)
               return
             }
-            setChoosing(false)
-            update.mutate({ work_days: null })
+            chooseAutomatic()
           }}
         />
       </FormField>

@@ -57,6 +57,12 @@ export function mockJobServer(
     platforms?: Platform[]
     delegates?: { id: string; name: string }[]
     me?: string
+    /** The saved zone the preferences read answers; UTC by default. */
+    timezone?: string | null
+    /** A promise the preferences read waits on. */
+    preferencesGate?: Promise<void>
+    /** A promise the reschedule answer waits on. */
+    patchGate?: Promise<void>
   } = {},
 ) {
   let job = opts.job ?? jobFixture()
@@ -90,7 +96,10 @@ export function mockJobServer(
 
   server.use(
     http.get(`${API}/api/v1/me`, () => HttpResponse.json(meFixture({ id: opts.me ?? 'me' }))),
-    http.get(`${API}/api/v1/me/preferences`, () => HttpResponse.json(preferencesFixture({ timezone: 'UTC' }))),
+    http.get(`${API}/api/v1/me/preferences`, async () => {
+      if (opts.preferencesGate) await opts.preferencesGate
+      return HttpResponse.json(preferencesFixture({ timezone: opts.timezone === undefined ? 'UTC' : opts.timezone }))
+    }),
     http.get(`${API}/api/v1/accounts`, () => {
       const data = opts.accounts ?? [accountFixture({ id: 'a1', display_name: 'Shop', platform: 'p1' })]
       return HttpResponse.json({ data, page: 1, page_size: 100, total: data.length })
@@ -117,6 +126,7 @@ export function mockJobServer(
     }),
     http.patch(`${API}/api/v1/publish-jobs/:id`, async ({ request }) => {
       calls.patches.push({ ifMatch: request.headers.get('If-Match'), body: await request.json() })
+      if (opts.patchGate) await opts.patchGate
       const fault = faults.patch.shift()
       if (fault) return problem(fault)
       return HttpResponse.json(answers.moved)
