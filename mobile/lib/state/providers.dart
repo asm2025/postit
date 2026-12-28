@@ -14,6 +14,7 @@ import 'package:postit/data/auth/token_revoker.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/config/server_url.dart';
 import 'package:postit/data/http/dev_trust.dart';
+import 'package:postit/data/http/act_as.dart';
 import 'package:postit/data/http/auth_interceptor.dart';
 import 'package:postit/data/http/dio_factory.dart';
 import 'package:postit/data/http/recheck_interceptor.dart';
@@ -22,6 +23,7 @@ import 'package:postit/data/repositories/me_repository.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/data/repositories/users_repository.dart';
 import 'package:postit/state/locale.dart';
+import 'package:postit/state/workspace.dart';
 
 enum MobilePlatform { android, ios }
 
@@ -121,6 +123,17 @@ final Provider<Dio> apiDioProvider = Provider<Dio>((ref) {
     acceptLanguage: () => ref.read(localeProvider).apiTag,
   );
   dio.interceptors
+    ..add(
+      ActAsInterceptor(
+        owner: () => ref.read(activeWorkspaceOwnerIdProvider),
+        onDelegationInvalid: () {
+          if (ref.read(activeWorkspaceOwnerIdProvider) == null) return;
+          ref.read(activeWorkspaceOwnerIdProvider.notifier).resetToOwn();
+          ref.read(workspaceNoticeProvider.notifier).show();
+          ref.invalidate(workspacesProvider);
+        },
+      ),
+    )
     ..add(AuthInterceptor(manager, dio))
     ..add(RecheckInterceptor(() => ref.invalidate(meProvider)));
   return dio;

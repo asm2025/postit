@@ -9,6 +9,7 @@ import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/account_card.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/label_text.dart';
+import 'package:postit/ui/widgets/workspace_switcher.dart';
 
 String greetingFor(AppLocalizations l, DateTime now, String name) => now.hour < 12
     ? l.home_greeting_morning(name)
@@ -45,7 +46,9 @@ class HomeScreen extends ConsumerWidget {
               LabelText(formatDate(context, now, pattern: 'EEEE, d MMMM')),
               const SizedBox(height: 4),
               Text(greetingFor(l, now, isolate(firstName)), style: text.headlineMedium),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
+              const WorkspaceSwitcher(),
+              const SizedBox(height: 8),
               if (isAdmin && ref.watch(activeAdminCountProvider).value == 1)
                 Card(
                   color: tokens.surface,

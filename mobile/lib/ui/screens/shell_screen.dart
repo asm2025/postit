@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/widgets/workspace_banner.dart';
 
 /// Home, Calendar, New, Alerts and Profile. Workspace screens nest under these tabs.
 class ShellScreen extends ConsumerWidget {
@@ -48,13 +49,25 @@ class ShellScreen extends ConsumerWidget {
                   ],
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: shell),
+                Expanded(
+                  child: Column(
+                    children: [
+                      const WorkspaceBanner(),
+                      Expanded(child: shell),
+                    ],
+                  ),
+                ),
               ],
             ),
           );
         }
         return Scaffold(
-          body: shell,
+          body: Column(
+            children: [
+              const WorkspaceBanner(),
+              Expanded(child: shell),
+            ],
+          ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: index,
             onDestinationSelected: go,

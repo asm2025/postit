@@ -5,6 +5,7 @@ import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/theme.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/router.dart';
 import 'package:postit/ui/theme/app_theme.dart';
 
@@ -16,6 +17,10 @@ class PostitApp extends ConsumerWidget {
     // After sign-in the saved language wins over the device's.
     ref.listen(sessionStateProvider.select((s) => s.status), (previous, status) {
       if (status == SessionStatus.signedIn) ref.read(localeProvider.notifier).syncFromServer();
+      if (previous == SessionStatus.signedIn && status != SessionStatus.signedIn) {
+        ref.read(activeWorkspaceOwnerIdProvider.notifier).resetToOwn();
+        ref.read(workspaceNoticeProvider.notifier).dismiss();
+      }
     });
     return MaterialApp.router(
       title: 'postit',

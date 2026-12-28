@@ -255,6 +255,47 @@
   "nav_new": "New",
   "nav_alerts": "Alerts",
   "nav_profile": "Profile",
+  "workspace_switcher": "Workspace",
+  "workspace_own": "My workspace",
+  "workspace_of": "{name}'s workspace",
+  "@workspace_of": {
+    "description": "A delegated workspace, named by its owner.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workspace_level_view": "View only",
+  "workspace_level_edit": "Can edit",
+  "workspace_level_publish": "Can publish",
+  "workspace_accounts": "{count, plural, one{{formatted} account} other{{formatted} accounts}}",
+  "@workspace_accounts": {
+    "description": "How many accounts a limited delegation reaches.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "workspace_banner": "You are working in {name}'s workspace ({level})",
+  "@workspace_banner": {
+    "description": "Shown above the shell while acting in another user's workspace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "workspace_back": "Return to my workspace",
+  "workspace_ended": "Your access to that workspace ended. You are back in your own workspace.",
+  "workspace_dismiss": "Dismiss",
   "nav_users": "Users",
   "placeholder_calendar_body": "The calendar arrives in a later version.",
   "placeholder_compose_title": "New post",

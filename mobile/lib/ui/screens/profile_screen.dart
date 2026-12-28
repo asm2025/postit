@@ -15,6 +15,7 @@ import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/label_text.dart';
 import 'package:postit/ui/widgets/language_switch.dart';
 import 'package:postit/ui/widgets/theme_control.dart';
+import 'package:postit/ui/widgets/workspace_switcher.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Disabled while signing out, so a second tap cannot start a second sign-out.
@@ -68,6 +69,7 @@ class ProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   AccountCard(me: me),
                   const SizedBox(height: 8),
+                  const WorkspaceSwitcher(),
                   Text(l.profile_idp_note, style: text.bodySmall),
                   if (accountUrl != null)
                     TextButton.icon(

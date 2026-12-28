@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:postit/api/exports.dart' show WorkspaceDto;
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/app.dart';
 
 import 'fakes.dart';
@@ -38,6 +40,7 @@ Future<void> pumpApp(
   required List<Override> overrides,
   Size size = const Size(400, 800),
   bool serverChosen = true,
+  List<WorkspaceDto> workspaces = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -50,6 +53,7 @@ Future<void> pumpApp(
         preferencesProvider.overrideWithValue(PreferencesRepository(null)),
         clockProvider.overrideWithValue(() => DateTime(2026, 10, 16, 9)),
         serverChosenProvider.overrideWith(() => _FixedServerChosen(serverChosen)),
+        workspacesProvider.overrideWith((ref) async => workspaces),
         ...overrides,
       ],
       child: const PostitApp(),

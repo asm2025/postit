@@ -5,6 +5,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/state/gate.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
@@ -14,8 +15,23 @@ import 'package:postit/ui/screens/sign_in_screen.dart';
 import 'package:postit/ui/screens/status_screens.dart';
 import 'package:postit/ui/screens/user_detail_screen.dart';
 import 'package:postit/ui/screens/users_screen.dart';
+import 'package:postit/ui/workspace_paths.dart';
+
+class _RouterMemory {
+  String? location;
+}
+
+final _routerMemoryProvider = Provider<_RouterMemory>((ref) => _RouterMemory());
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final memory = ref.watch(_routerMemoryProvider);
+  ref.watch(activeWorkspaceOwnerIdProvider);
+  final previous = memory.location;
+  final initialLocation = previous == null
+      ? '/startup'
+      : keepsOnSwitch(Uri.parse(previous).path)
+      ? previous
+      : '/home';
   final refresh = ValueNotifier<int>(0);
   void bump(Object? previous, Object? next) => refresh.value++;
   ref
@@ -26,7 +42,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     ..onDispose(refresh.dispose);
 
   final router = GoRouter(
-    initialLocation: '/startup',
+    initialLocation: initialLocation,
     refreshListenable: refresh,
     redirect: (context, state) {
       final target = gateTarget(
@@ -86,6 +102,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
-  ref.onDispose(router.dispose);
+  void track() {
+    memory.location = router.routerDelegate.currentConfiguration.uri.toString();
+  }
+
+  router.routerDelegate.addListener(track);
+  ref.onDispose(() {
+    memory.location = router.state.uri.toString();
+    router.routerDelegate.removeListener(track);
+    router.dispose();
+  });
   return router;
 });
