@@ -66,6 +66,10 @@ Future<({ProviderContainer container, ScriptedAdapter adapter})> _pumpQueue(
   return (container: container, adapter: adapter);
 }
 
+RequestOptions _lastQueueRequest(ScriptedAdapter adapter) => adapter.requests.lastWhere(
+  (r) => r.uri.path == '/api/v1/publish-jobs' && r.uri.queryParameters['page_size'] == '20',
+);
+
 String _path(WidgetTester tester) => GoRouter.of(tester.element(find.byType(ShellScreen))).state.uri.toString();
 
 void main() {
@@ -86,7 +90,9 @@ void main() {
       campaigns: [fakeCampaign('c1', name: 'Spring', color: '#E5484D')],
     );
 
-    final firstRequest = adapter.requests.firstWhere((r) => r.uri.path == '/api/v1/publish-jobs');
+    final firstRequest = adapter.requests.firstWhere(
+      (r) => r.uri.path == '/api/v1/publish-jobs' && r.uri.queryParameters['page_size'] == '20',
+    );
     expect(firstRequest.uri.path, '/api/v1/publish-jobs');
     expect(firstRequest.uri.queryParameters['phase'], 'open');
     expect(firstRequest.uri.queryParameters['page'], '1');
@@ -116,20 +122,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Publishing').last);
     await tester.pumpAndSettle();
-    expect(adapter.requests.last.uri.queryParameters['status'], 'publishing');
-    expect(adapter.requests.last.uri.queryParameters['phase'], 'open');
+    expect(_lastQueueRequest(adapter).uri.queryParameters['status'], 'publishing');
+    expect(_lastQueueRequest(adapter).uri.queryParameters['phase'], 'open');
 
     await tester.tap(find.byKey(const ValueKey('job-filter-runs')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Test runs only').last);
     await tester.pumpAndSettle();
-    expect(adapter.requests.last.uri.queryParameters['dry_run'], 'true');
+    expect(_lastQueueRequest(adapter).uri.queryParameters['dry_run'], 'true');
 
     await tester.tap(find.byKey(const ValueKey('campaign-selector')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Spring').last);
     await tester.pumpAndSettle();
-    expect(adapter.requests.last.uri.queryParameters['campaign_id'], 'c1');
+    expect(_lastQueueRequest(adapter).uri.queryParameters['campaign_id'], 'c1');
   });
 
   testWidgets('a ?post chip filters, and a workspace switch keeps the queue without the filter', (tester) async {
@@ -140,14 +146,14 @@ void main() {
       location: '/home/queue?post=p1',
     );
 
-    expect(adapter.requests.last.uri.queryParameters['post_id'], 'p1');
+    expect(_lastQueueRequest(adapter).uri.queryParameters['post_id'], 'p1');
     expect(find.byKey(const ValueKey('job-filter-post-chip')), findsOneWidget);
 
     container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('ownerA');
     await tester.pumpAndSettle();
 
     expect(_path(tester), '/home/queue');
-    expect(adapter.requests.last.uri.queryParameters.containsKey('post_id'), isFalse);
+    expect(_lastQueueRequest(adapter).uri.queryParameters.containsKey('post_id'), isFalse);
     expect(find.byKey(const ValueKey('job-filter-post-chip')), findsNothing);
   });
 

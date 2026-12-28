@@ -10,15 +10,14 @@ class ScriptedAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) respond;
   final requests = <RequestOptions>[];
 
-  static ResponseBody json(int status, Object? body, {Map<String, List<String>>? headers}) =>
-      ResponseBody.fromString(
-        jsonEncode(body),
-        status,
-        headers: {
-          Headers.contentTypeHeader: ['application/json'],
-          ...?headers,
-        },
-      );
+  static ResponseBody json(int status, Object? body, {Map<String, List<String>>? headers}) => ResponseBody.fromString(
+    jsonEncode(body),
+    status,
+    headers: {
+      Headers.contentTypeHeader: ['application/json'],
+      ...?headers,
+    },
+  );
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) {

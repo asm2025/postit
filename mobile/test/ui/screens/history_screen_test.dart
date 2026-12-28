@@ -54,7 +54,12 @@ void main() {
       ],
     );
 
-    final first = adapter.requests.firstWhere((r) => r.uri.path == '/api/v1/publish-jobs');
+    final first = adapter.requests.firstWhere(
+      (r) =>
+          r.uri.path == '/api/v1/publish-jobs' &&
+          r.uri.queryParameters['phase'] == 'finished' &&
+          r.uri.queryParameters['page_size'] == '20',
+    );
     expect(first.uri.path, '/api/v1/publish-jobs');
     expect(first.uri.queryParameters['phase'], 'finished');
     expect(find.text('History'), findsOneWidget);
@@ -69,8 +74,20 @@ void main() {
     expect(find.text('Publishing'), findsNothing);
     await tester.tap(find.text('Published').last);
     await tester.pumpAndSettle();
-    expect(adapter.requests.last.uri.queryParameters['status'], 'published');
-    expect(adapter.requests.last.uri.queryParameters['phase'], 'finished');
+    expect(
+      adapter.requests
+          .lastWhere((r) => r.uri.path == '/api/v1/publish-jobs' && r.uri.queryParameters['page_size'] == '20')
+          .uri
+          .queryParameters['status'],
+      'published',
+    );
+    expect(
+      adapter.requests
+          .lastWhere((r) => r.uri.path == '/api/v1/publish-jobs' && r.uri.queryParameters['page_size'] == '20')
+          .uri
+          .queryParameters['phase'],
+      'finished',
+    );
   });
 
   testWidgets('the empty history says nothing has gone out', (tester) async {
