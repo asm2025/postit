@@ -10,6 +10,8 @@ import 'package:postit/ui/screens/account_detail_screen.dart';
 import 'package:postit/ui/screens/account_import_screen.dart';
 import 'package:postit/ui/screens/accounts_screen.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
+import 'package:postit/ui/screens/brand_profile_screen.dart';
+import 'package:postit/ui/screens/campaigns_screen.dart';
 import 'package:postit/ui/screens/connect_confirm_screen.dart';
 import 'package:postit/ui/screens/connect_credentials_screen.dart';
 import 'package:postit/ui/screens/connect_platform_screen.dart';
@@ -140,6 +142,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   GoRoute(path: 'target-groups', builder: (_, _) => const TargetGroupsScreen()),
                   GoRoute(path: 'media', builder: (_, _) => const MediaLibraryScreen()),
+                  GoRoute(path: 'brand', builder: (_, _) => const BrandProfileScreen()),
+                  GoRoute(path: 'campaigns', builder: (_, _) => const CampaignsScreen()),
                   GoRoute(
                     path: 'users',
                     builder: (_, _) => const UsersScreen(),

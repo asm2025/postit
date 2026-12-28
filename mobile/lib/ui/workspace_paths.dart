@@ -8,6 +8,8 @@ const _keepOnSwitch = {
   '/profile',
   '/profile/accounts',
   '/profile/media',
+  '/profile/brand',
+  '/profile/campaigns',
   '/profile/target-groups',
   '/profile/delegations',
   '/profile/preferences',
