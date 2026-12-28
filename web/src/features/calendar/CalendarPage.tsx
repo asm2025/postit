@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { useAllAccounts } from '@/features/accounts/queries'
 import { useCampaigns } from '@/features/campaigns/queries'
 import { ErrorScreen } from '@/features/me/StatusScreens'
+import { effectiveZone } from '@/features/me/timeZones'
 import { usePreferences } from '@/features/me/usePreferences'
 import { RescheduleDialog } from '@/features/queue/RescheduleDialog'
 import { currentLocale } from '@/i18n'
@@ -89,7 +90,7 @@ export function CalendarPage() {
   const weekStart = firstDayOfWeek(localeTag)
   const view = parseView(params.get('view'))
   const ready = !prefs.isPending && !prefs.isError
-  const zone = prefs.data?.timezone ?? 'UTC'
+  const zone = effectiveZone(prefs.data?.timezone ?? null)
   const todayYmd = dateIn(now, zone)
   const date = parseDate(params.get('date')) ?? todayYmd
   const campaign = params.get('campaign') ?? ''

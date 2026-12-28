@@ -31,6 +31,7 @@ import { useAllAccounts, type Account } from '@/features/accounts/queries'
 import { useComposer } from '@/features/compose/ComposerProvider'
 import { usePublishOptions } from '@/features/compose/queries'
 import { TimeZoneSetting } from '@/features/me/TimeZoneSetting'
+import { browserZone, effectiveZone } from '@/features/me/timeZones'
 import { usePreferences } from '@/features/me/usePreferences'
 import { usePlatforms } from '@/features/platforms/queries'
 import { agentText } from '@/i18n/agentText'
@@ -38,8 +39,6 @@ import { useFormat } from '@/i18n/useFormat'
 import { useClock } from '@/lib/clock'
 import { useAccess } from '@/workspace/useAccess'
 import { usePublish, usePublishCheck, type PublishJob } from './queries'
-
-const DEFAULT_ZONE = 'UTC'
 
 type TargetReport = components['schemas']['TargetReportDto']
 type SmallerCopy = components['schemas']['SmallerCopyDto']
@@ -59,14 +58,6 @@ function smallerCopiesShown(reports: ReadonlyMap<string, TargetReport>, chosen: 
     }
   }
   return photos
-}
-
-function browserZone(): string | null {
-  try {
-    return new Intl.DateTimeFormat().resolvedOptions().timeZone || null
-  } catch {
-    return null
-  }
 }
 
 /** One account in the summary: where it goes, in what format, what the user agreed to, and a warning if it already went. */
@@ -159,12 +150,12 @@ export function PublishDialog({
   const [problem, setProblem] = useState<{ violations?: Violation[]; message?: string; locked?: boolean } | null>(null)
   const dry = dryRun || !canLive
 
-  const saved = prefs.data?.timezone ?? DEFAULT_ZONE
+  const savedZone = prefs.data?.timezone ?? null
   const browser = browserZone()
-  // Still on the default, the picker shows the browser's zone (`TimeZoneSetting`), so a time is read
-  // in that zone too: the zone the person sees is the zone the time means.
-  const prefilled = saved === DEFAULT_ZONE && browser !== null && browser !== DEFAULT_ZONE
-  const zone = prefilled ? browser : saved
+  // No zone saved yet, the picker shows the browser's zone (`TimeZoneSetting`), so a time is read
+  // in that zone too: the zone the person sees is the zone the time means. A saved UTC is a choice.
+  const prefilled = prefs.data !== undefined && savedZone === null
+  const zone = effectiveZone(savedZone, browser)
   // A time is read in the zone in force now: saving another zone in this dialog moves it with the inputs.
   const at = useMemo<ScheduleValue | null>(
     () => (picked && 'local' in picked ? { local: picked.local, zone } : picked),

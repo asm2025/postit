@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { useAllAccounts } from '@/features/accounts/queries'
 import { CampaignSelect } from '@/features/campaigns/CampaignSelect'
 import { useCampaigns } from '@/features/campaigns/queries'
-import { usePreferences } from '@/features/me/usePreferences'
+import { useZone } from '@/features/me/timeZones'
 import { usePlatforms } from '@/features/platforms/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { useListParams } from '@/lib/listParams'
@@ -37,7 +37,7 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
   const { t } = useTranslation(['queue', 'common', 'campaigns'])
   const { dateTime, zoned } = useFormat()
   const list = useListParams()
-  const prefs = usePreferences()
+  const zone = useZone()
   const platforms = usePlatforms()
   const accounts = useAllAccounts({ includeDisconnected: true })
   const campaigns = useCampaigns({ includeArchived: true, page: 1, pageSize: 100 })
@@ -47,7 +47,6 @@ export function JobList({ phase, empty }: { phase: JobPhase; empty: ReactNode })
   const post = list.get('post')
   const from = list.get('from')
   const to = list.get('to')
-  const zone = prefs.data?.timezone ?? undefined
   const jobs = usePublishJobs(
     {
       phase,

@@ -50,7 +50,7 @@ interface Setup {
 }
 
 function mock(opts: Setup = {}) {
-  let prefs = preferencesFixture({ setup_completed_at: null, ...opts.prefs })
+  let prefs = preferencesFixture({ setup_completed_at: null, timezone: null, ...opts.prefs })
   let brandId: string | null = opts.brand ? 'brand-1' : null
   let accounts = opts.accounts ?? 0
   const calls = { prefs: [] as Record<string, unknown>[], brand: [] as Record<string, unknown>[] }

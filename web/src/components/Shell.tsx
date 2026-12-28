@@ -38,6 +38,7 @@ import { UserMenu } from '@/components/shell/UserMenu'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useConfig } from '@/config/ConfigContext'
+import { useAdoptTimeZone } from '@/features/me/useAdoptTimeZone'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useNotification } from '@/features/notifications/queries'
 import { useOpenNotification } from '@/features/notifications/useOpenNotification'
@@ -343,6 +344,7 @@ export function Shell() {
   }, [docked])
   useOpenFromPush()
   useSetupRedirect()
+  useAdoptTimeZone()
 
   const pin: PinToggle | undefined = isDesktop
     ? {

@@ -16,7 +16,7 @@ import { useAccess } from '@/workspace/useAccess'
 import { PublishDialog } from '@/features/publish/PublishDialog'
 import type { PublishJob } from '@/features/publish/queries'
 import { overflowStart } from '@/components/kit/textMeasure'
-import { usePreferences } from '@/features/me/usePreferences'
+import { useZone } from '@/features/me/timeZones'
 import { useFormat } from '@/i18n/useFormat'
 import { hasUnsavedWork } from '@/workspace/dirtyGuard'
 import { ComposerProvider, useComposer } from './ComposerProvider'
@@ -103,7 +103,7 @@ function Composer() {
   const [publishing, setPublishing] = useState(false)
   const [notice, setNotice] = useState<PublishJob | null>(null)
   const { dateTime, date } = useFormat()
-  const zone = usePreferences().data?.timezone
+  const zone = useZone()
   const targetInfo = useTargetInfo()
   const canPublishHere = canEdit && state.targets.length > 0
   const platforms = usePlatforms()

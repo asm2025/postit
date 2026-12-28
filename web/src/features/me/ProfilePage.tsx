@@ -22,6 +22,7 @@ import { isolate } from '@/i18n/bidi'
 import { LanguageSwitch } from '@/i18n/LanguageSwitch'
 import { MULTILINGUAL } from '@/i18n/locales'
 import { AiPromptsSetting } from './AiPromptsSetting'
+import { CalendarSettings } from './CalendarSettings'
 import { NotificationSettings } from './NotificationSettings'
 import { useSignOut } from './useSignOut'
 import { useMe } from './useMe'
@@ -60,6 +61,7 @@ export function ProfilePage() {
         )}
       </p>
       <NotificationSettings />
+      <CalendarSettings />
       <AiPromptsSetting />
       <Button variant="outline" className="self-start" onClick={signOut}>
         {t('common:actions.signOut')}

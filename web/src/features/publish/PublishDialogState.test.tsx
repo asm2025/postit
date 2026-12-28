@@ -72,7 +72,7 @@ describe('the publish dialog across openings', () => {
     spy.mockImplementation(function (this: Intl.DateTimeFormat) {
       return { ...real.call(this), timeZone: 'Europe/Berlin' }
     })
-    const { s, user } = setup({ timezone: 'UTC' })
+    const { s, user } = setup({ timezone: null })
     const dialog = await open(user)
     await user.click(within(dialog).getByRole('radio', { name: 'Later' }))
     await user.type(within(dialog).getByLabelText('Date'), '2036-06-01')

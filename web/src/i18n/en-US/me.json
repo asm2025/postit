@@ -37,6 +37,20 @@
       "hint": "Keep the prompts written in your workspace, yours and those of people you delegate to, in your generation history for a while, so you can see what was asked for. This applies to your own workspace only."
     }
   },
+  "calendar": {
+    "title": "Calendar",
+    "hint": "These are your own settings, in every workspace.",
+    "firstDay": {
+      "label": "First day of the week",
+      "auto": "Automatic ({{day}})"
+    },
+    "workDays": {
+      "label": "Work days",
+      "auto": "Automatic ({{days}})",
+      "choose": "Choose days",
+      "range": "{{from}} to {{to}}"
+    }
+  },
   "notifications": {
     "title": "Notifications",
     "intro": "Choose how postit tells you about your posts and accounts.",

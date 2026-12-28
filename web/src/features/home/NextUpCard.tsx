@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Panel, PanelTitle } from '@/components/Panel'
 import { Button } from '@/components/ui/button'
-import { usePreferences } from '@/features/me/usePreferences'
+import { useZone } from '@/features/me/timeZones'
 import { usePublishJobs } from '@/features/queue/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { useAccess } from '@/workspace/useAccess'
@@ -12,7 +12,7 @@ export function NextUpCard() {
   const { t } = useTranslation('home')
   const { date } = useFormat()
   const canEdit = useAccess().atLeast('edit')
-  const zone = usePreferences().data?.timezone
+  const zone = useZone()
   const jobs = usePublishJobs({ phase: 'open', page: 1, pageSize: 3 })
   return (
     <Panel aria-labelledby="next-h">

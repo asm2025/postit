@@ -143,6 +143,8 @@ export function preferencesFixture(over: Partial<Preferences> = {}): Preferences
   return {
     locale: 'en-US',
     timezone: 'UTC',
+    week_starts_on: null,
+    work_days: null,
     email_notifications: true,
     comment_digest: false,
     store_ai_prompts: false,

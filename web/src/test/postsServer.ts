@@ -51,8 +51,8 @@ export function mockPostsServer(
     /** Per account, the options schema `GET /accounts/{id}/publish-options` answers. */
     publishOptions?: Record<string, unknown>
     groups?: components['schemas']['TargetGroupDto'][]
-    /** The saved time zone `GET /me/preferences` answers. */
-    timezone?: string
+    /** The saved time zone `GET /me/preferences` answers; null for none saved yet. */
+    timezone?: string | null
     /** What the validate routes answer, one per call; then a clean result. */
     validations?: components['schemas']['ValidationDto'][]
     /** Milliseconds each validate call waits before answering, one per call, to make an answer late. */
@@ -85,7 +85,7 @@ export function mockPostsServer(
   }
   /** Milliseconds a patch waits before it is answered, to type while a save is running. */
   const saveDelays = { patch: 0 }
-  let timezone = opts.timezone ?? 'UTC'
+  let timezone: string | null = opts.timezone === undefined ? 'UTC' : opts.timezone
   const pop = (route: keyof typeof faults) => {
     const fault = faults[route].shift()
     return fault === 'ok' ? undefined : fault

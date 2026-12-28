@@ -386,18 +386,39 @@ describe('PublishDialog', () => {
     expect(await within(dialog).findByText("That would affect accounts you don't have access to.")).toBeInTheDocument()
   })
 
-  it('a UTC zone with another browser zone shows the zone question', async () => {
+  it('an unset zone with another browser zone shows the zone question', async () => {
     const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
     const real = spy.getMockImplementation() ?? ((): Intl.ResolvedDateTimeFormatOptions => ({}) as never)
     spy.mockImplementation(function (this: Intl.DateTimeFormat) {
       return { ...real.call(this), timeZone: 'America/Chicago' }
     })
-    const { user } = setup({ timezone: 'UTC' })
+    const { user } = setup({ timezone: null })
     const dialog = await openDialog(user)
 
     await user.click(within(dialog).getByRole('radio', { name: 'Later' }))
 
     expect(await within(dialog).findByRole('combobox', { name: 'Time zone' })).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
+
+  it('a saved UTC is respected over the browser zone', async () => {
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+    const real = spy.getMockImplementation() ?? ((): Intl.ResolvedDateTimeFormatOptions => ({}) as never)
+    spy.mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: 'America/Chicago' }
+    })
+    const { s, user } = setup({ timezone: 'UTC' })
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('radio', { name: 'Later' }))
+
+    expect(within(dialog).queryByRole('combobox', { name: 'Time zone' })).toBeNull()
+    await user.type(within(dialog).getByLabelText('Date'), '2036-06-01')
+    await user.type(within(dialog).getByLabelText('Time'), '10:00')
+    await waitFor(() => {
+      expect(s.calls.validates.at(-1)?.body).toMatchObject({
+        at: { local: '2036-06-01T10:00:00', zone: 'UTC' },
+      })
+    })
     vi.restoreAllMocks()
   })
 

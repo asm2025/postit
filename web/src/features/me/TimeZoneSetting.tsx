@@ -4,7 +4,7 @@ import { ErrorText } from '@/components/kit/ErrorText'
 import { FormField } from '@/components/kit/FormField'
 import { OptionSelect } from '@/components/kit/OptionSelect'
 import { Button } from '@/components/ui/button'
-import { browserZone, DEFAULT_ZONE, zoneOptions } from './timeZones'
+import { browserZone, DEFAULT_ZONE, effectiveZone, zoneOptions } from './timeZones'
 import { usePreferences, useUpdatePreferences } from './usePreferences'
 
 /** A per-browser convenience, not a secret: whether the user was already asked about this browser's zone. */
@@ -27,8 +27,8 @@ function markAsked() {
 }
 
 /**
- * The user's time zone: a picker, the browser's zone offered while the account still has the
- * default, and a one-time question when a saved zone differs from the browser's.
+ * The user's time zone: a picker, the browser's zone offered while none is saved, and a one-time question when a
+ * saved zone differs from the browser's.
  */
 export function TimeZoneSetting() {
   const { t } = useTranslation('me')
@@ -38,18 +38,19 @@ export function TimeZoneSetting() {
   const data = prefs.data
   const detected = browserZone()
   const [asked, setAsked] = useState(alreadyAsked)
-  const savedZone = data?.timezone ?? DEFAULT_ZONE
+  const savedZone = data?.timezone ?? null
+  const saved = savedZone ?? DEFAULT_ZONE
   // The detected zone may be an alias the engine's list leaves out (Asia/Calcutta); it must still show.
   const options = useMemo(
-    () => zoneOptions(...(data ? [savedZone] : []), ...(detected ? [detected] : [])),
-    [data, savedZone, detected],
+    () => zoneOptions(...(savedZone !== null ? [savedZone] : []), ...(detected ? [detected] : [])),
+    [savedZone, detected],
   )
   if (!data) return null
-  // Still on the default, the browser's zone is the likelier truth: shown, and saved when chosen.
-  const prefilled = savedZone === DEFAULT_ZONE && detected !== null && detected !== DEFAULT_ZONE
-  const zone = prefilled ? detected : savedZone
+  // Nothing saved yet, the browser's zone is the likelier truth: shown, and saved when chosen.
+  const prefilled = savedZone === null && detected !== null
+  const zone = effectiveZone(savedZone, detected)
   // A zone the user saved on purpose differs from this browser's: ask once, and take either answer.
-  const ask = !asked && !prefilled && detected !== null && detected !== savedZone
+  const ask = !asked && savedZone !== null && detected !== null && detected !== savedZone
 
   const answer = (useBrowser: boolean) => {
     markAsked()
@@ -65,7 +66,7 @@ export function TimeZoneSetting() {
           aria-label={t('notifications.timezone.askLabel')}
           className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3"
         >
-          <p className="text-sm">{t('notifications.timezone.ask', { zone: detected, saved: savedZone })}</p>
+          <p className="text-sm">{t('notifications.timezone.ask', { zone: detected, saved })}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -82,7 +83,7 @@ export function TimeZoneSetting() {
                 answer(false)
               }}
             >
-              {t('notifications.timezone.keep', { zone: savedZone })}
+              {t('notifications.timezone.keep', { zone: saved })}
             </Button>
           </div>
         </div>

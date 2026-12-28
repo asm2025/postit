@@ -284,7 +284,7 @@ describe('preferences', () => {
     vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
       timeZone: 'Asia/Riyadh',
     } as Intl.ResolvedDateTimeFormatOptions)
-    const updates = mockApi(preferencesFixture({ timezone: 'UTC' }))
+    const updates = mockApi(preferencesFixture({ timezone: null }))
     const user = userEvent.setup()
     renderApp(<NotificationSettings />)
     const zone = await screen.findByRole('combobox', { name: enMe.notifications.timezone.label })
@@ -296,6 +296,18 @@ describe('preferences', () => {
     await waitFor(() => {
       expect(updates).toHaveBeenCalledWith({ timezone: 'Asia/Riyadh' })
     })
+  })
+
+  it('a saved UTC is a choice, not the default', async () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      timeZone: 'Asia/Riyadh',
+    } as Intl.ResolvedDateTimeFormatOptions)
+    const updates = mockApi(preferencesFixture({ timezone: 'UTC' }))
+    renderApp(<NotificationSettings />)
+    const zone = await screen.findByRole('combobox', { name: enMe.notifications.timezone.label })
+    expect(zone).toHaveTextContent('UTC')
+    expect(screen.queryByRole('button', { name: /^Save / })).toBeNull()
+    expect(updates).not.toHaveBeenCalled()
   })
 
   it('falls back to the zones in use when the browser cannot list them', async () => {
@@ -322,7 +334,7 @@ describe('preferences', () => {
     vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
       timeZone: 'Asia/Calcutta',
     } as Intl.ResolvedDateTimeFormatOptions)
-    mockApi(preferencesFixture({ timezone: 'UTC' }))
+    mockApi(preferencesFixture({ timezone: null }))
     renderApp(<NotificationSettings />)
     const zone = await screen.findByRole('combobox', { name: enMe.notifications.timezone.label })
     expect(zone).toHaveTextContent('Asia/Calcutta')

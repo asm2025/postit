@@ -19,12 +19,12 @@ export interface ChecklistContext {
 }
 
 /**
- * The first-run items, in order. The stored zone cannot tell "saved" from "default", so the language item is done
- * once setup is finished or the zone is not the default.
+ * The first-run items, in order. The zone is null until one is chosen, so the language item is done once setup is
+ * finished or a zone is saved (UTC included).
  */
 export function checklistItems({ prefs, brand, accounts, providers }: ChecklistContext): ChecklistItem[] {
   const items: ChecklistItem[] = [
-    { id: 'language', done: prefs.setup_completed_at != null || prefs.timezone !== 'UTC', to: '/profile' },
+    { id: 'language', done: prefs.setup_completed_at != null || prefs.timezone != null, to: '/profile' },
     { id: 'brand', done: brand.id != null, to: '/brand' },
     { id: 'account', done: accounts > 0, to: '/accounts/connect' },
   ]

@@ -1,3 +1,5 @@
+import { usePreferences } from './usePreferences'
+
 export const DEFAULT_ZONE = 'UTC'
 /** Every IANA zone the browser knows, plus the ones in use (an engine's list may leave out UTC). */
 export function zoneOptions(...extra: string[]): { value: string; label: string; dir: 'ltr' }[] {
@@ -18,4 +20,18 @@ export function browserZone(): string | null {
   } catch {
     return null
   }
+}
+
+/** The saved zone, else the browser's, else UTC. A saved UTC is a choice and is kept. */
+export function effectiveZone(saved: string | null, browser?: string | null): string {
+  if (saved != null) return saved
+  const detected = browser === undefined ? browserZone() : browser
+  return detected ?? DEFAULT_ZONE
+}
+
+/** The zone in force for the signed-in user, or undefined until their preferences load. */
+export function useZone(): string | undefined {
+  const prefs = usePreferences()
+  if (!prefs.data) return undefined
+  return effectiveZone(prefs.data.timezone ?? null)
 }

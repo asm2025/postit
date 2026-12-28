@@ -11,7 +11,7 @@ import { useAllAccounts } from '@/features/accounts/queries'
 import { useGranted } from '@/features/delegations/queries'
 import { ErrorScreen, Loading } from '@/features/me/StatusScreens'
 import { useMe } from '@/features/me/useMe'
-import { usePreferences } from '@/features/me/usePreferences'
+import { useZone } from '@/features/me/timeZones'
 import { usePlatforms } from '@/features/platforms/queries'
 import { useFormat } from '@/i18n/useFormat'
 import { useWorkspace } from '@/workspace/context'
@@ -31,7 +31,7 @@ export function PublishJobPage() {
   const access = useAccess()
   const workspace = useWorkspace()
   const me = useMe()
-  const prefs = usePreferences()
+  const zone = useZone()
   const platforms = usePlatforms()
   const accounts = useAllAccounts({ includeDisconnected: true })
   const granted = useGranted(1, 100, access.own)
@@ -56,7 +56,6 @@ export function PublishJobPage() {
     return <Loading />
   }
   const { job: data, etag } = job.data
-  const zone = prefs.data?.timezone ?? undefined
   const when = zone ? zoned(data.scheduled_at, zone) : dateTime(data.scheduled_at)
   const who = createdByLabel(data.created_by, {
     me: me.data?.id ?? null,

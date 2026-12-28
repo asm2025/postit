@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/kit/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useSaveBrandProfile, type BrandProfile } from '@/features/brand/queries'
-import { browserZone, DEFAULT_ZONE, zoneOptions } from '@/features/me/timeZones'
+import { effectiveZone, zoneOptions } from '@/features/me/timeZones'
 import { useUpdatePreferences, type Preferences } from '@/features/me/usePreferences'
 import { LanguageSwitch } from '@/i18n/LanguageSwitch'
 import { MULTILINGUAL } from '@/i18n/locales'
@@ -50,10 +50,7 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
     // A return path left by an abandoned connect flow must not send a later connection back here.
     takeReturnPath()
   }, [])
-  const [zone, setZone] = useState(() => {
-    const detected = browserZone()
-    return prefs.timezone === DEFAULT_ZONE && detected ? detected : (prefs.timezone ?? DEFAULT_ZONE)
-  })
+  const [zone, setZone] = useState(() => effectiveZone(prefs.timezone ?? null))
   const [description, setDescription] = useState(brand.description)
   const [audience, setAudience] = useState(brand.audience)
   const [offerings, setOfferings] = useState(brand.offerings)
@@ -75,7 +72,7 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
       },
     )
   }
-  const options = useMemo(() => zoneOptions(prefs.timezone ?? DEFAULT_ZONE, zone), [prefs.timezone, zone])
+  const options = useMemo(() => zoneOptions(...(prefs.timezone ? [prefs.timezone] : []), zone), [prefs.timezone, zone])
   const goTo = (to: string) => {
     // Comes back here once the account or provider exists.
     setReturnPath('/setup')
