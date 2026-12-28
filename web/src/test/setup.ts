@@ -28,6 +28,7 @@ afterEach(() => {
   cleanup()
   setActAs(null)
   localStorage.removeItem('postit.tzAsked')
+  localStorage.removeItem('postit.calendarView')
   localStorage.removeItem(PINNED_KEY)
   localStorage.removeItem(SIDEBAR_LAYOUT_KEY)
   server.resetHandlers()

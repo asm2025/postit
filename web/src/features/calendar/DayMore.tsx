@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { CalendarItem, type DayItem } from './CalendarItem'
-import type { CalendarItem as CalendarItemDto } from './queries'
+import { CalendarItem } from './CalendarItem'
+import type { CalendarItem as CalendarItemDto, DayItem } from './queries'
 
 interface Props {
   label: string

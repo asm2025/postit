@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQueries, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useApi } from '@/api/ApiContext'
 import { unwrap } from '@/api/client'
@@ -7,10 +7,15 @@ import type { components } from '@/api/schema'
 import { scheduleInstant } from '@/components/kit/ScheduleInput'
 import type { Violation } from '@/components/kit/ViolationList'
 import { useNow } from '@/lib/clock'
-import { moveToDay, type Ymd } from '@/lib/zone'
 import { useWsKey, type WsKey } from '@/workspace/keys'
+import type { WallTime } from './moves'
 
 export type CalendarItem = components['schemas']['CalendarItemDto']
+
+export interface DayItem {
+  item: CalendarItem
+  pending: boolean
+}
 
 /** The key of one calendar range, under `publishJobs` so every job write refreshes it. */
 export function calendarKey(key: WsKey, from: string, to: string) {
@@ -74,13 +79,24 @@ export function useCalendarRanges(ranges: { from: string; to: string }[]) {
   }
 }
 
-interface MoveVars {
-  item: CalendarItem
-  target: Ymd
-  zone: string
+/** One post's content, as the calendar's enlarged block shows it. Its key is apart from the composer's own entry. */
+export function useCalendarPost(postId: string | null) {
+  const api = useApi()
+  const key = useWsKey()
+  return useQuery({
+    queryKey: key('publishJobs', 'calendar', 'post', postId),
+    enabled: postId !== null,
+    staleTime: 30_000,
+    queryFn: () => unwrap(api.GET('/api/v1/posts/{id}', { params: { path: { id: postId ?? '' } } })),
+  })
 }
 
-/** Moves a scheduled item to a target day at its wall time in the zone, as an overlay mutation. */
+export interface MoveVars {
+  item: CalendarItem
+  at: WallTime
+}
+
+/** Moves a scheduled item to a wall time in its zone, as an overlay mutation. */
 export function useMoveCalendarItem() {
   const api = useApi()
   const key = useWsKey()
@@ -89,9 +105,9 @@ export function useMoveCalendarItem() {
     mutationKey: key('publishJobs', 'calendar', 'move'),
     // Never queue the move while offline: it must fail at once and tell the user.
     networkMode: 'always',
-    mutationFn: async ({ item, target, zone }: MoveVars): Promise<MoveResult> => {
+    mutationFn: async ({ item, at }: MoveVars): Promise<MoveResult> => {
       try {
-        const at = moveToDay(item.scheduled_at, zone, target)
+        if (scheduleInstant(at) === null) return { kind: 'offline', message: messageFor(at) }
         const outcome = await unwrap(
           api.PATCH('/api/v1/publish-jobs/{id}', {
             params: { path: { id: item.job_id } },
@@ -136,7 +152,7 @@ export function usePendingMoves(): Map<string, { item: CalendarItem; scheduledAt
   const pending = new Map<string, { item: CalendarItem; scheduledAt: string }>()
   for (const vars of moves) {
     if (!vars) continue
-    const ms = scheduleInstant(moveToDay(vars.item.scheduled_at, vars.zone, vars.target))
+    const ms = scheduleInstant(vars.at)
     pending.set(vars.item.job_id, {
       item: vars.item,
       scheduledAt: ms === null ? vars.item.scheduled_at : new Date(ms).toISOString(),
@@ -154,10 +170,10 @@ export function applyPending(
   pending: Map<string, { item: CalendarItem; scheduledAt: string }>,
   from: string,
   to: string,
-): { item: CalendarItem; pending: boolean }[] {
+): DayItem[] {
   const fromMs = Date.parse(from)
   const toMs = Date.parse(to)
-  const byJob = new Map<string, { item: CalendarItem; pending: boolean }>()
+  const byJob = new Map<string, DayItem>()
   for (const item of items) {
     if (pending.has(item.job_id)) continue
     byJob.set(item.job_id, { item, pending: false })

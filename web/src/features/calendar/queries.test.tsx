@@ -2,15 +2,19 @@ import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react
 import { act, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { http, HttpResponse } from 'msw'
-import { API } from '@/test/fixtures'
+import { usePostCached } from '@/features/compose/queries'
+import { addDays } from '@/lib/zone'
+import { API, postFixture } from '@/test/fixtures'
 import { createTestClock, type TestClock } from '@/test/clock'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 import { wsKey, type WsKey } from '@/workspace/keys'
-import { agendaChunks, rangeOf } from './range'
+import { dragTarget } from './moves'
+import { rangeOf, viewDays } from './range'
 import {
   applyPending,
   calendarKey,
+  useCalendarPost,
   useCalendarRanges,
   useMoveCalendarItem,
   usePendingMoves,
@@ -173,7 +177,7 @@ describe('calendar queries', () => {
       expect(cached(handle, R2)?.items).toHaveLength(1)
     })
 
-    const move = handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const move = handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     await waitFor(() => {
       expect(handle.pending?.has('j1')).toBe(true)
     })
@@ -206,10 +210,12 @@ describe('calendar queries', () => {
     cal.setItems([newItem])
     cal.setHold(gate.promise)
     let settled = false
-    const move = handle.move!.mutateAsync({ item: oldItem, target: '2026-12-21', zone: 'UTC' }).then((r) => {
-      settled = true
-      return r
-    })
+    const move = handle
+      .move!.mutateAsync({ item: oldItem, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
+      .then((r) => {
+        settled = true
+        return r
+      })
     await waitFor(() => {
       expect(cal.calls.length).toBeGreaterThanOrEqual(2)
     })
@@ -237,8 +243,8 @@ describe('calendar queries', () => {
     const { handle } = setup([R1])
     await loaded(handle, 2)
 
-    const first = handle.move!.mutateAsync({ item: a, target: '2026-12-21', zone: 'UTC' })
-    const second = handle.move!.mutateAsync({ item: b, target: '2026-12-22', zone: 'UTC' })
+    const first = handle.move!.mutateAsync({ item: a, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
+    const second = handle.move!.mutateAsync({ item: b, at: { local: '2026-12-22T11:00:00', zone: 'UTC' } })
     await expect(first).resolves.toEqual({ kind: 'started' })
     await waitFor(() => {
       expect(handle.pending?.has('j2')).toBe(true)
@@ -261,7 +267,7 @@ describe('calendar queries', () => {
     })
     const { handle } = setup([R1])
     await loaded(handle)
-    const move = handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const move = handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     await waitFor(() => {
       expect(handle.pending?.has('j1')).toBe(true)
     })
@@ -280,7 +286,7 @@ describe('calendar queries', () => {
   })
 
   it('agenda chunks are separate requests', async () => {
-    const ranges = agendaChunks('2026-12-20', 3).map((chunk) => rangeOf(chunk, 'UTC'))
+    const ranges = [0, 30, 60].map((offset) => rangeOf(viewDays('agenda', addDays('2026-12-20', offset), 0), 'UTC'))
     const early = itemFixture({ job_id: 'j1', scheduled_at: '2026-12-25T10:00:00Z' })
     const late = itemFixture({ job_id: 'j2', scheduled_at: '2027-02-20T10:00:00Z' })
     const cal = calendarApi([early, late])
@@ -304,7 +310,10 @@ describe('calendar queries', () => {
     const patches = patchApi(() => HttpResponse.json({ moved: ['d1'], failed: [] }))
     const { handle } = setup([R1])
     await loaded(handle)
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-22', zone: 'Asia/Tokyo' })
+    const result = await handle.move!.mutateAsync({
+      item,
+      at: { local: '2026-12-22T23:30:00', zone: 'Asia/Tokyo' },
+    })
     expect(result).toEqual({ kind: 'moved', held: 0 })
     expect(patches[0]).toEqual({
       id: 'j1',
@@ -322,7 +331,7 @@ describe('calendar queries', () => {
     await waitFor(() => {
       expect(cached(handle, R2)?.items).toHaveLength(1)
     })
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     expect(result).toEqual({ kind: 'started' })
     await waitFor(() => {
       expect(handle.pending?.size ?? 0).toBe(0)
@@ -339,7 +348,7 @@ describe('calendar queries', () => {
     patchApi(() => problem(412, 'version_conflict'))
     const { handle } = setup([R1])
     await loaded(handle)
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     expect(result).toEqual({ kind: 'changed' })
   })
 
@@ -358,7 +367,7 @@ describe('calendar queries', () => {
     )
     const { handle } = setup([R1])
     await loaded(handle)
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     expect(result).toMatchObject({
       kind: 'pickTime',
       violations: [{ code: 'schedule_time_ambiguous' }],
@@ -380,7 +389,7 @@ describe('calendar queries', () => {
     )
     const { handle } = setup([R1])
     await loaded(handle)
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     expect(result).toMatchObject({
       kind: 'refused',
       violations: [{ code: 'schedule_in_past' }],
@@ -394,7 +403,7 @@ describe('calendar queries', () => {
     const { handle } = setup([R1])
     await loaded(handle)
     onlineManager.setOnline(false)
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     expect(result.kind).toBe('offline')
     expect(handle.pending?.size ?? 0).toBe(0)
   })
@@ -411,7 +420,7 @@ describe('calendar queries', () => {
     const gate = deferred()
     cal.setHold(gate.promise)
     let result: MoveResult | null = null
-    void handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' }).then((r) => {
+    void handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } }).then((r) => {
       result = r
     })
     // The held refetch never lands before this.
@@ -433,7 +442,7 @@ describe('calendar queries', () => {
     expect(out[1].item.scheduled_at).toBe('2026-12-20T12:00:00.000Z')
   })
 
-  it('a malformed item does not throw from mutateAsync', async () => {
+  it('a malformed time does not throw from mutateAsync', async () => {
     const api = patchApi(() => HttpResponse.json({ moved: ['d1'], failed: [] }))
     calendarApi([])
     const { handle } = setup([R1])
@@ -441,7 +450,7 @@ describe('calendar queries', () => {
       expect(handle.ranges?.isPending).toBe(false)
     })
     const item = itemFixture({ scheduled_at: 'not-a-date' })
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: 'not-a-date', zone: 'UTC' } })
     expect(result).toMatchObject({ kind: 'offline' })
     expect(api).toHaveLength(0)
   })
@@ -452,7 +461,7 @@ describe('calendar queries', () => {
     patchApi(() => HttpResponse.json({ moved: ['d1'], failed: ['d2', 'd3'] }))
     const { handle } = setup([R1])
     await loaded(handle)
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     expect(result).toEqual({ kind: 'moved', held: 2 })
   })
 
@@ -462,7 +471,7 @@ describe('calendar queries', () => {
     patchApi(() => HttpResponse.json({ moved: [], failed: ['d1'] }))
     const { handle } = setup([R1])
     await loaded(handle)
-    const result = await handle.move!.mutateAsync({ item, target: '2026-12-21', zone: 'UTC' })
+    const result = await handle.move!.mutateAsync({ item, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } })
     expect(result).toEqual({ kind: 'held', held: 1 })
   })
 
@@ -535,9 +544,84 @@ describe('calendar queries', () => {
     const { handle } = setup([R1])
     await loaded(handle, 2)
     const results: MoveResult[] = await Promise.all([
-      handle.move!.mutateAsync({ item: a, target: '2026-12-21', zone: 'UTC' }),
-      handle.move!.mutateAsync({ item: b, target: '2026-12-22', zone: 'UTC' }),
+      handle.move!.mutateAsync({ item: a, at: { local: '2026-12-21T10:00:00', zone: 'UTC' } }),
+      handle.move!.mutateAsync({ item: b, at: { local: '2026-12-22T11:00:00', zone: 'UTC' } }),
     ])
     expect(results).toEqual([{ kind: 'started' }, { kind: 'moved', held: 0 }])
+  })
+
+  it('moves 15 minutes on the same day by wall-clock time and draws it at the new time while pending', async () => {
+    const item = itemFixture({ scheduled_at: '2026-12-20T00:07:33Z', etag: '"v1"' })
+    calendarApi([item])
+    const gate = deferred()
+    const patches = patchApi(async () => {
+      await gate.promise
+      return HttpResponse.json({ moved: ['d1'], failed: [] })
+    })
+    const { handle } = setup([R1])
+    await loaded(handle)
+    const at = dragTarget(item.scheduled_at, 'Asia/Tokyo', { days: 0, milliseconds: 900_000 })
+    expect(at).toEqual({ local: '2026-12-20T09:22:33', zone: 'Asia/Tokyo' })
+    const move = handle.move!.mutateAsync({ item, at })
+    await waitFor(() => {
+      expect(patches).toHaveLength(1)
+    })
+    expect(patches[0]).toEqual({
+      id: 'j1',
+      ifMatch: '"v1"',
+      body: { at: { local: '2026-12-20T09:22:33', zone: 'Asia/Tokyo' } },
+    })
+    await waitFor(() => {
+      expect(handle.pending?.has('j1')).toBe(true)
+    })
+    const data = cached(handle, R1)!
+    expect(data.items[0].scheduled_at).toBe('2026-12-20T00:07:33Z')
+    const overlay = applyPending(data.items, handle.pending!, R1.from, R1.to)
+    expect(overlay).toHaveLength(1)
+    expect(overlay[0]).toMatchObject({
+      pending: true,
+      item: { job_id: 'j1', scheduled_at: '2026-12-20T00:22:33.000Z' },
+    })
+    gate.resolve()
+    await expect(move).resolves.toEqual({ kind: 'moved', held: 0 })
+  })
+
+  it('loads one post once under the calendar key and leaves the composer entry empty', async () => {
+    const post = postFixture()
+    let gets = 0
+    server.use(
+      http.get(`${API}/api/v1/posts/:id`, () => {
+        gets += 1
+        return HttpResponse.json(post)
+      }),
+    )
+    const seen: {
+      post?: ReturnType<typeof useCalendarPost>
+      missing?: ReturnType<typeof useCalendarPost>
+      cached?: ReturnType<typeof usePostCached>
+      qc?: QueryClient
+    } = {}
+    function PostProbe() {
+      const postQuery = useCalendarPost(post.id)
+      const missingQuery = useCalendarPost(null)
+      const cachedQuery = usePostCached(post.id)
+      const qc = useQueryClient()
+      useEffect(() => {
+        Object.assign(seen, { post: postQuery, missing: missingQuery, cached: cachedQuery, qc })
+      }, [postQuery, missingQuery, cachedQuery, qc])
+      return null
+    }
+    renderApp(<PostProbe />)
+    await waitFor(() => {
+      expect(seen.post?.data?.id).toBe(post.id)
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(gets).toBe(1)
+    expect(seen.missing?.data).toBeUndefined()
+    expect(seen.cached?.data).toBeUndefined()
+    expect(seen.qc?.getQueryData(keyFn('posts', post.id))).toBeUndefined()
+    expect(seen.qc?.getQueryData(keyFn('publishJobs', 'calendar', 'post', post.id))).toEqual(post)
   })
 })

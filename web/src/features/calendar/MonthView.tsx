@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import type { Ymd } from '@/lib/zone'
-import { groupByDay, type DayItem } from './CalendarItem'
+import { groupByDay } from './CalendarItem'
+import type { DayItem } from './queries'
 
 function weekdayLabel(ymd: Ymd, localeTag: string): string {
   return new Intl.DateTimeFormat(localeTag, { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${ymd}T00:00:00Z`))

@@ -5,11 +5,12 @@ import { useSearchParams } from 'react-router'
 import { vi } from 'vitest'
 import { accountFixture, API, platformFixture, preferencesFixture } from '@/test/fixtures'
 import { createTestClock } from '@/test/clock'
+import { addDays } from '@/lib/zone'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 import { CalendarPage } from './CalendarPage'
 import type { CalendarItem } from './queries'
-import { agendaChunks, rangeOf } from './range'
+import { rangeOf, viewDays } from './range'
 
 const weekStartMock = vi.hoisted(() => ({ value: 0 }))
 vi.mock('./range', async (importOriginal) => {
@@ -175,7 +176,7 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     renderCalendar('/calendar?view=agenda&date=2026-12-20')
     await screen.findByRole('link', { name: /First/ })
     expect(document.querySelectorAll('[data-day]')).toHaveLength(30)
-    const chunks = agendaChunks('2026-12-20', 2)
+    const chunks = [0, 30].map((offset) => viewDays('agenda', addDays('2026-12-20', offset), 0))
     expect(cal.calls[0]).toEqual(rangeOf(chunks[0], 'Asia/Tokyo'))
 
     const user = userEvent.setup()

@@ -13,15 +13,16 @@ import { useCampaigns } from '@/features/campaigns/queries'
 import { ErrorScreen } from '@/features/me/StatusScreens'
 import { effectiveZone } from '@/features/me/timeZones'
 import { usePreferences } from '@/features/me/usePreferences'
+import { weekOf } from '@/features/me/week'
 import { RescheduleDialog } from '@/features/queue/RescheduleDialog'
 import { currentLocale } from '@/i18n'
 import { formatLocale } from '@/i18n/locales'
 import { useClock, useNow } from '@/lib/clock'
-import { dateIn, isYmd, moveToDay, type Ymd } from '@/lib/zone'
+import { addDays, dateIn, isYmd, moveToDay, type Ymd } from '@/lib/zone'
 import { useCanActOnJob } from '@/workspace/useJobActions'
 import { useWsKey } from '@/workspace/keys'
 import { AgendaView } from './AgendaView'
-import { CalendarItem as CalendarItemRow, type DayItem } from './CalendarItem'
+import { CalendarItem as CalendarItemRow } from './CalendarItem'
 import { CalendarToolbar } from './CalendarToolbar'
 import { DayMore } from './DayMore'
 import { CalendarDnd, DragHandle, DroppableDay, canDropOn, useDropFocus } from './dnd'
@@ -32,15 +33,19 @@ import {
   useMoveCalendarItem,
   usePendingMoves,
   type CalendarItem,
+  type DayItem,
   type MoveResult,
 } from './queries'
-import { agendaChunks, firstDayOfWeek, rangeOf, shiftAnchor, viewDays, type CalendarView } from './range'
+import { rangeOf, shiftAnchor, viewDays, type CalendarView } from './range'
 import { WeekView } from './WeekView'
 import { cn } from 'cn'
 
+/** The view named by the URL; Work week opens as Month until its view is drawn. */
 function parseView(raw: string | null): CalendarView {
   return raw === 'week' || raw === 'agenda' ? raw : 'month'
 }
+
+const AGENDA_DAYS = 30
 
 function parseDate(raw: string | null): Ymd | null {
   return raw && isYmd(raw) ? raw : null
@@ -87,10 +92,13 @@ export function CalendarPage() {
   const [etags, setEtags] = useState<Map<string, string>>(() => new Map())
 
   const localeTag = formatLocale(currentLocale())
-  const weekStart = firstDayOfWeek(localeTag)
   const view = parseView(params.get('view'))
   const ready = !prefs.isPending && !prefs.isError
   const zone = effectiveZone(prefs.data?.timezone ?? null)
+  const week = weekOf(
+    { week_starts_on: prefs.data?.week_starts_on ?? null, work_days: prefs.data?.work_days ?? null },
+    window.navigator.language,
+  )
   const todayYmd = dateIn(now, zone)
   const date = parseDate(params.get('date')) ?? todayYmd
   const campaign = params.get('campaign') ?? ''
@@ -100,8 +108,13 @@ export function CalendarPage() {
   if (agendaState.key !== stateKey) setAgendaState({ key: stateKey, count: 1 })
   const agendaCount = agendaState.key === stateKey ? agendaState.count : 1
 
-  const agendaDays = view === 'agenda' ? agendaChunks(date, agendaCount) : []
-  const days = view === 'agenda' ? agendaDays.flat() : viewDays(view, date, weekStart, 0)
+  const agendaDays =
+    view === 'agenda'
+      ? Array.from({ length: agendaCount }, (_, chunk) =>
+          viewDays('agenda', addDays(date, chunk * AGENDA_DAYS), week.firstDay),
+        )
+      : []
+  const days = view === 'agenda' ? agendaDays.flat() : viewDays(view, date, week.firstDay)
   const ranges = view === 'agenda' ? agendaDays.map((chunk) => rangeOf(chunk, zone)) : [rangeOf(days, zone)]
 
   const cal = useCalendarRanges(ready ? ranges : [])
@@ -213,7 +226,7 @@ export function CalendarPage() {
       return
     }
     keepFocus(item.job_id)
-    void move.mutateAsync({ item, target, zone }).then((result) => {
+    void move.mutateAsync({ item, at: moveToDay(item.scheduled_at, zone, target) }).then((result) => {
       applyResult(item, target, result)
     })
   }
@@ -259,8 +272,7 @@ export function CalendarPage() {
           date={date}
           zone={zone}
           localeTag={localeTag}
-          weekStart={weekStart}
-          agendaCount={agendaCount}
+          week={week}
           campaign={campaign}
           campaigns={campaigns.data?.data ?? []}
           onStep={step}

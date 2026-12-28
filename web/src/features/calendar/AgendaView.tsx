@@ -2,7 +2,8 @@ import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import type { Ymd } from '@/lib/zone'
-import { groupByDay, type DayItem } from './CalendarItem'
+import { groupByDay } from './CalendarItem'
+import type { DayItem } from './queries'
 
 interface Props {
   days: Ymd[]

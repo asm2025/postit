@@ -13,12 +13,7 @@ import { currentLocale } from '@/i18n'
 import { formatLocale } from '@/i18n/locales'
 import { dateIn, type Ymd } from '@/lib/zone'
 import { cn } from 'cn'
-import type { CalendarItem as CalendarItemDto } from './queries'
-
-export interface DayItem {
-  item: CalendarItemDto
-  pending: boolean
-}
+import type { CalendarItem as CalendarItemDto, DayItem } from './queries'
 
 /* eslint-disable react-hooks/refs -- dnd-kit's useDraggable result mixes render values with its node ref; the row forwards listeners and attributes to the handle. */
 /** The items of a view, grouped by their day in `zone`. */

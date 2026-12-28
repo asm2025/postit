@@ -3,10 +3,11 @@ import { Link } from 'react-router'
 import { OptionSelect } from '@/components/kit/OptionSelect'
 import { pillClass } from '@/components/kit/pill'
 import { Button } from '@/components/ui/button'
+import type { Week } from '@/features/me/week'
 import type { Ymd } from '@/lib/zone'
 import { periodDays, type CalendarView } from './range'
 
-const VIEWS: CalendarView[] = ['month', 'week', 'agenda']
+const VIEWS = ['month', 'week', 'agenda'] as const
 
 interface Campaign {
   id: string
@@ -18,8 +19,7 @@ interface Props {
   date: Ymd
   zone: string
   localeTag: string
-  weekStart: number
-  agendaCount: number
+  week: Week
   campaign: string
   campaigns: Campaign[]
   onStep: (step: -1 | 0 | 1) => void
@@ -33,8 +33,7 @@ export function CalendarToolbar({
   date,
   zone,
   localeTag,
-  weekStart,
-  agendaCount,
+  week,
   campaign,
   campaigns,
   onStep,
@@ -42,7 +41,7 @@ export function CalendarToolbar({
   onCampaign,
 }: Props) {
   const { t } = useTranslation('calendar')
-  const { first, last } = periodDays(view, date, weekStart, agendaCount)
+  const { first, last } = periodDays(view, date, week)
   const start = new Date(`${first}T00:00:00Z`)
   const end = new Date(`${last}T00:00:00Z`)
   const title =
