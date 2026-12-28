@@ -18,8 +18,11 @@ import 'package:postit/ui/screens/composer_screen.dart';
 import 'package:postit/ui/screens/connect_platform_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
 import 'package:postit/ui/screens/drafts_screen.dart';
+import 'package:postit/ui/screens/history_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/media_library_screen.dart';
+import 'package:postit/ui/screens/publish_job_screen.dart';
+import 'package:postit/ui/screens/queue_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
@@ -45,13 +48,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final explicit = switchTarget.location;
   switchTarget.location = null;
   final previous = memory.location;
-  final initialLocation =
-      explicit ??
-      (previous == null
-          ? '/startup'
-          : keepsOnSwitch(Uri.parse(previous).path)
-          ? previous
-          : '/home');
+  final initialLocation = explicit ?? (previous == null ? '/startup' : locationAfterSwitch(Uri.parse(previous)));
   final refresh = ValueNotifier<int>(0);
   void bump(Object? previous, Object? next) => refresh.value++;
   ref
@@ -93,8 +90,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/home',
                 builder: (_, _) => const HomeScreen(),
                 routes: [
-                  GoRoute(path: 'queue', builder: (_, _) => const CalendarPlaceholderScreen()),
-                  GoRoute(path: 'publish-jobs/:id', builder: (_, _) => const CalendarPlaceholderScreen()),
+                  GoRoute(path: 'queue', builder: (_, _) => const QueueScreen()),
+                  GoRoute(path: 'history', builder: (_, _) => const HistoryScreen()),
+                  GoRoute(
+                    path: 'publish-jobs/:id',
+                    builder: (_, state) => PublishJobScreen(id: state.pathParameters['id']!),
+                  ),
                 ],
               ),
             ],
@@ -123,7 +124,12 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/alerts',
                 builder: (_, _) => const AlertsScreen(),
-                routes: [GoRoute(path: 'publish-jobs/:id', builder: (_, _) => const PublishJobPlaceholderScreen())],
+                routes: [
+                  GoRoute(
+                    path: 'publish-jobs/:id',
+                    builder: (_, state) => PublishJobScreen(id: state.pathParameters['id']!),
+                  ),
+                ],
               ),
             ],
           ),

@@ -44,6 +44,12 @@ String formatDate(BuildContext context, DateTime value, {String? pattern, String
   return format.format(wallTime(value, zone));
 }
 
+/// A date and time in [zone], or the device time zone when none is given.
+String formatDateTime(BuildContext context, DateTime value, {String? zone, String? pattern}) {
+  final format = DateFormat(pattern ?? 'MMM d, y HH:mm', _tag(context));
+  return format.format(wallTime(value, zone));
+}
+
 /// "in 10 min" for future times; "just now", "5 minutes ago", "3 days ago" for past times, and
 /// older than a week falls back to the date.
 String formatRelative(BuildContext context, DateTime value, {DateTime? now, String? zone}) {

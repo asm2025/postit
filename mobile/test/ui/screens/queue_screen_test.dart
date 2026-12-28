@@ -1,0 +1,173 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:postit/api/exports.dart' show AccountDto, CampaignDto, StatusDto, WorkspaceDto;
+import 'package:postit/state/accounts.dart';
+import 'package:postit/state/campaigns.dart';
+import 'package:postit/state/platforms.dart';
+import 'package:postit/state/providers.dart';
+import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/screens/shell_screen.dart';
+
+import '../../helpers/fake_accounts.dart';
+import '../../helpers/fake_brand_campaigns.dart';
+import '../../helpers/fake_publishing.dart';
+import '../../helpers/fake_users.dart';
+import '../../helpers/fake_workspaces.dart';
+import '../../helpers/harness.dart';
+import '../../helpers/scripted_adapter.dart';
+
+Future<({ProviderContainer container, ScriptedAdapter adapter})> _pumpQueue(
+  WidgetTester tester, {
+  required List<Map<String, Object?>> summaries,
+  List<WorkspaceDto> workspaces = const [],
+  String? activeOwner,
+  List<AccountDto>? accounts,
+  List<CampaignDto>? campaigns,
+  String location = '/home/queue',
+}) async {
+  final adapter = ScriptedAdapter((o) async {
+    if (o.uri.path == '/api/v1/publish-jobs' && o.method == 'GET') {
+      return ScriptedAdapter.json(200, {
+        'data': summaries,
+        'page': int.tryParse(o.uri.queryParameters['page'] ?? '1') ?? 1,
+        'page_size': int.tryParse(o.uri.queryParameters['page_size'] ?? '20') ?? 20,
+        'total': summaries.length,
+      });
+    }
+    return ScriptedAdapter.json(404, {'code': 'not_found', 'status': 404});
+  });
+  final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+  final manager = await signedInManager();
+  await pumpApp(
+    tester,
+    size: const Size(400, 1400),
+    workspaces: [ownWorkspace(), ...workspaces],
+    overrides: [
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      apiDioProvider.overrideWithValue(dio),
+      accountsRepositoryProvider.overrideWithValue(
+        FakeAccountsRepository(accounts ?? [fakeAccount('a1', name: 'Shop')]),
+      ),
+      platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform(name: 'Social One')])),
+      campaignsRepositoryProvider.overrideWithValue(FakeCampaignsRepository(campaigns ?? [])),
+    ],
+  );
+  final container = ProviderScope.containerOf(tester.element(find.byType(ShellScreen)));
+  if (activeOwner != null) {
+    container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo(activeOwner);
+    await tester.pumpAndSettle();
+  }
+  GoRouter.of(tester.element(find.byType(ShellScreen))).go(location);
+  await tester.pumpAndSettle();
+  return (container: container, adapter: adapter);
+}
+
+String _path(WidgetTester tester) => GoRouter.of(tester.element(find.byType(ShellScreen))).state.uri.toString();
+
+void main() {
+  testWidgets('the queue shows open jobs with badges, targets, time, and a campaign swatch', (tester) async {
+    final (:container, :adapter) = await _pumpQueue(
+      tester,
+      summaries: [
+        jobSummaryJson(
+          id: 'j1',
+          textHead: 'First job',
+          dryRun: true,
+          scheduledAt: '2026-12-29T10:00:00Z',
+          campaignId: 'c1',
+        ),
+        jobSummaryJson(id: 'j2', textHead: '', status: 'publishing', scheduledAt: '2026-12-29T11:00:00Z'),
+      ],
+      accounts: [fakeAccount('a1', name: 'Shop', platform: 'p1')],
+      campaigns: [fakeCampaign('c1', name: 'Spring', color: '#E5484D')],
+    );
+
+    final firstRequest = adapter.requests.firstWhere((r) => r.uri.path == '/api/v1/publish-jobs');
+    expect(firstRequest.uri.path, '/api/v1/publish-jobs');
+    expect(firstRequest.uri.queryParameters['phase'], 'open');
+    expect(firstRequest.uri.queryParameters['page'], '1');
+    expect(firstRequest.uri.queryParameters['page_size'], '20');
+    expect(firstRequest.uri.queryParameters.containsKey('status'), isFalse);
+
+    expect(find.text('Queue'), findsOneWidget);
+    expect(find.byKey(const ValueKey('job-row-j1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('job-row-j2')), findsOneWidget);
+    expect(find.text('First job'), findsOneWidget);
+    expect(find.text('No text'), findsOneWidget);
+    expect(find.text('Test run'), findsOneWidget);
+    expect(find.byKey(const ValueKey('job-campaign-swatch-j1')), findsOneWidget);
+    expect(find.text('Spring'), findsOneWidget);
+    expect(find.textContaining('10:00'), findsOneWidget);
+    expect(container.read(activeWorkspaceOwnerIdProvider), isNull);
+  });
+
+  testWidgets('status, runs, and campaign filters change the request', (tester) async {
+    final (:container, :adapter) = await _pumpQueue(
+      tester,
+      summaries: [jobSummaryJson(id: 'j1')],
+      campaigns: [fakeCampaign('c1', name: 'Spring')],
+    );
+
+    await tester.tap(find.byKey(const ValueKey('job-filter-status')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Publishing').last);
+    await tester.pumpAndSettle();
+    expect(adapter.requests.last.uri.queryParameters['status'], 'publishing');
+    expect(adapter.requests.last.uri.queryParameters['phase'], 'open');
+
+    await tester.tap(find.byKey(const ValueKey('job-filter-runs')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test runs only').last);
+    await tester.pumpAndSettle();
+    expect(adapter.requests.last.uri.queryParameters['dry_run'], 'true');
+
+    await tester.tap(find.byKey(const ValueKey('campaign-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Spring').last);
+    await tester.pumpAndSettle();
+    expect(adapter.requests.last.uri.queryParameters['campaign_id'], 'c1');
+  });
+
+  testWidgets('a ?post chip filters, and a workspace switch keeps the queue without the filter', (tester) async {
+    final (:container, :adapter) = await _pumpQueue(
+      tester,
+      summaries: [jobSummaryJson(id: 'j1')],
+      workspaces: [delegatedWorkspace('ownerA', name: 'Owner', level: 'view')],
+      location: '/home/queue?post=p1',
+    );
+
+    expect(adapter.requests.last.uri.queryParameters['post_id'], 'p1');
+    expect(find.byKey(const ValueKey('job-filter-post-chip')), findsOneWidget);
+
+    container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('ownerA');
+    await tester.pumpAndSettle();
+
+    expect(_path(tester), '/home/queue');
+    expect(adapter.requests.last.uri.queryParameters.containsKey('post_id'), isFalse);
+    expect(find.byKey(const ValueKey('job-filter-post-chip')), findsNothing);
+  });
+
+  testWidgets('the empty queue offers New post for edit and hides it for view', (tester) async {
+    final (container: _, :adapter) = await _pumpQueue(tester, summaries: const []);
+    expect(find.text('Nothing is waiting to go out.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('queue-new-post')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('queue-new-post')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/compose/new');
+    expect(adapter.requests, isNotEmpty);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final (container: _, adapter: _) = await _pumpQueue(
+      tester,
+      summaries: const [],
+      workspaces: [delegatedWorkspace('ownerX', name: 'Owner', level: 'view')],
+      activeOwner: 'ownerX',
+    );
+    expect(find.text('Nothing is waiting to go out.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('queue-new-post')), findsNothing);
+  });
+}

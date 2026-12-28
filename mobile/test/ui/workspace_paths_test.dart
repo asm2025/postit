@@ -19,6 +19,8 @@ void main() {
   test('keepsOnSwitch lists the tab roots and workspace-independent list pages only', () {
     for (final path in [
       '/home',
+      '/home/queue',
+      '/home/history',
       '/calendar',
       '/compose',
       '/alerts',
@@ -38,11 +40,22 @@ void main() {
       '/profile/users/u1',
       '/profile/accounts/a1',
       '/alerts/publish-jobs/j1',
+      '/home/publish-jobs/j1',
+      '/compose/p1',
       '/profile/usersxyz',
       '/other',
     ]) {
       expect(keepsOnSwitch(path), isFalse, reason: path);
     }
+  });
+
+  test('locationAfterSwitch keeps a page without its post filter, or goes home', () {
+    expect(locationAfterSwitch(Uri.parse('/home/queue?post=p1')), '/home/queue');
+    expect(locationAfterSwitch(Uri.parse('/profile/delegations?tab=received')), '/profile/delegations?tab=received');
+    expect(locationAfterSwitch(Uri.parse('/profile/media')), '/profile/media');
+    expect(locationAfterSwitch(Uri.parse('/home/publish-jobs/j1')), '/home');
+    expect(locationAfterSwitch(Uri.parse('/compose/p1')), '/home');
+    expect(locationAfterSwitch(Uri.parse('/profile/accounts/a1')), '/home');
   });
 
   String currentPath(WidgetTester tester) => GoRouter.of(tester.element(find.byType(ShellScreen))).state.uri.path;
