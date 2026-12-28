@@ -27,6 +27,8 @@ class DeliveryDto {
 
     /// Who created the job it belongs to (a user ID).
     this.createdBy,
+
+    /// Progress of a direct send.
     this.direct,
 
     /// The delivery.
@@ -34,6 +36,8 @@ class DeliveryDto {
 
     /// The job it belongs to.
     required this.jobId,
+
+    /// The classified error behind the last failure or park.
     this.lastError,
 
     /// When the latest kept attempt started.
@@ -44,6 +48,8 @@ class DeliveryDto {
 
     /// What it does on the platform.
     required this.operation,
+
+    /// Why it is parked, while `state` is `parked`.
     this.parkedReason,
 
     /// The post it publishes.
@@ -94,6 +100,7 @@ class DeliveryDto {
   @JsonKey(name: "created_by", includeIfNull: false)
   final String? createdBy;
 
+  /// Progress of a direct send.
   @JsonKey(includeIfNull: false)
   final DirectCountsDto? direct;
 
@@ -105,6 +112,7 @@ class DeliveryDto {
   @JsonKey(name: "job_id", required: true, disallowNullValue: true)
   final String jobId;
 
+  /// The classified error behind the last failure or park.
   @JsonKey(name: "last_error", includeIfNull: false)
   final LastErrorDto? lastError;
 
@@ -135,6 +143,7 @@ class DeliveryDto {
   )
   final OperationDto operation;
 
+  /// Why it is parked, while `state` is `parked`.
   @JsonKey(
     name: "parked_reason",
     includeIfNull: false,

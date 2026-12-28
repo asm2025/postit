@@ -15,6 +15,7 @@ part 'publish_request.g.dart';
 )
 class PublishRequest {
   const PublishRequest({
+    /// When to publish; now when absent.
     this.at,
 
     /// The caller's confirmation of a live publish.
@@ -36,6 +37,7 @@ class PublishRequest {
   factory PublishRequest.fromJson(Map<String, Object?> json) =>
       _$PublishRequestFromJson(json);
 
+  /// When to publish; now when absent.
   @JsonKey(
     explicitJsonNullWhenNonNullField: true,
     fromJson: PublishRequest._read_at,

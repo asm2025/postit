@@ -43,6 +43,9 @@ class PreferencesDto {
     /// scheduled in it. Null until the caller chooses one or a client saves the device's;
     /// `UTC` is a choice like any other.
     this.timezone,
+
+    /// The first day of the week on the calendar; null follows the client's language and
+    /// region.
     this.weekStartsOn,
 
     /// The work week on the calendar, Monday first; null follows the client's language and
@@ -100,6 +103,8 @@ class PreferencesDto {
   @JsonKey(includeIfNull: false)
   final String? timezone;
 
+  /// The first day of the week on the calendar; null follows the client's language and
+  /// region.
   @JsonKey(
     name: "week_starts_on",
     includeIfNull: false,

@@ -19,6 +19,8 @@ class LastErrorDto {
 
     /// The error's code, such as `rate_limited`.
     required this.code,
+
+    /// The agent's own explanation for the user, when it gave one; never a platform's text.
     this.message,
     this.additionalProperties = const {},
   });
@@ -34,6 +36,7 @@ class LastErrorDto {
   @JsonKey(required: true, disallowNullValue: true)
   final String code;
 
+  /// The agent's own explanation for the user, when it gave one; never a platform's text.
   @JsonKey(includeIfNull: false)
   final Message? message;
 

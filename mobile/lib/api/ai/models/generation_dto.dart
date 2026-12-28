@@ -31,6 +31,8 @@ class GenerationDto {
 
     /// The provider used.
     required this.providerId,
+
+    /// Tokens spent, when the provider reported them.
     this.usage,
 
     /// What is still wrong, by account ID; accounts with nothing wrong are left out.
@@ -61,6 +63,7 @@ class GenerationDto {
   @JsonKey(name: "provider_id", required: true, disallowNullValue: true)
   final String providerId;
 
+  /// Tokens spent, when the provider reported them.
   @JsonKey(includeIfNull: false)
   final AiUsageDto? usage;
 

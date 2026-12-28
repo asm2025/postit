@@ -31,6 +31,8 @@ class PatchPostRequest {
 
     /// The attachments, replacing the earlier ones.
     this.media,
+
+    /// What a comment answers, or `null` to clear it.
     this.replyTo,
 
     /// The tags.
@@ -68,6 +70,7 @@ class PatchPostRequest {
   @JsonKey(includeIfNull: false)
   final List<PostMediaDto>? media;
 
+  /// What a comment answers, or `null` to clear it.
   @JsonKey(name: "reply_to", includeIfNull: false)
   final ReplyTo? replyTo;
 

@@ -14,11 +14,18 @@ part 'patch_user_request.g.dart';
   disallowUnrecognizedKeys: true,
 )
 class PatchUserRequest {
-  const PatchUserRequest({this.role, this.status});
+  const PatchUserRequest({
+    /// The new role.
+    this.role,
+
+    /// The new status.
+    this.status,
+  });
 
   factory PatchUserRequest.fromJson(Map<String, Object?> json) =>
       _$PatchUserRequestFromJson(json);
 
+  /// The new role.
   @JsonKey(
     includeIfNull: false,
     fromJson: PatchUserRequest._read_role,
@@ -26,6 +33,7 @@ class PatchUserRequest {
   )
   final RoleDto? role;
 
+  /// The new status.
   @JsonKey(
     includeIfNull: false,
     fromJson: PatchUserRequest._read_status,

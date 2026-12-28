@@ -135,6 +135,50 @@ fn unwrap_described_inline(spec: &mut utoipa::openapi::OpenApi) {
     }
 }
 
+/// utoipa renders a documented nullable field that refers to another schema as
+/// `oneOf: [{$ref, description}, {type: null}]`, so the field's description sits on one branch
+/// and generators miss it. This moves it to the field itself.
+fn hoist_nullable_ref_descriptions(spec: &mut utoipa::openapi::OpenApi) {
+    use utoipa::openapi::schema::{ArrayItems, Schema, SchemaType};
+    use utoipa::openapi::{RefOr, Type};
+
+    fn is_null(schema: &RefOr<Schema>) -> bool {
+        matches!(schema, RefOr::T(Schema::Object(object))
+            if object.schema_type == SchemaType::Type(Type::Null))
+    }
+
+    fn visit(schema: &mut RefOr<Schema>) {
+        let RefOr::T(schema) = schema else { return };
+        match schema {
+            Schema::Object(s) => s.properties.values_mut().for_each(visit),
+            Schema::Array(s) => {
+                if let ArrayItems::RefOrSchema(items) = &mut s.items {
+                    visit(items);
+                }
+            }
+            Schema::OneOf(s) => {
+                if s.description.is_none()
+                    && s.items.len() == 2
+                    && s.items.iter().any(is_null)
+                    && let Some(RefOr::Ref(reference)) =
+                        s.items.iter_mut().find(|i| matches!(i, RefOr::Ref(_)))
+                    && !reference.description.is_empty()
+                {
+                    s.description = Some(std::mem::take(&mut reference.description));
+                }
+                s.items.iter_mut().for_each(visit);
+            }
+            Schema::AllOf(s) => s.items.iter_mut().for_each(visit),
+            Schema::AnyOf(s) => s.items.iter_mut().for_each(visit),
+            _ => {}
+        }
+    }
+
+    if let Some(components) = spec.components.as_mut() {
+        components.schemas.values_mut().for_each(visit);
+    }
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -494,6 +538,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     spec.merge(AiApiDoc::openapi());
     fill_response_descriptions(&mut spec);
     unwrap_described_inline(&mut spec);
+    hoist_nullable_ref_descriptions(&mut spec);
     spec.info.version = env!("CARGO_PKG_VERSION").to_string();
     spec
 }

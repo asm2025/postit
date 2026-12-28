@@ -19,6 +19,7 @@ part 'validate_draft_request.g.dart';
 )
 class ValidateDraftRequest {
   const ValidateDraftRequest({
+    /// When it would go out; now when absent.
     this.at,
 
     /// The campaign it belongs to.
@@ -42,6 +43,8 @@ class ValidateDraftRequest {
 
     /// Per-account overrides, keyed by account ID.
     this.overrides,
+
+    /// What a comment answers; required for a comment.
     this.replyTo,
 
     /// The tags, without the leading `#`.
@@ -57,6 +60,7 @@ class ValidateDraftRequest {
   factory ValidateDraftRequest.fromJson(Map<String, Object?> json) =>
       _$ValidateDraftRequestFromJson(json);
 
+  /// When it would go out; now when absent.
   @JsonKey(
     explicitJsonNullWhenNonNullField: true,
     fromJson: ValidateDraftRequest._read_at,
@@ -106,6 +110,7 @@ class ValidateDraftRequest {
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final Map<String, PutOverrideRequest>? overrides;
 
+  /// What a comment answers; required for a comment.
   @JsonKey(name: "reply_to", includeIfNull: false)
   final ReplyTo? replyTo;
 

@@ -215,6 +215,8 @@ class DeliveryNotice implements NotificationDtoPayload {
 
     /// Its job.
     required this.jobId,
+
+    /// Why it is parked, for parked and stale notices.
     this.parkReason,
 
     /// Its post.
@@ -251,6 +253,7 @@ class DeliveryNotice implements NotificationDtoPayload {
   )
   final PublishJobId jobId;
 
+  /// Why it is parked, for parked and stale notices.
   @JsonKey(
     name: "park_reason",
     includeIfNull: false,
@@ -457,6 +460,8 @@ class ReconnectNotice implements NotificationDtoPayload {
 
     /// The date the platform stops honoring the connection.
     required this.reconnectBy,
+
+    /// The reminder stage; `None` once the date has passed.
     this.stage,
     this.additionalProperties = const {},
   });
@@ -487,6 +492,7 @@ class ReconnectNotice implements NotificationDtoPayload {
   )
   final DateTime reconnectBy;
 
+  /// The reminder stage; `None` once the date has passed.
   @JsonKey(
     includeIfNull: false,
     fromJson: ReconnectNotice._read_stage,

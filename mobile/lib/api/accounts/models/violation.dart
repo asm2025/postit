@@ -18,6 +18,8 @@ class Violation {
   const Violation({
     /// Which rule.
     required this.code,
+
+    /// A change that would resolve it, when one exists.
     this.fix,
 
     /// Code-specific parameters (see [`ViolationCode`]).
@@ -40,6 +42,7 @@ class Violation {
   )
   final ViolationCode code;
 
+  /// A change that would resolve it, when one exists.
   @JsonKey(includeIfNull: false)
   final SuggestedFix? fix;
 

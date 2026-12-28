@@ -33,6 +33,8 @@ class CreatePostRequest {
 
     /// The attachments, in order (the position field is ignored).
     this.media,
+
+    /// What a comment answers; required for a comment.
     this.replyTo,
 
     /// The tags, without the leading `#`.
@@ -81,6 +83,7 @@ class CreatePostRequest {
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final List<PostMediaDto>? media;
 
+  /// What a comment answers; required for a comment.
   @JsonKey(name: "reply_to", includeIfNull: false)
   final ReplyTo? replyTo;
 

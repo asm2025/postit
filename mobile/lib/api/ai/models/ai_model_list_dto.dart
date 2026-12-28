@@ -17,6 +17,8 @@ class AiModelListDto {
   const AiModelListDto({
     /// Configured models first, then listed ones the configuration does not name.
     required this.models,
+
+    /// Why the live list could not be read; the configured models are still returned.
     this.remoteError,
 
     /// The provider's own message for that failure, when it gave one: secrets redacted, one
@@ -32,6 +34,7 @@ class AiModelListDto {
   @JsonKey(required: true, disallowNullValue: true)
   final List<AiModelDto> models;
 
+  /// Why the live list could not be read; the configured models are still returned.
   @JsonKey(
     name: "remote_error",
     includeIfNull: false,

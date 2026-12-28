@@ -29876,13 +29876,13 @@
           "connect": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ConnectKindDto",
-                "description": "How it is connected; absent when this build has no agent for the platform."
+                "$ref": "#/components/schemas/ConnectKindDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "How it is connected; absent when this build has no agent for the platform."
           },
           "created_at": {
             "type": "string",
@@ -30029,13 +30029,13 @@
           "stopped": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ImportStopDto",
-                "description": "Why reading stopped before the end of the file, when it did. The rows read whole before\nthe stop are the import."
+                "$ref": "#/components/schemas/ImportStopDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why reading stopped before the end of the file, when it did. The rows read whole before\nthe stop are the import."
           }
         }
       },
@@ -30186,13 +30186,13 @@
           "native_schedule": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/NativeScheduleWindow",
-                "description": "Native scheduling window, when the platform schedules posts itself."
+                "$ref": "#/components/schemas/NativeScheduleWindow"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Native scheduling window, when the platform schedules posts itself."
           },
           "options_schema": {
             "$ref": "#/components/schemas/OptionsSchema",
@@ -30467,24 +30467,24 @@
           "limit": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AiModelLimitDto",
-                "description": "Token limits."
+                "$ref": "#/components/schemas/AiModelLimitDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Token limits."
           },
           "modalities": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AiModalitiesDto",
-                "description": "What the model accepts; `image` in `input` sends it images."
+                "$ref": "#/components/schemas/AiModalitiesDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What the model accepts; `image` in `input` sends it images."
           },
           "name": {
             "type": [
@@ -30581,13 +30581,13 @@
           "remote_error": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AiFailureReasonDto",
-                "description": "Why the live list could not be read; the configured models are still returned."
+                "$ref": "#/components/schemas/AiFailureReasonDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why the live list could not be read; the configured models are still returned."
           },
           "remote_message": {
             "type": [
@@ -30794,13 +30794,13 @@
           "reason": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AiFailureReasonDto",
-                "description": "Why not."
+                "$ref": "#/components/schemas/AiFailureReasonDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why not."
           }
         }
       },
@@ -30929,13 +30929,13 @@
           "actor": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UserRef",
-                "description": "Who performed the action; none for system actions."
+                "$ref": "#/components/schemas/UserRef"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Who performed the action; none for system actions."
           },
           "at": {
             "type": "string",
@@ -30965,13 +30965,13 @@
           "owner": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UserRef",
-                "description": "Owner of the workspace the action touched."
+                "$ref": "#/components/schemas/UserRef"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Owner of the workspace the action touched."
           },
           "request_id": {
             "type": [
@@ -30984,13 +30984,13 @@
           "subject": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UserRef",
-                "description": "Who the action was about."
+                "$ref": "#/components/schemas/UserRef"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Who the action was about."
           }
         }
       },
@@ -31380,13 +31380,13 @@
           "level": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LevelDto",
-                "description": "A new level."
+                "$ref": "#/components/schemas/LevelDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "A new level."
           }
         },
         "additionalProperties": false
@@ -32095,13 +32095,13 @@
           "reply_to": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ReplyTo",
-                "description": "What a comment answers; required for a comment."
+                "$ref": "#/components/schemas/ReplyTo"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What a comment answers; required for a comment."
           },
           "tags": {
             "type": "array",
@@ -32218,13 +32218,13 @@
           "ended_reason": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/EndedReasonDto",
-                "description": "Why it ended; null while live."
+                "$ref": "#/components/schemas/EndedReasonDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why it ended; null while live."
           },
           "expires_at": {
             "type": [
@@ -32382,13 +32382,13 @@
           "direct": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/DirectCountsDto",
-                "description": "Progress of a direct send."
+                "$ref": "#/components/schemas/DirectCountsDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Progress of a direct send."
           },
           "id": {
             "type": "string",
@@ -32403,13 +32403,13 @@
           "last_error": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LastErrorDto",
-                "description": "The classified error behind the last failure or park."
+                "$ref": "#/components/schemas/LastErrorDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The classified error behind the last failure or park."
           },
           "last_tried_at": {
             "type": [
@@ -32434,13 +32434,13 @@
           "parked_reason": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ParkReason",
-                "description": "Why it is parked, while `state` is `parked`."
+                "$ref": "#/components/schemas/ParkReason"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why it is parked, while `state` is `parked`."
           },
           "post_id": {
             "type": "string",
@@ -32525,13 +32525,13 @@
           "park_reason": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ParkReason",
-                "description": "Why it is parked, for parked and stale notices."
+                "$ref": "#/components/schemas/ParkReason"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why it is parked, for parked and stale notices."
           },
           "post_id": {
             "$ref": "#/components/schemas/PostId",
@@ -33173,13 +33173,13 @@
           "selected_by": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/FormatSelector",
-                "description": "Option that selects this format over content-based inference."
+                "$ref": "#/components/schemas/FormatSelector"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Option that selects this format over content-based inference."
           },
           "text": {
             "$ref": "#/components/schemas/TextRules",
@@ -33300,13 +33300,13 @@
           "usage": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AiUsageDto",
-                "description": "Tokens spent, when the provider reported them."
+                "$ref": "#/components/schemas/AiUsageDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Tokens spent, when the provider reported them."
           },
           "violations": {
             "type": "object",
@@ -33404,13 +33404,13 @@
           "list_id": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ContactListId",
-                "description": "The list the import adds its contacts to."
+                "$ref": "#/components/schemas/ContactListId"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The list the import adds its contacts to."
           }
         },
         "additionalProperties": false
@@ -33620,13 +33620,13 @@
           "actions_disabled_reason": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/DisabledReasonDto",
-                "description": "Why no action applies, when none does."
+                "$ref": "#/components/schemas/DisabledReasonDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why no action applies, when none does."
           },
           "attempts": {
             "type": "integer",
@@ -33902,13 +33902,13 @@
           "message": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Message",
-                "description": "The agent's own explanation for the user, when it gave one; never a platform's text."
+                "$ref": "#/components/schemas/Message"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The agent's own explanation for the user, when it gave one; never a platform's text."
           }
         }
       },
@@ -33961,13 +33961,13 @@
           "user": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LookupUserDto",
-                "description": "The one matching user, or null."
+                "$ref": "#/components/schemas/LookupUserDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The one matching user, or null."
           }
         }
       },
@@ -35202,13 +35202,13 @@
           "reply_to": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ReplyTo",
-                "description": "What a comment answers, or `null` to clear it."
+                "$ref": "#/components/schemas/ReplyTo"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What a comment answers, or `null` to clear it."
           },
           "tags": {
             "type": [
@@ -35248,24 +35248,24 @@
           "role": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RoleDto",
-                "description": "The new role."
+                "$ref": "#/components/schemas/RoleDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The new role."
           },
           "status": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/StatusDto",
-                "description": "The new status."
+                "$ref": "#/components/schemas/StatusDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The new status."
           }
         },
         "additionalProperties": false
@@ -35379,13 +35379,13 @@
           "reply_to": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ReplyTo",
-                "description": "What a comment answers; required for [`PostKind::Comment`]."
+                "$ref": "#/components/schemas/ReplyTo"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What a comment answers; required for [`PostKind::Comment`]."
           },
           "tags": {
             "type": "array",
@@ -35519,13 +35519,13 @@
           "email": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/EmailDocument",
-                "description": "The email document, for an email account."
+                "$ref": "#/components/schemas/EmailDocument"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The email document, for an email account."
           },
           "link": {
             "type": [
@@ -35667,13 +35667,13 @@
           "reply_to": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ReplyTo",
-                "description": "What a comment answers."
+                "$ref": "#/components/schemas/ReplyTo"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What a comment answers."
           },
           "status": {
             "$ref": "#/components/schemas/PostStatusDto",
@@ -35759,13 +35759,13 @@
           "week_starts_on": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/WeekdayDto",
-                "description": "The first day of the week on the calendar; null follows the client's language and\nregion."
+                "$ref": "#/components/schemas/WeekdayDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The first day of the week on the calendar; null follows the client's language and\nregion."
           },
           "work_days": {
             "type": [
@@ -35792,13 +35792,13 @@
           "check": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ValidationDto",
-                "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
+                "$ref": "#/components/schemas/ValidationDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "`smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not\nagreed to."
           },
           "code": {
             "$ref": "#/components/schemas/ErrorCode",
@@ -35821,13 +35821,13 @@
           "message": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Message",
-                "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
+                "$ref": "#/components/schemas/Message"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "`credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's\nown reason, when it gave one; never a platform's text."
           },
           "missing_scopes": {
             "type": [
@@ -36008,13 +36008,13 @@
           "at": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ScheduleInput",
-                "description": "When to publish; now when absent."
+                "$ref": "#/components/schemas/ScheduleInput"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When to publish; now when absent."
           },
           "confirm": {
             "type": "boolean",
@@ -36320,13 +36320,13 @@
           "stage": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ReminderStage",
-                "description": "The reminder stage; `None` once the date has passed."
+                "$ref": "#/components/schemas/ReminderStage"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The reminder stage; `None` once the date has passed."
           }
         }
       },
@@ -36905,13 +36905,13 @@
           "format": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/FormatId",
-                "description": "The format the content would go out as, when one fits."
+                "$ref": "#/components/schemas/FormatId"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The format the content would go out as, when one fits."
           },
           "notices": {
             "type": "array",
@@ -37193,13 +37193,13 @@
           "status": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ContactStatusDto",
-                "description": "`subscribed` or `unsubscribed`; `bounced` and `complained` answer\n`status_not_settable`. Subscribing a contact the owner unsubscribed is owner-only."
+                "$ref": "#/components/schemas/ContactStatusDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "`subscribed` or `unsubscribed`; `bounced` and `complained` answer\n`status_not_settable`. Subscribing a contact the owner unsubscribed is owner-only."
           },
           "tags": {
             "type": [
@@ -37249,13 +37249,13 @@
           "locale": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LocaleDto",
-                "description": "`en-US` or `ar`."
+                "$ref": "#/components/schemas/LocaleDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "`en-US` or `ar`."
           },
           "setup_completed": {
             "type": [
@@ -37291,13 +37291,13 @@
           "week_starts_on": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/WeekdayDto",
-                "description": "The first day of the week on the calendar. Absent leaves it unchanged; null returns it\nto automatic (the client's language and region)."
+                "$ref": "#/components/schemas/WeekdayDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The first day of the week on the calendar. Absent leaves it unchanged; null returns it\nto automatic (the client's language and region)."
           },
           "work_days": {
             "type": [
@@ -37554,13 +37554,13 @@
           "at": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ScheduleInput",
-                "description": "When it would go out; now when absent."
+                "$ref": "#/components/schemas/ScheduleInput"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When it would go out; now when absent."
           },
           "campaign_id": {
             "type": [
@@ -37610,13 +37610,13 @@
           "reply_to": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ReplyTo",
-                "description": "What a comment answers; required for a comment."
+                "$ref": "#/components/schemas/ReplyTo"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What a comment answers; required for a comment."
           },
           "tags": {
             "type": "array",
@@ -37647,13 +37647,13 @@
           "at": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ScheduleInput",
-                "description": "When it would go out; now when absent."
+                "$ref": "#/components/schemas/ScheduleInput"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When it would go out; now when absent."
           },
           "native_schedule": {
             "type": "boolean",
@@ -37769,13 +37769,13 @@
           "fix": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/SuggestedFix",
-                "description": "A change that would resolve it, when one exists."
+                "$ref": "#/components/schemas/SuggestedFix"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "A change that would resolve it, when one exists."
           },
           "params": {
             "type": "object",
@@ -37884,13 +37884,13 @@
           "level": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LevelDto",
-                "description": "What the caller may do here; null for the caller's own (everything)."
+                "$ref": "#/components/schemas/LevelDto"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What the caller may do here; null for the caller's own (everything)."
           },
           "own": {
             "type": "boolean",

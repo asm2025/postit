@@ -2729,6 +2729,7 @@ export interface components {
         AccountDto: {
             /** @description Profile picture, when the platform gives one. */
             avatar_url?: string | null;
+            /** @description How it is connected; absent when this build has no agent for the platform. */
             connect?: components["schemas"]["ConnectKindDto"] | null;
             /**
              * Format: date-time
@@ -2812,6 +2813,10 @@ export interface components {
             rows_total: number;
             /** @description Where it is. */
             status: components["schemas"]["ImportStateDto"];
+            /**
+             * @description Why reading stopped before the end of the file, when it did. The rows read whole before
+             *     the stop are the import.
+             */
             stopped?: components["schemas"]["ImportStopDto"] | null;
         };
         /**
@@ -2872,6 +2877,7 @@ export interface components {
             guide: components["schemas"]["ConnectGuide"];
             /** @description Broadcast or direct. */
             kind: components["schemas"]["AgentKind"];
+            /** @description Native scheduling window, when the platform schedules posts itself. */
             native_schedule?: components["schemas"]["NativeScheduleWindow"] | null;
             /** @description Per-post options the agent understands. */
             options_schema: components["schemas"]["OptionsSchema"];
@@ -3003,7 +3009,9 @@ export interface components {
         AiModeDto: "post" | "reply" | "rewrite";
         /** @description One configured model. */
         AiModelConfigDto: {
+            /** @description Token limits. */
             limit?: components["schemas"]["AiModelLimitDto"] | null;
+            /** @description What the model accepts; `image` in `input` sends it images. */
             modalities?: components["schemas"]["AiModalitiesDto"] | null;
             /** @description Display name. */
             name?: string | null;
@@ -3046,6 +3054,7 @@ export interface components {
         AiModelListDto: {
             /** @description Configured models first, then listed ones the configuration does not name. */
             models: components["schemas"]["AiModelDto"][];
+            /** @description Why the live list could not be read; the configured models are still returned. */
             remote_error?: components["schemas"]["AiFailureReasonDto"] | null;
             /**
              * @description The provider's own message for that failure, when it gave one: secrets redacted, one
@@ -3140,6 +3149,7 @@ export interface components {
              *     line, at most 300 characters, in the provider's language.
              */
             provider_message?: string | null;
+            /** @description Why not. */
             reason?: components["schemas"]["AiFailureReasonDto"] | null;
         };
         /** @description Tokens a generation spent, summed over the repair call. */
@@ -3196,6 +3206,7 @@ export interface components {
         };
         /** @description One entry of the audit log. */
         AuditEventDto: {
+            /** @description Who performed the action; none for system actions. */
             actor?: components["schemas"]["UserRef"] | null;
             /**
              * Format: date-time
@@ -3213,12 +3224,14 @@ export interface components {
             ip?: string | null;
             /** @description The event kind. */
             kind: components["schemas"]["AuditEventKindDto"];
+            /** @description Owner of the workspace the action touched. */
             owner?: components["schemas"]["UserRef"] | null;
             /**
              * Format: uuid
              * @description `X-Request-Id` of the request that caused the event.
              */
             request_id?: string | null;
+            /** @description Who the action was about. */
             subject?: components["schemas"]["UserRef"] | null;
         };
         /**
@@ -3380,6 +3393,7 @@ export interface components {
              *     client that always serializes nulls must send the current value to keep it.
              */
             expires_at?: string | null;
+            /** @description A new level. */
             level?: components["schemas"]["LevelDto"] | null;
         };
         /**
@@ -3721,6 +3735,7 @@ export interface components {
             link?: string | null;
             /** @description The attachments, in order (the position field is ignored). */
             media?: components["schemas"]["PostMediaDto"][];
+            /** @description What a comment answers; required for a comment. */
             reply_to?: components["schemas"]["ReplyTo"] | null;
             /** @description The tags, without the leading `#`. */
             tags?: string[];
@@ -3773,6 +3788,7 @@ export interface components {
              * @description When it ended; null while live.
              */
             ended_at?: string | null;
+            /** @description Why it ended; null while live. */
             ended_reason?: components["schemas"]["EndedReasonDto"] | null;
             /**
              * Format: date-time
@@ -3857,6 +3873,7 @@ export interface components {
              * @description Who created the job it belongs to (a user ID).
              */
             created_by?: string | null;
+            /** @description Progress of a direct send. */
             direct?: components["schemas"]["DirectCountsDto"] | null;
             /**
              * Format: uuid
@@ -3868,6 +3885,7 @@ export interface components {
              * @description The job it belongs to.
              */
             job_id: string;
+            /** @description The classified error behind the last failure or park. */
             last_error?: components["schemas"]["LastErrorDto"] | null;
             /**
              * Format: date-time
@@ -3881,6 +3899,7 @@ export interface components {
             next_attempt_at?: string | null;
             /** @description What it does on the platform. */
             operation: components["schemas"]["OperationDto"];
+            /** @description Why it is parked, while `state` is `parked`. */
             parked_reason?: components["schemas"]["ParkReason"] | null;
             /**
              * Format: uuid
@@ -3927,6 +3946,7 @@ export interface components {
             delivery_id: components["schemas"]["DeliveryId"];
             /** @description Its job. */
             job_id: components["schemas"]["PublishJobId"];
+            /** @description Why it is parked, for parked and stale notices. */
             park_reason?: components["schemas"]["ParkReason"] | null;
             /** @description Its post. */
             post_id: components["schemas"]["PostId"];
@@ -4205,6 +4225,7 @@ export interface components {
             id: components["schemas"]["FormatId"];
             /** @description Media limits. */
             media: components["schemas"]["MediaRules"];
+            /** @description Option that selects this format over content-based inference. */
             selected_by?: components["schemas"]["FormatSelector"] | null;
             /** @description Text limits. */
             text: components["schemas"]["TextRules"];
@@ -4266,6 +4287,7 @@ export interface components {
              * @description The provider used.
              */
             provider_id: string;
+            /** @description Tokens spent, when the provider reported them. */
             usage?: components["schemas"]["AiUsageDto"] | null;
             /** @description What is still wrong, by account ID; accounts with nothing wrong are left out. */
             violations: {
@@ -4313,6 +4335,7 @@ export interface components {
             attest_consent: boolean;
             /** @description Which header holds which field. */
             columns: components["schemas"]["ColumnMap"];
+            /** @description The list the import adds its contacts to. */
             list_id?: components["schemas"]["ContactListId"] | null;
         };
         /** @description The report line for one data row. Never carries a field value. */
@@ -4402,6 +4425,7 @@ export interface components {
         JobDto: {
             /** @description Which actions apply. */
             actions: components["schemas"]["JobActionsDto"];
+            /** @description Why no action applies, when none does. */
             actions_disabled_reason?: components["schemas"]["DisabledReasonDto"] | null;
             /**
              * Format: int32
@@ -4530,6 +4554,7 @@ export interface components {
             class: string;
             /** @description The error's code, such as `rate_limited`. */
             code: string;
+            /** @description The agent's own explanation for the user, when it gave one; never a platform's text. */
             message?: components["schemas"]["Message"] | null;
         };
         /** @description The version and time of the newest live delivery to an account. */
@@ -4562,6 +4587,7 @@ export interface components {
         LocaleDto: "en-US";
         /** @description The result of a user lookup. */
         LookupResponse: {
+            /** @description The one matching user, or null. */
             user?: components["schemas"]["LookupUserDto"] | null;
         };
         /** @description A user found by email. */
@@ -5182,6 +5208,7 @@ export interface components {
             link?: string | null;
             /** @description The attachments, replacing the earlier ones. */
             media?: components["schemas"]["PostMediaDto"][] | null;
+            /** @description What a comment answers, or `null` to clear it. */
             reply_to?: components["schemas"]["ReplyTo"] | null;
             /** @description The tags. */
             tags?: string[] | null;
@@ -5195,7 +5222,9 @@ export interface components {
         };
         /** @description Exactly one of `status` or `role`. */
         PatchUserRequest: {
+            /** @description The new role. */
             role?: components["schemas"]["RoleDto"] | null;
+            /** @description The new status. */
             status?: components["schemas"]["StatusDto"] | null;
         };
         /**
@@ -5260,6 +5289,7 @@ export interface components {
             link?: string | null;
             /** @description Attached media, in display order. */
             media?: components["schemas"]["MediaItem"][];
+            /** @description What a comment answers; required for [`PostKind::Comment`]. */
             reply_to?: components["schemas"]["ReplyTo"] | null;
             /** @description Hashtags, without the leading `#`. */
             tags?: string[];
@@ -5322,6 +5352,7 @@ export interface components {
         };
         /** @description Changes one account makes to the shared post. Absent fields keep the post's value. */
         PostOverride: {
+            /** @description The email document, for an email account. */
             email?: components["schemas"]["EmailDocument"] | null;
             /**
              * Format: uri
@@ -5388,6 +5419,7 @@ export interface components {
             kind: components["schemas"]["PostKind"];
             /** @description The link to attach. */
             link?: string | null;
+            /** @description What a comment answers. */
             reply_to?: components["schemas"]["ReplyTo"] | null;
             /** @description Where it is in its publishing life. */
             status: components["schemas"]["PostStatusDto"];
@@ -5435,6 +5467,10 @@ export interface components {
              *     `UTC` is a choice like any other.
              */
             timezone?: string | null;
+            /**
+             * @description The first day of the week on the calendar; null follows the client's language and
+             *     region.
+             */
             week_starts_on?: components["schemas"]["WeekdayDto"] | null;
             /**
              * @description The work week on the calendar, Monday first; null follows the client's language and
@@ -5444,6 +5480,10 @@ export interface components {
         };
         /** @description The RFC 9457 `application/problem+json` body every error response carries. */
         ProblemDetails: {
+            /**
+             * @description `smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not
+             *     agreed to.
+             */
             check?: components["schemas"]["ValidationDto"] | null;
             /** @description Machine-readable code. */
             code: components["schemas"]["ErrorCode"];
@@ -5454,6 +5494,10 @@ export interface components {
              *     `endpoint`, `p256dh`, or `auth`.
              */
             field?: string | null;
+            /**
+             * @description `credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's
+             *     own reason, when it gave one; never a platform's text.
+             */
             message?: components["schemas"]["Message"] | null;
             /** @description `credentials_invalid`: scopes the credentials lack, when the platform says. */
             missing_scopes?: string[] | null;
@@ -5544,6 +5588,7 @@ export interface components {
         };
         /** @description What to publish a saved post as. Needs `If-Match` with the post's `ETag`. */
         PublishRequest: {
+            /** @description When to publish; now when absent. */
             at?: components["schemas"]["ScheduleInput"] | null;
             /** @description The caller's confirmation of a live publish. */
             confirm?: boolean;
@@ -5700,6 +5745,7 @@ export interface components {
              * @description The date the platform stops honoring the connection.
              */
             reconnect_by: string;
+            /** @description The reminder stage; `None` once the date has passed. */
             stage?: components["schemas"]["ReminderStage"] | null;
         };
         /**
@@ -5986,6 +6032,7 @@ export interface components {
              * @description The account.
              */
             account_id: string;
+            /** @description The format the content would go out as, when one fits. */
             format?: components["schemas"]["FormatId"] | null;
             /** @description Facts the user should know that do not block publishing. */
             notices?: components["schemas"]["PostNotice"][];
@@ -6115,6 +6162,10 @@ export interface components {
             last_name?: string | null;
             /** @description A new language, or `null` to clear it. */
             locale?: string | null;
+            /**
+             * @description `subscribed` or `unsubscribed`; `bounced` and `complained` answer
+             *     `status_not_settable`. Subscribing a contact the owner unsubscribed is owner-only.
+             */
             status?: components["schemas"]["ContactStatusDto"] | null;
             /** @description The tags, replacing the old ones. */
             tags?: string[] | null;
@@ -6136,6 +6187,7 @@ export interface components {
             device_timezone?: string | null;
             /** @description The master switch for emails about activity. */
             email_notifications?: boolean | null;
+            /** @description `en-US` or `ar`. */
             locale?: components["schemas"]["LocaleDto"] | null;
             /**
              * @description `true` records that first-run setup is done (idempotent: the first time stays);
@@ -6151,6 +6203,10 @@ export interface components {
              *     null leaves the stored zone, which may still be unset.
              */
             timezone?: string | null;
+            /**
+             * @description The first day of the week on the calendar. Absent leaves it unchanged; null returns it
+             *     to automatic (the client's language and region).
+             */
             week_starts_on?: components["schemas"]["WeekdayDto"] | null;
             /**
              * @description The work week on the calendar: one to seven different days. Absent leaves it unchanged;
@@ -6304,6 +6360,7 @@ export interface components {
          *     would go out.
          */
         ValidateDraftRequest: {
+            /** @description When it would go out; now when absent. */
             at?: components["schemas"]["ScheduleInput"] | null;
             /**
              * Format: uuid
@@ -6327,6 +6384,7 @@ export interface components {
             overrides?: {
                 [key: string]: components["schemas"]["PutOverrideRequest"];
             };
+            /** @description What a comment answers; required for a comment. */
             reply_to?: components["schemas"]["ReplyTo"] | null;
             /** @description The tags, without the leading `#`. */
             tags?: string[];
@@ -6337,6 +6395,7 @@ export interface components {
         };
         /** @description A saved post to validate. */
         ValidatePostRequest: {
+            /** @description When it would go out; now when absent. */
             at?: components["schemas"]["ScheduleInput"] | null;
             /** @description Whether platforms that can hold the post until `at` would do so. */
             native_schedule?: boolean;
@@ -6381,6 +6440,7 @@ export interface components {
         Violation: {
             /** @description Which rule. */
             code: components["schemas"]["ViolationCode"];
+            /** @description A change that would resolve it, when one exists. */
             fix?: components["schemas"]["SuggestedFix"] | null;
             /** @description Code-specific parameters (see [`ViolationCode`]). */
             params?: Record<string, never>;
@@ -6412,6 +6472,7 @@ export interface components {
              * @description The grant that opens it; null for the caller's own.
              */
             delegation_id?: string | null;
+            /** @description What the caller may do here; null for the caller's own (everything). */
             level?: components["schemas"]["LevelDto"] | null;
             /** @description Whether this is the caller's own workspace. */
             own: boolean;

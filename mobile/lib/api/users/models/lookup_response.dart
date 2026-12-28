@@ -13,11 +13,16 @@ part 'lookup_response.g.dart';
   disallowUnrecognizedKeys: false,
 )
 class LookupResponse {
-  const LookupResponse({this.user, this.additionalProperties = const {}});
+  const LookupResponse({
+    /// The one matching user, or null.
+    this.user,
+    this.additionalProperties = const {},
+  });
 
   factory LookupResponse.fromJson(Map<String, Object?> json) =>
       _$LookupResponseFromJson(json);
 
+  /// The one matching user, or null.
   @JsonKey(includeIfNull: false)
   final LookupUserDto? user;
 

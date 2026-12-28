@@ -15,7 +15,10 @@ part 'ai_model_config_dto.g.dart';
 )
 class AiModelConfigDto {
   const AiModelConfigDto({
+    /// Token limits.
     this.limit,
+
+    /// What the model accepts; `image` in `input` sends it images.
     this.modalities,
 
     /// Display name.
@@ -25,9 +28,11 @@ class AiModelConfigDto {
   factory AiModelConfigDto.fromJson(Map<String, Object?> json) =>
       _$AiModelConfigDtoFromJson(json);
 
+  /// Token limits.
   @JsonKey(includeIfNull: false)
   final AiModelLimitDto? limit;
 
+  /// What the model accepts; `image` in `input` sends it images.
   @JsonKey(includeIfNull: false)
   final AiModalitiesDto? modalities;
 

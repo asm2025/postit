@@ -1,9 +1,13 @@
 # Calendar redesign: deferred
 
-Open work from `2026-12-28-calendar-redesign.md` that could not be done inside that plan.
+Work deferred from `2026-12-28-calendar-redesign.md`. Every entry is resolved.
 
-## 1. OpenAPI description placement for nullable weekday fields
+## 1. OpenAPI description placement for nullable weekday fields — resolved 2026-12-28
 
+- **Resolved 2026-12-28, on this plan's branch:** `hoist_nullable_ref_descriptions` in
+  `backend/crates/api/src/openapi.rs` moves the description onto the field for every nullable reference, and the
+  test `nullable_reference_fields_carry_their_own_description` guards it. The reason given below was wrong: the
+  API crate already adjusted the generated document before writing it (`unwrap_described_inline`).
 - **Issue:** in generated `backend/openapi.json`, the doc comments for `week_starts_on` on both
   `PreferencesDto` and `UpdatePreferences` are emitted inside the first `oneOf` branch (the `$ref` to
   `WeekdayDto`) instead of on the property itself. The property description and the nullable shape are

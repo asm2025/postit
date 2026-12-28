@@ -48,6 +48,9 @@ class AccountImportDto {
 
     /// Where it is.
     required this.status,
+
+    /// Why reading stopped before the end of the file, when it did. The rows read whole before
+    /// the stop are the import.
     this.stopped,
     this.additionalProperties = const {},
   });
@@ -131,6 +134,8 @@ class AccountImportDto {
   )
   final ImportStateDto status;
 
+  /// Why reading stopped before the end of the file, when it did. The rows read whole before
+  /// the stop are the import.
   @JsonKey(
     includeIfNull: false,
     fromJson: AccountImportDto._read_stopped,

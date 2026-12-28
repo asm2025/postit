@@ -33,6 +33,9 @@ class UpdateContactRequest {
 
     /// A new language, or `null` to clear it.
     this.locale,
+
+    /// `subscribed` or `unsubscribed`; `bounced` and `complained` answer
+    /// `status_not_settable`. Subscribing a contact the owner unsubscribed is owner-only.
     this.status,
 
     /// The tags, replacing the old ones.
@@ -72,6 +75,8 @@ class UpdateContactRequest {
   @JsonKey(includeIfNull: false)
   final String? locale;
 
+  /// `subscribed` or `unsubscribed`; `bounced` and `complained` answer
+  /// `status_not_settable`. Subscribing a contact the owner unsubscribed is owner-only.
   @JsonKey(
     includeIfNull: false,
     fromJson: UpdateContactRequest._read_status,

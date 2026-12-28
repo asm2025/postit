@@ -16,6 +16,7 @@ part 'post_override.g.dart';
 )
 class PostOverride {
   const PostOverride({
+    /// The email document, for an email account.
     this.email,
 
     /// Replacement link: absent keeps the post's link, `null` removes it.
@@ -38,6 +39,7 @@ class PostOverride {
   factory PostOverride.fromJson(Map<String, Object?> json) =>
       _$PostOverrideFromJson(json);
 
+  /// The email document, for an email account.
   @JsonKey(includeIfNull: false)
   final EmailDocument? email;
 

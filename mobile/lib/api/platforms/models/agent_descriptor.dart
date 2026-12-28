@@ -45,6 +45,8 @@ class AgentDescriptor {
 
     /// Broadcast or direct.
     required this.kind,
+
+    /// Native scheduling window, when the platform schedules posts itself.
     this.nativeSchedule,
 
     /// Per-post options the agent understands.
@@ -109,6 +111,7 @@ class AgentDescriptor {
   )
   final AgentKind kind;
 
+  /// Native scheduling window, when the platform schedules posts itself.
   @JsonKey(name: "native_schedule", includeIfNull: false)
   final NativeScheduleWindow? nativeSchedule;
 

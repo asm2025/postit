@@ -20,6 +20,8 @@ class ImportOptions {
 
     /// Which header holds which field.
     required this.columns,
+
+    /// The list the import adds its contacts to.
     this.listId,
   });
 
@@ -34,6 +36,7 @@ class ImportOptions {
   @JsonKey(required: true, disallowNullValue: true)
   final ColumnMap columns;
 
+  /// The list the import adds its contacts to.
   @JsonKey(
     name: "list_id",
     explicitJsonNullWhenNonNullField: true,

@@ -17,6 +17,8 @@ part 'problem_details.g.dart';
 )
 class ProblemDetails {
   const ProblemDetails({
+    /// `smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not
+    /// agreed to.
     this.check,
 
     /// Machine-readable code.
@@ -28,6 +30,9 @@ class ProblemDetails {
     /// `credentials_invalid`: the credential field at fault, when known. `push_endpoint_invalid`:
     /// `endpoint`, `p256dh`, or `auth`.
     this.field,
+
+    /// `credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's
+    /// own reason, when it gave one; never a platform's text.
     this.message,
 
     /// `credentials_invalid`: scopes the credentials lack, when the platform says.
@@ -53,6 +58,8 @@ class ProblemDetails {
   factory ProblemDetails.fromJson(Map<String, Object?> json) =>
       _$ProblemDetailsFromJson(json);
 
+  /// `smaller_copies_not_confirmed`: the fresh check, with the notices the caller has not
+  /// agreed to.
   @JsonKey(includeIfNull: false)
   final ValidationDto? check;
 
@@ -74,6 +81,8 @@ class ProblemDetails {
   @JsonKey(includeIfNull: false)
   final String? field;
 
+  /// `credentials_invalid` or `platform_unavailable` (an unreachable account): the agent's
+  /// own reason, when it gave one; never a platform's text.
   @JsonKey(includeIfNull: false)
   final Message? message;
 

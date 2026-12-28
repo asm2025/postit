@@ -18,6 +18,8 @@ class AccountDto {
   const AccountDto({
     /// Profile picture, when the platform gives one.
     this.avatarUrl,
+
+    /// How it is connected; absent when this build has no agent for the platform.
     this.connect,
 
     /// When it was connected.
@@ -59,6 +61,7 @@ class AccountDto {
   @JsonKey(name: "avatar_url", includeIfNull: false)
   final String? avatarUrl;
 
+  /// How it is connected; absent when this build has no agent for the platform.
   @JsonKey(
     includeIfNull: false,
     fromJson: AccountDto._read_connect,

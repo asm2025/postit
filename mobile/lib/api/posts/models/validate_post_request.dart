@@ -14,6 +14,7 @@ part 'validate_post_request.g.dart';
 )
 class ValidatePostRequest {
   const ValidatePostRequest({
+    /// When it would go out; now when absent.
     this.at,
 
     /// Whether platforms that can hold the post until `at` would do so.
@@ -26,6 +27,7 @@ class ValidatePostRequest {
   factory ValidatePostRequest.fromJson(Map<String, Object?> json) =>
       _$ValidatePostRequestFromJson(json);
 
+  /// When it would go out; now when absent.
   @JsonKey(
     explicitJsonNullWhenNonNullField: true,
     fromJson: ValidatePostRequest._read_at,

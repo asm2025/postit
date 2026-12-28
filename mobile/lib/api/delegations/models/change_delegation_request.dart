@@ -24,6 +24,8 @@ class ChangeDelegationRequest {
     /// A new expiry in the future, or `null` to clear it. Absent leaves it unchanged, so a
     /// client that always serializes nulls must send the current value to keep it.
     this.expiresAt,
+
+    /// A new level.
     this.level,
   });
 
@@ -49,6 +51,7 @@ class ChangeDelegationRequest {
   )
   final DateTime? expiresAt;
 
+  /// A new level.
   @JsonKey(
     includeIfNull: false,
     fromJson: ChangeDelegationRequest._read_level,

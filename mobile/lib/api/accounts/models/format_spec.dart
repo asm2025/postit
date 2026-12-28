@@ -22,6 +22,8 @@ class FormatSpec {
 
     /// Media limits.
     required this.media,
+
+    /// Option that selects this format over content-based inference.
     this.selectedBy,
 
     /// Text limits.
@@ -45,6 +47,7 @@ class FormatSpec {
   @JsonKey(required: true, disallowNullValue: true)
   final MediaRules media;
 
+  /// Option that selects this format over content-based inference.
   @JsonKey(name: "selected_by", includeIfNull: false)
   final FormatSelector? selectedBy;
 

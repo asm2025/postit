@@ -122,6 +122,51 @@ fn spec_is_valid_for_strict_generators() {
     assert!(notification["payload"]["oneOf"].is_array());
 }
 
+/// A documented nullable field that refers to another schema carries its description itself, not
+/// inside the reference branch of its `oneOf`.
+#[test]
+fn nullable_reference_fields_carry_their_own_description() {
+    fn walk(node: &serde_json::Value, path: &str, bad: &mut Vec<String>) {
+        match node {
+            serde_json::Value::Object(map) => {
+                if let Some([a, b]) = map
+                    .get("oneOf")
+                    .and_then(|v| v.as_array())
+                    .map(Vec::as_slice)
+                    && [(a, b), (b, a)].into_iter().any(|(reference, null)| {
+                        reference.get("$ref").is_some()
+                            && reference.get("description").is_some()
+                            && null.get("type").is_some_and(|t| t == "null")
+                    })
+                {
+                    bad.push(path.to_owned());
+                }
+                for (key, value) in map {
+                    walk(value, &format!("{path}/{key}"), bad);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for (i, value) in items.iter().enumerate() {
+                    walk(value, &format!("{path}/{i}"), bad);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let spec = serde_json::to_value(postit_api::openapi::openapi()).unwrap_or_default();
+    let mut bad = Vec::new();
+    walk(&spec["components"]["schemas"], "", &mut bad);
+    assert!(bad.is_empty(), "{bad:#?}");
+
+    let field = &spec["components"]["schemas"]["PreferencesDto"]["properties"]["week_starts_on"];
+    assert_eq!(
+        field["description"],
+        "The first day of the week on the calendar; null follows the client's language and\nregion."
+    );
+    assert_eq!(field["oneOf"][0]["$ref"], "#/components/schemas/WeekdayDto");
+}
+
 #[test]
 fn committed_spec_is_current() {
     let committed =

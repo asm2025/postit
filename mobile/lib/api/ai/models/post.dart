@@ -27,6 +27,8 @@ class Post {
 
     /// Attached media, in display order.
     this.media,
+
+    /// What a comment answers; required for [`PostKind::Comment`].
     this.replyTo,
 
     /// Hashtags, without the leading `#`.
@@ -64,6 +66,7 @@ class Post {
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final List<MediaItem>? media;
 
+  /// What a comment answers; required for [`PostKind::Comment`].
   @JsonKey(name: "reply_to", includeIfNull: false)
   final ReplyTo? replyTo;
 

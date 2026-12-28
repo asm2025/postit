@@ -18,6 +18,8 @@ class TargetReportDto {
   const TargetReportDto({
     /// The account.
     required this.accountId,
+
+    /// The format the content would go out as, when one fits.
     this.format,
 
     /// Facts the user should know that do not block publishing.
@@ -35,6 +37,7 @@ class TargetReportDto {
   @JsonKey(name: "account_id", required: true, disallowNullValue: true)
   final String accountId;
 
+  /// The format the content would go out as, when one fits.
   @JsonKey(
     includeIfNull: false,
     fromJson: TargetReportDto._read_format,

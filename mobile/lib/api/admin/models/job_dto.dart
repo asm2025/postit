@@ -18,6 +18,8 @@ class JobDto {
   const JobDto({
     /// Which actions apply.
     required this.actions,
+
+    /// Why no action applies, when none does.
     this.actionsDisabledReason,
 
     /// Attempts made so far.
@@ -70,6 +72,7 @@ class JobDto {
   @JsonKey(required: true, disallowNullValue: true)
   final JobActionsDto actions;
 
+  /// Why no action applies, when none does.
   @JsonKey(
     name: "actions_disabled_reason",
     includeIfNull: false,

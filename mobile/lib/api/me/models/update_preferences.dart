@@ -30,6 +30,8 @@ class UpdatePreferences {
 
     /// The master switch for emails about activity.
     this.emailNotifications,
+
+    /// `en-US` or `ar`.
     this.locale,
 
     /// `true` records that first-run setup is done (idempotent: the first time stays);
@@ -45,6 +47,9 @@ class UpdatePreferences {
     /// An IANA time zone name; anything else is rejected with `validation_failed`. Absent or
     /// null leaves the stored zone, which may still be unset.
     this.timezone,
+
+    /// The first day of the week on the calendar. Absent leaves it unchanged; null returns it
+    /// to automatic (the client's language and region).
     this.weekStartsOn,
 
     /// The work week on the calendar: one to seven different days. Absent leaves it unchanged;
@@ -72,6 +77,7 @@ class UpdatePreferences {
   @JsonKey(name: "email_notifications", includeIfNull: false)
   final bool? emailNotifications;
 
+  /// `en-US` or `ar`.
   @JsonKey(
     includeIfNull: false,
     fromJson: UpdatePreferences._read_locale,
@@ -97,6 +103,8 @@ class UpdatePreferences {
   @JsonKey(includeIfNull: false)
   final String? timezone;
 
+  /// The first day of the week on the calendar. Absent leaves it unchanged; null returns it
+  /// to automatic (the client's language and region).
   @JsonKey(
     name: "week_starts_on",
     includeIfNull: false,

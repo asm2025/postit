@@ -38,6 +38,8 @@ class PostSummaryDto {
 
     /// The link to attach.
     this.link,
+
+    /// What a comment answers.
     this.replyTo,
 
     /// Where it is in its publishing life.
@@ -105,6 +107,7 @@ class PostSummaryDto {
   @JsonKey(includeIfNull: false)
   final String? link;
 
+  /// What a comment answers.
   @JsonKey(name: "reply_to", includeIfNull: false)
   final ReplyTo? replyTo;
 

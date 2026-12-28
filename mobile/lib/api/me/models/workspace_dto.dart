@@ -24,6 +24,8 @@ class WorkspaceDto {
 
     /// The grant that opens it; null for the caller's own.
     this.delegationId,
+
+    /// What the caller may do here; null for the caller's own (everything).
     this.level,
 
     /// Whether this is the caller's own workspace.
@@ -51,6 +53,7 @@ class WorkspaceDto {
   @JsonKey(name: "delegation_id", includeIfNull: false)
   final String? delegationId;
 
+  /// What the caller may do here; null for the caller's own (everything).
   @JsonKey(
     includeIfNull: false,
     fromJson: WorkspaceDto._read_level,

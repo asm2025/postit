@@ -16,6 +16,7 @@ part 'audit_event_dto.g.dart';
 )
 class AuditEventDto {
   const AuditEventDto({
+    /// Who performed the action; none for system actions.
     this.actor,
 
     /// When the event was recorded.
@@ -32,10 +33,14 @@ class AuditEventDto {
 
     /// The event kind.
     required this.kind,
+
+    /// Owner of the workspace the action touched.
     this.owner,
 
     /// `X-Request-Id` of the request that caused the event.
     this.requestId,
+
+    /// Who the action was about.
     this.subject,
     this.additionalProperties = const {},
   });
@@ -43,6 +48,7 @@ class AuditEventDto {
   factory AuditEventDto.fromJson(Map<String, Object?> json) =>
       _$AuditEventDtoFromJson(json);
 
+  /// Who performed the action; none for system actions.
   @JsonKey(includeIfNull: false)
   final UserRef? actor;
 
@@ -76,6 +82,7 @@ class AuditEventDto {
   )
   final AuditEventKindDto kind;
 
+  /// Owner of the workspace the action touched.
   @JsonKey(includeIfNull: false)
   final UserRef? owner;
 
@@ -83,6 +90,7 @@ class AuditEventDto {
   @JsonKey(name: "request_id", includeIfNull: false)
   final String? requestId;
 
+  /// Who the action was about.
   @JsonKey(includeIfNull: false)
   final UserRef? subject;
 

@@ -34,6 +34,8 @@ class DelegationDto {
 
     /// When it ended; null while live.
     this.endedAt,
+
+    /// Why it ended; null while live.
     this.endedReason,
 
     /// When it stops working; null for never.
@@ -95,6 +97,7 @@ class DelegationDto {
   )
   final DateTime? endedAt;
 
+  /// Why it ended; null while live.
   @JsonKey(
     name: "ended_reason",
     includeIfNull: false,

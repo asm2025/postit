@@ -23,6 +23,8 @@ class AiTestResultDto {
     /// The provider's own message for that failure, when it gave one: secrets redacted, one
     /// line, at most 300 characters, in the provider's language.
     this.providerMessage,
+
+    /// Why not.
     this.reason,
     this.additionalProperties = const {},
   });
@@ -48,6 +50,7 @@ class AiTestResultDto {
   @JsonKey(name: "provider_message", includeIfNull: false)
   final String? providerMessage;
 
+  /// Why not.
   @JsonKey(
     includeIfNull: false,
     fromJson: AiTestResultDto._read_reason,
