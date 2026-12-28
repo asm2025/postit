@@ -86,6 +86,9 @@ class FakeAccountsRepository implements AccountsRepository {
   final pendingCalls = <String>[];
   final cancelPendingCalls = <String>[];
   final pending = <PendingSummaryDto>[];
+  final connectInfoCalls = <String>[];
+  PendingConnectionDto? connectInfoResult;
+  void Function()? onConnectInfo;
 
   AccountDto _mutate(String id, AccountDto Function(AccountDto) change) {
     final i = accounts.indexWhere((a) => a.id == id);
@@ -174,7 +177,11 @@ class FakeAccountsRepository implements AccountsRepository {
   Future<OAuthStartResponse> startOAuth(String platform, String returnTo) => throw UnimplementedError();
 
   @override
-  Future<PendingConnectionDto?> connectInfo(String connectId) => throw UnimplementedError();
+  Future<PendingConnectionDto?> connectInfo(String connectId) async {
+    connectInfoCalls.add(connectId);
+    onConnectInfo?.call();
+    return connectInfoResult;
+  }
 
   @override
   Future<WritingStyleDto> saveWritingStyle(String id, PutWritingStyleRequest body) async {

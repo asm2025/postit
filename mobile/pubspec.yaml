@@ -27,6 +27,7 @@ dependencies:
     url_launcher: ^6.3.3
     flutter_timezone: ^5.1.1
     timezone: ^0.11.2
+    app_links: ^7.2.2
 
 dev_dependencies:
     flutter_test:

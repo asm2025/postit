@@ -48,6 +48,7 @@ Future<void> pumpApp(
   bool serverChosen = true,
   List<WorkspaceDto> workspaces = const [],
   bool realUnread = false,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -67,5 +68,10 @@ Future<void> pumpApp(
       child: const PostitApp(),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump();
+  }
 }

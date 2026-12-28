@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/data/auth/session_manager.dart';
+import 'package:postit/data/deep_links/oauth_return_listener.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
@@ -24,17 +25,20 @@ class PostitApp extends ConsumerWidget {
         ref.invalidate(userPreferencesProvider);
       }
     });
-    return MaterialApp.router(
-      title: 'postit',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: ref.watch(themeModeProvider),
-      themeAnimationDuration: Duration.zero,
-      locale: ref.watch(localeProvider).flutterLocale,
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      routerConfig: ref.watch(routerProvider),
+    return OAuthReturnListener(
+      links: ref.watch(oauthLinksProvider),
+      child: MaterialApp.router(
+        title: 'postit',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: ref.watch(themeModeProvider),
+        themeAnimationDuration: Duration.zero,
+        locale: ref.watch(localeProvider).flutterLocale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        routerConfig: ref.watch(routerProvider),
+      ),
     );
   }
 }

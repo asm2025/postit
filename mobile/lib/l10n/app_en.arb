@@ -1200,5 +1200,15 @@
       }
     }
   },
-  "pending_start_again": "Start again"
+  "pending_start_again": "Start again",
+  "oauth_result_access_denied": "You did not allow postit to connect. Start again when you are ready.",
+  "oauth_result_provider_error": "The platform reported a problem. Try again in a moment.",
+  "oauth_result_exchange_failed": "The platform did not finish the sign-in. Try again.",
+  "oauth_result_scope_missing": "postit needs every permission it asks for. Start again and allow them all.",
+  "oauth_result_discovery_failed": "postit could not read your accounts from the platform. Try again.",
+  "oauth_result_no_accounts": "This sign-in has no accounts to connect.",
+  "oauth_result_platform_unavailable": "This platform is not available right now. Try again later.",
+  "oauth_result_state_invalid": "This sign-in link is no longer valid. Start again.",
+  "oauth_result_account_connected_elsewhere": "Someone else already has that account connected.",
+  "oauth_result_unknown": "The sign-in did not finish. Start again."
 }
