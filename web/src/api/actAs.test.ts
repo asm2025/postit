@@ -35,6 +35,10 @@ it.each(TABLE)('%s carries act-as: %s', (path, expected) => {
   expect(needsActAs(`${API}${path}`)).toBe(expected)
 })
 
+it.each(TABLE)('%s carries act-as: %s, on a server under a path of its own', (path, expected) => {
+  expect(needsActAs(`${API}/base${path}`)).toBe(expected)
+})
+
 it('is false for a URL that is not one', () => {
   expect(needsActAs('not a url')).toBe(false)
 })
