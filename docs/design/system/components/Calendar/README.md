@@ -1,9 +1,17 @@
 The publishing calendar in month view, shown here in another person's workspace.
 
-**The consumer provides:** publish jobs in the visible range with time, title and status, the workspace's access level, and the time zone.
+**The consumer provides:** publish jobs in the visible range with time, title, status, and campaign color; the workspace's access level; the saved time zone; and the user's first day of the week and work days.
 
-- An entry shows the status glyph, the time in mono, then the post title below. Color goes on the glyph only.
-- Today's cell is `accent-soft`. Days outside the month sit on `ground`.
-- Drag an entry to reschedule. Offer the same change from the entry's menu for keyboard users. Published, failed and locked entries do not move.
-- When a day has more entries than fit, show two and "3 more".
-- Below 960px switch to Agenda.
+**Views.** One toolbar switches **Month** (six weeks), **Week** (seven days, all 24 hours in 15-minute steps), **Work week** (the same week without the days that are not work days), and **Agenda** (30 days as a list, leaving out days without posts). The calendar is drawn in postit's colors and mirrors in right-to-left.
+
+**Toolbar.** One row: **Today**, the campaign filter, the round previous and next arrows, the period title, then the four views. The buttons come before the title because the title is the only control whose width changes with the period, so buttons never move when the period or the view changes. The arrows sit next to the title they move, and their names and tooltips name the period ("Previous month", "Next week", "Previous work week", "Next 30 days"). **Today** is a flat, pink-tinted pill, disabled while today is in the period. The views share one font weight and mark the current one with `aria-pressed`. The toolbar moves the views to a second line at mid widths; below 40rem the arrows and title drop below **Today** and the filter, and all four views share the full width. Every control is at least 44px high. The time zone is not shown.
+
+**Posts.** A post is a tinted block: the campaign's color mixed at 16% into the surface, or `raised` without a campaign. It shows the status glyph, the time in mono, and the first line of text; the text keeps the normal text color. The glyph's shape differs for every status, so status never depends on color alone: ◇ scheduled (`ink`), ◆ publishing (`accent-strong`), ● published (muted), ▲ partly published (`warning`), ✕ failed (`danger`), – canceled (muted). Finished posts are muted by color, not opacity. A post whose move is pending has a dashed border. A day shows at most three posts, then "+N more", which lists the day.
+
+**Enlarged post.** A click, tap, or Enter enlarges the block in place, over its neighbors, without leaving the calendar. It shows the date and time, status, the whole text with its photos and link, the accounts with their platform badges, and the campaign. Escape or a click elsewhere shrinks it and returns focus to the post. The calendar holds only the first line, so the enlarged block shows that line at once and loads the rest; a failed load keeps the line and shows the error.
+
+**Menu.** A right-click, the keyboard's menu key or Shift+F10, or the **⋯** button in the enlarged post's corner opens a menu with **Open post** and, when the caller can move the post, **Move to…**. Finished posts and read-only callers have no **Move to…**.
+
+**Moving and slots.** The whole block drags; there is no handle. In **Month** a drop changes the day and keeps the time. In **Week** and **Work week** a drop changes the day, the time, or both in 15-minute steps from the post's own time; a sideways drag keeps its minutes. **Agenda** has no drag. Clicking an empty slot opens `/compose/new` with the date and time (9:00 AM in Month, or the next quarter hour once 9:00 has passed today); a slot in the past does nothing. Work week says how many posts fall on hidden days and offers **Show the full week**.
+
+**Narrow windows and opening.** Day columns stay at least 7rem wide; below that, **Month**, **Week**, and **Work week** scroll sideways inside their own frame, with today in view when it is in the period and the grid scrolling during a drag near its edge. The page and toolbar never scroll sideways. **Agenda** is a list and needs no minimum. Below 960px the calendar opens in **Agenda**; the other views stay available.

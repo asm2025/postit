@@ -25,7 +25,12 @@ due. The trigger is the D4 batched verification run, so these join it.
   baseline, in `web/e2e/d5.spec.ts-snapshots/` (taken on Windows; Playwright keeps one set per system).
 - **Trigger:** the D4 batched verification run.
 
-## 2. Drag by mouse and touch in Chrome and Firefox
+## 2. Drag by mouse and touch in Chrome and Firefox — closed 2026-12-28 (replaced by the calendar redesign)
+
+- **Closed 2026-12-28, replaced by the calendar redesign:** the custom views and `@dnd-kit/core` drag this entry
+  describes were removed by `docs/plans/2026-12-28-calendar-redesign.md`. What remains for a person — a real touch
+  device and the feel of dragging — is entry 2 of
+  `docs/plans/2026-12-28-calendar-redesign-verification.md`. The history below is kept for the D5 build.
 
 - **Item:** on `https://postit.local:44315/calendar`, with the owner or a whole-workspace `publish`
   delegate, drag a scheduled item with a mouse in Chrome and Firefox, including a long-distance drag across
@@ -61,7 +66,12 @@ due. The trigger is the D4 batched verification run, so these join it.
   Fixed: `usePlatformIcon` now returns a `data:` URL, and the policy is unchanged. On the rebuilt image the icons
   draw on both pages in Chromium and Firefox, with no policy violation in the console.
 
-## 3. Drag by keyboard with a screen reader
+## 3. Drag by keyboard with a screen reader — closed 2026-12-28 (replaced by the calendar redesign)
+
+- **Closed 2026-12-28, replaced by the calendar redesign:** keyboard drag and its drag handle were removed by
+  `docs/plans/2026-12-28-calendar-redesign.md`; **Move to…** covers keyboard moves now. The screen-reader checks for
+  the enlarged post, its menu opened with Shift+F10, and returning focus to the post are entry 4 of
+  `docs/plans/2026-12-28-calendar-redesign-verification.md`. The history below is kept for the D5 build.
 
 - **Item:** with NVDA on Windows, focus an item's drag handle, press Space, use the arrow keys across a day
   and a week in the month view, and press Space to drop; check that "Picked up …", "Over …", "Dropped on …",
