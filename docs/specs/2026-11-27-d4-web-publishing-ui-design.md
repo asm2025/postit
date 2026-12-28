@@ -131,7 +131,7 @@ Small, each in the slice that first needs it, each with HTTP tests and the regen
 
 ### D4a: background account import
 
-Picks up `2026-10-23-b3-credential-connection-deferred.md`, "Import progress for large files".
+Picks up `2026-10-23-b3-credential-connection-deferred-done.md`, "Import progress for large files".
 
 - `POST /accounts/import/{platform}?commit=…` answers `202 { import_id }` instead of the report. Both the dry run (`commit=false`) and the commit run in the background, because both call the platform once per row (call).
 - An `account_import` job on the jobs ledger processes the rows with the existing streaming service; `GET /accounts/imports/{id}` (owner) answers status (`processing`, `done`, `failed`), processed, connected, and rejected counts, and the per-row report so far (row number, outcome, account IDs connected, error code; never a credential value).

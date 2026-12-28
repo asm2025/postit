@@ -199,7 +199,7 @@ CREATE TABLE account_import_rows (
 
 ### Task 3: Account import as a background job
 
-Picks up `docs/plans/2026-10-23-b3-credential-connection-deferred.md`, "Import progress for large files".
+Picks up `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md`, "Import progress for large files".
 
 **Files:**
 - Modify: `backend/crates/oauth/src/import.rs`, `jobs.rs`, `service.rs` (`AccountServiceDeps.queue: JobQueue`), `error.rs` (`AccountError::ImportNotWaiting`), `testkit.rs`, `lib.rs`
@@ -278,7 +278,7 @@ Picks up `docs/plans/2026-10-23-b3-credential-connection-deferred.md`, "Import p
 - [ ] **Step 1: Write failing tests:** `import_answers_202_with_location`; `get_import_shows_progress_then_completion` (GET before `run_account_imports` shows `processing` and `rows_done == 0`, after it `completed` with the report); `oversized_dry_run_answers_202_stopped_max_bytes` (`processing`); `oversized_commit_waits_then_continue_connects` (`awaiting_decision`, no account; `continue` → `202 processing`; after `run_account_imports` the rows read are connected); `cancel_deletes_staged_rows` (`200 canceled`, no account, zero staged rows); `continue_and_cancel_refuse_unless_waiting` (`409 import_not_waiting` on `processing`, `completed`, `canceled`); `continue_and_cancel_isolation` (delegate `403 owner_only`, unrelated user `404`); `oversized_content_length_answers_413` (no `account_imports` row); `bad_header_answers_422_csv_invalid` (no `account_imports` row); `import_isolation_matrix` (owner 202; every delegate level `403 owner_only` on both routes; unrelated user `404` on GET); `get_import_never_shows_cells`; existing `import_*` route tests updated to the new shape.
 - [ ] **Step 2: Run** `cargo test -p postit-api --test accounts` — fail.
 - [ ] **Step 3: Implement**; regenerate with `cargo xtask openapi` (PowerShell).
-- [ ] **Step 4: Run** the tests, `cargo xtask openapi --check`, the web catalog tests (`pnpm exec vitest run src/i18n src/api`, PowerShell), and the mobile error-message tests (`flutter test` per `mobile/CLAUDE.md`) — pass. In `docs/plans/2026-10-23-b3-credential-connection-deferred.md`, mark "Import progress for large files" **resolved in D4a (Tasks 2–4)**; the Dart entry stays open, so the file keeps its name (its text still names the right generated method).
+- [ ] **Step 4: Run** the tests, `cargo xtask openapi --check`, the web catalog tests (`pnpm exec vitest run src/i18n src/api`, PowerShell), and the mobile error-message tests (`flutter test` per `mobile/CLAUDE.md`) — pass. In `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md`, mark "Import progress for large files" **resolved in D4a (Tasks 2–4)**; the Dart entry stays open, so the file keeps its name (its text still names the right generated method).
 - [ ] **Step 5: Commit** `feat: answer account imports with an import ID and a progress route`.
 
 ### Task 5: One notification by ID

@@ -1259,5 +1259,120 @@
   "dns_finding_dmarc_unknown_title": "We could not read this record",
   "dns_finding_dmarc_unknown_guidance": "The lookup did not finish, so we cannot say what is there. Try again in a few minutes; if it keeps failing, ask whoever runs your domain to check that the domain's DNS is answering.",
   "dns_finding_dkim_unknown_title": "The signature record was not checked",
-  "dns_finding_dkim_unknown_guidance": "Enter the selector your sending service gave you for DKIM, then check again. It is one word such as s1 or google, and it is shown beside the DKIM record in your sending service's settings."
+  "dns_finding_dkim_unknown_guidance": "Enter the selector your sending service gave you for DKIM, then check again. It is one word such as s1 or google, and it is shown beside the DKIM record in your sending service's settings.",
+  "import_title": "Import accounts from a CSV file",
+  "import_intro": "Check a file of credentials first, then connect the rows that work.",
+  "import_platform": "Platform",
+  "import_columns": "The file needs a header row with these columns:",
+  "import_columns_optional": ", and optionally {column}.",
+  "@import_columns_optional": {
+    "description": "Optional column note.",
+    "placeholders": {
+      "column": {
+        "type": "String"
+      }
+    }
+  },
+  "import_template": "Download template",
+  "import_file": "CSV file",
+  "import_pick_file": "Choose file",
+  "import_check": "Check file",
+  "import_connect_valid": "Connect valid rows",
+  "import_pick_again": "Pick the file again to connect",
+  "import_state": "Import status",
+  "import_progress": "Rows checked",
+  "import_progress_text": "{done} of {total} rows done",
+  "@import_progress_text": {
+    "description": "Import progress.",
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "import_report": "Report",
+  "import_counts": "Rows by result",
+  "import_no_rows": "No rows yet.",
+  "import_col_line": "Line",
+  "import_col_status": "Result",
+  "import_col_problem": "Problem",
+  "import_col_field": "Field",
+  "import_stopped_check": "The check stopped after line {line}: {reason}. The rows up to there are checked below.",
+  "@import_stopped_check": {
+    "description": "Stopped dry run.",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "import_stopped_commit": "The file stopped after line {line}: {reason}.",
+  "@import_stopped_commit": {
+    "description": "Stopped commit.",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "import_waiting": "The file stopped after line {line}: {reason}. Nothing is connected yet.",
+  "@import_waiting": {
+    "description": "Awaiting decision.",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "import_connect_read": "{count, plural, one{Connect the {count} row read} other{Connect the {count} rows read}}",
+  "@import_connect_read": {
+    "description": "Continue a stopped commit.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "import_cancel_button": "Cancel import",
+  "import_cancel_title": "Cancel this import?",
+  "import_cancel_body": "Nothing is connected and the rows read are deleted.",
+  "import_waiting_expiry": "If you do neither, this import ends after 24 hours with nothing connected.",
+  "import_remove_lines": "Remove lines 2 to {line} from your file and import it again to continue with the rest.",
+  "@import_remove_lines": {
+    "description": "Remove lines hint.",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      }
+    }
+  },
+  "import_canceled": "Import canceled. Nothing was connected.",
+  "import_failed": "This import did not finish.",
+  "import_malformed": "This row does not have the same number of columns as the header.",
+  "import_display_name": "Display name",
+  "import_not_utf8": "Save the file as UTF-8 and try again.",
+  "import_status_ok": "Ready to connect",
+  "import_status_connected": "Connected",
+  "import_status_already_connected": "Already connected",
+  "import_status_invalid_fields": "Fields to fix",
+  "import_status_invalid_credentials": "Credentials rejected",
+  "import_status_connected_elsewhere": "Connected by someone else",
+  "import_status_nothing_found": "No account found",
+  "import_status_platform_error": "The platform did not answer",
+  "import_stopped_max_rows": "the file has more rows than this server reads at once",
+  "import_stopped_max_bytes": "the file is larger than this server accepts",
+  "import_stopped_unreadable": "the upload could not be read to its end",
+  "accounts_import_csv": "Import from CSV"
 }

@@ -35,6 +35,15 @@ class AccountsRepository {
   Future<DnsCheckResponse> dnsCheck(String id, {String? dkimSelector}) =>
       apiCall(() => _api.dnsCheck(id: id, dkimSelector: dkimSelector));
 
+  Future<AccountImportDto> importCsv(String platform, String csv, {required bool commit}) =>
+      apiCall(() => _api.import2(platform: platform, commit: commit, body: csv));
+
+  Future<AccountImportDto> getImport(String id) => apiCall(() => _api.getAccountImport(id: id));
+
+  Future<AccountImportDto> continueImport(String id) => apiCall(() => _api.continueAccountImport(id: id));
+
+  Future<AccountImportDto> cancelImport(String id) => apiCall(() => _api.cancelAccountImport(id: id));
+
   Future<CredentialCheckResponse> checkCredentials(String platform, Map<String, Object?> values) => apiCall(() async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/accounts/credentials/$platform',

@@ -92,6 +92,17 @@ class FakeAccountsRepository implements AccountsRepository {
   DnsCheckResponse? dnsResponse;
   Object? dnsError;
   final dnsCalls = <Map<String, Object?>>[];
+  final startImportResults = <AccountImportDto>[];
+  AccountImportDto? startImportResult;
+  Object? startImportError;
+  final importCalls = <Map<String, Object?>>[];
+  AccountImportDto? currentImport;
+  final importGetQueue = <AccountImportDto>[];
+  final importGetCalls = <String>[];
+  final continueCalls = <String>[];
+  final cancelImportCalls = <String>[];
+  AccountImportDto? continueResult;
+  AccountImportDto? cancelResult;
 
   AccountDto _mutate(String id, AccountDto Function(AccountDto) change) {
     final i = accounts.indexWhere((a) => a.id == id);
@@ -154,6 +165,57 @@ class FakeAccountsRepository implements AccountsRepository {
     credentialCalls.add({'platform': platform, 'values': values});
     if (credentialError case final error?) throw error;
     return credentialResponse ?? CredentialCheckResponse(discovered: const []);
+  }
+
+  AccountImportDto _importFallback({required bool commit}) => AccountImportDto(
+    commit: commit,
+    counts: const {},
+    id: 'imp1',
+    lastLine: 1,
+    lastRow: 0,
+    platform: 'p1',
+    rows: const [],
+    rowsDone: 0,
+    rowsTotal: 0,
+    status: ImportStateDto.completed,
+  );
+
+  @override
+  Future<AccountImportDto> importCsv(String platform, String csv, {required bool commit}) async {
+    importCalls.add({'platform': platform, 'csv': csv, 'commit': commit});
+    if (startImportError case final error?) throw error;
+    final result = startImportResults.isNotEmpty
+        ? startImportResults.removeAt(0)
+        : startImportResult ?? _importFallback(commit: commit);
+    currentImport = result;
+    return result;
+  }
+
+  @override
+  Future<AccountImportDto> getImport(String id) async {
+    importGetCalls.add(id);
+    if (importGetQueue.isNotEmpty) {
+      currentImport = importGetQueue.removeAt(0);
+    }
+    return currentImport ?? _importFallback(commit: false);
+  }
+
+  @override
+  Future<AccountImportDto> continueImport(String id) async {
+    continueCalls.add(id);
+    if (continueResult case final result?) {
+      currentImport = result;
+    }
+    return currentImport ?? _importFallback(commit: true);
+  }
+
+  @override
+  Future<AccountImportDto> cancelImport(String id) async {
+    cancelImportCalls.add(id);
+    if (cancelResult case final result?) {
+      currentImport = result;
+    }
+    return currentImport ?? _importFallback(commit: true);
   }
 
   @override

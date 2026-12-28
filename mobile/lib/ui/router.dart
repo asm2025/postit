@@ -7,6 +7,7 @@ import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/account_detail_screen.dart';
+import 'package:postit/ui/screens/account_import_screen.dart';
 import 'package:postit/ui/screens/accounts_screen.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
 import 'package:postit/ui/screens/connect_confirm_screen.dart';
@@ -125,6 +126,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 ConnectCredentialsScreen(platform: state.pathParameters['platform']!),
                           ),
                         ],
+                      ),
+                      GoRoute(
+                        path: 'import/:platform',
+                        builder: (_, state) => AccountImportScreen(platform: state.pathParameters['platform']!),
                       ),
                       GoRoute(
                         path: ':id',

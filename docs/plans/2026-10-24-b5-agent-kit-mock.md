@@ -267,7 +267,7 @@ Mapping (`hook` runs first for `Status`; `AfterSend` then applies `AgentError::a
 ### Task 11: Documentation and full gates
 
 **Files:**
-- Modify: `CLAUDE.md` ("Project state": B5 built, crate list gains `agent-kit` and `agents/mock`, replace the "platform not found until B5" sentence with how to run with the mock: `cargo dev` natively, the development image, and that production refuses it), `docs/configuration.md` (the `mock-agent` feature, where it is on, the guard), `docs/plans/2026-10-23-b3-credential-connection-deferred.md` only if an item there is now resolved (none expected)
+- Modify: `CLAUDE.md` ("Project state": B5 built, crate list gains `agent-kit` and `agents/mock`, replace the "platform not found until B5" sentence with how to run with the mock: `cargo dev` natively, the development image, and that production refuses it), `docs/configuration.md` (the `mock-agent` feature, where it is on, the guard), `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md` only if an item there is now resolved (none expected)
 
 - [ ] **Step 1: Write the docs.**
 - [ ] **Step 2: Run every gate** from `backend/`: `cargo fmt --check`; `cargo clippy --workspace --all-targets --all-features -- -D warnings`; `cargo check --workspace --all-targets`; `cargo test --workspace` (background, log to a file, poll for the exit line); `cargo deny check`; then `cargo xtask openapi --check` from PowerShell. Expected: all pass, OpenAPI unchanged (B5 adds no routes).

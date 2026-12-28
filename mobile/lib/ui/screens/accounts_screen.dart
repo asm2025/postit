@@ -56,6 +56,33 @@ class AccountsScreen extends ConsumerWidget {
                         onPressed: () => context.go('/profile/accounts/connect'),
                         child: Text(l.accounts_connect),
                       ),
+                    if (access.own)
+                      OutlinedButton(
+                        key: const ValueKey('accounts-import'),
+                        onPressed: () async {
+                          final platforms = ref.read(platformsProvider).value ?? const <AgentDescriptor>[];
+                          final chosen = await showModalBottomSheet<String>(
+                            context: context,
+                            builder: (sheetContext) => SafeArea(
+                              child: ListView(
+                                shrinkWrap: true,
+                                children: [
+                                  for (final p in platforms)
+                                    if (p.connect.method == ConnectMethodMethod.credentials)
+                                      ListTile(
+                                        title: Text(p.displayName),
+                                        onTap: () => Navigator.of(sheetContext).pop(p.platform.toJson() as String),
+                                      ),
+                                ],
+                              ),
+                            ),
+                          );
+                          if (chosen != null && context.mounted) {
+                            context.go('/profile/accounts/import/$chosen');
+                          }
+                        },
+                        child: Text(l.accounts_import_csv),
+                      ),
                     OutlinedButton(
                       key: const ValueKey('accounts-groups'),
                       onPressed: () => context.go('/profile/target-groups'),
