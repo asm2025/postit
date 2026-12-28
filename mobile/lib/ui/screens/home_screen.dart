@@ -89,6 +89,26 @@ class HomeScreen extends ConsumerWidget {
               ],
               const SizedBox(height: 8),
               AccountCard(me: me),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.link, size: 20),
+                      title: Text(l.accounts_title),
+                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      onTap: () => context.go('/profile/accounts'),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.sell_outlined, size: 20),
+                      title: Text(l.accounts_groups),
+                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      onTap: () => context.go('/profile/target-groups'),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

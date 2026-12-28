@@ -1031,5 +1031,100 @@
   },
   "delegations_open_workspace": "Open workspace",
   "field_value_not_accepted": "This value was not accepted",
-  "schema_unset": "Not set"
+  "schema_unset": "Not set",
+  "accounts_title": "Accounts",
+  "accounts_connect": "Connect an account",
+  "accounts_groups": "Target groups",
+  "accounts_show_disconnected": "Show disconnected",
+  "accounts_empty": "No accounts yet.",
+  "accounts_test": "Test",
+  "accounts_not_found": "Account not found",
+  "accounts_fact_platform": "Platform",
+  "accounts_fact_remote_id": "Platform ID",
+  "accounts_fact_status": "Status",
+  "accounts_fact_connected": "Connected",
+  "accounts_fact_checked": "Last checked",
+  "accounts_manage_title": "Manage",
+  "accounts_manage_name": "Name in postit",
+  "accounts_manage_test": "Test account",
+  "accounts_manage_test_help": "Posts to a test account need no live confirmation.",
+  "accounts_manage_check": "Check now",
+  "accounts_manage_check_result": "The platform says: {status}.",
+  "@accounts_manage_check_result": {
+    "description": "Check result naming the status.",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "accounts_style_title": "Writing style",
+  "accounts_style_intro": "How the drafter writes for this account.",
+  "accounts_style_read_only": "You can see how the drafter writes for this account, but not change it.",
+  "accounts_style_tone": "Tone",
+  "accounts_style_emoji": "Emoji",
+  "accounts_style_hashtags": "Hashtags",
+  "accounts_style_language": "Language",
+  "accounts_style_notes": "Notes",
+  "accounts_style_saved": "Saved",
+  "accounts_style_emoji_none": "None",
+  "accounts_style_emoji_light": "A little",
+  "accounts_style_emoji_heavy": "A lot",
+  "accounts_style_hashtag_none": "None",
+  "accounts_style_hashtag_few": "A few",
+  "accounts_style_hashtag_many": "Many",
+  "accounts_disconnect_title": "Disconnect this account?",
+  "accounts_disconnect_body": "Stops postit from using this account. Scheduled posts to it are canceled; the history is kept.",
+  "accounts_disconnect_button": "Disconnect",
+  "accounts_disconnect_confirm": "Scheduled deliveries to {name} will be canceled. Posts already published and the history are kept.",
+  "@accounts_disconnect_confirm": {
+    "description": "Confirm disconnecting an account.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "target_groups_title": "Target groups",
+  "target_groups_intro": "A target group is a named set of accounts, so a post can go to all of them at once.",
+  "target_groups_create": "New group",
+  "target_groups_empty": "No target groups yet.",
+  "target_groups_no_accounts": "No accounts",
+  "target_groups_edit": "Edit group {name}",
+  "@target_groups_edit": {
+    "description": "Accessibility label for the edit button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "target_groups_delete": "Delete group {name}",
+  "@target_groups_delete": {
+    "description": "Accessibility label for the delete button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "target_groups_dialog_create_title": "New target group",
+  "target_groups_dialog_edit_title": "Edit target group",
+  "target_groups_dialog_name": "Name",
+  "target_groups_dialog_accounts": "Accounts in this group",
+  "target_groups_dialog_none": "You have no accounts to choose from.",
+  "target_groups_dialog_save": "Save group",
+  "target_groups_delete_title": "Delete this group?",
+  "target_groups_delete_body": "{name} is deleted. The accounts in it are not.",
+  "@target_groups_delete_body": {
+    "description": "Confirm deleting a target group.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "target_groups_delete_button": "Delete group",
+  "placeholder_connect_title": "Connect an account",
+  "placeholder_connect_body": "Connecting an account arrives in a later version."
 }

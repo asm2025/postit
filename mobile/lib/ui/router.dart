@@ -6,6 +6,8 @@ import 'package:postit/state/gate.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/screens/account_detail_screen.dart';
+import 'package:postit/ui/screens/accounts_screen.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
@@ -14,6 +16,7 @@ import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
 import 'package:postit/ui/screens/server_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
+import 'package:postit/ui/screens/target_groups_screen.dart';
 import 'package:postit/ui/screens/sign_in_screen.dart';
 import 'package:postit/ui/screens/status_screens.dart';
 import 'package:postit/ui/screens/user_detail_screen.dart';
@@ -103,7 +106,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'delegations',
                     builder: (_, state) => DelegationsScreen(tabParam: state.uri.queryParameters['tab']),
                   ),
-                  GoRoute(path: 'accounts/:id', builder: (_, _) => const AccountDetailPlaceholderScreen()),
+                  GoRoute(
+                    path: 'accounts',
+                    builder: (_, _) => const AccountsScreen(),
+                    routes: [
+                      GoRoute(path: 'connect', builder: (_, _) => const ConnectPlaceholderScreen()),
+                      GoRoute(
+                        path: ':id',
+                        builder: (_, state) => AccountDetailScreen(id: state.pathParameters['id']!),
+                      ),
+                    ],
+                  ),
+                  GoRoute(path: 'target-groups', builder: (_, _) => const TargetGroupsScreen()),
                   GoRoute(
                     path: 'users',
                     builder: (_, _) => const UsersScreen(),

@@ -65,6 +65,7 @@ class ProfileScreen extends ConsumerWidget {
                   Text(l.profile_title, style: text.headlineMedium),
                   const SizedBox(height: 16),
                   AccountCard(me: me),
+                  if (isAdmin) ...[const SizedBox(height: 8), Card(child: const _AdminUsersTile())],
                   const SizedBox(height: 8),
                   const WorkspaceSwitcher(),
                   Text(l.profile_idp_note, style: text.bodySmall),
@@ -76,37 +77,48 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   const SizedBox(height: 8),
                   Card(
-                    child: ListTile(
-                      leading: const Icon(LucideIcons.settings, size: 20),
-                      title: Text(l.preferences_title),
-                      trailing: const Icon(LucideIcons.chevronRight, size: 20),
-                      onTap: () => context.go('/profile/preferences'),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(LucideIcons.settings, size: 20),
+                          title: Text(l.preferences_title),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/preferences'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(LucideIcons.atSign, size: 20),
+                          title: Text(l.accounts_title),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/accounts'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(LucideIcons.tags, size: 20),
+                          title: Text(l.accounts_groups),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/target-groups'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(LucideIcons.shieldCheck, size: 20),
+                          title: Text(l.delegations_title),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/delegations'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(LucideIcons.server, size: 20),
+                          title: Text(l.profile_server),
+                          subtitle: Text(ref.watch(activeServerUrlProvider).toString(), style: text.labelSmall),
+                          trailing: TextButton(
+                            onPressed: () => showServerPickerSheet(context),
+                            child: Text(l.server_change),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(LucideIcons.shieldCheck, size: 20),
-                      title: Text(l.delegations_title),
-                      trailing: const Icon(LucideIcons.chevronRight, size: 20),
-                      onTap: () => context.go('/profile/delegations'),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(LucideIcons.server, size: 20),
-                      title: Text(l.profile_server),
-                      subtitle: Text(ref.watch(activeServerUrlProvider).toString(), style: text.labelSmall),
-                      trailing: TextButton(
-                        onPressed: () => showServerPickerSheet(context),
-                        child: Text(l.server_change),
-                      ),
-                    ),
-                  ),
-                  if (isAdmin) ...[const SizedBox(height: 8), const _AdminUsersTile()],
-                  const SizedBox(height: 24),
-                  const _SignOutButton(),
                 ],
               ),
             ),
@@ -116,6 +128,8 @@ class ProfileScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const _SignOutButton(),
+                  const SizedBox(height: 16),
                   LabelText(l.profile_danger_zone, color: context.tokens.danger),
                   const SizedBox(height: 8),
                   OutlinedButton(
@@ -143,13 +157,11 @@ class _AdminUsersTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final pending = ref.watch(pendingCountProvider).value ?? 0;
-    return Card(
-      child: ListTile(
-        leading: const Icon(LucideIcons.users, size: 20),
-        title: Text(l.nav_users),
-        trailing: pending > 0 ? Badge(label: Text(formatNumber(context, pending))) : null,
-        onTap: () => context.go('/profile/users'),
-      ),
+    return ListTile(
+      leading: const Icon(LucideIcons.users, size: 20),
+      title: Text(l.nav_users),
+      trailing: pending > 0 ? Badge(label: Text(formatNumber(context, pending))) : null,
+      onTap: () => context.go('/profile/users'),
     );
   }
 }

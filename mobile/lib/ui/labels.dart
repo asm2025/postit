@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/ui/widgets/status_badge.dart';
 
 String statusLabel(BuildContext context, StatusDto s) {
   final l = AppLocalizations.of(context);
@@ -51,3 +52,10 @@ String roleLabel(BuildContext context, RoleDto r) {
   final l = AppLocalizations.of(context);
   return r == RoleDto.admin ? l.role_admin : l.role_member;
 }
+
+/// The badge tone for an account's status.
+PostitStatusTone accountStatusTone(AccountStatusDto status) => switch (status) {
+  AccountStatusDto.active => PostitStatusTone.success,
+  AccountStatusDto.needsReconnect || AccountStatusDto.revoked => PostitStatusTone.warning,
+  _ => PostitStatusTone.muted,
+};
