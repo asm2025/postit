@@ -6,6 +6,10 @@ due. The trigger is the D4 batched verification run, so these join it.
 
 ## 1. Run the D5 end-to-end spec and accept its screenshots
 
+- **Superseded in part 2026-12-28:** the old snapshot names `calendar-month-{ltr,rtl}.png` and the D5 spec described
+  here were replaced by the calendar redesign. See entry 1 of
+  `docs/plans/2026-12-28-calendar-redesign-verification.md` for the current screenshots and checks.
+
 - **Item:** from `web/`, with the dev stack up (`cargo dev` from `backend/`, so the mock platforms exist,
   and `pnpm dev`), run
   `POSTIT_E2E=1 POSTIT_ADMIN_PASSWORD=... pnpm exec playwright test e2e/d5.spec.ts --update-snapshots`.

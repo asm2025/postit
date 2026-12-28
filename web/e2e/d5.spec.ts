@@ -248,7 +248,10 @@ async function captureMoves(page: Page): Promise<MoveCall[]> {
   return moves
 }
 
-async function fixedDecember(page: Page, options: { items?: FixedItem[]; clock?: 'fixed' | 'install' } = {}) {
+async function fixedDecember(
+  page: Page,
+  options: { items?: FixedItem[]; clock?: 'fixed' | 'install'; weekStartsOn?: string } = {},
+) {
   if (options.clock === 'install') await page.clock.install({ time: FIXED_NOW })
   else await page.clock.setFixedTime(FIXED_NOW)
   await page.route('**/api/v1/me/preferences', (route) =>
@@ -257,7 +260,7 @@ async function fixedDecember(page: Page, options: { items?: FixedItem[]; clock?:
         locale: 'en-US',
         timezone: 'UTC',
         // All seven work days keep today (Sunday, Dec 20) on screen in Work week at phone width.
-        week_starts_on: 'sunday',
+        week_starts_on: options.weekStartsOn ?? 'sunday',
         work_days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
         email_notifications: true,
         comment_digest: false,
@@ -638,7 +641,7 @@ async function toolbarBoxes(page: Page, view: CalendarView): Promise<Box[]> {
   return boxes
 }
 
-test('buttons stay put through a year of each view at every width', async ({ browser }) => {
+test('buttons stay put through 12 next clicks in each view at every width', async ({ browser }) => {
   test.setTimeout(180_000)
   const owner = await signedIn(browser, OWNER, ownerPassword())
   await fixedDecember(owner)
@@ -667,7 +670,8 @@ for (const dir of ['ltr', 'rtl'] as const) {
     test.setTimeout(120_000)
     const owner = await signedIn(browser, OWNER, ownerPassword())
     await owner.setViewportSize({ width: 390, height: 844 })
-    await fixedDecember(owner)
+    // A Thursday-first week puts today (Sunday, Dec 20) in the middle column, so centering really scrolls.
+    await fixedDecember(owner, { weekStartsOn: 'thursday' })
     for (const view of ['month', 'week', 'workweek'] as const) {
       await openCalendar(owner, view)
       await setDirection(owner, dir, view)
@@ -698,6 +702,14 @@ for (const dir of ['ltr', 'rtl'] as const) {
           return cell.x >= box.x - 1 && cell.x + cell.width <= box.x + box.width + 1
         })
         .toBe(true)
+      await expect
+        .poll(async () => {
+          const cell = await today.boundingBox()
+          const box = await frame.boundingBox()
+          if (!cell || !box) return Number.POSITIVE_INFINITY
+          return Math.abs(cell.x + cell.width / 2 - (box.x + box.width / 2))
+        })
+        .toBeLessThanOrEqual(4)
 
       for (const v of ['month', 'week', 'workweek', 'agenda'] as const) {
         const button = owner.getByRole('button', { name: VIEW_LABEL[v], exact: true })
