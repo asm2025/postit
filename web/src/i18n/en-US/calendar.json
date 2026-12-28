@@ -21,7 +21,17 @@
   },
   "item": {
     "actions": "Actions for {{text}}",
-    "label": "{{time}}, {{text}}, {{status}}"
+    "label": "{{time}}, {{text}}, {{status}}",
+    "more": "More options"
+  },
+  "details": {
+    "label": "Post details",
+    "loading": "Loading the whole post…",
+    "ownVersions": "Some accounts get their own version of this post."
+  },
+  "menu": {
+    "open": "Open post",
+    "move": "Move to…"
   },
   "moved": "Moved to {{day}}.",
   "started": "This post already started or was canceled, so it stayed where it was.",
