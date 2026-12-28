@@ -47,6 +47,8 @@ Human checks for plan `2026-12-26-zitadel-upgrade-login-v2`. Each entry names th
 
 - **Sign-in regression run 2026-12-28.** All three `signin.spec.ts` tests passed on the native development stack, covering reload, a different login hint and sign-out.
 
+- **Zitadel Console sign-out sequence and bfcache check 2026-12-28.** Against the built web client served by Vite preview (`Cache-Control: no-cache`, zero `unload`/`beforeunload` listeners, zero WebSockets), signed in to postit, opened `https://postit.local:44300/ui/console` in the same isolated Playwright context, clicked **Logout All Users** (the only logout button in Console's avatar menu; hits `/oidc/v1/end_session` and ends on `/ui/console/signedout`), reloaded postit to reach Login V2's password page, and pressed Back. Both **Chromium** and **Firefox** (default prefs and `browser.sessionhistory.max_total_viewers: 10`) returned to `/login` with “Sign in to postit” and **Sign in** visible (not stuck on “Loading”). In this headless Vite preview setup both browsers reported `pageshow.persisted === false` (`navType: "back_forward"`, `notRestoredReasons: null` in Chromium), even on a clean `/login` → `loginname` → Back probe; enabling `fission.bfcacheInParent: true` hung Playwright's Firefox protocol after `goBack()`. Real Firefox browser bfcache restoration remains open for a human check.
+
 ### Sign in from the mobile app
 
 - **Item:** on an Android device or emulator, and on iOS if one is available, sign in, close and reopen the app, and sign out.

@@ -33,3 +33,4 @@ Only an Android emulator was available.
   time, post text and Scheduled on the mock post. Enter opened Post details with the text, status
   and Mock account. Shift+F10 opened Post actions with Open post and Move to…. Escape returned focus
   to the same post from both. This post had no campaign. Listening with NVDA remains open.
+- **Campaign accessibility check 2026-12-28.** In Chromium against the built web client with mocked calendar data containing a campaign (`Winter`), Enter on the scheduled post opened `dialog "Post details"` exposing `time: Mon, Dec 21, 9:00 AM`, `text: Scheduled`, `button "More options"`, `paragraph: Winter menu launch`, `heading "Accounts" [level=2]`, `listitem: Mock Shop`, and `paragraph: "Campaign: Winter"`. Escape returned focus to the same post block. Listening with NVDA remains open.
