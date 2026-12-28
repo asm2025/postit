@@ -92,7 +92,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/home',
                 builder: (_, _) => const HomeScreen(),
-                routes: [GoRoute(path: 'queue', builder: (_, _) => const CalendarPlaceholderScreen())],
+                routes: [
+                  GoRoute(path: 'queue', builder: (_, _) => const CalendarPlaceholderScreen()),
+                  GoRoute(path: 'publish-jobs/:id', builder: (_, _) => const CalendarPlaceholderScreen()),
+                ],
               ),
             ],
           ),

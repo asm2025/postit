@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,7 @@ import 'package:postit/state/composer.dart';
 import 'package:postit/state/composer_state.dart';
 import 'package:postit/state/media.dart';
 import 'package:postit/state/open_composer.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/validation.dart';
 import 'package:postit/state/workspace.dart';
@@ -17,6 +20,7 @@ import 'package:postit/ui/compose/formats.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/compose/text_measure.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/campaign_selector.dart';
@@ -29,6 +33,7 @@ import 'package:postit/ui/widgets/target_override_section.dart';
 import 'package:postit/ui/widgets/target_picker_sheet.dart';
 import 'package:postit/ui/widgets/text_counter.dart';
 import 'package:postit/ui/widgets/violation_list.dart';
+import 'package:postit/ui/screens/publish_sheet.dart';
 import 'package:postit/ui/widgets/unsaved_conflict_card.dart';
 
 List<({int count, int max})> _countersFor(
@@ -87,6 +92,7 @@ class ComposerScreen extends ConsumerStatefulWidget {
 
 class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   late Object _token;
+  bool _openingPublish = false;
 
   @override
   void initState() {
@@ -143,6 +149,43 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     final picked = await showTargetPickerSheet(context, selected: session.state.targets);
     if (picked == null || !mounted) return;
     controller.dispatch(SetTargets(picked));
+  }
+
+  Future<void> _publish(ComposerSessionController controller) async {
+    if (_openingPublish) return;
+    _openingPublish = true;
+    try {
+      final current = ref.read(composerSessionProvider(_token)).state;
+      if (current.postId == null || isComposerDirty(current)) {
+        final saved = await controller.save();
+        if (!saved || isComposerDirty(ref.read(composerSessionProvider(_token)).state)) return;
+      }
+      if (!mounted) return;
+      await showPublishSheet(
+        context,
+        controller: controller,
+        onPublished: (job) {
+          if (!mounted) return;
+          final l = AppLocalizations.of(context);
+          final zone = ref.read(zoneProvider);
+          final String notice;
+          if (job.dryRun) {
+            notice = l.publish_outcome_dry;
+          } else if (job.status == JobStatus.scheduled ||
+              job.scheduledAt.difference(job.createdAt) > const Duration(minutes: 1)) {
+            notice = l.publish_outcome_scheduled(
+              formatDate(context, job.scheduledAt, pattern: 'MMM d, y HH:mm', zone: zone),
+            );
+          } else {
+            notice = l.publish_outcome_now;
+          }
+          controller.setStatusNotice((text: notice, jobId: job.id));
+          unawaited(controller.reload());
+        },
+      );
+    } finally {
+      _openingPublish = false;
+    }
   }
 
   Future<void> _openLockedQueue(String postId) async {
@@ -233,8 +276,22 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                     key: const ValueKey('composer-status-notice'),
                     margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(notice.text, style: text.bodyMedium),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(notice.text, style: text.bodyMedium),
+                          if (notice.jobId case final jobId?)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                key: const ValueKey('composer-status-job-link'),
+                                onPressed: () => GoRouter.of(context).go('/home/publish-jobs/$jobId'),
+                                child: Text(l.publish_outcome_view),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 _SharedPostEditor(
@@ -364,6 +421,14 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                         key: const ValueKey('composer-save'),
                         onPressed: (!dirty || session.saving || session.loading) ? null : controller.save,
                         child: Text(l.composer_save_draft),
+                      ),
+                    if (canEdit && session.state.targets.isNotEmpty)
+                      OutlinedButton(
+                        key: const ValueKey('composer-publish'),
+                        onPressed: session.saving || session.loading ? null : () => _publish(controller),
+                        child: Text(
+                          session.state.postId == null || dirty ? l.publish_save_and_publish : l.publish_button,
+                        ),
                       ),
                     if (canDelete)
                       TextButton(
