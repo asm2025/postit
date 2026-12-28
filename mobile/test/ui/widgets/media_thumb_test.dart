@@ -90,7 +90,7 @@ void main() {
     final media = fakeMedia(
       'v2',
       kind: MediaKindDto.video,
-      status: MediaStatusDto.processing,
+      status: MediaStatusDto.failed,
       durationMs: 65000,
       filename: 'clip.mp4',
     );

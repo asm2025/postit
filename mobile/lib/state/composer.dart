@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
+import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/posts_repository.dart';
+import 'package:postit/state/composer_state.dart';
+import 'package:postit/state/open_composer.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
 
@@ -79,3 +82,257 @@ class PostsListNotifier extends AsyncNotifier<PostsListState> {
 }
 
 final postsListProvider = AsyncNotifierProvider.autoDispose<PostsListNotifier, PostsListState>(PostsListNotifier.new);
+
+const _unset = Object();
+
+/// What the composer screen reads from [ComposerSessionController].
+class ComposerSession {
+  const ComposerSession({
+    required this.state,
+    this.loading = false,
+    this.saving = false,
+    this.conflict,
+    this.lockedPostId,
+    this.statusNotice,
+    this.loadError,
+    this.saveError,
+  });
+
+  final ComposerState state;
+  final bool loading;
+  final bool saving;
+  final UnsavedSnapshot? conflict;
+  final String? lockedPostId;
+  final ({String text, String? jobId})? statusNotice;
+  final Object? loadError;
+  final Object? saveError;
+
+  ComposerSession copyWith({
+    ComposerState? state,
+    bool? loading,
+    bool? saving,
+    Object? conflict = _unset,
+    Object? lockedPostId = _unset,
+    Object? statusNotice = _unset,
+    Object? loadError = _unset,
+    Object? saveError = _unset,
+  }) => ComposerSession(
+    state: state ?? this.state,
+    loading: loading ?? this.loading,
+    saving: saving ?? this.saving,
+    conflict: identical(conflict, _unset) ? this.conflict : conflict as UnsavedSnapshot?,
+    lockedPostId: identical(lockedPostId, _unset) ? this.lockedPostId : lockedPostId as String?,
+    statusNotice: identical(statusNotice, _unset) ? this.statusNotice : statusNotice as ({String text, String? jobId})?,
+    loadError: identical(loadError, _unset) ? this.loadError : loadError,
+    saveError: identical(saveError, _unset) ? this.saveError : saveError,
+  );
+}
+
+class ComposerSessionController extends Notifier<ComposerSession> {
+  ComposerSessionController(this.token);
+
+  final Object token;
+  void Function(String id)? onCreated;
+
+  @override
+  ComposerSession build() {
+    final open = ref.read(openComposerProvider);
+    open.attach(token, () => state.state);
+    ref.onDispose(() => open.detach(token));
+    return ComposerSession(state: emptyComposerState());
+  }
+
+  void dispatch(ComposerAction action) {
+    state = state.copyWith(state: reduceComposer(state.state, action), saveError: null);
+  }
+
+  /// Loads [postId], or starts a new post for `'new'`. Takes a kept draft for this workspace and
+  /// this post into [ComposerSession.conflict] when one exists.
+  Future<void> load(String postId) async {
+    state = state.copyWith(loading: true, loadError: null, saveError: null, conflict: null, lockedPostId: null);
+    if (postId == 'new') {
+      final fresh = emptyComposerState();
+      final owner = ref.read(activeWorkspaceOwnerIdProvider);
+      final kept = ref.read(openComposerProvider).take(ownerId: owner, postId: null);
+      UnsavedSnapshot? conflict;
+      if (kept != null) {
+        final patch = changedFields(kept.base, fresh.base);
+        if (patch.isNotEmpty) {
+          conflict = UnsavedSnapshot(
+            basePatch: patch,
+            targets: null,
+            overrides: const {},
+            removed: const [],
+            generationId: null,
+          );
+        }
+      }
+      state = state.copyWith(state: fresh, loading: false, conflict: conflict, loadError: null);
+      return;
+    }
+    try {
+      final fetched = await ref.read(postsRepositoryProvider).get(postId);
+      final loaded = reduceComposer(emptyComposerState(), LoadPost(fetched.data, fetched.etag));
+      final owner = ref.read(activeWorkspaceOwnerIdProvider);
+      final kept = ref.read(openComposerProvider).take(ownerId: owner, postId: postId);
+      UnsavedSnapshot? conflict;
+      if (kept != null) {
+        final patch = changedFields(kept.base, loaded.base);
+        if (patch.isNotEmpty) {
+          conflict = UnsavedSnapshot(
+            basePatch: patch,
+            targets: null,
+            overrides: const {},
+            removed: const [],
+            generationId: null,
+          );
+        }
+      }
+      state = state.copyWith(state: loaded, loading: false, conflict: conflict, loadError: null);
+    } on Object catch (e) {
+      state = state.copyWith(loading: false, loadError: e);
+    }
+  }
+
+  /// Reads the server's version again, keeping any conflict card shown.
+  Future<void> reload() async {
+    final id = state.state.postId;
+    if (id == null) return;
+    try {
+      final fresh = await ref.read(postsRepositoryProvider).get(id);
+      state = state.copyWith(
+        state: reduceComposer(state.state, LoadPost(fresh.data, fresh.etag)),
+        saveError: null,
+        loadError: null,
+      );
+    } on Object catch (e) {
+      state = state.copyWith(saveError: e);
+    }
+  }
+
+  Map<String, Object?> _createBody(ComposerState s) {
+    final base = s.base;
+    return {
+      'kind': 'post',
+      'text': base.text,
+      'link': base.link,
+      'tags': base.tags,
+      'media': [
+        for (var position = 0; position < base.media.length; position++)
+          {'media_id': base.media[position].mediaId, 'position': position, 'alt_text': base.media[position].altText},
+      ],
+      'disclose_ai_generated': base.discloseAiGenerated,
+      'campaign_id': base.campaignId,
+      'targets': s.targets,
+      'generation_id': s.generationId,
+    };
+  }
+
+  /// Saves what is unsaved step by step: the shared post first, then each changed override. A
+  /// failure keeps every finished step recorded, so the next save sends only what remains.
+  Future<bool> save() async {
+    if (state.saving) return false;
+    final first = state.state;
+    state = state.copyWith(saving: true, saveError: null, lockedPostId: null);
+    var ok = false;
+    try {
+      final repo = ref.read(postsRepositoryProvider);
+      if (first.postId == null) {
+        final created = await repo.create(_createBody(first));
+        dispatch(MarkSavedStep.base(created.data, created.etag, first.generationId));
+      } else {
+        final body = basePatchBody(first);
+        if (body.isNotEmpty) {
+          final pushed = await repo.patch(first.postId!, body, etag: first.etag ?? '');
+          dispatch(MarkSavedStep.base(pushed.data, pushed.etag, first.generationId));
+        }
+      }
+      final id = state.state.postId!;
+      final changed = changedOverrides(state.state);
+      for (final account in changed.put) {
+        final now = state.state;
+        final override = now.overrides[account]!;
+        final put = await repo.putOverride(
+          id,
+          account,
+          patch: override.patch,
+          options: override.options,
+          etag: now.etag ?? '',
+        );
+        dispatch(MarkSavedStep.override(put.data, put.etag, account));
+      }
+      for (final account in changed.remove) {
+        try {
+          final deleted = await repo.deleteOverride(id, account, etag: state.state.etag ?? '');
+          dispatch(MarkSavedStep.override(deleted.data, deleted.etag, account));
+        } on ApiError catch (e) {
+          if (e.status == 404) {
+            dispatch(OverrideGone(account));
+          } else {
+            rethrow;
+          }
+        }
+      }
+      ok = true;
+      state = state.copyWith(conflict: null, saveError: null);
+    } on ApiError catch (e) {
+      if (e.code == 'version_conflict') {
+        final snapshot = snapshotOf(state.state);
+        try {
+          final fresh = await ref.read(postsRepositoryProvider).get(state.state.postId ?? '');
+          state = state.copyWith(
+            state: reduceComposer(state.state, LoadPost(fresh.data, fresh.etag)),
+            conflict: snapshot,
+            saveError: null,
+          );
+        } on Object catch (reloadError) {
+          state = state.copyWith(saveError: reloadError);
+        }
+      } else if (e.code == 'post_locked') {
+        state = state.copyWith(lockedPostId: state.state.postId);
+      } else {
+        state = state.copyWith(saveError: e);
+      }
+    } on Object catch (e) {
+      state = state.copyWith(saveError: e);
+    } finally {
+      state = state.copyWith(saving: false);
+      if (first.postId == null && state.state.postId != null) {
+        onCreated?.call(state.state.postId!);
+      }
+    }
+    return ok;
+  }
+
+  void reapplyConflict() {
+    final snapshot = state.conflict;
+    if (snapshot == null) return;
+    state = state.copyWith(
+      state: reduceComposer(state.state, ReapplySnapshot(snapshot)),
+      conflict: null,
+      saveError: null,
+    );
+  }
+
+  void clearConflict() => state = state.copyWith(conflict: null);
+
+  Future<bool> deletePost() async {
+    final current = state.state;
+    final id = current.postId;
+    if (id == null) return false;
+    try {
+      await ref.read(postsRepositoryProvider).delete(id, etag: current.etag ?? '');
+      state = state.copyWith(conflict: null, saveError: null);
+      return true;
+    } on Object catch (e) {
+      state = state.copyWith(saveError: e);
+      return false;
+    }
+  }
+
+  void setStatusNotice(({String text, String? jobId})? notice) => state = state.copyWith(statusNotice: notice);
+}
+
+final composerSessionProvider = NotifierProvider.autoDispose.family<ComposerSessionController, ComposerSession, Object>(
+  ComposerSessionController.new,
+);

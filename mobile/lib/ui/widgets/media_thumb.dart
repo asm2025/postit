@@ -59,15 +59,19 @@ class MediaThumb extends ConsumerWidget {
           PositionedDirectional(
             top: 4,
             start: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tokens.surface,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: tokens.line),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: StatusBadge(tone: badge.$1, label: badge.$2),
+            end: 4,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tokens.surface,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: tokens.line),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: StatusBadge(tone: badge.$1, label: badge.$2),
+                ),
               ),
             ),
           ),
@@ -115,7 +119,8 @@ class MediaThumb extends ConsumerWidget {
         ],
       ],
     );
-    if (onTap == null) return tile;
-    return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: tile);
+    final sized = size == null ? tile : SizedBox(width: size, child: tile);
+    if (onTap == null) return sized;
+    return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: sized);
   }
 }

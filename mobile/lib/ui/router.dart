@@ -14,6 +14,7 @@ import 'package:postit/ui/screens/brand_profile_screen.dart';
 import 'package:postit/ui/screens/campaigns_screen.dart';
 import 'package:postit/ui/screens/connect_confirm_screen.dart';
 import 'package:postit/ui/screens/connect_credentials_screen.dart';
+import 'package:postit/ui/screens/composer_screen.dart';
 import 'package:postit/ui/screens/connect_platform_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
 import 'package:postit/ui/screens/drafts_screen.dart';
@@ -87,7 +88,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _, shell) => ShellScreen(shell: shell),
         branches: [
           StatefulShellBranch(
-            routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())],
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (_, _) => const HomeScreen(),
+                routes: [GoRoute(path: 'queue', builder: (_, _) => const CalendarPlaceholderScreen())],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/calendar', builder: (_, _) => const CalendarPlaceholderScreen())],
@@ -97,7 +104,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/compose',
                 builder: (_, _) => const DraftsScreen(),
-                routes: [GoRoute(path: ':postId', builder: (_, _) => const ComposePlaceholderScreen())],
+                routes: [
+                  GoRoute(
+                    path: ':postId',
+                    builder: (_, state) => ComposerScreen(
+                      postId: state.pathParameters['postId'] == 'new' ? null : state.pathParameters['postId'],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
