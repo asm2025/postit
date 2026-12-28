@@ -365,7 +365,7 @@ Everything in the plan 03 D1 test list, plus:
 - `2026-10-24-b5-agent-kit-mock-deferred.md`: request assembly with real assets and the
   conformance fixture. Its only entry, so the file is renamed `-deferred-done.md` at the end of
   D1.
-- `2026-10-26-b4-media-deferred.md`, second entry: media files removed in the deletion step
+- `2026-10-26-b4-media-deferred-done.md`, second entry: media files removed in the deletion step
   (the first entry stays for D6).
 - `2026-10-26-b6-delegation-deferred-done.md`, first entry: delegation notifications (the second
   stays for D6).
