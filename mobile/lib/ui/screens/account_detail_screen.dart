@@ -6,6 +6,7 @@ import 'package:postit/data/http/api_error.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/platforms.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
@@ -145,6 +146,7 @@ class _AccountDetailBodyState extends ConsumerState<_AccountDetailBody> {
     final text = Theme.of(context).textTheme;
     final colors = context.tokens;
     final access = ref.watch(workspaceAccessProvider);
+    final zone = ref.watch(zoneProvider);
     final platforms = ref.watch(platformsProvider).value ?? const <AgentDescriptor>[];
     AgentDescriptor? platform;
     for (final p in platforms) {
@@ -170,11 +172,11 @@ class _AccountDetailBodyState extends ConsumerState<_AccountDetailBody> {
             l.accounts_fact_status,
             StatusBadge(tone: accountStatusTone(_account.status), label: accountStatusLabel(context, _account.status)),
           ),
-          _fact(context, l.accounts_fact_connected, Text(formatDate(context, _account.createdAt.toLocal()))),
+          _fact(context, l.accounts_fact_connected, Text(formatDate(context, _account.createdAt, zone: zone))),
           _fact(
             context,
             l.accounts_fact_checked,
-            Text(_account.lastCheckedAt == null ? '—' : formatDate(context, _account.lastCheckedAt!.toLocal())),
+            Text(_account.lastCheckedAt == null ? '—' : formatDate(context, _account.lastCheckedAt!, zone: zone)),
           ),
           if (_error != null)
             Padding(

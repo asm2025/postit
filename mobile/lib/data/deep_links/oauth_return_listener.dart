@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:postit/api/exports.dart' show PendingConnectionDto;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/data/auth/session_manager.dart';
@@ -138,7 +139,16 @@ class _OAuthReturnListenerState extends ConsumerState<OAuthReturnListener> {
     final connectId = params['connect_id']!;
     await _ensureOwnWorkspace();
     if (!mounted) return;
-    final info = await ref.read(accountsRepositoryProvider).connectInfo(connectId);
+    final PendingConnectionDto? info;
+    try {
+      info = await ref.read(accountsRepositoryProvider).connectInfo(connectId);
+    } on Object {
+      if (!mounted) return;
+      _handled.remove(connectId);
+      ref.read(oauthResultCodeProvider.notifier).set('fetch_failed');
+      ref.read(routerProvider).go('/profile/accounts/connect');
+      return;
+    }
     if (!mounted) return;
     if (info == null) {
       ref.read(pendingConnectionProvider.notifier).clear();

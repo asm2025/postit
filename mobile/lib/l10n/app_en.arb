@@ -1240,8 +1240,8 @@
   "dns_finding_spf_missing_guidance": "Without this record, receiving mail servers cannot tell your mail from a forgery, and more of it lands in spam. Ask whoever runs your domain to add a TXT record that starts with v=spf1 and includes your sending service.",
   "dns_finding_spf_weak_title": "The list of who may send is too loose",
   "dns_finding_spf_weak_guidance": "The record exists, but it lets receiving mail servers accept mail from anyone, so it protects little. Ask whoever runs your domain to end the SPF record with -all or ~all (a record that ends with +all or ?all, or has no all term and no redirect=, lets anyone through), and to keep only one SPF record: a domain with two or more is treated as having none.",
-  "dns_finding_spf_unknown_title": "We could not read this record",
-  "dns_finding_spf_unknown_guidance": "The lookup did not finish, so we cannot say what is there. Try again in a few minutes; if it keeps failing, ask whoever runs your domain to check that the domain's DNS is answering.",
+  "dns_finding_spf_unknown_title": "We could not read your SPF record",
+  "dns_finding_spf_unknown_guidance": "The SPF lookup did not finish, so we cannot say what is there. Try again in a few minutes; if it keeps failing, ask whoever runs your domain to check that the domain's DNS is answering.",
   "dns_finding_dkim_ok_title": "Your mail carries a signature",
   "dns_finding_dkim_ok_guidance": "Nothing to change. This record lets receiving mail servers check that your mail was not altered on its way.",
   "dns_finding_dkim_missing_title": "No signature record was found",
@@ -1256,10 +1256,10 @@
   "dns_finding_dmarc_missing_guidance": "Mailbox providers increasingly expect this record. Ask whoever runs your domain to add a TXT record named _dmarc with the value v=DMARC1; p=none, which only starts collecting reports and blocks nothing.",
   "dns_finding_dmarc_weak_title": "The instructions for forged mail are too light",
   "dns_finding_dmarc_weak_guidance": "The record exists, but it asks receiving mail servers to do nothing about forged mail. Once SPF and DKIM above look good, ask whoever runs your domain to change p=none to p=quarantine.",
-  "dns_finding_dmarc_unknown_title": "We could not read this record",
-  "dns_finding_dmarc_unknown_guidance": "The lookup did not finish, so we cannot say what is there. Try again in a few minutes; if it keeps failing, ask whoever runs your domain to check that the domain's DNS is answering.",
-  "dns_finding_dkim_unknown_title": "The signature record was not checked",
-  "dns_finding_dkim_unknown_guidance": "Enter the selector your sending service gave you for DKIM, then check again. It is one word such as s1 or google, and it is shown beside the DKIM record in your sending service's settings.",
+  "dns_finding_dmarc_unknown_title": "We could not read your DMARC record",
+  "dns_finding_dmarc_unknown_guidance": "The DMARC lookup did not finish, so we cannot say what is there. Try again in a few minutes; if it keeps failing, ask whoever runs your domain to check that the domain's DNS is answering.",
+  "dns_finding_dkim_unknown_title": "DKIM record not checked",
+  "dns_finding_dkim_unknown_guidance": "Enter the selector from your sending service, then check again.",
   "import_title": "Import accounts from a CSV file",
   "import_intro": "Check a file of credentials first, then connect the rows that work.",
   "import_platform": "Platform",
@@ -1374,5 +1374,15 @@
   "import_stopped_max_rows": "the file has more rows than this server reads at once",
   "import_stopped_max_bytes": "the file is larger than this server accepts",
   "import_stopped_unreadable": "the upload could not be read to its end",
-  "accounts_import_csv": "Import from CSV"
+  "accounts_import_csv": "Import from CSV",
+  "relative_in_minutes": "in {n} min",
+  "@relative_in_minutes": {
+    "description": "Future relative time in minutes.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "oauth_result_fetch_failed": "Could not finish connecting. Try again."
 }

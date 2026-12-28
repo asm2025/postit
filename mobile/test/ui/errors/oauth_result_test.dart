@@ -32,6 +32,7 @@ void main() {
     'platform_unavailable',
     'state_invalid',
     'account_connected_elsewhere',
+    'fetch_failed',
   ];
 
   testWidgets('every OAuth result code has its own text, and unknown codes use unknown', (tester) async {

@@ -3,16 +3,19 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/repositories/delegations_repository.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/delegations.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 enum _DelegationsTab { granted, received }
 
@@ -32,8 +35,8 @@ String _accountsLabel(BuildContext context, AppLocalizations l, DelegationDto d)
     ? l.delegations_accounts_all
     : l.delegations_accounts_some(d.accountIds.length, formatNumber(context, d.accountIds.length));
 
-String _expiryLabel(BuildContext context, AppLocalizations l, DelegationDto d) =>
-    d.expiresAt == null ? l.delegations_expiry_never : formatDate(context, d.expiresAt!.toLocal());
+String _expiryLabel(BuildContext context, AppLocalizations l, DelegationDto d, String zone) =>
+    d.expiresAt == null ? l.delegations_expiry_never : formatDate(context, d.expiresAt!, zone: zone);
 
 Future<bool> _confirmAction(
   BuildContext context, {
@@ -157,6 +160,7 @@ class _GrantedTabState extends ConsumerState<_GrantedTab> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final zone = ref.watch(zoneProvider);
     final list = ref.watch(delegationsProvider(false));
     return switch (list) {
       AsyncData(:final value) => RefreshIndicator(
@@ -215,7 +219,7 @@ class _GrantedTabState extends ConsumerState<_GrantedTab> {
                     title: AutoDirectionText(d.delegate.displayName),
                     subtitle: Text(
                       '${_levelLabel(l, d.level)} · ${_accountsLabel(context, l, d)} · '
-                      '${_expiryLabel(context, l, d)} · '
+                      '${_expiryLabel(context, l, d, zone)} · '
                       '${d.delegate.status == StatusDto.active ? l.delegations_status_active : l.delegations_status_paused}',
                       style: text.bodySmall,
                     ),
@@ -295,6 +299,7 @@ class _ReceivedTabState extends ConsumerState<_ReceivedTab> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final zone = ref.watch(zoneProvider);
     final list = ref.watch(delegationsProvider(true));
     final active = ref.watch(activeWorkspaceOwnerIdProvider);
     return switch (list) {
@@ -349,7 +354,7 @@ class _ReceivedTabState extends ConsumerState<_ReceivedTab> {
                         title: AutoDirectionText(name),
                         subtitle: Text(
                           '${_levelLabel(l, d.level)} · ${_accountsLabel(context, l, d)} · '
-                          '${_expiryLabel(context, l, d)}',
+                          '${_expiryLabel(context, l, d, zone)}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
@@ -419,7 +424,11 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
     _level = widget.grant?.level.toJson() ?? LevelDto.view.toJson();
     _allAccounts = widget.grant?.allAccounts ?? true;
     _chosen = {...?widget.grant?.accountIds};
-    _expiry = widget.grant?.expiresAt?.toLocal();
+    final expires = widget.grant?.expiresAt;
+    if (expires != null) {
+      final wall = wallTime(expires, ref.read(zoneProvider));
+      _expiry = DateTime(wall.year, wall.month, wall.day);
+    }
   }
 
   @override
@@ -469,26 +478,64 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
   }
 
   List<String> _orderedChosen(List<AccountDto>? accounts) {
+    final ordered = <String>[];
     if (accounts != null) {
-      return [
-        for (final a in accounts)
-          if (_chosen.contains(a.id)) a.id,
-      ];
+      for (final a in accounts) {
+        if (_chosen.contains(a.id)) ordered.add(a.id);
+      }
     }
-    return _chosen.toList();
+    // Keep account IDs that are not in the visible page, so an unrelated edit does not drop them.
+    for (final id in _chosen) {
+      if (!ordered.contains(id)) ordered.add(id);
+    }
+    return ordered;
   }
 
-  DateTime _endOfDayUtc(DateTime date) => DateTime(date.year, date.month, date.day, 23, 59).toUtc();
+  DateTime _endOfDayUtc(DateTime date, String zone) {
+    ensureTimeZonesInitialized();
+    try {
+      return tz.TZDateTime(tz.getLocation(zone), date.year, date.month, date.day, 23, 59).toUtc();
+    } on Object {
+      return DateTime(date.year, date.month, date.day, 23, 59).toUtc();
+    }
+  }
 
-  bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+  bool _sameDay(DateTime a, DateTime instant, String zone) {
+    final b = wallTime(instant, zone);
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  AccountLimitPatch _limitPatch(List<AccountDto>? accounts, DelegationDto? grant) {
+    if (_allAccounts) {
+      if (grant != null && grant.allAccounts) return const AccountLimitPatch.keep();
+      return const AccountLimitPatch.all();
+    }
+    final chosen = _orderedChosen(accounts);
+    if (grant != null && !grant.allAccounts) {
+      final same = grant.accountIds.length == chosen.length && grant.accountIds.toSet().containsAll(chosen);
+      if (same) return const AccountLimitPatch.keep();
+    }
+    return AccountLimitPatch.only(chosen);
+  }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    final zone = ref.read(zoneProvider);
+    ensureTimeZonesInitialized();
+    DateTime today;
+    try {
+      final now = tz.TZDateTime.now(tz.getLocation(zone));
+      today = DateTime(now.year, now.month, now.day);
+    } on Object {
+      final now = DateTime.now();
+      today = DateTime(now.year, now.month, now.day);
+    }
+    var initial = _expiry ?? today.add(const Duration(days: 7));
+    if (initial.isBefore(today)) initial = today;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _expiry ?? now.add(const Duration(days: 7)),
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365 * 5)),
+      initialDate: initial,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365 * 5)),
     );
     if (picked != null && mounted) setState(() => _expiry = picked);
   }
@@ -501,16 +548,17 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
     try {
       final repo = ref.read(delegationsRepositoryProvider);
       final level = LevelDto.fromJson(_level);
+      final zone = ref.read(zoneProvider);
       if (_editing) {
         final grant = widget.grant!;
-        final limit = _allAccounts ? const AccountLimitPatch.all() : AccountLimitPatch.only(_orderedChosen(accounts));
+        final limit = _limitPatch(accounts, grant);
         final ExpiryPatch expiryPatch;
         if (_expiry == null) {
           expiryPatch = grant.expiresAt == null ? const ExpiryPatch.keep() : const ExpiryPatch.clear();
-        } else if (grant.expiresAt != null && _sameDay(_expiry!, grant.expiresAt!.toLocal())) {
+        } else if (grant.expiresAt != null && _sameDay(_expiry!, grant.expiresAt!, zone)) {
           expiryPatch = const ExpiryPatch.keep();
         } else {
-          expiryPatch = ExpiryPatch.set(_endOfDayUtc(_expiry!));
+          expiryPatch = ExpiryPatch.set(_endOfDayUtc(_expiry!, zone));
         }
         await repo.change(grant.id, level: level, accounts: limit, expiresAt: expiryPatch);
       } else {
@@ -520,7 +568,7 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
           delegateId: found.id,
           level: level,
           accountIds: _allAccounts ? null : _orderedChosen(accounts),
-          expiresAt: _expiry == null ? null : _endOfDayUtc(_expiry!),
+          expiresAt: _expiry == null ? null : _endOfDayUtc(_expiry!, zone),
         );
       }
       if (mounted) Navigator.of(context).pop(true);
@@ -634,7 +682,7 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
                   key: const ValueKey('grant-scope-all'),
                   contentPadding: EdgeInsets.zero,
                   dense: true,
-                  leading: Icon(_allAccounts ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+                  leading: Icon(_allAccounts ? LucideIcons.circleDot : LucideIcons.circle, size: 20),
                   title: Text(l.delegations_grant_all_accounts),
                   onTap: () => setState(() => _allAccounts = true),
                 ),
@@ -642,7 +690,7 @@ class _GrantSheetState extends ConsumerState<_GrantSheet> {
                   key: const ValueKey('grant-scope-only'),
                   contentPadding: EdgeInsets.zero,
                   dense: true,
-                  leading: Icon(!_allAccounts ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+                  leading: Icon(!_allAccounts ? LucideIcons.circleDot : LucideIcons.circle, size: 20),
                   title: Text(l.delegations_grant_chosen_accounts),
                   onTap: () => setState(() => _allAccounts = false),
                 ),

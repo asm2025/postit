@@ -72,7 +72,7 @@ class ProfileScreen extends ConsumerWidget {
                   if (accountUrl != null)
                     TextButton.icon(
                       onPressed: () => launchUrl(Uri.parse(accountUrl), mode: LaunchMode.externalApplication),
-                      icon: const Icon(Icons.open_in_new),
+                      icon: const Icon(LucideIcons.externalLink, size: 20),
                       label: Text(l.profile_manage_account),
                     ),
                   const SizedBox(height: 8),

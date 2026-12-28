@@ -15,6 +15,7 @@ String oauthResultMessage(BuildContext context, String? code) {
     'platform_unavailable' => l.oauth_result_platform_unavailable,
     'state_invalid' => l.oauth_result_state_invalid,
     'account_connected_elsewhere' => l.oauth_result_account_connected_elsewhere,
+    'fetch_failed' => l.oauth_result_fetch_failed,
     _ => l.oauth_result_unknown,
   };
 }

@@ -9,6 +9,7 @@ import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/app.dart';
 
@@ -49,6 +50,9 @@ Future<void> pumpApp(
   List<WorkspaceDto> workspaces = const [],
   bool realUnread = false,
   bool settle = true,
+  DateTime Function()? clock,
+  String zone = 'UTC',
+  PreferencesRepository? preferences,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -58,8 +62,9 @@ Future<void> pumpApp(
       retry: (retryCount, error) => null,
       overrides: [
         appConfigProvider.overrideWithValue(testConfig),
-        preferencesProvider.overrideWithValue(PreferencesRepository(null)),
-        clockProvider.overrideWithValue(() => DateTime(2026, 10, 16, 9)),
+        preferencesProvider.overrideWithValue(preferences ?? PreferencesRepository(null)),
+        clockProvider.overrideWithValue(clock ?? () => DateTime(2026, 10, 16, 9)),
+        zoneProvider.overrideWithValue(zone),
         serverChosenProvider.overrideWith(() => _FixedServerChosen(serverChosen)),
         workspacesProvider.overrideWith((ref) async => workspaces),
         if (!realUnread) unreadCountProvider.overrideWith(_FixedUnread.new),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/calendar_week.dart';
@@ -352,7 +353,7 @@ class _ZonePickerSheetState extends State<_ZonePickerSheet> {
                           final zone = filtered[i];
                           return ListTile(
                             title: Text(zone, textDirection: TextDirection.ltr),
-                            trailing: zone == widget.selected ? const Icon(Icons.check) : null,
+                            trailing: zone == widget.selected ? const Icon(LucideIcons.check, size: 20) : null,
                             onTap: () => Navigator.of(context).pop(zone),
                           );
                         },

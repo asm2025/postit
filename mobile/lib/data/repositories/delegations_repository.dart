@@ -8,19 +8,27 @@ sealed class ExpiryPatch {
   const factory ExpiryPatch.keep() = _KeepExpiry;
   const factory ExpiryPatch.clear() = _ClearExpiry;
   const factory ExpiryPatch.set(DateTime utc) = _SetExpiry;
+
+  Map<String, Object?> toJsonPatch();
 }
 
 final class _KeepExpiry extends ExpiryPatch {
   const _KeepExpiry();
+  @override
+  Map<String, Object?> toJsonPatch() => const {};
 }
 
 final class _ClearExpiry extends ExpiryPatch {
   const _ClearExpiry();
+  @override
+  Map<String, Object?> toJsonPatch() => const {'expires_at': null};
 }
 
 final class _SetExpiry extends ExpiryPatch {
   const _SetExpiry(this.utc);
   final DateTime utc;
+  @override
+  Map<String, Object?> toJsonPatch() => {'expires_at': utc.toUtc().toIso8601String()};
 }
 
 /// The account limit of a grant change. Only `all_accounts: true` or `account_ids` can be sent,
@@ -30,19 +38,27 @@ sealed class AccountLimitPatch {
   const factory AccountLimitPatch.keep() = _KeepLimit;
   const factory AccountLimitPatch.all() = _AllLimit;
   const factory AccountLimitPatch.only(List<String> accountIds) = _OnlyLimit;
+
+  Map<String, Object?> toJsonPatch();
 }
 
 final class _KeepLimit extends AccountLimitPatch {
   const _KeepLimit();
+  @override
+  Map<String, Object?> toJsonPatch() => const {};
 }
 
 final class _AllLimit extends AccountLimitPatch {
   const _AllLimit();
+  @override
+  Map<String, Object?> toJsonPatch() => const {'all_accounts': true};
 }
 
 final class _OnlyLimit extends AccountLimitPatch {
   const _OnlyLimit(this.accountIds);
   final List<String> accountIds;
+  @override
+  Map<String, Object?> toJsonPatch() => {'account_ids': accountIds};
 }
 
 /// Delegations: grants the user gave, grants received, changes, revocation and leaving.
@@ -82,22 +98,8 @@ class DelegationsRepository {
   }) async {
     final body = <String, Object?>{};
     if (level != null) body['level'] = level.toJson();
-    switch (accounts) {
-      case _KeepLimit():
-        break;
-      case _AllLimit():
-        body['all_accounts'] = true;
-      case _OnlyLimit(:final accountIds):
-        body['account_ids'] = accountIds;
-    }
-    switch (expiresAt) {
-      case _KeepExpiry():
-        break;
-      case _ClearExpiry():
-        body['expires_at'] = null;
-      case _SetExpiry(:final utc):
-        body['expires_at'] = utc.toUtc().toIso8601String();
-    }
+    body.addAll(accounts.toJsonPatch());
+    body.addAll(expiresAt.toJsonPatch());
     return apiCall(() async {
       final response = await _dio.patch<Map<String, dynamic>>(
         '/api/v1/delegations/$id',

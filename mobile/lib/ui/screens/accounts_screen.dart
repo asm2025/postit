@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/data/deep_links/oauth_return_listener.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
@@ -53,7 +54,10 @@ class AccountsScreen extends ConsumerWidget {
                     if (access.own)
                       FilledButton(
                         key: const ValueKey('accounts-connect'),
-                        onPressed: () => context.go('/profile/accounts/connect'),
+                        onPressed: () {
+                          ref.read(oauthResultCodeProvider.notifier).set(null);
+                          context.go('/profile/accounts/connect');
+                        },
                         child: Text(l.accounts_connect),
                       ),
                     if (access.own)

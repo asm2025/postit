@@ -85,9 +85,11 @@ class FakeAccountsRepository implements AccountsRepository {
   final confirmCalls = <Map<String, Object?>>[];
   final pendingCalls = <String>[];
   final cancelPendingCalls = <String>[];
+  Object? cancelPendingError;
   final pending = <PendingSummaryDto>[];
   final connectInfoCalls = <String>[];
   PendingConnectionDto? connectInfoResult;
+  Object? connectInfoError;
   void Function()? onConnectInfo;
   DnsCheckResponse? dnsResponse;
   Object? dnsError;
@@ -98,6 +100,7 @@ class FakeAccountsRepository implements AccountsRepository {
   final importCalls = <Map<String, Object?>>[];
   AccountImportDto? currentImport;
   final importGetQueue = <AccountImportDto>[];
+  final importGetErrors = <Object>[];
   final importGetCalls = <String>[];
   final continueCalls = <String>[];
   final cancelImportCalls = <String>[];
@@ -194,6 +197,7 @@ class FakeAccountsRepository implements AccountsRepository {
   @override
   Future<AccountImportDto> getImport(String id) async {
     importGetCalls.add(id);
+    if (importGetErrors.isNotEmpty) throw importGetErrors.removeAt(0);
     if (importGetQueue.isNotEmpty) {
       currentImport = importGetQueue.removeAt(0);
     }
@@ -235,6 +239,7 @@ class FakeAccountsRepository implements AccountsRepository {
   @override
   Future<void> cancelPending(String pendingId) async {
     cancelPendingCalls.add(pendingId);
+    if (cancelPendingError case final error?) throw error;
     pending.removeWhere((p) => p.pendingId == pendingId);
   }
 
@@ -252,6 +257,7 @@ class FakeAccountsRepository implements AccountsRepository {
   Future<PendingConnectionDto?> connectInfo(String connectId) async {
     connectInfoCalls.add(connectId);
     onConnectInfo?.call();
+    if (connectInfoError case final error?) throw error;
     return connectInfoResult;
   }
 

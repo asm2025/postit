@@ -93,6 +93,14 @@ void main() {
     expect(formatRelative(context, now.subtract(const Duration(minutes: 5)), now: now), '5 minutes ago');
     expect(formatRelative(context, now.subtract(const Duration(hours: 1)), now: now), '1 hour ago');
     expect(formatRelative(context, now.subtract(const Duration(days: 3)), now: now), '3 days ago');
+    expect(formatRelative(context, now.add(const Duration(minutes: 10)), now: now), 'in 10 min');
+  });
+
+  testWidgets('formatDate shows wall time in the given zone', (tester) async {
+    final context = await _pump(tester, 'en');
+    final instant = DateTime.utc(2026, 12, 31, 16, 30);
+    expect(formatDate(context, instant, pattern: 'yyyy-MM-dd', zone: 'Asia/Tokyo'), '2027-01-01');
+    expect(formatDate(context, instant, pattern: 'yyyy-MM-dd', zone: 'UTC'), '2026-12-31');
   });
 
   testWidgets('known error code is translated', (tester) async {
@@ -127,12 +135,24 @@ void main() {
     final codes = ((schemas['DomainFindingCode'] as Map<String, Object?>)['enum'] as List<Object?>).cast<String>();
     expect(codes, isNotEmpty);
     final keys = [...codes, 'dkim_unknown_no_selector', 'dkim_unknown_failed'];
+    final rendered = [...codes.where((c) => c != 'dkim_unknown'), 'dkim_unknown_no_selector', 'dkim_unknown_failed'];
     for (final arb in _catalogs().values) {
+      final generic = arb['error_generic'];
+      final unknown = arb['dns_status_unknown'];
+      final titles = <String>{};
+      final guidances = <String>{};
       for (final key in keys) {
-        for (final suffix in ['title', 'guidance']) {
-          final entry = arb['dns_finding_${key}_$suffix'];
+        final title = arb['dns_finding_${key}_title'];
+        final guidance = arb['dns_finding_${key}_guidance'];
+        for (final (suffix, entry) in [('title', title), ('guidance', guidance)]) {
           expect(entry, isA<String>(), reason: 'dns_finding_${key}_$suffix');
           expect((entry as String).trim(), isNotEmpty, reason: 'dns_finding_${key}_$suffix');
+          expect(entry, isNot(generic), reason: 'dns_finding_${key}_$suffix');
+          expect(entry, isNot(unknown), reason: 'dns_finding_${key}_$suffix');
+        }
+        if (rendered.contains(key)) {
+          expect(titles.add(title as String), isTrue, reason: '$key title must be distinct');
+          expect(guidances.add(guidance as String), isTrue, reason: '$key guidance must be distinct');
         }
       }
     }

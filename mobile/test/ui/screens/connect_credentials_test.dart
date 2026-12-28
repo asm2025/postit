@@ -52,10 +52,12 @@ Future<ProviderContainer> _pumpApp(
   required FakeAccountsRepository accounts,
   required List<AgentDescriptor> platforms,
   String path = '/profile/accounts/connect/p1/credentials',
+  DateTime Function()? clock,
 }) async {
   final manager = await signedInManager();
   await pumpApp(
     tester,
+    clock: clock,
     overrides: [
       sessionManagerProvider.overrideWith((ref) async => manager),
       meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
@@ -210,18 +212,19 @@ void main() {
   });
 
   testWidgets('pending connections on Accounts show Cancel and Start again, never Confirm', (tester) async {
+    final expiry = DateTime(2026, 10, 16, 9, 10).toUtc().toIso8601String();
     final repo = FakeAccountsRepository([])
       ..pending.add(
         PendingSummaryDto.fromJson({
           'pending_id': 'pend1',
           'platform': 'p1',
           'created_at': '2026-10-16T09:00:00Z',
-          'expires_at': '2026-10-16T09:10:00Z',
+          'expires_at': expiry,
         }),
       );
     await _pumpApp(tester, accounts: repo, platforms: [_platform()], path: '/profile/accounts');
 
-    expect(find.textContaining('Unfinished connection to Social One'), findsOneWidget);
+    expect(find.textContaining('Unfinished connection to Social One, expires in 10 min'), findsOneWidget);
     expect(find.byKey(const ValueKey('pending-cancel-pend1')), findsOneWidget);
     expect(find.byKey(const ValueKey('pending-start-pend1')), findsOneWidget);
     expect(find.text('Confirm'), findsNothing);
@@ -230,6 +233,85 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.cancelPendingCalls, ['pend1']);
     expect(find.textContaining('Unfinished connection to Social One'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('an open checklist drops an expired connect_id and shows Start again', (tester) async {
+    var now = DateTime(2026, 10, 16, 9);
+    final repo = FakeAccountsRepository([])
+      ..credentialResponse = CredentialCheckResponse(
+        connectId: 'cid1',
+        pendingId: 'pid1',
+        expiresAt: now.add(const Duration(minutes: 10)),
+        discovered: [
+          DiscoveredAccountDto.fromJson({'remote_id': 'r1', 'display_name': 'One'}),
+        ],
+      );
+    final container = await _pumpApp(tester, accounts: repo, platforms: [_platform()], clock: () => now);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/profile/accounts/connect/confirm');
+    expect(find.byKey(const ValueKey('connect-confirm')), findsOneWidget);
+
+    now = now.add(const Duration(minutes: 11));
+    await tester.pump(const Duration(minutes: 10));
+    await tester.pumpAndSettle();
+
+    expect(container.read(pendingConnectionProvider), isNull);
+    expect(find.text('This connection expired. Start again.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('connect-confirm')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a 404 on Confirm clears the connect_id and shows Start again', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialResponse = CredentialCheckResponse(
+        connectId: 'cid1',
+        pendingId: 'pid1',
+        expiresAt: DateTime(2026, 10, 16, 9, 10),
+        discovered: [
+          DiscoveredAccountDto.fromJson({'remote_id': 'r1', 'display_name': 'One'}),
+        ],
+      )
+      ..confirmError = const ApiError(404, 'not_found');
+    final container = await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(pendingConnectionProvider), isNull);
+    expect(find.text('This connection expired. Start again.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a 404 on Cancel clears the connect_id and shows Start again', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialResponse = CredentialCheckResponse(
+        connectId: 'cid1',
+        pendingId: 'pid1',
+        expiresAt: DateTime(2026, 10, 16, 9, 10),
+        discovered: [
+          DiscoveredAccountDto.fromJson({'remote_id': 'r1', 'display_name': 'One'}),
+        ],
+      )
+      ..cancelPendingError = const ApiError(404, 'not_found');
+    final container = await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(pendingConnectionProvider), isNull);
+    expect(find.text('This connection expired. Start again.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

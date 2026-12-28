@@ -284,4 +284,48 @@ void main() {
     expect(find.text('That is too large to send.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets('picking another file after a dry run drops the old report and Connect button', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..startImportResults.addAll([
+        _import(id: 'dry1', rows: [_row()], counts: {'ok': 1}),
+        _import(id: 'dry2', rows: [_row(line: 2)], counts: {'ok': 1}),
+      ]);
+    await pumpImport(tester, repo);
+    await pickFile(tester);
+    await tapButton(tester, 'import-check');
+    expect(find.byKey(const ValueKey('import-row-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-connect')), findsOneWidget);
+
+    picker.next = FakePlatformFile(name: 'second.csv', bytes: Uint8List.fromList(utf8.encode('token\nsecond')));
+    await pickFile(tester);
+
+    expect(find.text('second.csv'), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-row-1')), findsNothing);
+    expect(find.byKey(const ValueKey('import-connect')), findsNothing);
+
+    await tapButton(tester, 'import-check');
+    expect(repo.importCalls.last, {'platform': 'p1', 'csv': 'token\nsecond', 'commit': false});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a transient poll error keeps polling and recovers', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..startImportResult = _import(id: 'imp1', status: 'processing', rowsDone: 0, rowsTotal: 2)
+      ..importGetErrors.add(const ApiError(503, 'unavailable'))
+      ..importGetQueue.add(_import(id: 'imp1', status: 'completed', rowsDone: 2, rowsTotal: 2, rows: [_row()]));
+    await pumpImport(tester, repo);
+    await pickFile(tester);
+    await tapButton(tester, 'import-check');
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(repo.importGetCalls, ['imp1']);
+    expect(find.text('0 of 2 rows done'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(repo.importGetCalls, ['imp1', 'imp1']);
+    expect(find.byKey(const ValueKey('import-row-1')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

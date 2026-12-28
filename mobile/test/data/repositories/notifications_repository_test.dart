@@ -64,6 +64,7 @@ void main() {
     expect(adapter.requests.single.uri.path, '/api/v1/notifications');
     expect(page.items, hasLength(NotificationKindValue.values.length + 2));
     expect(page.total, rows.length);
+    expect(page.hasMore, isFalse);
     final byId = {for (final n in page.items) n.id: n};
 
     for (final value in NotificationKindValue.values) {
@@ -110,5 +111,10 @@ void main() {
     expect(found?.kind, NotificationKind.userPending);
     expect(await repo.get('missing'), isNull);
     expect(adapter.requests.last.uri.path, '/api/v1/notifications/missing');
+  });
+  test('hasMore follows the server page and total even when rows are dropped', () {
+    expect(const NoticePage(items: [], total: 21, page: 1, pageSize: 20).hasMore, isTrue);
+    expect(const NoticePage(items: [], total: 21, page: 2, pageSize: 20).hasMore, isFalse);
+    expect(const NoticePage(items: [], total: 20, page: 1, pageSize: 20).hasMore, isFalse);
   });
 }

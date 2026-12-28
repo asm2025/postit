@@ -43,9 +43,11 @@ final accountProvider = FutureProvider.autoDispose.family<AccountDto, String>((r
   return ref.watch(accountsRepositoryProvider).get(id);
 });
 
-final writingStyleProvider = FutureProvider.autoDispose.family<WritingStyleDto, String>(
-  (ref, id) => ref.watch(accountsRepositoryProvider).writingStyle(id),
-);
+final writingStyleProvider = FutureProvider.autoDispose.family<WritingStyleDto, String>((ref, id) async {
+  final access = ref.watch(workspaceAccessProvider);
+  if (!access.inLimit(id)) throw const ApiError(404, 'not_found');
+  return ref.watch(accountsRepositoryProvider).writingStyle(id);
+});
 
 /// Unfinished credential checks for the owner's list; owner-only, always empty while acting for
 /// someone else.

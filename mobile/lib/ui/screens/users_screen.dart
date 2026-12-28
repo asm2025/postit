@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
@@ -76,7 +77,10 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 0),
             child: TextField(
-              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: l.users_search_hint),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(LucideIcons.search, size: 20),
+                hintText: l.users_search_hint,
+              ),
               textInputAction: TextInputAction.search,
               onSubmitted: (v) => setState(() => _search = v.trim()),
             ),

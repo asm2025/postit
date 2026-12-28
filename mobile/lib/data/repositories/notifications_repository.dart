@@ -20,7 +20,7 @@ class NoticePage {
   final int pageSize;
   final Object? moreError;
 
-  bool get hasMore => items.length < total;
+  bool get hasMore => page * pageSize < total;
 
   NoticePage copyWith({List<Notice>? items, Object? moreError}) =>
       NoticePage(items: items ?? this.items, total: total, page: page, pageSize: pageSize, moreError: moreError);

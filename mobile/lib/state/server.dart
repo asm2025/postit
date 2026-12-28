@@ -7,6 +7,7 @@ import 'package:postit/data/http/dev_trust.dart';
 import 'package:postit/data/http/dio_factory.dart';
 import 'package:postit/data/repositories/auth_config_repository.dart';
 import 'package:postit/state/locale.dart';
+import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
 
@@ -88,6 +89,7 @@ class ServerSwitcherController {
     }
     _ref.read(activeWorkspaceOwnerIdProvider.notifier).resetToOwn();
     _ref.read(workspaceNoticeProvider.notifier).dismiss();
+    _ref.read(pendingConnectionProvider.notifier).clear();
     await _ref.read(preferencesProvider).setServerUrl(url.toString());
     await _ref.read(serverChosenProvider.notifier).markChosen();
     _ref.invalidate(activeServerUrlProvider);

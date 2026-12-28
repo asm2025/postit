@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
+import 'package:postit/data/http/api_error.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/pending_connection.dart';
@@ -53,11 +54,20 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
         ..invalidate(pendingConnectionsProvider);
       if (mounted) setState(() => _result = result);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = messageFor(context, e));
+      if (!mounted) return;
+      if (_isGone(e)) {
+        ref.read(pendingConnectionProvider.notifier).clear();
+        ref.invalidate(pendingConnectionsProvider);
+        setState(() => _error = null);
+      } else {
+        setState(() => _error = messageFor(context, e));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  static bool _isGone(Object error) => error is ApiError && (error.status == 404 || error.code == 'not_found');
 
   Future<void> _cancel(PendingConnectionHolder holder) async {
     setState(() {
@@ -73,7 +83,14 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
       ref.read(pendingConnectionProvider.notifier).clear();
       if (mounted) context.go('/profile/accounts');
     } on Object catch (e) {
-      if (mounted) setState(() => _error = messageFor(context, e));
+      if (!mounted) return;
+      if (_isGone(e)) {
+        ref.read(pendingConnectionProvider.notifier).clear();
+        ref.invalidate(pendingConnectionsProvider);
+        setState(() => _error = null);
+      } else {
+        setState(() => _error = messageFor(context, e));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -88,6 +105,11 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
     final now = ref.watch(clockProvider)();
     final myId = ref.watch(meProvider).value?.id;
     final expired = holder == null || !now.isBefore(holder.expiresAt) || (myId != null && holder.userId != myId);
+    if (holder != null && expired) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(pendingConnectionProvider.notifier).current();
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(l.connect_check)),

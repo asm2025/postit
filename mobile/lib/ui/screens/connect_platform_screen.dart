@@ -26,6 +26,7 @@ class _ConnectPlatformScreenState extends ConsumerState<ConnectPlatformScreen> {
   String? _error;
 
   Future<void> _startOAuth(AgentDescriptor platform) async {
+    ref.read(oauthResultCodeProvider.notifier).set(null);
     setState(() {
       _busyId = platform.platform.toJson() as String;
       _error = null;

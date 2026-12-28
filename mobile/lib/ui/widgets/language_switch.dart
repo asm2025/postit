@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/ui/errors/messages.dart';
@@ -37,7 +38,7 @@ class _LanguageSwitchState extends ConsumerState<LanguageSwitch> {
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<AppLocale>(
                       value: ref.watch(localeProvider),
-                      icon: const Icon(Icons.expand_more),
+                      icon: const Icon(LucideIcons.chevronDown, size: 20),
                       borderRadius: BorderRadius.circular(16),
                       items: [for (final l in AppLocale.values) DropdownMenuItem(value: l, child: Text(l.nativeName))],
                       onChanged: (l) {

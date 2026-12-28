@@ -7,6 +7,7 @@ import 'package:postit/data/notifications/notice.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
@@ -130,6 +131,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
 
   Widget _row(BuildContext context, AppLocalizations l, Notice notice) {
     final now = ref.watch(clockProvider)();
+    final zone = ref.watch(zoneProvider);
     final subject = notificationSubject(notice);
     final unread = notice.readAt == null;
     return ListTile(
@@ -142,7 +144,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (subject != null) AutoDirectionText(subject, style: Theme.of(context).textTheme.bodySmall),
-          Text(formatRelative(context, notice.createdAt, now: now), style: Theme.of(context).textTheme.labelSmall),
+          Text(
+            formatRelative(context, notice.createdAt, now: now, zone: zone),
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
         ],
       ),
       trailing: unread

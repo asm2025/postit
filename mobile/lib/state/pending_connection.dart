@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/state/providers.dart';
@@ -24,23 +26,50 @@ class PendingConnectionHolder {
 }
 
 class PendingConnectionNotifier extends Notifier<PendingConnectionHolder?> {
+  Timer? _expiryTimer;
+
+  void _cancelTimer() {
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
+  }
+
   @override
   PendingConnectionHolder? build() {
     // Workspace switches, sign-out/sign-in, and a different user drop any pending connection.
     ref.watch(activeWorkspaceOwnerIdProvider);
     ref.watch(sessionStateProvider.select((s) => s.status));
     ref.watch(meProvider.select((m) => m.value?.id));
+    _cancelTimer();
+    ref.onDispose(_cancelTimer);
     return null;
+  }
+
+  void _scheduleExpiry(PendingConnectionHolder entry) {
+    _cancelTimer();
+    final delay = entry.expiresAt.difference(ref.read(clockProvider)());
+    if (delay <= Duration.zero) {
+      state = null;
+      return;
+    }
+    _expiryTimer = Timer(delay, () {
+      final current = state;
+      if (current == null) return;
+      if (!ref.read(clockProvider)().isBefore(current.expiresAt)) {
+        state = null;
+        _cancelTimer();
+      }
+    });
   }
 
   void save(PendingConnectionHolder entry) {
     final myId = ref.read(meProvider).value?.id;
     final now = ref.read(clockProvider)();
     if (myId == null || myId != entry.userId || !now.isBefore(entry.expiresAt)) {
-      state = null;
+      clear();
       return;
     }
     state = entry;
+    _scheduleExpiry(entry);
   }
 
   /// The live entry, or null after clearing an expired or foreign one.
@@ -50,13 +79,16 @@ class PendingConnectionNotifier extends Notifier<PendingConnectionHolder?> {
     final now = ref.read(clockProvider)();
     final myId = ref.read(meProvider).value?.id;
     if (!now.isBefore(entry.expiresAt) || myId != entry.userId) {
-      state = null;
+      clear();
       return null;
     }
     return entry;
   }
 
-  void clear() => state = null;
+  void clear() {
+    _cancelTimer();
+    state = null;
+  }
 }
 
 final pendingConnectionProvider = NotifierProvider<PendingConnectionNotifier, PendingConnectionHolder?>(

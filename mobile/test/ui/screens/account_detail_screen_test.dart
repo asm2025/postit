@@ -23,6 +23,7 @@ void main() {
     String accountId = 'a1',
     List<AccountDto>? accountList,
     WritingStyleDto? style,
+    String zone = 'UTC',
   }) async {
     final accountsRepo = FakeAccountsRepository(accountList ?? [fakeAccount('a1', name: 'Shop')]);
     if (style != null) accountsRepo.styles[accountId] = style;
@@ -30,6 +31,7 @@ void main() {
     await pumpApp(
       tester,
       size: const Size(400, 1400),
+      zone: zone,
       workspaces: workspace == null ? [ownWorkspace()] : [ownWorkspace(), workspace],
       overrides: [
         sessionManagerProvider.overrideWith((ref) async => manager),
@@ -194,6 +196,17 @@ void main() {
       accountList: [fakeAccount('a1'), fakeAccount('a2')],
     );
     expect(find.text('Account not found'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('connected and checked dates show in the saved time zone', (tester) async {
+    final account = AccountDto.fromJson({
+      ...fakeAccount('a1').toJson(),
+      'created_at': '2026-12-31T16:30:00Z',
+      'last_checked_at': '2026-12-31T16:30:00Z',
+    });
+    await pumpDetail(tester, accountList: [account], zone: 'Asia/Tokyo');
+    expect(find.text('Jan 1, 2027'), findsNWidgets(2));
+    expect(find.text('Dec 31, 2026'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -130,8 +130,8 @@ class _FakeDelegations implements DelegationsRepository {
     changeCalls.add({
       'id': id,
       'level': level?.toJson(),
-      'accounts': accounts.runtimeType.toString(),
-      'expiry': expiresAt.runtimeType.toString(),
+      'accounts': accounts.toJsonPatch(),
+      'expiry': expiresAt.toJsonPatch(),
     });
     return _delegation(id: id);
   }
@@ -143,10 +143,16 @@ class _FakeDelegations implements DelegationsRepository {
   Future<void> leave(String id) async => left.add(id);
 }
 
-Future<ProviderContainer> _openDelegations(WidgetTester tester, _FakeDelegations repo, {String? activeOwner}) async {
+Future<ProviderContainer> _openDelegations(
+  WidgetTester tester,
+  _FakeDelegations repo, {
+  String? activeOwner,
+  String zone = 'UTC',
+}) async {
   final manager = await signedInManager();
   await pumpApp(
     tester,
+    zone: zone,
     workspaces: [
       ownWorkspace(),
       delegatedWorkspace('ownerA', name: 'Ada Owner'),
@@ -282,6 +288,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.left, ['d2']);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('editing keeps hidden account ids and compares expiry in the saved zone', (tester) async {
+    final repo = _FakeDelegations(
+      grantedItems: [
+        _delegation(id: 'd1', allAccounts: false, accountIds: ['a1', 'hidden'], expiresAt: '2026-12-31T20:00:00Z'),
+      ],
+    );
+    await _openDelegations(tester, repo, zone: 'Asia/Tokyo');
+
+    expect(find.textContaining('Jan 1, 2027'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('edit-d1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Jan 1, 2027'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('account-a2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('account-a2')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('delegation-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('delegation-submit')));
+    await tester.pumpAndSettle();
+
+    expect(repo.changeCalls, hasLength(1));
+    expect(repo.changeCalls.single['accounts'], {
+      'account_ids': ['a1', 'a2', 'hidden'],
+    });
+    expect(repo.changeCalls.single['expiry'], const <String, Object?>{});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a newly picked expiry is the end of that day in the saved zone', (tester) async {
+    final repo = _FakeDelegations(grantedItems: [_delegation(id: 'd1', expiresAt: null)]);
+    await _openDelegations(tester, repo, zone: 'Asia/Tokyo');
+    await tester.tap(find.byKey(const ValueKey('edit-d1')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, 'Edit').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('delegation-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('delegation-submit')));
+    await tester.pumpAndSettle();
+
+    final expiry = repo.changeCalls.single['expiry'] as Map<String, Object?>;
+    final set = DateTime.parse(expiry['expires_at']! as String);
+    expect(set.hour, 14);
+    expect(set.minute, 59);
+    expect(set.isUtc, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

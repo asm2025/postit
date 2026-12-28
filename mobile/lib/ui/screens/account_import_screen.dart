@@ -59,10 +59,13 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     try {
       final next = await ref.read(accountsRepositoryProvider).getImport(id);
       if (!mounted) return;
-      setState(() => _import = next);
+      setState(() {
+        _import = next;
+        _error = null;
+      });
       if (next.status != ImportStateDto.processing) _stopPolling();
     } on Object catch (e) {
-      _stopPolling();
+      // Keep the timer running: the next tick retries until a terminal status.
       if (mounted) setState(() => _error = e);
     } finally {
       _polling = false;
@@ -78,9 +81,11 @@ class _AccountImportScreenState extends ConsumerState<AccountImportScreen> {
     try {
       final picked = await CsvPicker.pick();
       if (!mounted || picked == null) return;
+      _stopPolling();
       setState(() {
         _fileName = picked.name;
         _csvText = picked.text;
+        _import = null;
       });
     } on CsvNotUtf8 {
       if (mounted) setState(() => _pickError = l.import_not_utf8);

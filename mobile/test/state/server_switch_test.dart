@@ -1,15 +1,20 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:postit/api/exports.dart' show StatusDto;
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/auth/session_store.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
+import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/fake_users.dart';
+import '../helpers/fake_workspaces.dart';
 import '../helpers/fakes.dart';
 import '../helpers/scripted_adapter.dart';
 
@@ -163,5 +168,51 @@ void main() {
     expect(prefs.serverUrl, 'https://new.test');
     expect(prefs.serverChosen, isTrue);
     expect(c.read(activeServerUrlProvider), Uri.parse('https://new.test'));
+  });
+  test('switchTo resets the active workspace and clears any pending connection', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final store = MemoryStore();
+    final manager = SessionManager(client: FakeAuthClient(), store: store, revoke: (_) async {});
+    await manager.signIn();
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig()));
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        appConfigProvider.overrideWithValue(config),
+        preferencesProvider.overrideWithValue(prefs),
+        sessionStoreProvider.overrideWithValue(store),
+        platformProvider.overrideWithValue(MobilePlatform.android),
+        serverProbeDioProvider.overrideWithValue(
+          (url) => Dio(BaseOptions(baseUrl: url.toString()))..httpClientAdapter = adapter,
+        ),
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        workspacesProvider.overrideWith((ref) async => [ownWorkspace(), delegatedWorkspace('ownerA', name: 'Ada')]),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(sessionManagerProvider.future);
+    await c.read(meProvider.future);
+    await c.read(workspacesProvider.future);
+    c.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('ownerA');
+    c
+        .read(pendingConnectionProvider.notifier)
+        .save(
+          PendingConnectionHolder(
+            connectId: 'cid',
+            pendingId: 'pid',
+            platform: 'p1',
+            discovered: const [],
+            expiresAt: DateTime.now().add(const Duration(hours: 1)),
+            userId: fakeMe(StatusDto.active).id,
+          ),
+        );
+    expect(c.read(pendingConnectionProvider), isNotNull);
+
+    await c.read(serverSwitcherProvider).switchTo(Uri.parse('https://new.test'));
+
+    expect(c.read(activeWorkspaceOwnerIdProvider), isNull);
+    expect(c.read(pendingConnectionProvider), isNull);
   });
 }

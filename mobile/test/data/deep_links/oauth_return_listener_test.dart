@@ -1,17 +1,22 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Scaffold, SizedBox, ValueKey;
+import 'package:app_links_platform_interface/app_links_platform_interface.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp, Scaffold, SizedBox, ValueKey;
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/session_manager.dart';
+import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/data/deep_links/oauth_return_listener.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/fake_accounts.dart';
 import '../../helpers/fake_users.dart';
@@ -231,4 +236,107 @@ void main() {
     expect(find.byKey(const ValueKey('checklist-start-again')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets('a failed fetch shows an error and lets a redelivered link retry', (tester) async {
+    final repo = FakeAccountsRepository([])..connectInfoError = const ApiError(500, 'internal');
+    final container = await pumpReady(tester, repo);
+
+    final link = Uri.parse('postit-dev://oauth-done?result=ok&connect_id=abc');
+    links.add(link);
+    await tester.pumpAndSettle();
+
+    expect(repo.connectInfoCalls, ['abc']);
+    expect(path(tester), '/profile/accounts/connect');
+    expect(find.text('Could not finish connecting. Try again.'), findsOneWidget);
+    expect(container.read(oauthResultCodeProvider), 'fetch_failed');
+
+    repo.connectInfoError = null;
+    repo.connectInfoResult = _connectInfo();
+    links.add(link);
+    await tester.pumpAndSettle();
+    expect(repo.connectInfoCalls, ['abc', 'abc']);
+    expect(path(tester), '/profile/accounts/connect/confirm');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('opening the picker from Accounts clears the previous OAuth error', (tester) async {
+    final repo = FakeAccountsRepository([]);
+    await pumpReady(tester, repo);
+    links.add(Uri.parse('postit-dev://oauth-done?result=error&code=access_denied'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('oauth-result-error')), findsOneWidget);
+
+    final element = tester.element(find.byType(Scaffold).last);
+    GoRouter.of(element).go('/profile/accounts');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('accounts-connect')));
+    await tester.pumpAndSettle();
+    expect(path(tester), '/profile/accounts/connect');
+    expect(find.byKey(const ValueKey('oauth-result-error')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a held link is dropped on a server switch', (tester) async {
+    SharedPreferences.setMockInitialValues({'postit.serverUrl': 'https://old.test'});
+    final prefs = await PreferencesRepository.open();
+    final repo = FakeAccountsRepository([])..connectInfoResult = _connectInfo();
+    final manager = await signedInManager();
+    final session = Completer<SessionManager?>();
+    await pumpApp(
+      tester,
+      settle: false,
+      preferences: prefs,
+      overrides: [
+        oauthLinksProvider.overrideWithValue(links.stream),
+        sessionManagerProvider.overrideWith((ref) => session.future),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        accountsRepositoryProvider.overrideWithValue(repo),
+        platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform()])),
+      ],
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+
+    links.add(Uri.parse('postit-dev://oauth-done?result=ok&connect_id=abc'));
+    await tester.pump();
+    await prefs.setServerUrl('https://new.test');
+    container.invalidate(activeServerUrlProvider);
+    await tester.pump();
+    session.complete(manager);
+    await tester.pumpAndSettle();
+
+    expect(repo.connectInfoCalls, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  test('oauthLinksProvider emits the cold-start initial link before stream links', () async {
+    final previous = AppLinksPlatform.instance;
+    final source = StreamController<Uri>.broadcast();
+    final initial = Uri.parse('postit-dev://oauth-done?result=ok&connect_id=cold');
+    final late = Uri.parse('postit-dev://oauth-done?result=ok&connect_id=warm');
+    AppLinksPlatform.instance = _FakeAppLinks(initial: initial, stream: source.stream);
+    final c = ProviderContainer();
+    addTearDown(() async {
+      await source.close();
+      AppLinksPlatform.instance = previous;
+      c.dispose();
+    });
+    final received = <Uri>[];
+    final sub = c.read(oauthLinksProvider).listen(received.add);
+    addTearDown(sub.cancel);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    source.add(late);
+    await Future<void>.delayed(Duration.zero);
+    expect(received, [initial, late]);
+  });
+}
+
+class _FakeAppLinks extends AppLinksPlatform with MockPlatformInterfaceMixin {
+  _FakeAppLinks({required this.initial, required this.stream});
+  final Uri? initial;
+  final Stream<Uri> stream;
+
+  @override
+  Future<Uri?> getInitialLink() async => initial;
+
+  @override
+  Stream<Uri> get uriLinkStream => stream;
 }
