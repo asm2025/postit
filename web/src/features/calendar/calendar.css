@@ -1,0 +1,55 @@
+/* Breezy theme colors mapped to postit design tokens. */
+.postit-fc {
+  --fc-breezy-primary: var(--pink);
+  --fc-breezy-primary-over: var(--pink-text);
+  --fc-breezy-primary-foreground: var(--on-pink);
+
+  --fc-breezy-secondary: var(--surface);
+  --fc-breezy-secondary-over: var(--raised);
+  --fc-breezy-secondary-border: var(--line);
+  --fc-breezy-secondary-foreground: var(--text);
+  --fc-breezy-secondary-icon: var(--muted-text);
+  --fc-breezy-secondary-icon-over: var(--text);
+
+  --fc-breezy-event: var(--pink);
+  --fc-breezy-event-contrast: var(--on-pink);
+  --fc-breezy-background-event: var(--pink-soft);
+  --fc-breezy-highlight: var(--pink-soft);
+  --fc-breezy-now: var(--pink-text);
+
+  --fc-breezy-selected: var(--raised);
+  --fc-breezy-popover: var(--surface);
+  --fc-breezy-popover-border: var(--line);
+
+  --fc-breezy-background: var(--surface);
+  --fc-breezy-faint: var(--raised);
+  --fc-breezy-muted: var(--raised);
+  --fc-breezy-strong: var(--line);
+  --fc-breezy-stronger: var(--track);
+  --fc-breezy-strongest: var(--disabled);
+
+  --fc-breezy-foreground: var(--text);
+  --fc-breezy-faint-foreground: var(--faint);
+  --fc-breezy-muted-foreground: var(--muted-text);
+  --fc-breezy-strong-foreground: var(--text);
+
+  --fc-breezy-border: var(--line);
+  --fc-breezy-muted-border: var(--line);
+  --fc-breezy-strong-border: var(--line);
+  --fc-breezy-ring-color: var(--focus);
+}
+
+.postit-calendar-frame {
+  max-width: 100%;
+}
+
+/* The post block draws its own surface, border, and padding. */
+.postit-calendar-event {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.postit-calendar-popover {
+  border-radius: var(--radius);
+}

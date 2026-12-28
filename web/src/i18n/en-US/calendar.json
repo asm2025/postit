@@ -1,5 +1,6 @@
 {
   "title": "Calendar",
+  "close": "Close",
   "view": {
     "month": "Month",
     "week": "Week",
