@@ -298,8 +298,6 @@
   "workspace_dismiss": "Dismiss",
   "nav_users": "Users",
   "placeholder_calendar_body": "The calendar arrives in a later version.",
-  "placeholder_compose_title": "New post",
-  "placeholder_compose_body": "Writing posts arrives in a later version.",
   "placeholder_alerts_body": "Alerts arrive in a later version.",
   "action_sign_in": "Sign in",
   "action_sign_out": "Sign out",
@@ -355,6 +353,19 @@
   "home_queue_title": "Approval queue",
   "home_queue_waiting": "waiting for approval",
   "home_queue_review": "Review",
+  "home_up_next": "Up next",
+  "home_see_all": "See all",
+  "home_up_next_empty": "Nothing scheduled yet",
+  "home_needs_you": "Needs you",
+  "home_account_count": "{count, plural, one{{count} account} other{{count} accounts}}",
+  "@home_account_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "home_quick_links": "Quick links",
   "role_admin": "Admin",
   "role_member": "Member",
   "user_status_pending": "Pending",
@@ -904,8 +915,6 @@
   "alerts_mark_all": "Mark all read",
   "alerts_empty": "No notifications yet.",
   "alerts_load_more_failed": "Couldn't load more.",
-  "placeholder_publish_job_title": "Post details",
-  "placeholder_publish_job_body": "Post details arrive in a later version.",
   "placeholder_delegations_title": "Delegations",
   "placeholder_delegations_body": "Delegations arrive in a later version.",
   "placeholder_account_title": "Account",
@@ -1426,7 +1435,16 @@
   "media_upload_file": "Pick file",
   "media_usage_unlimited": "Unlimited",
   "media_usage_of": "{used} of {quota}",
-  "@media_usage_of": {"placeholders": {"used": {"type": "String"}, "quota": {"type": "String"}}},
+  "@media_usage_of": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "quota": {
+        "type": "String"
+      }
+    }
+  },
   "media_status_uploading": "Uploading",
   "media_status_processing": "Processing",
   "media_status_failed": "Failed",
@@ -1451,35 +1469,108 @@
   "media_fact_filename": "File name",
   "media_fact_created": "Added",
   "media_dimensions": "{width} × {height}",
-  "@media_dimensions": {"placeholders": {"width": {"type": "String"}, "height": {"type": "String"}}},
+  "@media_dimensions": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
   "notice_image_will_shrink": "Photo {n} is {size}. {platform} accepts up to {limit}, so a smaller copy will be sent. The photo in your library is not changed.",
-  "@notice_image_will_shrink": {"description": "Notice for the image_will_shrink code.", "placeholders": {"n": {"type": "int"}, "platform": {"type": "String"}, "size": {"type": "String"}, "limit": {"type": "String"}}},
+  "@notice_image_will_shrink": {
+    "description": "Notice for the image_will_shrink code.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "platform": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
   "notice_megapixel": "megapixel",
   "notice_megapixels": "megapixels",
   "notice_bytes": "{n, plural, one{{n} byte} other{{n} bytes}}",
-  "@notice_bytes": {"placeholders": {"n": {"type": "int"}}},
+  "@notice_bytes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "fix_shorten": "Shorten the text to {max}",
-  "@fix_shorten": {"placeholders": {"max": {"type": "int"}}},
+  "@fix_shorten": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "fix_remove_media": "Remove this file",
   "fix_remove_all_media": "Remove all files",
   "fix_keep_first_media": "{count, plural, one{Keep only the first file} other{Keep only the first {count} files}}",
-  "@fix_keep_first_media": {"placeholders": {"count": {"type": "int"}}},
+  "@fix_keep_first_media": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "fix_fit": "Needs a {aspect} crop",
-  "@fix_fit": {"placeholders": {"aspect": {"type": "String"}}},
+  "@fix_fit": {
+    "placeholders": {
+      "aspect": {
+        "type": "String"
+      }
+    }
+  },
   "fix_trim": "Needs a video of {seconds} seconds or less",
-  "@fix_trim": {"placeholders": {"seconds": {"type": "String"}}},
+  "@fix_trim": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
   "field_text": "Text",
   "field_link": "Link",
   "field_tags": "Tags",
   "field_media": "File {n}",
-  "@field_media": {"placeholders": {"n": {"type": "int"}}},
+  "@field_media": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "field_option": "Option {name}",
-  "@field_option": {"placeholders": {"name": {"type": "String"}}},
+  "@field_option": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "compose_unknown_account": "An account you cannot see",
   "schedule_date": "Date",
   "schedule_time": "Time",
   "schedule_zone_label": "Zone: {zone}",
-  "@schedule_zone_label": {"placeholders": {"zone": {"type": "String"}}},
+  "@schedule_zone_label": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
   "brand_title": "Brand profile",
   "brand_intro": "Tell the drafter about your brand, so its drafts sound like you. Nothing here is posted anywhere.",
   "brand_description": "What your business does",
@@ -1492,10 +1583,22 @@
   "brand_examples": "Example posts",
   "brand_examples_hint": "Up to five posts that sound like you.",
   "brand_example": "Example {n}",
-  "@brand_example": {"placeholders": {"n": {"type": "int"}}},
+  "@brand_example": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "brand_add_example": "Add example",
   "brand_remove_example": "Remove example {n}",
-  "@brand_remove_example": {"placeholders": {"n": {"type": "int"}}},
+  "@brand_remove_example": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "brand_saved": "Saved.",
   "campaigns_title": "Campaigns",
   "campaigns_intro": "A campaign groups the posts that belong together.",
@@ -1505,11 +1608,32 @@
   "campaigns_archived_badge": "Archived",
   "campaigns_no_dates": "No dates",
   "campaigns_dates": "{from} to {to}",
-  "@campaigns_dates": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "@campaigns_dates": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
   "campaigns_from": "From {date}",
-  "@campaigns_from": {"placeholders": {"date": {"type": "String"}}},
+  "@campaigns_from": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "campaigns_until": "Until {date}",
-  "@campaigns_until": {"placeholders": {"date": {"type": "String"}}},
+  "@campaigns_until": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "campaigns_dialog_create_title": "New campaign",
   "campaigns_dialog_edit_title": "Edit campaign",
   "campaigns_dialog_name": "Name",
@@ -1556,7 +1680,13 @@
   "composer_tags_label": "Tags",
   "composer_add_tag": "Add tag",
   "composer_remove_tag": "Remove {tag}",
-  "@composer_remove_tag": {"placeholders": {"tag": {"type": "String"}}},
+  "@composer_remove_tag": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
   "composer_media_label": "Media",
   "composer_add_media": "Add media",
   "composer_media_up": "Move up",
@@ -1572,7 +1702,13 @@
   "composer_conflict_title": "Your unsaved changes",
   "composer_conflict_shared": "Shared post",
   "composer_conflict_account": "Account: {name}",
-  "@composer_conflict_account": {"placeholders": {"name": {"type": "String"}}},
+  "@composer_conflict_account": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "composer_conflict_reapply": "Reapply my changes",
   "composer_conflict_copy": "Copy text",
   "composer_conflict_dismiss": "Dismiss",
@@ -1583,7 +1719,13 @@
   "composer_check": "Check",
   "composer_valid": "No problems found.",
   "composer_paused": "Checks are paused for {seconds} s.",
-  "@composer_paused": {"placeholders": {"seconds": {"type": "int"}}},
+  "@composer_paused": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "target_picker_title": "Choose accounts",
   "target_picker_done": "Done",
   "target_shared": "Use shared post",
@@ -1592,7 +1734,13 @@
   "target_files": "Files",
   "target_options_title": "Options",
   "target_format_hint": "Format: {format}",
-  "@target_format_hint": {"placeholders": {"format": {"type": "String"}}},
+  "@target_format_hint": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
   "target_direct_placeholder": "Email content arrives in a later version.",
   "publish_button": "Publish",
   "publish_save_and_publish": "Save and publish",
@@ -1603,7 +1751,13 @@
   "publish_when_later": "Later",
   "publish_native_switch": "Let platforms hold the post until then",
   "publish_native_held": "Held by {platform}",
-  "@publish_native_held": {"placeholders": {"platform": {"type": "String"}}},
+  "@publish_native_held": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
   "publish_native_sent": "Sent by postit at that time",
   "publish_dry_run_switch": "Test run: nothing is posted",
   "publish_dry_run_locked": "You can test posts; publishing needs the publish level.",
@@ -1611,9 +1765,27 @@
   "publish_targets_pick_one": "Pick at least one account.",
   "publish_summary_title": "What will happen",
   "publish_summary_already": "This version already went to {account} on {date}.",
-  "@publish_summary_already": {"placeholders": {"account": {"type": "String"}, "date": {"type": "String"}}},
+  "@publish_summary_already": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "publish_summary_consent": "Agreed for {account}: {text}",
-  "@publish_summary_consent": {"placeholders": {"account": {"type": "String"}, "text": {"type": "String"}}},
+  "@publish_summary_consent": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "publish_format_text": "Text post",
   "publish_format_link": "Link post",
   "publish_format_image": "Picture",
@@ -1625,16 +1797,34 @@
   "publish_format_html_email": "Email",
   "publish_checking": "Checking the post…",
   "publish_paused": "Checks are paused for {seconds} s.",
-  "@publish_paused": {"placeholders": {"seconds": {"type": "int"}}},
+  "@publish_paused": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "publish_ambiguous": "Which one did you mean?",
   "publish_confirm": "{count, plural, one{I understand this publishes for real to {count} account.} other{I understand this publishes for real to {count} accounts.}}",
-  "@publish_confirm": {"placeholders": {"count": {"type": "int"}}},
+  "@publish_confirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "publish_submit_now": "Publish now",
   "publish_submit_later": "Schedule it",
   "publish_submit_dry": "Run a test",
   "publish_submit_busy": "Working…",
   "publish_outcome_scheduled": "Scheduled for {time}.",
-  "@publish_outcome_scheduled": {"placeholders": {"time": {"type": "String"}}},
+  "@publish_outcome_scheduled": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "publish_outcome_now": "Publishing now.",
   "publish_outcome_dry": "Test run started.",
   "publish_outcome_view": "See the job",
@@ -1698,7 +1888,13 @@
   "park_hint_smaller_copy_not_agreed": "Agree to send a smaller copy, or cancel it.",
   "park_hint_outcome_unresolvable": "Check the account yourself, then mark what happened.",
   "park_hint_resumes": "It resumes at {time}. You can cancel this post until then.",
-  "@park_hint_resumes": {"placeholders": {"time": {"type": "String"}}},
+  "@park_hint_resumes": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "error_class_retryable": "Trying again",
   "error_class_retry_after": "Waiting to try again",
   "error_class_permanent": "Will not work as is",
@@ -1719,17 +1915,71 @@
   "queue_job_not_found": "That job no longer exists.",
   "delivery_remote": "See it on the platform",
   "delivery_error": "Last error: {errorClass}",
-  "@delivery_error": {"placeholders": {"errorClass": {"type": "String"}}},
+  "@delivery_error": {
+    "placeholders": {
+      "errorClass": {
+        "type": "String"
+      }
+    }
+  },
   "delivery_error_code": "Last error: {errorClass} ({code})",
-  "@delivery_error_code": {"placeholders": {"errorClass": {"type": "String"}, "code": {"type": "String"}}},
+  "@delivery_error_code": {
+    "placeholders": {
+      "errorClass": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "delivery_next": "Next try {time}",
-  "@delivery_next": {"placeholders": {"time": {"type": "String"}}},
+  "@delivery_next": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "delivery_tried": "{count, plural, one{Tried {count} time, last {time}} other{Tried {count} times, last {time}}}",
-  "@delivery_tried": {"placeholders": {"count": {"type": "int"}, "time": {"type": "String"}}},
+  "@delivery_tried": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "delivery_native_at": "The platform publishes it {time}",
-  "@delivery_native_at": {"placeholders": {"time": {"type": "String"}}},
+  "@delivery_native_at": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "delivery_direct": "{sent} of {audience} sent, {failed} failed, {bounced} bounced, {skipped} skipped",
-  "@delivery_direct": {"placeholders": {"sent": {"type": "int"}, "audience": {"type": "int"}, "failed": {"type": "int"}, "bounced": {"type": "int"}, "skipped": {"type": "int"}}},
+  "@delivery_direct": {
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "audience": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "bounced": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
   "queue_action_cancel": "Cancel",
   "queue_action_retry": "Try again",
   "queue_action_agree": "Send smaller copy",
@@ -1743,9 +1993,21 @@
   "agree_empty_confirm": "Yes, send the post for real.",
   "agree_empty_button": "Send post",
   "cancel_canceled": "{count, plural, one{{count} canceled.} other{{count} canceled.}}",
-  "@cancel_canceled": {"placeholders": {"count": {"type": "int"}}},
+  "@cancel_canceled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cancel_requested": "{count, plural, one{{count} will stop at its next safe point and may still go out.} other{{count} will stop at their next safe point and may still go out.}}",
-  "@cancel_requested": {"placeholders": {"count": {"type": "int"}}},
+  "@cancel_requested": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cancel_not_unknown": "Its outcome is unknown: mark what happened instead.",
   "cancel_not_processing": "A platform is still processing it.",
   "cancel_not_held": "The platform holds it, and postit could not take it back.",
@@ -1772,6 +2034,12 @@
   "reschedule_title": "Change when this goes out",
   "reschedule_confirm": "Move it",
   "reschedule_held": "{count, plural, one{{count} held by the platform kept their old time.} other{{count} held by the platform kept their old time.}}",
-  "@reschedule_held": {"placeholders": {"count": {"type": "int"}}},
+  "@reschedule_held": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reschedule_ambiguous": "Which one did you mean?"
 }
