@@ -292,6 +292,9 @@ export function CalendarGrid({
           eventDragStop={handleDragStop}
           scopeClass="postit-fc"
           popoverClass="postit-calendar-popover"
+          moreLinkClass="postit-calendar-more"
+          moreLinkInnerClass="postit-calendar-more-inner"
+          popoverCloseClass="postit-calendar-close"
           moreLinkText={moreLinkText}
           closeHint={t('close')}
           noEventsText={t('empty')}

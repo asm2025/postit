@@ -53,3 +53,24 @@
 .postit-calendar-popover {
   border-radius: var(--radius);
 }
+
+/* Calendar controls stay at least 44 px high. */
+.postit-calendar-more {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.postit-calendar-more-inner {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+
+.postit-calendar-close {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+}

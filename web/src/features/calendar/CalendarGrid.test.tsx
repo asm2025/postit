@@ -59,6 +59,14 @@ function shownDates(container: HTMLElement): string[] {
   return [...new Set(dates)].sort()
 }
 
+function blockDay(block: Element, view: 'month' | 'week' | 'agenda'): string | null {
+  if (view === 'agenda') {
+    const day = block.closest('[role="listitem"][aria-label]')
+    return day?.querySelector<HTMLElement>('[data-date]')?.dataset.date ?? null
+  }
+  return block.closest<HTMLElement>('[data-date]')?.dataset.date ?? null
+}
+
 function blockRect(x: number, y: number, width: number, height: number): DOMRect {
   const rect = {
     x,
@@ -100,13 +108,16 @@ describe.each(['ltr', 'rtl'] as const)('CalendarGrid (%s)', (dir) => {
     expect(block.closest('[data-date]')).toHaveAttribute('data-date', '2026-12-20')
   })
 
-  it.each(['month', 'week', 'agenda'] as const)('draws a 23:50 post exactly once in %s', async (view) => {
+  it.each(['month', 'week', 'agenda'] as const)('draws a 23:50 post exactly once on its day in %s', async (view) => {
     const entry = entryFixture({ scheduled_at: '2026-12-20T14:50:00Z', text_head: 'Close to midnight' })
     const { container } = renderGrid({ view, items: [entry] })
-    await waitFor(() => {
-      expect(container.querySelectorAll('[data-job-id="j1"]').length).toBeGreaterThan(0)
+    const blocks = await waitFor(() => {
+      const found = container.querySelectorAll('[data-job-id="j1"]')
+      expect(found.length).toBeGreaterThan(0)
+      return found
     })
-    expect(container.querySelectorAll('[data-job-id="j1"]')).toHaveLength(1)
+    expect(blocks).toHaveLength(1)
+    expect(blockDay(blocks[0], view)).toBe('2026-12-20')
   })
 
   it('shows three posts and "+2 more" in Month, whose link lists all five', async () => {
@@ -122,11 +133,14 @@ describe.each(['ltr', 'rtl'] as const)('CalendarGrid (%s)', (dir) => {
       expect(container.querySelectorAll('[data-job-id]')).toHaveLength(3)
     })
     const more = screen.getByRole('button', { name: '+2 more' })
+    expect(more).toHaveClass('postit-calendar-more')
+    expect(more.querySelector('.postit-calendar-more-inner')).not.toBeNull()
     const user = userEvent.setup()
     await user.click(more)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getAllByText(/^Post \d$/)).toHaveLength(5)
-    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    expect(close).toHaveClass('postit-calendar-close')
   })
 
   it('shows the localized no-posts text in an empty Agenda', async () => {
