@@ -1,5 +1,5 @@
 import { MoreHorizontal } from 'lucide-react'
-import { useMemo, type CSSProperties } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from 'cn'
 import { ErrorText } from '@/components/kit/ErrorText'
@@ -11,11 +11,9 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useAllAccounts } from '@/features/accounts/queries'
 import { useMediaItems } from '@/features/media/queries'
 import { usePlatforms } from '@/features/platforms/queries'
-import { STATUSES_OF } from '@/features/queue/queries'
-import { currentLocale } from '@/i18n'
-import { formatLocale } from '@/i18n/locales'
 import { PostGlyph } from './PostBlock'
 import { PostMenuItems } from './PostMenu'
+import { isFinished, postDateTime, safeLink, tintStyle } from './post'
 import { useCalendarPost, type DayItem } from './queries'
 
 interface Props {
@@ -25,10 +23,6 @@ interface Props {
   campaignName: string | null
   onMove?: (() => void) | undefined
   onClose: () => void
-}
-
-function tintStyle(color: string | null | undefined): CSSProperties | undefined {
-  return color ? { backgroundColor: `color-mix(in srgb, ${color} 16%, var(--surface))` } : undefined
 }
 
 /** The enlarged post, over its block: its content, and only a menu for actions. */
@@ -41,18 +35,12 @@ export function PostDetails({ entry, anchor, zone, campaignName, onMove, onClose
   const accounts = useAllAccounts({ includeDisconnected: true })
   const platforms = usePlatforms()
   const dir = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr'
-  const finished = STATUSES_OF.finished.includes(item.status)
+  const finished = isFinished(item.status)
   const status = t(`queue:jobStatus.${item.status}`)
   const head = item.text_head === '' ? t('queue:noText') : item.text_head
   const text = data ? (data.text === '' ? t('queue:noText') : data.text) : head
-  const when = new Intl.DateTimeFormat(formatLocale(currentLocale()), {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: zone,
-  }).format(new Date(Date.parse(item.scheduled_at)))
+  const when = postDateTime(item.scheduled_at, zone)
+  const link = safeLink(data?.link)
 
   // A snapshot of the block's rectangle: its element may be replaced or gone while the post stays enlarged.
   const virtualRef = useMemo(() => ({ current: { getBoundingClientRect: () => anchor } }), [anchor])
@@ -118,9 +106,9 @@ export function PostDetails({ entry, anchor, zone, campaignName, onMove, onClose
           {data && data.overrides.length > 0 && (
             <p className="text-sm text-muted-foreground">{t('calendar:details.ownVersions')}</p>
           )}
-          {data?.link && (
-            <a href={data.link} target="_blank" rel="noopener noreferrer" className="text-sm break-all underline">
-              {data.link}
+          {link && (
+            <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm break-all underline">
+              {link}
             </a>
           )}
           {media.length > 0 && (
@@ -143,7 +131,7 @@ export function PostDetails({ entry, anchor, zone, campaignName, onMove, onClose
                   return (
                     <li key={id} className="flex items-center gap-1.5 text-sm">
                       {platform && <PlatformBadge platform={platform} size="sm" showName={false} />}
-                      <span>{account?.display_name ?? id}</span>
+                      <bdi dir="auto">{account?.display_name ?? id}</bdi>
                     </li>
                   )
                 })}

@@ -140,7 +140,9 @@ describe.each(['ltr', 'rtl'] as const)('PostDetails (%s)', (dir) => {
 
     release()
     await waitFor(() => {
-      expect(screen.getByText(/Second line/).textContent).toBe('First line\nSecond line\nThird line')
+      const full = screen.getByText(/Second line/)
+      expect(full.textContent).toBe('First line\nSecond line\nThird line')
+      expect(full.closest('p')).toHaveClass('whitespace-pre-wrap')
     })
     expect(screen.queryByText('Loading the whole post…')).toBeNull()
     expect(screen.queryByText('Some accounts get their own version of this post.')).toBeNull()
@@ -175,6 +177,15 @@ describe.each(['ltr', 'rtl'] as const)('PostDetails (%s)', (dir) => {
     expect(screen.getByText('Some accounts get their own version of this post.')).toBeInTheDocument()
   })
 
+  it.each(['javascript:alert(1)', 'data:text/html,hello'])('renders no link for the %s scheme', async (link) => {
+    mockBackend({ post: postData({ link }) })
+    renderDetails()
+    await screen.findByText(/Third line/)
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByText(link)).toBeNull()
+    expect(document.querySelector('a')).toBeNull()
+  })
+
   it('keeps the first line and shows the error when the post fails to load', async () => {
     mockBackend({ postFails: true })
     renderDetails()
@@ -199,7 +210,11 @@ describe.each(['ltr', 'rtl'] as const)('PostDetails (%s)', (dir) => {
     renderDetails()
     const user = userEvent.setup()
     await screen.findByText(/Third line/)
-    await user.click(screen.getByRole('button', { name: 'More options' }))
+    const more = screen.getByRole('button', { name: 'More options' })
+    expect(more).toHaveAttribute('aria-haspopup', 'menu')
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    await user.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: 'Open post' })).toHaveAttribute('href', '/publish-jobs/j1')
     expect(within(menu).getByRole('menuitem', { name: 'Move to…' })).toBeInTheDocument()
@@ -225,5 +240,6 @@ describe.each(['ltr', 'rtl'] as const)('PostDetails (%s)', (dir) => {
     expect(dialog.style.minWidth).toBe('max(320px, 18.75rem)')
     expect(dialog).toHaveClass('origin-(--radix-popover-content-transform-origin)')
     expect(dialog).toHaveClass('motion-reduce:animate-none')
+    expect(dialog).toHaveAttribute('data-align', dir === 'rtl' ? 'end' : 'start')
   })
 })

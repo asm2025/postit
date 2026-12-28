@@ -30,6 +30,7 @@ interface MenuProps {
 
 /** The post menu opened at a point of the window, from a right-click or the keyboard's menu key. */
 export function PostMenu({ item, at, onMove, onClose }: MenuProps) {
+  const { t } = useTranslation('calendar')
   const dir = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr'
   return (
     <DropdownMenu
@@ -42,7 +43,7 @@ export function PostMenu({ item, at, onMove, onClose }: MenuProps) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-hidden="true"
+          aria-label={t('menu.label')}
           tabIndex={-1}
           style={{
             position: 'fixed',

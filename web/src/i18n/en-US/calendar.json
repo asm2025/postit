@@ -30,6 +30,7 @@
     "ownVersions": "Some accounts get their own version of this post."
   },
   "menu": {
+    "label": "Post actions",
     "open": "Open post",
     "move": "Move to…"
   },

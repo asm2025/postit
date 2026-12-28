@@ -64,7 +64,6 @@ describe.each(['ltr', 'rtl'] as const)('PostBlock (%s)', (dir) => {
   })
 
   it('draws a different glyph for each of the six statuses', () => {
-    const marks = new Set<string>()
     const glyphs = new Set<string>()
     for (const status of STATUSES) {
       const { container, unmount } = render(<PostBlock entry={entryFixture({ status })} zone="Asia/Tokyo" />)
@@ -72,14 +71,11 @@ describe.each(['ltr', 'rtl'] as const)('PostBlock (%s)', (dir) => {
       expect(glyph).not.toBeNull()
       expect(glyph).toHaveAttribute('data-glyph', status)
       expect(glyph).toHaveAttribute('aria-hidden', 'true')
-      const mark = glyph?.getAttribute('data-glyph') ?? ''
       const drawn = glyph?.textContent.trim() ?? ''
       expect(drawn).not.toBe('')
-      marks.add(mark)
       glyphs.add(drawn)
       unmount()
     }
-    expect(marks).toEqual(new Set(STATUSES))
     expect(glyphs.size).toBe(STATUSES.length)
   })
 

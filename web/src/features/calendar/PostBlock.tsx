@@ -1,9 +1,7 @@
-import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from 'cn'
-import { STATUSES_OF, type JobStatus } from '@/features/queue/queries'
-import { currentLocale } from '@/i18n'
-import { formatLocale } from '@/i18n/locales'
+import type { JobStatus } from '@/features/queue/queries'
+import { isFinished, postTime, tintStyle } from './post'
 import type { DayItem } from './queries'
 
 const GLYPHS: Record<JobStatus, { mark: string; tone: string }> = {
@@ -29,18 +27,6 @@ export function PostGlyph({ status, className }: { status: JobStatus; className?
   )
 }
 
-function timeLabel(scheduledAt: string, zone: string): string {
-  return new Intl.DateTimeFormat(formatLocale(currentLocale()), {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: zone,
-  }).format(new Date(Date.parse(scheduledAt)))
-}
-
-function tintStyle(color: string | null | undefined): CSSProperties | undefined {
-  return color ? { backgroundColor: `color-mix(in srgb, ${color} 16%, var(--surface))` } : undefined
-}
-
 interface Props {
   entry: DayItem
   zone: string
@@ -50,10 +36,10 @@ interface Props {
 export function PostBlock({ entry, zone }: Props) {
   const { t } = useTranslation(['calendar', 'queue'])
   const { item, pending } = entry
-  const time = timeLabel(item.scheduled_at, zone)
+  const time = postTime(item.scheduled_at, zone)
   const text = item.text_head === '' ? t('queue:noText') : item.text_head
   const status = t(`queue:jobStatus.${item.status}`)
-  const finished = STATUSES_OF.finished.includes(item.status)
+  const finished = isFinished(item.status)
   return (
     <div
       data-post-block=""

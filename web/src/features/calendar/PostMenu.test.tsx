@@ -60,7 +60,7 @@ describe.each(['ltr', 'rtl'] as const)('PostMenu (%s)', (dir) => {
 
   it('offers Open post and Move to… when the caller can move the post', async () => {
     renderApp(<PostMenu item={itemFixture()} at={{ x: 20, y: 30 }} onMove={vi.fn()} onClose={vi.fn()} />)
-    const menu = await screen.findByRole('menu')
+    const menu = await screen.findByRole('menu', { name: 'Post actions' })
     const items = within(menu).getAllByRole('menuitem')
     expect(items.map((item) => item.textContent)).toEqual(['Open post', 'Move to…'])
     expect(within(menu).getByRole('menuitem', { name: 'Open post' })).toHaveAttribute('href', '/publish-jobs/j1')
@@ -68,7 +68,7 @@ describe.each(['ltr', 'rtl'] as const)('PostMenu (%s)', (dir) => {
 
   it('offers only Open post without onMove', async () => {
     renderApp(<PostMenu item={itemFixture()} at={{ x: 20, y: 30 }} onClose={vi.fn()} />)
-    const menu = await screen.findByRole('menu')
+    const menu = await screen.findByRole('menu', { name: 'Post actions' })
     expect(
       within(menu)
         .getAllByRole('menuitem')
