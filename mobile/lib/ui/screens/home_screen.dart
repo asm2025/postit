@@ -48,14 +48,14 @@ class HomeScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               if (isAdmin && ref.watch(activeAdminCountProvider).value == 1)
                 Card(
-                  color: tokens.warnBg,
+                  color: tokens.surface,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: tokens.warnLine),
+                    side: BorderSide(color: tokens.warning),
                   ),
                   child: ListTile(
-                    leading: Icon(Icons.warning_amber_rounded, color: tokens.warnIcon),
-                    title: Text(l.home_admin_warning, style: TextStyle(color: tokens.warnText)),
+                    leading: Icon(Icons.warning_amber_rounded, color: tokens.warning),
+                    title: Text(l.home_admin_warning, style: TextStyle(color: tokens.ink)),
                   ),
                 ),
               if (isAdmin) ...[

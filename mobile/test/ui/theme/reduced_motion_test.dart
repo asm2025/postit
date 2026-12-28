@@ -28,4 +28,40 @@ void main() {
     await pushSecond(tester, reduce: false);
     expect(tester.hasRunningAnimations, isTrue);
   });
+
+  testWidgets('motion helpers use 120ms and 200ms unless animations are disabled', (tester) async {
+    late BuildContext full;
+    late BuildContext reduced;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Column(
+          children: [
+            MediaQuery(
+              data: const MediaQueryData(disableAnimations: false),
+              child: Builder(
+                builder: (context) {
+                  full = context;
+                  return const SizedBox();
+                },
+              ),
+            ),
+            MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: Builder(
+                builder: (context) {
+                  reduced = context;
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(motionFast(full), const Duration(milliseconds: 120));
+    expect(motionSheet(full), const Duration(milliseconds: 200));
+    expect(motionFast(reduced), Duration.zero);
+    expect(motionSheet(reduced), Duration.zero);
+  });
 }

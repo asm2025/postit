@@ -77,7 +77,7 @@ class StartupScreen extends StatelessWidget {
           const PostitMark(),
           Align(
             alignment: const Alignment(0, 0.5),
-            child: CircularProgressIndicator(color: context.tokens.pink),
+            child: CircularProgressIndicator(color: context.tokens.accent),
           ),
         ],
       ),

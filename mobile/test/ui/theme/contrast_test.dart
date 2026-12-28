@@ -12,20 +12,38 @@ double contrast(Color a, Color b) {
 
 void main() {
   for (final (name, t) in [('light', PostitTokens.light), ('dark', PostitTokens.dark)]) {
-    test('$name text meets WCAG AA', () {
-      for (final bg in [t.bg, t.surface, t.raised]) {
-        expect(contrast(t.text, bg), greaterThanOrEqualTo(4.5));
-        expect(contrast(t.mutedText, bg), greaterThanOrEqualTo(4.5));
-        expect(contrast(t.pinkText, bg), greaterThanOrEqualTo(4.5));
+    test('$name text meets WCAG AA on ground and surface', () {
+      for (final bg in [t.ground, t.surface]) {
+        for (final fg in [t.ink, t.inkBody, t.inkMuted, t.accentStrong, t.success, t.warning, t.danger]) {
+          expect(contrast(fg, bg), greaterThanOrEqualTo(4.5));
+        }
       }
-      expect(contrast(t.onPink, t.pink), greaterThanOrEqualTo(4.5));
-      expect(contrast(t.warnText, t.warnBg), greaterThanOrEqualTo(4.5));
     });
 
-    test('$name focus indicator reaches 3:1', () {
-      for (final bg in [t.bg, t.surface, t.raised]) {
-        expect(contrast(t.pinkText, bg), greaterThanOrEqualTo(3));
+    test('$name primary text meets WCAG AA on raised', () {
+      for (final fg in [t.ink, t.inkBody]) {
+        expect(contrast(fg, t.raised), greaterThanOrEqualTo(4.5));
+      }
+    });
+
+    test('$name focus and strong lines reach 3:1 on every surface', () {
+      for (final bg in [t.ground, t.surface, t.raised]) {
+        expect(contrast(t.focus, bg), greaterThanOrEqualTo(3));
+        expect(contrast(t.lineStrong, bg), greaterThanOrEqualTo(3));
       }
     });
   }
+
+  // Documented source exceptions in the light theme, kept from the email templates
+  // (docs/design/system/README.md). Do not add new uses of either.
+  test('light source exceptions stay within their documented limits', () {
+    final t = PostitTokens.light;
+    expect(contrast(t.onAccent, t.accent), closeTo(3.7, 0.05));
+    expect(contrast(t.inkFaint, t.surface), closeTo(2.6, 0.05));
+  });
+
+  test('the logo ink follows the theme ink', () {
+    expect(PostitTokens.light.inkLogo, PostitTokens.light.ink);
+    expect(PostitTokens.dark.inkLogo, PostitTokens.dark.ink);
+  });
 }

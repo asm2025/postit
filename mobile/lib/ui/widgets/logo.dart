@@ -5,7 +5,8 @@ import 'package:postit/ui/theme/tokens.dart';
 /// The ink color baked into the "post" letters of `postit-f.svg`; swapped for the theme's
 /// ink color so the wordmark reads on dark backgrounds while the pink "it" and sparkle keep
 /// their own color.
-const _wordmarkInk = Color(0xFF1D1A1C);
+@visibleForTesting
+const wordmarkInk = Color(0xFF1D1A1C);
 
 class _InkMapper extends ColorMapper {
   const _InkMapper(this.ink);
@@ -14,7 +15,7 @@ class _InkMapper extends ColorMapper {
 
   @override
   Color substitute(String? id, String elementName, String attributeName, Color color) =>
-      color == _wordmarkInk ? ink : color;
+      color == wordmarkInk ? ink : color;
 }
 
 /// The full wordmark in the theme's ink color.

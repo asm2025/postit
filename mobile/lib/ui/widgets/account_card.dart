@@ -19,8 +19,8 @@ class AccountCard extends StatelessWidget {
         child: Row(
           children: [
             CircleAvatar(
-              backgroundColor: context.tokens.pinkSoft,
-              foregroundColor: context.tokens.pinkText,
+              backgroundColor: context.tokens.accentSoft,
+              foregroundColor: context.tokens.accentStrong,
               child: Text(me.displayName.characters.first.toUpperCase()),
             ),
             const SizedBox(width: 12),
