@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import type { FormatSpec } from '@/features/compose/formats'
 import {
@@ -806,6 +806,114 @@ describe('PublishDialog', () => {
 
       expect(within(dialog).getAllByText('Shop')[0]).toHaveAttribute('dir', 'auto')
       expect(dialog.innerHTML).not.toMatch(/(^|\s)(left|right|ml|mr|pl|pr)-/)
+    })
+  })
+
+  describe.each(['ltr', 'rtl'] as const)('a new post from a calendar slot (%s)', (dir) => {
+    const originalTz = process.env.TZ
+    beforeAll(() => {
+      process.env.TZ = 'America/Los_Angeles'
+    })
+    afterAll(() => {
+      process.env.TZ = originalTz
+    })
+    beforeEach(() => {
+      document.documentElement.dir = dir
+    })
+    afterEach(() => {
+      document.documentElement.dir = 'ltr'
+    })
+
+    const NOW = Date.parse('2026-12-20T03:00:00Z')
+
+    function setupAt(at: string, route = `/compose/p1?at=${at}`) {
+      const clock = createTestClock(NOW)
+      return { clock, ...setup({ timezone: 'Asia/Tokyo' }, { route, clock }) }
+    }
+
+    it('opens on Later with the slot date and time, and schedules nothing without the tick', async () => {
+      const { s, user } = setupAt('2026-12-21T09:15')
+      const dialog = await openDialog(user)
+
+      await waitFor(() => {
+        expect(within(dialog).getByRole('radio', { name: 'Later' })).toBeChecked()
+      })
+      expect(within(dialog).getByLabelText('Date')).toHaveValue('2026-12-21')
+      expect(within(dialog).getByLabelText('Time')).toHaveValue('09:15')
+      await ready(dialog)
+      await waitFor(() => {
+        expect(s.calls.validates.at(-1)?.body).toMatchObject({
+          at: { local: '2026-12-21T09:15:00', zone: 'Asia/Tokyo' },
+        })
+      })
+      expect(within(dialog).getByRole('button', { name: 'Schedule it' })).toBeDisabled()
+      expect(s.calls.publishes).toHaveLength(0)
+    })
+
+    it('lets the user change the time and go back to Now', async () => {
+      const { s, user, clock } = setupAt('2026-12-21T09:15')
+      const dialog = await openDialog(user)
+      await waitFor(() => {
+        expect(within(dialog).getByRole('radio', { name: 'Later' })).toBeChecked()
+      })
+
+      fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '10:30' } })
+      act(() => {
+        clock.advance(800)
+      })
+      await waitFor(() => {
+        expect(s.calls.validates.at(-1)?.body).toMatchObject({
+          at: { local: '2026-12-21T10:30:00', zone: 'Asia/Tokyo' },
+        })
+      })
+      expect(within(dialog).getByLabelText('Time')).toHaveValue('10:30')
+
+      await user.click(within(dialog).getByRole('radio', { name: 'Now' }))
+      act(() => {
+        clock.advance(800)
+      })
+      await waitFor(() => {
+        expect(within(dialog).queryByLabelText('Date')).toBeNull()
+      })
+      await waitFor(() => {
+        expect(s.calls.validates.at(-1)?.body).not.toHaveProperty('at')
+      })
+      expect(within(dialog).getByRole('button', { name: 'Publish now' })).toBeInTheDocument()
+    })
+
+    it.each(['2026-12-20T11:00', '2026-02-31T09:00', 'soon'])('opens on Now for at=%s', async (at) => {
+      const { s, user } = setupAt(at)
+      const dialog = await openDialog(user)
+
+      await waitFor(() => {
+        expect(within(dialog).getByRole('radio', { name: 'Now' })).toBeChecked()
+      })
+      expect(within(dialog).queryByLabelText('Date')).toBeNull()
+      await waitFor(() => {
+        expect(s.calls.validates.length).toBeGreaterThan(0)
+      })
+      expect(s.calls.validates.at(-1)?.body).not.toHaveProperty('at')
+    })
+
+    it('keeps the slot time when the first save of a new post changes the address', async () => {
+      const { s, user, router } = setup(
+        { timezone: 'Asia/Tokyo' },
+        { route: '/compose/new?at=2026-12-21T09:15', clock: createTestClock(NOW) },
+      )
+      await user.click(await screen.findByRole('checkbox', { name: 'Shop' }))
+      await user.click(await screen.findByRole('button', { name: 'Save and publish' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Publish this post' })
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/compose/p-new')
+      })
+      expect(router.state.location.search).toBe('?at=2026-12-21T09:15')
+      expect(s.calls.creates).toHaveLength(1)
+      await waitFor(() => {
+        expect(within(dialog).getByRole('radio', { name: 'Later' })).toBeChecked()
+      })
+      expect(within(dialog).getByLabelText('Date')).toHaveValue('2026-12-21')
+      expect(within(dialog).getByLabelText('Time')).toHaveValue('09:15')
     })
   })
 })

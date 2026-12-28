@@ -309,6 +309,7 @@ function Composer() {
         // Mounted per opening: a tick, a time, or a choice from the last one never carries over.
         <PublishDialog
           open
+          startAt={params.get('at')}
           onOpenChange={setPublishing}
           onPublished={(job) => {
             setNotice(job)

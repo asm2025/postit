@@ -28,6 +28,7 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { useAllAccounts, type Account } from '@/features/accounts/queries'
+import { isPast } from '@/features/calendar/moves'
 import { useComposer } from '@/features/compose/ComposerProvider'
 import { usePublishOptions } from '@/features/compose/queries'
 import { TimeZoneSetting } from '@/features/me/TimeZoneSetting'
@@ -37,11 +38,27 @@ import { usePlatforms } from '@/features/platforms/queries'
 import { agentText } from '@/i18n/agentText'
 import { useFormat } from '@/i18n/useFormat'
 import { useClock } from '@/lib/clock'
+import { isYmd } from '@/lib/zone'
 import { useAccess } from '@/workspace/useAccess'
 import { usePublish, usePublishCheck, type PublishJob } from './queries'
 
 type TargetReport = components['schemas']['TargetReportDto']
 type SmallerCopy = components['schemas']['SmallerCopyDto']
+
+const SLOT_START = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/
+
+/** A calendar slot (`YYYY-MM-DDTHH:MM`) as a time to schedule at, or null when it is malformed or has passed. */
+function slotStart(
+  raw: string | null | undefined,
+  zone: string,
+  nowMs: number,
+): { local: string; zone: string } | null {
+  if (!raw) return null
+  const match = SLOT_START.exec(raw)
+  if (!match || !isYmd(match[1])) return null
+  const at = { local: `${raw}:00`, zone }
+  return isPast(at, nowMs) ? null : at
+}
 
 /** The photos whose notice the summary shows, for the chosen accounts. */
 function smallerCopiesShown(reports: ReadonlyMap<string, TargetReport>, chosen: readonly Account[]): SmallerCopy[] {
@@ -114,11 +131,14 @@ export function PublishDialog({
   open,
   onOpenChange,
   onPublished,
+  startAt,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Called with the job once the server has taken the request. */
   onPublished: (job: PublishJob) => void
+  /** A calendar slot (`YYYY-MM-DDTHH:MM`) to start on "Later" with, read once when the dialog opens. */
+  startAt?: string | null
 }) {
   const { t } = useTranslation(['publish', 'common'])
   const clock = useClock()
@@ -144,6 +164,7 @@ export function PublishDialog({
   const chosen = targetable.filter((a) => !unticked.includes(a.id))
   const [when, setWhen] = useState<'now' | 'later'>('now')
   const [picked, setAt] = useState<ScheduleValue | null>(null)
+  const [slotRead, setSlotRead] = useState(false)
   const [native, setNative] = useState(false)
   const [dryRun, setDryRun] = useState(!canLive)
   const [confirmed, setConfirmed] = useState(false)
@@ -156,6 +177,16 @@ export function PublishDialog({
   // in that zone too: the zone the person sees is the zone the time means. A saved UTC is a choice.
   const prefilled = prefs.data !== undefined && savedZone === null
   const zone = effectiveZone(savedZone, browser)
+  // The slot from the calendar is read once, in the zone in force, after the preferences settle: a later URL
+  // change or zone save must not move a time the user has already edited.
+  if (!slotRead && open && !prefs.isPending) {
+    setSlotRead(true)
+    const start = slotStart(startAt, zone, clock.now())
+    if (start) {
+      setWhen('later')
+      setAt(start)
+    }
+  }
   // A time is read in the zone in force now: saving another zone in this dialog moves it with the inputs.
   const at = useMemo<ScheduleValue | null>(
     () => (picked && 'local' in picked ? { local: picked.local, zone } : picked),
