@@ -121,4 +121,20 @@ void main() {
       expect(messageFor(context, const ApiError(400, 'teapot', 'English detail')), generic);
     }
   });
+  test('every DomainFindingCode has DNS title and guidance entries', () {
+    final spec = jsonDecode(File('../backend/openapi.json').readAsStringSync()) as Map<String, Object?>;
+    final schemas = (spec['components'] as Map<String, Object?>)['schemas'] as Map<String, Object?>;
+    final codes = ((schemas['DomainFindingCode'] as Map<String, Object?>)['enum'] as List<Object?>).cast<String>();
+    expect(codes, isNotEmpty);
+    final keys = [...codes, 'dkim_unknown_no_selector', 'dkim_unknown_failed'];
+    for (final arb in _catalogs().values) {
+      for (final key in keys) {
+        for (final suffix in ['title', 'guidance']) {
+          final entry = arb['dns_finding_${key}_$suffix'];
+          expect(entry, isA<String>(), reason: 'dns_finding_${key}_$suffix');
+          expect((entry as String).trim(), isNotEmpty, reason: 'dns_finding_${key}_$suffix');
+        }
+      }
+    }
+  });
 }

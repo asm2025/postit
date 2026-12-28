@@ -32,6 +32,9 @@ class AccountsRepository {
   Future<WritingStyleDto> saveWritingStyle(String id, PutWritingStyleRequest body) =>
       apiCall(() => _workspace.putWritingStyle(id: id, body: body));
 
+  Future<DnsCheckResponse> dnsCheck(String id, {String? dkimSelector}) =>
+      apiCall(() => _api.dnsCheck(id: id, dkimSelector: dkimSelector));
+
   Future<CredentialCheckResponse> checkCredentials(String platform, Map<String, Object?> values) => apiCall(() async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/accounts/credentials/$platform',

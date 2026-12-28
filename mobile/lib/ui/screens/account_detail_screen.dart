@@ -13,6 +13,7 @@ import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
+import 'package:postit/ui/widgets/dns_check_section.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:postit/ui/widgets/status_badge.dart';
 
@@ -235,6 +236,10 @@ class _AccountDetailBodyState extends ConsumerState<_AccountDetailBody> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(_checkMessage!, style: text.bodySmall),
               ),
+          ],
+          if (access.own && platform != null && platform.capabilities.contains(Capability.senderDomainCheck)) ...[
+            const SizedBox(height: 24),
+            DnsCheckSection(accountId: widget.account.id),
           ],
           const SizedBox(height: 24),
           _WritingStyleSection(accountId: widget.account.id, editable: editableStyle),

@@ -89,6 +89,9 @@ class FakeAccountsRepository implements AccountsRepository {
   final connectInfoCalls = <String>[];
   PendingConnectionDto? connectInfoResult;
   void Function()? onConnectInfo;
+  DnsCheckResponse? dnsResponse;
+  Object? dnsError;
+  final dnsCalls = <Map<String, Object?>>[];
 
   AccountDto _mutate(String id, AccountDto Function(AccountDto) change) {
     final i = accounts.indexWhere((a) => a.id == id);
@@ -151,6 +154,13 @@ class FakeAccountsRepository implements AccountsRepository {
     credentialCalls.add({'platform': platform, 'values': values});
     if (credentialError case final error?) throw error;
     return credentialResponse ?? CredentialCheckResponse(discovered: const []);
+  }
+
+  @override
+  Future<DnsCheckResponse> dnsCheck(String id, {String? dkimSelector}) async {
+    dnsCalls.add({'id': id, 'selector': dkimSelector});
+    if (dnsError case final error?) throw error;
+    return dnsResponse ?? const DnsCheckResponse(findings: []);
   }
 
   @override
