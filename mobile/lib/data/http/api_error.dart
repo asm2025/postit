@@ -1,22 +1,62 @@
 import 'package:dio/dio.dart';
+import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/not_signed_in.dart';
 
 /// A failed API call: the problem+json `code` plus its HTTP status. Status 0 and code
 /// `network` mean the server was not reached.
 class ApiError implements Exception {
-  const ApiError(this.status, this.code, [this.detail]);
+  const ApiError(
+    this.status,
+    this.code, [
+    this.detail,
+    this.field,
+    this.violations = const [],
+    this.agentMessage,
+    this.retryAfter,
+  ]);
 
   final int status;
   final String code;
   final String? detail;
+  final String? field;
+  final List<Violation> violations;
+  final Message? agentMessage;
+  final Duration? retryAfter;
 
   factory ApiError.from(int status, Object? body) {
-    if (body is Map) {
-      final code = body['code'];
-      final detail = body['detail'];
-      return ApiError(status, code is String ? code : 'unknown', detail is String ? detail : null);
+    if (body is! Map) return ApiError(status, 'unknown');
+    final code = body['code'];
+    final detail = body['detail'];
+    final field = body['field'];
+    Message? agentMessage;
+    final rawMessage = body['message'];
+    if (rawMessage is Map) {
+      try {
+        agentMessage = Message.fromJson(Map<String, Object?>.from(rawMessage));
+      } on Object {
+        agentMessage = null;
+      }
     }
-    return ApiError(status, 'unknown');
+    final violations = <Violation>[];
+    final rawViolations = body['violations'];
+    if (rawViolations is List) {
+      for (final item in rawViolations) {
+        if (item is! Map) continue;
+        try {
+          violations.add(Violation.fromJson(Map<String, Object?>.from(item)));
+        } on Object {
+          // A malformed violation is dropped; it never fails the whole error.
+        }
+      }
+    }
+    return ApiError(
+      status,
+      code is String ? code : 'unknown',
+      detail is String ? detail : null,
+      field is String ? field : null,
+      violations,
+      agentMessage,
+    );
   }
 
   factory ApiError.fromDio(DioException e) {
@@ -24,7 +64,14 @@ class ApiError implements Exception {
     if (e.error is AuthUnavailable) return const ApiError(0, 'network');
     final response = e.response;
     if (response == null) return const ApiError(0, 'network');
-    return ApiError.from(response.statusCode ?? 0, response.data);
+    final base = ApiError.from(response.statusCode ?? 0, response.data);
+    Duration? retryAfter;
+    final header = response.headers.value('retry-after')?.trim();
+    if (header != null) {
+      final seconds = int.tryParse(header);
+      if (seconds != null && seconds >= 0) retryAfter = Duration(seconds: seconds);
+    }
+    return ApiError(base.status, base.code, base.detail, base.field, base.violations, base.agentMessage, retryAfter);
   }
 
   @override

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:postit/data/auth/not_signed_in.dart';
+import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/api_error.dart';
 
 void main() {
@@ -38,5 +39,119 @@ void main() {
   test('an unreachable identity provider is a network error', () {
     final e = ApiError.fromDio(DioException(requestOptions: req, error: const AuthUnavailable()));
     expect((e.status, e.code), (0, 'network'));
+  });
+  test('reads field, violations, agent message, and Retry-After', () {
+    final response = Response(
+      requestOptions: req,
+      statusCode: 422,
+      headers: Headers.fromMap({
+        'retry-after': ['60'],
+      }),
+      data: {
+        'code': 'credentials_invalid',
+        'status': 422,
+        'field': 'token',
+        'message': {'key': 'p.token_scope', 'en': 'This token lacks a permission.'},
+        'violations': [
+          {'code': 'option_required', 'path': 'options.host'},
+          {
+            'code': 'option_too_long',
+            'path': 'options.token',
+            'params': {'max': 5, 'actual': 9},
+          },
+        ],
+      },
+    );
+    final e = ApiError.fromDio(DioException(requestOptions: req, response: response));
+    expect(e.field, 'token');
+    expect(e.agentMessage?.key, 'p.token_scope');
+    expect(e.agentMessage?.en, 'This token lacks a permission.');
+    expect(e.violations, hasLength(2));
+    expect(e.violations[0].code, ViolationCode.optionRequired);
+    expect(e.violations[0].path, 'options.host');
+    expect(e.violations[1].params?.additionalProperties['max'], 5);
+    expect(e.retryAfter, const Duration(seconds: 60));
+  });
+
+  test('the new fields are optional and default to empty', () {
+    final e = ApiError.from(404, {'code': 'not_found', 'detail': 'gone'});
+    expect(e.field, isNull);
+    expect(e.violations, isEmpty);
+    expect(e.agentMessage, isNull);
+    expect(e.retryAfter, isNull);
+    final viaDio = ApiError.fromDio(
+      DioException(
+        requestOptions: req,
+        response: Response(requestOptions: req, statusCode: 404, data: {'code': 'not_found'}),
+      ),
+    );
+    expect(viaDio.field, isNull);
+    expect(viaDio.violations, isEmpty);
+    expect(viaDio.agentMessage, isNull);
+    expect(viaDio.retryAfter, isNull);
+  });
+
+  test('wrong-shaped new fields are dropped and never thrown on', () {
+    final bad = ApiError.from(422, {
+      'code': 'validation_failed',
+      'field': 7,
+      'message': {'key': 'missing-en'},
+      'violations': [
+        42,
+        {'path': 'options.no_code'},
+        {'code': 7},
+        {
+          'code': 'option_required',
+          'path': 'options.ok',
+          'params': {'name': 'Host'},
+        },
+      ],
+    });
+    expect(bad.field, isNull);
+    expect(bad.agentMessage, isNull);
+    expect(bad.violations, hasLength(1));
+    expect(bad.violations.single.path, 'options.ok');
+
+    for (final violations in [
+      null,
+      'oops',
+      3,
+      {'code': 'x'},
+      [null],
+      [
+        {'code': 'x', 'params': 3},
+      ],
+    ]) {
+      final e = ApiError.from(422, {'code': 'validation_failed', 'violations': violations});
+      expect(e.violations, isEmpty, reason: '$violations');
+    }
+    expect(ApiError.from(422, {'code': 'x', 'message': 'oops'}).agentMessage, isNull);
+    expect(
+      ApiError.from(422, {
+        'code': 'x',
+        'message': {'key': 1, 'en': 'x'},
+      }).agentMessage,
+      isNull,
+    );
+  });
+
+  test('Retry-After is read in seconds, and ignored when missing or not a number', () {
+    ApiError withHeader(String? value) => ApiError.fromDio(
+      DioException(
+        requestOptions: req,
+        response: Response(
+          requestOptions: req,
+          statusCode: 429,
+          headers: Headers.fromMap({
+            if (value != null) 'retry-after': [value],
+          }),
+          data: {'code': 'rate_limited'},
+        ),
+      ),
+    );
+    expect(withHeader(null).retryAfter, isNull);
+    expect(withHeader('120').retryAfter, const Duration(seconds: 120));
+    expect(withHeader('soon').retryAfter, isNull);
+    expect(withHeader('1.5').retryAfter, isNull);
   });
 }

@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:postit/data/auth/not_signed_in.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/ui/errors/violations.dart';
+import 'package:postit/ui/i18n/agent_text.dart';
 
 /// The user-facing message for an error, in the language on screen. An unknown code gets the
 /// generic message: the server's `detail` is English for developers and is never shown.
@@ -75,4 +77,26 @@ String messageFor(BuildContext context, Object error) {
         l.error_generic;
   }
   return l.error_generic;
+}
+
+/// Per-field error texts for a form: `options.<field>` violations, and a `credentials_invalid`
+/// field with the agent's own message (or a general refusal when it gave none).
+Map<String, String> fieldErrors(BuildContext context, ApiError error) {
+  final out = <String, String>{};
+  if (error.code == 'validation_failed') {
+    for (final violation in error.violations) {
+      final path = violation.path;
+      if (path == null || !path.startsWith('options.')) continue;
+      final field = path.substring('options.'.length);
+      if (field.isEmpty) continue;
+      out.putIfAbsent(field, () => violationMessage(context, violation));
+    }
+  } else if (error.code == 'credentials_invalid') {
+    final field = error.field;
+    if (field != null && field.isNotEmpty) {
+      final message = error.agentMessage;
+      out[field] = message != null ? agentText(message) : AppLocalizations.of(context).field_value_not_accepted;
+    }
+  }
+  return out;
 }
