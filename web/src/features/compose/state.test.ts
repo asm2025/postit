@@ -474,6 +474,28 @@ describe('composer state', () => {
     expect(isDirty(saved)).toBe(false)
   })
 
+  it('taking the shared link off an account that already has an override is a change to save', () => {
+    const shared = { targets: ['a1'], link: 'https://x.example/' }
+    const before = loaded({ ...shared, overrides: [serverOverride('a1', { text: 'own' })] })
+    const removed = run(before, {
+      type: 'setOverride',
+      account: 'a1',
+      override: { patch: { text: 'own', link: null }, options: {} },
+    })
+    expect(isDirty(removed)).toBe(true)
+    expect(changedOverrides(removed)).toEqual({ put: ['a1'], remove: [] })
+
+    // Saved, it is clean, and giving the shared link back is a change again.
+    const saved = loaded({ ...shared, overrides: [serverOverride('a1', { text: 'own', link: null })] })
+    expect(isDirty(saved)).toBe(false)
+    const back = run(saved, {
+      type: 'setOverride',
+      account: 'a1',
+      override: { patch: { text: 'own' }, options: {} },
+    })
+    expect(changedOverrides(back)).toEqual({ put: ['a1'], remove: [] })
+  })
+
   it('a first save that stops halfway continues with only what is left', () => {
     const typed = run(
       emptyState(),
