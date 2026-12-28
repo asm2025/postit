@@ -4,24 +4,32 @@
   "view": {
     "month": "Month",
     "week": "Week",
+    "workweek": "Work week",
     "agenda": "Agenda"
   },
   "today": "Today",
-  "previous": "Previous",
-  "next": "Next",
-  "zone": "Times in {{zone}}",
+  "previous": {
+    "month": "Previous month",
+    "week": "Previous week",
+    "workweek": "Previous work week",
+    "agenda": "Previous 30 days"
+  },
+  "next": {
+    "month": "Next month",
+    "week": "Next week",
+    "workweek": "Next work week",
+    "agenda": "Next 30 days"
+  },
   "campaign": {
     "all": "All campaigns",
     "none": "No campaign"
   },
   "more": "+{{count}} more",
-  "showMore": "Show more",
   "empty": "Nothing scheduled in these days.",
-  "move": {
-    "menu": "Move to…"
-  },
+  "hidden_one": "{{count}} post is on a day outside your work week.",
+  "hidden_other": "{{count}} posts are on days outside your work week.",
+  "showWeek": "Show the full week",
   "item": {
-    "actions": "Actions for {{text}}",
     "label": "{{time}}, {{text}}, {{status}}",
     "more": "More options"
   },
@@ -35,17 +43,8 @@
     "open": "Open post",
     "move": "Move to…"
   },
-  "moved": "Moved to {{day}}.",
+  "moved": "Moved to {{time}}.",
   "started": "This post already started or was canceled, so it stayed where it was.",
   "changed": "This post changed or started going out in the meantime, so it stayed where it was.",
-  "passed": "That time has already passed, so this post stayed where it was.",
-  "drag": {
-    "handle": "Drag {{text}} to another day",
-    "role": "draggable post",
-    "instructions": "Press space to pick up a post, use the arrow keys to move it by a day or a week, and press space again to drop it, or escape to cancel.",
-    "picked": "Picked up {{text}}.",
-    "over": "Over {{day}}.",
-    "dropped": "Dropped on {{day}}.",
-    "canceled": "Move canceled."
-  }
+  "passed": "That time has already passed, so this post stayed where it was."
 }

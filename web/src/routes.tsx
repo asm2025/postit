@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { SECTIONS, type TrailHandle } from '@/components/shell/crumbs'
 import { Shell } from '@/components/Shell'
@@ -5,6 +6,7 @@ import { NotFoundPage } from '@/components/shell/NotFoundPage'
 import { CallbackPage } from '@/features/me/CallbackPage'
 import { Gate, RequireAdmin, RequireSession } from '@/features/me/Gate'
 import { LoginPage } from '@/features/me/LoginPage'
+import { Loading } from '@/features/me/StatusScreens'
 import { ProfilePage } from '@/features/me/ProfilePage'
 import { PlatformsPage } from '@/features/admin/PlatformsPage'
 import { PublishingPage } from '@/features/admin/PublishingPage'
@@ -29,7 +31,6 @@ import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ComposerRoute } from '@/features/compose/ComposerPage'
 import { PostTrail } from '@/features/compose/PostTrail'
 import { DraftsPage } from '@/features/compose/DraftsPage'
-import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { PublishJobPage } from '@/features/queue/PublishJobPage'
 import { PublishJobTrail } from '@/features/queue/JobTrail'
 import { HistoryPage } from '@/features/queue/HistoryPage'
@@ -82,6 +83,10 @@ export const TOP_LEVEL_PATHS: readonly string[] = [
   '/jobs/recurring',
 ]
 
+// The calendar page is loaded on demand, so FullCalendar does not slow the first page.
+// eslint-disable-next-line react-refresh/only-export-components -- the lazy page belongs to the router that loads it.
+const CalendarPage = lazy(() => import('@/features/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })))
+
 const accounts = SECTIONS.accounts
 const aiProviders = SECTIONS.ai
 const contactsSection = SECTIONS.contacts
@@ -95,7 +100,14 @@ export const pageRoutes: RouteObject[] = [
   { path: 'accounts', element: <AccountsPage /> },
   { path: 'compose', element: <DraftsPage /> },
   { path: 'queue', element: <QueuePage /> },
-  { path: 'calendar', element: <CalendarPage /> },
+  {
+    path: 'calendar',
+    element: (
+      <Suspense fallback={<Loading />}>
+        <CalendarPage />
+      </Suspense>
+    ),
+  },
   { path: 'history', element: <HistoryPage /> },
   { path: 'publish-jobs/:id', element: <PublishJobPage />, handle: { Trail: PublishJobTrail } satisfies TrailHandle },
   { path: 'compose/:postId', element: <ComposerRoute />, handle: { Trail: PostTrail } satisfies TrailHandle },

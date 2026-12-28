@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { messageFor } from '@/api/errors'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { PageHeader } from '@/components/kit/PageHeader'
@@ -18,46 +18,45 @@ import { RescheduleDialog } from '@/features/queue/RescheduleDialog'
 import { currentLocale } from '@/i18n'
 import { formatLocale } from '@/i18n/locales'
 import { useClock, useNow } from '@/lib/clock'
-import { addDays, dateIn, isYmd, moveToDay, type Ymd } from '@/lib/zone'
+import { useMediaQuery } from '@/lib/useMediaQuery'
+import { dateIn, isYmd, type Ymd } from '@/lib/zone'
 import { useCanActOnJob } from '@/workspace/useJobActions'
+import { useAccess } from '@/workspace/useAccess'
 import { useWsKey } from '@/workspace/keys'
-import { AgendaView } from './AgendaView'
-import { CalendarItem as CalendarItemRow } from './CalendarItem'
+import { CalendarGrid } from './CalendarGrid'
 import { CalendarToolbar } from './CalendarToolbar'
-import { DayMore } from './DayMore'
-import { CalendarDnd, DragHandle, DroppableDay, canDropOn, useDropFocus } from './dnd'
-import { MonthView } from './MonthView'
+import { isPast, type WallTime } from './moves'
+import { openingView, rememberView } from './openingView'
+import { PostDetails } from './PostDetails'
+import { PostMenu } from './PostMenu'
 import {
   applyPending,
   useCalendarRanges,
   useMoveCalendarItem,
   usePendingMoves,
   type CalendarItem,
-  type DayItem,
   type MoveResult,
 } from './queries'
-import { rangeOf, shiftAnchor, viewDays, type CalendarView } from './range'
-import { WeekView } from './WeekView'
-import { cn } from 'cn'
-
-/** The view named by the URL; Work week opens as Month until its view is drawn. */
-function parseView(raw: string | null): CalendarView {
-  return raw === 'week' || raw === 'agenda' ? raw : 'month'
-}
-
-const AGENDA_DAYS = 30
+import { hiddenPosts, rangeOf, shiftAnchor, viewDays, type CalendarView } from './range'
 
 function parseDate(raw: string | null): Ymd | null {
   return raw && isYmd(raw) ? raw : null
 }
 
-function dayLabel(ymd: Ymd, localeTag: string): string {
+/** The day and time of a wall-clock target, for the "Moved to …" result line. */
+function wallTimeLabel(at: WallTime, localeTag: string): string {
+  const local = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(at.local) ? at.local : ''
+  if (local === '') return at.local
+  const parsed = new Date(`${local.length === 16 ? `${local}:00` : local}Z`)
+  if (Number.isNaN(parsed.getTime())) return at.local
   return new Intl.DateTimeFormat(localeTag, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
     timeZone: 'UTC',
-  }).format(new Date(`${ymd}T00:00:00Z`))
+  }).format(parsed)
 }
 
 /** What happened to one post, shown in the status region. */
@@ -74,25 +73,42 @@ interface MoveDialog {
   violations?: Violation[]
 }
 
-/** The calendar page: month, week, and agenda views over the calendar REST range. */
+interface DetailsState {
+  jobId: string
+  anchor: DOMRect
+}
+
+interface MenuState {
+  jobId: string
+  at: { x: number; y: number }
+}
+
+/** The calendar page: month, week, work week, and agenda views over the calendar REST range. */
 export function CalendarPage() {
   const { t } = useTranslation(['calendar', 'common', 'queue'])
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const prefs = usePreferences()
   const campaigns = useCampaigns({ includeArchived: true, page: 1, pageSize: 100 })
   const accounts = useAllAccounts({ includeDisconnected: true })
   const canMove = useCanActOnJob()
+  const access = useAccess()
   const qc = useQueryClient()
   const key = useWsKey()
   const clock = useClock()
   const now = useNow(60_000)
+  const wide = useMediaQuery('(min-width: 960px)')
   const move = useMoveCalendarItem()
   const [lines, setLines] = useState<ResultLine[]>([])
   const [dialog, setDialog] = useState<MoveDialog | null>(null)
+  const [details, setDetails] = useState<DetailsState | null>(null)
+  const [menu, setMenu] = useState<MenuState | null>(null)
   const [etags, setEtags] = useState<Map<string, string>>(() => new Map())
+  const detailsReturn = useRef<{ jobId: string; block: HTMLElement } | null>(null)
+  const closingRef = useRef(false)
 
   const localeTag = formatLocale(currentLocale())
-  const view = parseView(params.get('view'))
+  const view = openingView(params.get('view'), wide)
   const ready = !prefs.isPending && !prefs.isError
   const zone = effectiveZone(prefs.data?.timezone ?? null)
   const week = weekOf(
@@ -103,23 +119,11 @@ export function CalendarPage() {
   const date = parseDate(params.get('date')) ?? todayYmd
   const campaign = params.get('campaign') ?? ''
 
-  const stateKey = `${view}:${date}`
-  const [agendaState, setAgendaState] = useState<{ key: string; count: number }>({ key: stateKey, count: 1 })
-  if (agendaState.key !== stateKey) setAgendaState({ key: stateKey, count: 1 })
-  const agendaCount = agendaState.key === stateKey ? agendaState.count : 1
-
-  const agendaDays =
-    view === 'agenda'
-      ? Array.from({ length: agendaCount }, (_, chunk) =>
-          viewDays('agenda', addDays(date, chunk * AGENDA_DAYS), week.firstDay),
-        )
-      : []
-  const days = view === 'agenda' ? agendaDays.flat() : viewDays(view, date, week.firstDay)
-  const ranges = view === 'agenda' ? agendaDays.map((chunk) => rangeOf(chunk, zone)) : [rangeOf(days, zone)]
+  const days = viewDays(view, date, week.firstDay)
+  const ranges = [rangeOf(days, zone)]
 
   const cal = useCalendarRanges(ready ? ranges : [])
   const pending = usePendingMoves()
-  const keepFocus = useDropFocus(pending, cal.items, zone)
 
   // Remember each job's newest tag while it is loaded, so a dialog can still send one after a refetch drops it.
   const etagsStale = cal.items.some((item) => etags.get(item.job_id) !== item.etag)
@@ -128,6 +132,20 @@ export function CalendarPage() {
     for (const item of cal.items) next.set(item.job_id, item.etag)
     setEtags(next)
   }
+
+  const from = ranges[0]?.from ?? ''
+  const to = ranges[0]?.to ?? ''
+  const visible = applyPending(cal.items, pending, from, to).filter(({ item }) => {
+    if (campaign === '') return true
+    if (campaign === 'none') return item.campaign_id == null
+    return item.campaign_id === campaign
+  })
+  const detailEntry = details === null ? undefined : visible.find(({ item }) => item.job_id === details.jobId)
+  const menuEntry = menu === null ? undefined : visible.find(({ item }) => item.job_id === menu.jobId)
+  const detailGone = details !== null && !cal.isPending && detailEntry === undefined
+  const menuGone = menu !== null && !cal.isPending && menuEntry === undefined
+  if (detailGone) setDetails(null)
+  if (menuGone) setMenu(null)
 
   if (prefs.isPending) return null
   if (prefs.isError) {
@@ -161,7 +179,8 @@ export function CalendarPage() {
     setParam('date', direction === 0 ? todayYmd : shiftAnchor(view, date, direction))
   }
   const setView = (next: CalendarView) => {
-    setParam('view', next === 'month' ? undefined : next)
+    setParam('view', next)
+    rememberView(next, wide)
   }
   const setCampaign = (value: string) => {
     setParam('campaign', value)
@@ -170,25 +189,17 @@ export function CalendarPage() {
     void qc.refetchQueries({ queryKey: key('publishJobs', 'calendar'), type: 'active' })
   }
 
-  const from = ranges[0]?.from ?? ''
-  const to = ranges[ranges.length - 1]?.to ?? ''
-  const visible = applyPending(cal.items, pending, from, to).filter(({ item }) => {
-    if (campaign === '') return true
-    if (campaign === 'none') return item.campaign_id == null
-    return item.campaign_id === campaign
-  })
-
   const openMove = (item: CalendarItem) => {
     clearSettled()
     setDialog({ jobId: item.job_id, post: postName(item) })
   }
 
-  const applyResult = (item: CalendarItem, target: Ymd, result: MoveResult) => {
+  const applyResult = (item: CalendarItem, at: WallTime, result: MoveResult) => {
     const post = postName(item)
     if (result.kind === 'moved') {
       addLines(
         post,
-        t('calendar:moved', { day: dayLabel(target, localeTag) }),
+        t('calendar:moved', { time: wallTimeLabel(at, localeTag) }),
         ...(result.held > 0 ? [t('queue:reschedule.held', { count: result.held })] : []),
       )
     } else if (result.kind === 'held') {
@@ -212,46 +223,54 @@ export function CalendarPage() {
       setDialog({
         jobId: item.job_id,
         post,
-        initial: moveToDay(item.scheduled_at, zone, target),
+        initial: at,
         violations: result.violations,
       })
     }
   }
 
-  const drop = (item: CalendarItem, target: Ymd) => {
+  const drop = (item: CalendarItem, at: WallTime) => {
     clearSettled()
-    // The cells accept by the page's minute tick; the time can pass between that and the drop.
-    if (!canDropOn(item, target, todayYmd, zone, clock.now())) {
+    // The grid accepts by the page's minute tick; the time can pass between that and the drop.
+    if (isPast(at, clock.now())) {
       addLines(postName(item), t('calendar:passed'))
       return
     }
-    keepFocus(item.job_id)
-    void move.mutateAsync({ item, at: moveToDay(item.scheduled_at, zone, target) }).then((result) => {
-      applyResult(item, target, result)
+    void move.mutateAsync({ item, at }).then((result) => {
+      applyResult(item, at, result)
     })
   }
 
-  const renderDay = (ymd: Ymd, dayItems: DayItem[]) => {
-    const cell = (
-      <DayCell
-        ymd={ymd}
-        view={view}
-        items={dayItems}
-        zone={zone}
-        localeTag={localeTag}
-        isToday={ymd === todayYmd}
-        canMove={canMove}
-        onMove={openMove}
-      />
-    )
-    return view === 'agenda' ? (
-      <div data-day={ymd} className="flex flex-col">
-        {cell}
-      </div>
-    ) : (
-      <DroppableDay ymd={ymd}>{cell}</DroppableDay>
-    )
+  const openDetails = (item: CalendarItem, block: HTMLElement) => {
+    setMenu(null)
+    detailsReturn.current = { jobId: item.job_id, block }
+    setDetails({ jobId: item.job_id, anchor: block.getBoundingClientRect() })
   }
+
+  const closeDetails = () => {
+    const returnTo = detailsReturn.current
+    setDetails(null)
+    if (returnTo === null) return
+    const target = returnTo.block.isConnected
+      ? returnTo.block
+      : [...document.querySelectorAll<HTMLElement>('[data-job-id]')].find((el) => el.dataset.jobId === returnTo.jobId)
+    target?.focus()
+  }
+
+  const openSlot = (local: string) => {
+    const closing = closingRef.current
+    closingRef.current = false
+    if (closing) return
+    void navigate(`/compose/new?at=${local}`)
+  }
+
+  const handleGridPointerDown = () => {
+    closingRef.current =
+      details !== null || menu !== null || document.querySelector('.postit-calendar-popover') !== null
+  }
+
+  const hiddenCount = view === 'workweek' ? hiddenPosts(visible, days, week, zone) : 0
+  const showEmpty = !cal.isPending && cal.error == null && visible.length === 0
 
   const replaceOnError = cal.error != null && cal.items.length === 0 && !cal.isPending
   const dialogItem = dialog ? cal.items.find((i) => i.job_id === dialog.jobId) : undefined
@@ -263,38 +282,66 @@ export function CalendarPage() {
         timeZone: zone,
       }).format(new Date(dialogItem.scheduled_at))
     : ''
+  const campaignName =
+    detailEntry?.item.campaign_id == null
+      ? null
+      : (campaigns.data?.data.find((c) => c.id === detailEntry.item.campaign_id)?.name ?? null)
 
   return (
-    <div data-testid="calendar" className="flex flex-1 flex-col gap-6">
-      <PageHeader title={t('calendar:title')}>
-        <CalendarToolbar
-          view={view}
-          date={date}
-          zone={zone}
-          localeTag={localeTag}
-          week={week}
-          campaign={campaign}
-          campaigns={campaigns.data?.data ?? []}
-          onStep={step}
-          onView={setView}
-          onCampaign={setCampaign}
-        />
-      </PageHeader>
+    <div data-testid="calendar" className="flex min-w-0 flex-1 flex-col gap-6">
+      <div className="shrink-0">
+        <PageHeader title={t('calendar:title')}>
+          <CalendarToolbar
+            view={view}
+            date={date}
+            today={todayYmd}
+            localeTag={localeTag}
+            week={week}
+            campaign={campaign}
+            campaigns={campaigns.data?.data ?? []}
+            onStep={step}
+            onView={setView}
+            onCampaign={setCampaign}
+          />
+        </PageHeader>
+      </div>
 
-      {/* Always mounted: screen readers announce changes inside a live region, not a region that appears. */}
-      <div role="status" className={lines.length === 0 ? 'sr-only' : undefined}>
-        {lines.length > 0 && (
-          <ul className="rounded-xl border border-line bg-raised px-4 py-2 text-sm">
-            {lines.map((line, i) => (
-              <li key={i} className="flex flex-wrap gap-x-1.5">
-                <span className="font-medium">
-                  <bdi dir="auto">{line.post}</bdi>:
-                </span>{' '}
-                <div>{line.body}</div>
-              </li>
-            ))}
-          </ul>
+      <div className="flex shrink-0 flex-col gap-2">
+        {hiddenCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-sm">
+            <span role="status">{t('hidden', { count: hiddenCount })}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setView('week')
+              }}
+            >
+              {t('showWeek')}
+            </Button>
+          </div>
         )}
+        {showEmpty && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('empty')}
+          </p>
+        )}
+        {/* Always mounted: screen readers announce changes inside a live region, not a region that appears. */}
+        <div role="status" className={lines.length === 0 ? 'sr-only' : undefined}>
+          {lines.length > 0 && (
+            <ul className="rounded-xl border border-line bg-raised px-4 py-2 text-sm">
+              {lines.map((line, i) => (
+                <li key={i} className="flex flex-wrap gap-x-1.5">
+                  <span className="font-medium">
+                    <bdi dir="auto">{line.post}</bdi>:
+                  </span>{' '}
+                  <div>{line.body}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
 
       {replaceOnError ? (
@@ -307,28 +354,59 @@ export function CalendarPage() {
       ) : (
         <>
           {cal.error != null && <ErrorText error={cal.error} />}
-          {!cal.isPending && visible.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t('calendar:empty')}</p>
-          )}
-          <CalendarDnd view={view} zone={zone} todayYmd={todayYmd} nowMs={now} onDrop={drop}>
-            {view === 'month' && (
-              <MonthView days={days} items={visible} zone={zone} localeTag={localeTag} renderDay={renderDay} />
-            )}
-            {view === 'week' && (
-              <WeekView days={days} items={visible} zone={zone} localeTag={localeTag} renderDay={renderDay} />
-            )}
-            {view === 'agenda' && (
-              <AgendaView
-                days={days}
-                items={visible}
+          <div className="relative min-h-96 flex-1">
+            <div className="absolute inset-0" onPointerDownCapture={handleGridPointerDown}>
+              <CalendarGrid
+                view={view}
+                date={date}
                 zone={zone}
-                renderDay={renderDay}
-                onShowMore={() => {
-                  setAgendaState({ key: stateKey, count: agendaCount + 1 })
+                localeTag={localeTag}
+                week={week}
+                items={visible}
+                canMove={canMove}
+                onOpen={openDetails}
+                onMenu={(item, at) => {
+                  setMenu({ jobId: item.job_id, at })
+                }}
+                onDrop={drop}
+                onSlot={access.atLeast('edit') ? openSlot : undefined}
+              />
+            </div>
+            {details !== null && detailEntry !== undefined && (
+              <PostDetails
+                entry={detailEntry}
+                anchor={details.anchor}
+                zone={zone}
+                campaignName={campaignName}
+                onMove={
+                  canMove && detailEntry.item.status === 'scheduled'
+                    ? () => {
+                        setDetails(null)
+                        detailsReturn.current = null
+                        openMove(detailEntry.item)
+                      }
+                    : undefined
+                }
+                onClose={closeDetails}
+              />
+            )}
+            {menu !== null && menuEntry !== undefined && (
+              <PostMenu
+                item={menuEntry.item}
+                at={menu.at}
+                onMove={
+                  canMove && menuEntry.item.status === 'scheduled'
+                    ? () => {
+                        openMove(menuEntry.item)
+                      }
+                    : undefined
+                }
+                onClose={() => {
+                  setMenu(null)
                 }}
               />
             )}
-          </CalendarDnd>
+          </div>
         </>
       )}
 
@@ -350,65 +428,6 @@ export function CalendarPage() {
           }
         }}
       />
-    </div>
-  )
-}
-
-interface DayCellProps {
-  ymd: Ymd
-  view: CalendarView
-  items: DayItem[]
-  zone: string
-  localeTag: string
-  isToday: boolean
-  canMove: boolean
-  onMove: (item: CalendarItem) => void
-}
-
-function DayCell({ ymd, view, items, zone, localeTag, isToday, canMove, onMove }: DayCellProps) {
-  const { t } = useTranslation('calendar')
-  const asDate = new Date(`${ymd}T00:00:00Z`)
-  const label =
-    view === 'agenda'
-      ? new Intl.DateTimeFormat(localeTag, {
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          timeZone: 'UTC',
-        }).format(asDate)
-      : new Intl.DateTimeFormat(localeTag, { day: 'numeric', timeZone: 'UTC' }).format(asDate)
-  const shown = view === 'month' && items.length > 3 ? items.slice(0, 3) : items
-  return (
-    <div
-      className={cn('flex min-h-28 flex-1 flex-col gap-1 rounded-lg border border-line p-2', isToday && 'border-pink')}
-    >
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      {shown.map(({ item, pending }) => (
-        <CalendarItemRow
-          key={item.job_id}
-          item={item}
-          zone={zone}
-          pending={pending}
-          stacked={view !== 'agenda'}
-          handle={canMove && item.status === 'scheduled' && view !== 'agenda' ? <DragHandle item={item} /> : undefined}
-          onMove={
-            canMove && item.status === 'scheduled'
-              ? () => {
-                  onMove(item)
-                }
-              : undefined
-          }
-        />
-      ))}
-      {view === 'month' && items.length > 3 && (
-        <DayMore
-          label={t('more', { count: items.length - 3 })}
-          items={items}
-          zone={zone}
-          canMove={canMove}
-          onMove={onMove}
-        />
-      )}
     </div>
   )
 }

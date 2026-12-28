@@ -1,24 +1,131 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { useSearchParams } from 'react-router'
-import { vi } from 'vitest'
-import { accountFixture, API, platformFixture, preferencesFixture } from '@/test/fixtures'
+import { useLocation } from 'react-router'
+import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  accountFixture,
+  API,
+  delegatedWorkspaceFixture,
+  ownWorkspaceFixture,
+  platformFixture,
+  postFixture,
+  preferencesFixture,
+  type Preferences,
+  type Workspace,
+} from '@/test/fixtures'
 import { createTestClock } from '@/test/clock'
-import { addDays } from '@/lib/zone'
+import { useClock } from '@/lib/clock'
+import { dateIn, startOfDay, weekdayOf } from '@/lib/zone'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 import { CalendarPage } from './CalendarPage'
-import type { CalendarItem } from './queries'
+import type { CalendarGridProps } from './CalendarGrid'
+import { slotTime } from './moves'
+import { PostBlock } from './PostBlock'
+import type { CalendarItem, DayItem } from './queries'
 import { rangeOf, viewDays } from './range'
 
-const weekStartMock = vi.hoisted(() => ({ value: 0 }))
-vi.mock('./range', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./range')>()
-  return { ...actual, firstDayOfWeek: () => weekStartMock.value }
-})
-
 const NOW = Date.parse('2026-12-20T03:00:00Z')
+const OWNER = '0000000a-0000-7000-8000-00000000000a'
+
+type GridImpl = (props: CalendarGridProps) => ReactNode
+const gridMock = vi.hoisted(() => ({
+  impl: null as GridImpl | null,
+  latest: null as CalendarGridProps | null,
+}))
+vi.mock('./CalendarGrid', () => ({
+  CalendarGrid: (props: CalendarGridProps) => {
+    gridMock.latest = props
+    return gridMock.impl ? gridMock.impl(props) : null
+  },
+}))
+
+function GridStub(props: CalendarGridProps) {
+  const { t } = useTranslation('calendar')
+  const clock = useClock()
+  const [openDay, setOpenDay] = useState<string | null>(null)
+  const days = viewDays(props.view, props.date, props.week.firstDay)
+  const shownDays =
+    props.view === 'workweek' ? days.filter((day) => props.week.workDays.includes(weekdayOf(day))) : days
+  const byDay = new Map<string, DayItem[]>()
+  for (const entry of props.items) {
+    const day = dateIn(Date.parse(entry.item.scheduled_at), props.zone)
+    const list = byDay.get(day) ?? []
+    list.push(entry)
+    byDay.set(day, list)
+  }
+  const clickDay = (day: string) => {
+    if (openDay !== null) setOpenDay(null)
+    const local = slotTime(startOfDay(day, props.zone), props.zone, props.view, clock.now())
+    if (local !== null) props.onSlot?.(local)
+  }
+  return (
+    <div data-testid="calendar-grid-stub" data-view={props.view} data-zone={props.zone}>
+      {shownDays.map((day) => {
+        const dayItems = byDay.get(day) ?? []
+        const limit = props.view === 'agenda' ? dayItems.length : 3
+        const shown = dayItems.slice(0, limit)
+        return (
+          <div
+            key={day}
+            data-date={day}
+            data-day={day}
+            onClick={() => {
+              clickDay(day)
+            }}
+          >
+            {shown.map((entry) => (
+              <div
+                key={entry.item.job_id}
+                data-job-id={entry.item.job_id}
+                tabIndex={0}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  props.onOpen(entry.item, event.currentTarget)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    props.onOpen(entry.item, event.currentTarget)
+                  }
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  props.onMenu(entry.item, { x: event.clientX, y: event.clientY }, event.currentTarget)
+                }}
+              >
+                <PostBlock entry={entry} zone={props.zone} />
+              </div>
+            ))}
+            {props.view !== 'agenda' && dayItems.length > limit && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setOpenDay(openDay === day ? null : day)
+                }}
+              >
+                {t('more', { count: dayItems.length - limit })}
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {openDay !== null && (
+        <div className="postit-calendar-popover" role="dialog" aria-label="Posts on this day">
+          {(byDay.get(openDay) ?? []).map((entry) => (
+            <span key={entry.item.job_id}>{entry.item.text_head}</span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+gridMock.impl = GridStub
 
 function itemFixture(over: Partial<CalendarItem> = {}): CalendarItem {
   return {
@@ -45,11 +152,22 @@ const SPRING = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-function mockBackend(items: CalendarItem[], opts: { timezone?: string } = {}) {
+interface BackendOptions {
+  timezone?: string | null
+  prefs?: Partial<Preferences>
+}
+
+function mockBackend(items: CalendarItem[], opts: BackendOptions = {}) {
   const calls: { from: string; to: string }[] = []
+  let current = items
   server.use(
     http.get(`${API}/api/v1/me/preferences`, () =>
-      HttpResponse.json(preferencesFixture({ timezone: opts.timezone ?? 'Asia/Tokyo' })),
+      HttpResponse.json(
+        preferencesFixture({
+          timezone: opts.timezone === undefined ? 'Asia/Tokyo' : opts.timezone,
+          ...opts.prefs,
+        }),
+      ),
     ),
     http.get(`${API}/api/v1/calendar`, ({ request }) => {
       const url = new URL(request.url)
@@ -57,11 +175,14 @@ function mockBackend(items: CalendarItem[], opts: { timezone?: string } = {}) {
       const to = url.searchParams.get('to') ?? ''
       calls.push({ from, to })
       return HttpResponse.json({
-        items: items.filter(
+        items: current.filter(
           (i) => Date.parse(i.scheduled_at) >= Date.parse(from) && Date.parse(i.scheduled_at) < Date.parse(to),
         ),
       })
     }),
+    http.get(`${API}/api/v1/posts/:id`, ({ params }) =>
+      HttpResponse.json(postFixture({ id: String(params.id), text: 'Full post text' })),
+    ),
     http.get(`${API}/api/v1/accounts`, () =>
       HttpResponse.json({
         data: [accountFixture({ id: 'a1', display_name: 'Shop', platform: 'p1' })],
@@ -74,29 +195,77 @@ function mockBackend(items: CalendarItem[], opts: { timezone?: string } = {}) {
     http.get(`${API}/api/v1/platforms/:id/icon`, () => new HttpResponse(null, { status: 404 })),
     http.get(`${API}/api/v1/campaigns`, () => HttpResponse.json({ data: [SPRING], page: 1, page_size: 100, total: 1 })),
   )
-  return { calls }
+  return {
+    calls,
+    setItems(next: CalendarItem[]) {
+      current = next
+    },
+  }
 }
 
 function LocationProbe() {
-  const [params] = useSearchParams()
-  return <output data-testid="search">{params.toString()}</output>
+  const location = useLocation()
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>
 }
 
-function renderCalendar(route = '/calendar', probe = false) {
+interface RenderOptions {
+  clock?: ReturnType<typeof createTestClock>
+  actAs?: string
+  workspaces?: Workspace[]
+}
+
+function renderCalendar(route = '/calendar', opts: RenderOptions = {}) {
   return renderApp(
-    probe ? (
-      <>
-        <CalendarPage />
-        <LocationProbe />
-      </>
-    ) : (
+    <>
       <CalendarPage />
-    ),
+      <LocationProbe />
+    </>,
     {
       route,
-      clock: createTestClock(NOW),
+      clock: opts.clock ?? createTestClock(NOW),
+      actAs: opts.actAs,
+      workspaces: opts.workspaces,
     },
   )
+}
+
+function locationText(): string {
+  return screen.getByTestId('location').textContent
+}
+
+function searchParams(): URLSearchParams {
+  return new URL(locationText(), 'https://test').searchParams
+}
+
+function shownDay(jobId: string): string | null {
+  return document.querySelector(`[data-job-id="${jobId}"]`)?.closest('[data-date]')?.getAttribute('data-date') ?? null
+}
+
+function clickSlot(cell: HTMLElement) {
+  fireEvent.pointerDown(cell, { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' })
+  fireEvent.click(cell, { bubbles: true, cancelable: true })
+}
+
+function openContextMenu(block: HTMLElement) {
+  fireEvent.contextMenu(block, { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+}
+
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+
+function stubWide(wide: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes('960px') ? wide : false,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  })
 }
 
 describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
@@ -112,17 +281,13 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
   })
   afterEach(() => {
     document.documentElement.dir = 'ltr'
+    if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia)
+    else Reflect.deleteProperty(window, 'matchMedia')
+    localStorage.removeItem('postit.calendarView')
   })
 
-  it('month view places a 23:30 Tokyo job on its Tokyo day', async () => {
-    mockBackend([itemFixture({ scheduled_at: '2026-12-20T14:30:00Z' })])
-    renderCalendar()
-    const link = await screen.findByRole('link', { name: /Spring sale starts/ })
-    expect(link.closest('[data-day]')).toHaveAttribute('data-day', '2026-12-20')
-  })
-
-  it('month view asks for the 6-week grid', async () => {
-    const cal = mockBackend([itemFixture()])
+  it('month view asks for the 6-week grid and places a 23:30 Tokyo job on its Tokyo day', async () => {
+    const cal = mockBackend([itemFixture({ scheduled_at: '2026-12-20T14:30:00Z' })])
     renderCalendar()
     await waitFor(() => {
       expect(cal.calls).toHaveLength(1)
@@ -131,6 +296,26 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
       from: '2026-11-28T15:00:00.000Z',
       to: '2027-01-09T15:00:00.000Z',
     })
+    expect(document.querySelectorAll('[data-date]')).toHaveLength(42)
+    expect(shownDay('j1')).toBe('2026-12-20')
+  })
+
+  it('campaign filter narrows items', async () => {
+    mockBackend([
+      itemFixture({ job_id: 'j1', campaign_id: 'c1', campaign_color: '#0091FF', text_head: 'In campaign' }),
+      itemFixture({ job_id: 'j2', campaign_id: null, text_head: 'No campaign' }),
+    ])
+    renderCalendar()
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
+    })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'All campaigns' }))
+    await user.click(await screen.findByRole('option', { name: 'No campaign' }))
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).toBeNull()
+    })
+    expect(document.querySelector('[data-job-id="j2"]')).not.toBeNull()
   })
 
   it('a crowded day shows three and "+N more"', async () => {
@@ -143,176 +328,133 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     )
     mockBackend(items)
     renderCalendar()
-    await screen.findByRole('link', { name: /Job 1/ })
-    const cell = document.querySelector<HTMLElement>('[data-day="2026-12-20"]')!
-    expect(within(cell).getAllByRole('link')).toHaveLength(3)
-    const user = userEvent.setup()
-    await user.click(within(cell).getByRole('button', { name: '+2 more' }))
-
-    const popover = await screen.findByRole('dialog')
-    expect(within(popover).getAllByRole('link')).toHaveLength(5)
-    expect(within(popover).getAllByRole('button', { name: /^Actions for/ })).toHaveLength(5)
-    expect(within(popover).queryByRole('button', { name: /^Drag/ })).toBeNull()
-  })
-
-  it('week view lists the week in time order', async () => {
-    mockBackend([
-      itemFixture({ job_id: 'j-late', scheduled_at: '2026-12-20T01:00:00Z', text_head: 'Late' }),
-      itemFixture({ job_id: 'j-early', scheduled_at: '2026-12-20T00:00:00Z', text_head: 'Early' }),
-    ])
-    renderCalendar('/calendar?view=week&date=2026-12-20')
-    const early = await screen.findByRole('link', { name: /Early/ })
-    const cell = early.closest<HTMLElement>('[data-day]')!
-    expect(cell).toHaveAttribute('data-day', '2026-12-20')
-    const links = within(cell).getAllByRole('link')
-    expect(links.map((l) => (l.textContent.includes('Early') ? 'Early' : 'Late'))).toEqual(['Early', 'Late'])
-  })
-
-  it('agenda view shows 30 days and Show more fetches the next 30', async () => {
-    const cal = mockBackend([
-      itemFixture({ job_id: 'j1', scheduled_at: '2026-12-20T01:00:00Z', text_head: 'First' }),
-      itemFixture({ job_id: 'j2', scheduled_at: '2027-01-25T01:00:00Z', text_head: 'Later' }),
-    ])
-    renderCalendar('/calendar?view=agenda&date=2026-12-20')
-    await screen.findByRole('link', { name: /First/ })
-    expect(document.querySelectorAll('[data-day]')).toHaveLength(30)
-    const chunks = [0, 30].map((offset) => viewDays('agenda', addDays('2026-12-20', offset), 0))
-    expect(cal.calls[0]).toEqual(rangeOf(chunks[0], 'Asia/Tokyo'))
-
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Show more' }))
     await waitFor(() => {
-      expect(cal.calls).toHaveLength(2)
+      expect(document.querySelectorAll('[data-job-id]')).toHaveLength(3)
     })
-    expect(cal.calls[1]).toEqual(rangeOf(chunks[1], 'Asia/Tokyo'))
-    expect(await screen.findByRole('link', { name: /Later/ })).toBeInTheDocument()
-    expect(document.querySelectorAll('[data-day]')).toHaveLength(60)
-  })
-
-  it('campaign filter narrows items', async () => {
-    mockBackend([
-      itemFixture({ job_id: 'j1', campaign_id: 'c1', campaign_color: '#0091FF', text_head: 'In campaign' }),
-      itemFixture({ job_id: 'j2', campaign_id: null, text_head: 'No campaign' }),
-    ])
-    renderCalendar()
-    await screen.findByRole('link', { name: /In campaign/ })
     const user = userEvent.setup()
-    await user.click(screen.getByRole('combobox', { name: 'All campaigns' }))
-    await user.click(await screen.findByRole('option', { name: 'No campaign' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('link', { name: /In campaign/ })).toBeNull()
-    })
-    expect(screen.getByRole('link', { name: /No campaign/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '+2 more' }))
+    const popover = await screen.findByRole('dialog', { name: 'Posts on this day' })
+    expect(popover).toHaveClass('postit-calendar-popover')
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(within(popover).getByText(`Job ${String(n)}`)).toBeInTheDocument()
+    }
   })
-
-  it('item links to its job and uses the campaign color', async () => {
-    mockBackend([itemFixture({ job_id: 'j1', campaign_id: 'c1', campaign_color: '#0091FF' })])
-    renderCalendar()
-    const link = await screen.findByRole('link', { name: /Spring sale starts/ })
-    expect(link).toHaveAttribute('href', '/publish-jobs/j1')
-    expect(link.parentElement?.getAttribute('style') ?? '').toMatch(/#0091FF|rgb\(0, 145, 255\)/)
-  })
-
-  it.each(['published', 'partial', 'failed', 'canceled'] as const)(
-    'a %s item is muted by its colors, never by fading its text',
-    async (status) => {
-      mockBackend([itemFixture({ status })])
-      renderCalendar()
-      const link = await screen.findByRole('link', { name: /Spring sale starts/ })
-      const row = link.closest('[data-calendar-item]')
-      expect(row).toHaveClass('bg-raised', 'text-muted-foreground')
-      expect(row?.className).not.toMatch(/opacity-/)
-    },
-  )
 
   it("today goes back to today's month", async () => {
     mockBackend([itemFixture({ scheduled_at: '2027-03-02T01:00:00Z' })])
-    renderCalendar('/calendar?date=2027-03-01', true)
-    await screen.findByRole('link', { name: /Spring sale starts/ })
+    renderCalendar('/calendar?date=2027-03-01')
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
+    })
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Today' }))
     await waitFor(() => {
-      expect(screen.getByTestId('search')).toHaveTextContent('date=2026-12-20')
+      expect(searchParams().get('date')).toBe('2026-12-20')
     })
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('December 2026')
   })
 
-  it('the title names the period', async () => {
+  it('the title names the period and the arrows follow the view', async () => {
     mockBackend([itemFixture()])
-    const first = renderCalendar('/calendar', true)
+    const first = renderCalendar('/calendar')
     expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('December 2026')
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next month' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('January 2027')
     })
-    expect(screen.getByTestId('search')).toHaveTextContent('date=2027-01-01')
+    expect(searchParams().get('date')).toBe('2027-01-01')
     first.unmount()
 
-    renderCalendar('/calendar?view=week&date=2026-12-20', true)
+    renderCalendar('/calendar?view=week&date=2026-12-20')
     await screen.findByRole('heading', { level: 2 })
     const user2 = userEvent.setup()
-    await user2.click(screen.getByRole('button', { name: 'Previous' }))
+    await user2.click(screen.getByRole('button', { name: 'Previous week' }))
     await waitFor(() => {
-      expect(screen.getByTestId('search')).toHaveTextContent('date=2026-12-13')
+      expect(searchParams().get('date')).toBe('2026-12-13')
     })
   })
 
-  it('week view across a DST change', async () => {
-    const cal = mockBackend(
-      [
-        itemFixture({ job_id: 'j-before', scheduled_at: '2026-03-08T04:30:00Z', text_head: 'Before' }),
-        itemFixture({ job_id: 'j-start', scheduled_at: '2026-03-08T05:30:00Z', text_head: 'Start' }),
-        itemFixture({ job_id: 'j-end', scheduled_at: '2026-03-15T03:30:00Z', text_head: 'End' }),
-      ],
-      { timezone: 'America/New_York' },
-    )
-    renderCalendar('/calendar?view=week&date=2026-03-08')
-    const start = await screen.findByRole('link', { name: /Start/ })
+  it('starts the week on the saved first day', async () => {
+    const cal = mockBackend([], { prefs: { week_starts_on: 'monday' } })
+    renderCalendar('/calendar?view=week&date=2026-12-23')
     await waitFor(() => {
       expect(cal.calls).toHaveLength(1)
     })
-    expect(cal.calls[0]).toEqual({
-      from: '2026-03-08T05:00:00.000Z',
-      to: '2026-03-15T04:00:00.000Z',
+    expect(cal.calls[0]).toEqual(rangeOf(viewDays('week', '2026-12-23', 1), 'Asia/Tokyo'))
+  })
+
+  it('counts the posts on hidden work-week days and opens Week on the same date', async () => {
+    mockBackend([
+      itemFixture({
+        job_id: 'j-sat-visible',
+        scheduled_at: '2026-12-26T01:00:00Z',
+        text_head: 'Saturday visible',
+      }),
+      itemFixture({
+        job_id: 'j-sat-filtered',
+        scheduled_at: '2026-12-26T02:00:00Z',
+        campaign_id: 'c1',
+        campaign_color: '#0091FF',
+        text_head: 'Saturday filtered out',
+      }),
+    ])
+    renderCalendar('/calendar?view=workweek&date=2026-12-23&campaign=none')
+    expect(await screen.findByText('1 post is on a day outside your work week.')).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Show the full week' }))
+    await waitFor(() => {
+      expect(searchParams().get('view')).toBe('week')
     })
-    expect(start.closest('[data-day]')).toHaveAttribute('data-day', '2026-03-08')
-    const end = await screen.findByRole('link', { name: /End/ })
-    expect(end.closest('[data-day]')).toHaveAttribute('data-day', '2026-03-14')
-    expect(screen.queryByRole('link', { name: /Before/ })).toBeNull()
+    expect(searchParams().get('date')).toBe('2026-12-23')
+    expect(screen.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true')
+    expect(document.querySelector('[data-job-id="j-sat-visible"]')).not.toBeNull()
+    expect(screen.queryByText(/outside your work week/)).toBeNull()
   })
 
-  it('week start follows the locale', async () => {
-    weekStartMock.value = 1
-    try {
-      mockBackend([itemFixture()])
-      renderCalendar()
-      await screen.findByRole('link', { name: /Spring sale starts/ })
-      expect(screen.getByText('Mon')).toBeInTheDocument()
-      expect(document.querySelectorAll('[data-day]')[0]).toHaveAttribute('data-day', '2026-11-30')
-    } finally {
-      weekStartMock.value = 0
-    }
+  it('pluralizes the hidden work-week count', async () => {
+    mockBackend([
+      itemFixture({ job_id: 'a', scheduled_at: '2026-12-26T01:00:00Z', text_head: 'One' }),
+      itemFixture({ job_id: 'b', scheduled_at: '2026-12-26T02:00:00Z', text_head: 'Two' }),
+    ])
+    renderCalendar('/calendar?view=workweek&date=2026-12-23')
+    expect(await screen.findByText('2 posts are on days outside your work week.')).toBeInTheDocument()
   })
 
-  it("the item's link keeps its role", async () => {
-    mockBackend([itemFixture({ scheduled_at: '2026-12-20T01:00:00Z', text_head: 'Spring sale starts' })])
+  it('does not show the empty message while the calendar loads', async () => {
+    let release!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    mockBackend([])
+    server.use(http.get(`${API}/api/v1/calendar`, async () => await pending))
     renderCalendar()
-    const time = new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: 'Asia/Tokyo',
-    }).format(new Date('2026-12-20T01:00:00Z'))
-    const link = await screen.findByRole('link', { name: `${time}, Spring sale starts, Scheduled` })
-    const actions = screen.getByRole('button', { name: 'Actions for Spring sale starts' })
-    expect(link).not.toContainElement(actions)
-    expect(link.parentElement).toContainElement(actions)
+    await screen.findByRole('heading', { name: 'Calendar' })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Nothing scheduled in these days.')).toBeNull()
+    release(HttpResponse.json({ items: [] }))
+    expect(await screen.findByText('Nothing scheduled in these days.')).toBeInTheDocument()
+  })
+
+  it('shows the empty message as a status line and keeps the empty grid clickable', async () => {
+    mockBackend([])
+    renderCalendar('/calendar?date=2026-12-20')
+    const empty = await screen.findByText('Nothing scheduled in these days.')
+    expect(empty).toHaveAttribute('role', 'status')
+    const cell = document.querySelector<HTMLElement>('[data-date="2026-12-21"]')
+    expect(cell).not.toBeNull()
+    clickSlot(cell!)
+    await waitFor(() => {
+      expect(locationText()).toBe('/compose/new?at=2026-12-21T09:00')
+    })
   })
 
   it('nothing renders until preferences load', async () => {
-    let release!: (r: Response) => void
-    const pending = new Promise<Response>((r) => {
-      release = r
+    let release!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve
     })
     const cal = mockBackend([itemFixture()])
     server.use(http.get(`${API}/api/v1/me/preferences`, async () => await pending))
@@ -320,11 +462,13 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(document.querySelectorAll('[data-day]')).toHaveLength(0)
     expect(screen.queryByRole('heading', { name: 'Calendar' })).toBeNull()
+    expect(document.querySelectorAll('[data-date]')).toHaveLength(0)
     expect(cal.calls).toHaveLength(0)
     release(HttpResponse.json(preferencesFixture({ timezone: 'Asia/Tokyo' })))
-    expect(await screen.findByRole('link', { name: /Spring sale starts/ })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
+    })
   })
 
   it('a preferences failure shows an error with a retry', async () => {
@@ -345,7 +489,9 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     renderCalendar()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
-    expect(await screen.findByRole('link', { name: /Spring sale starts/ })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
+    })
   })
 
   it('a calendar failure shows an error with a retry', async () => {
@@ -365,65 +511,331 @@ describe.each(['ltr', 'rtl'] as const)('CalendarPage (%s)', (dir) => {
     )
     renderCalendar()
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on the server.')
-    expect(document.querySelectorAll('[data-day]')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-date]')).toHaveLength(0)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByRole('link', { name: /Spring sale starts/ })).toBeInTheDocument()
-  })
-
-  it('Show more resets when leaving the agenda and coming back', async () => {
-    mockBackend([itemFixture({ scheduled_at: '2026-12-20T01:00:00Z' })])
-    renderCalendar('/calendar?view=agenda&date=2026-12-20')
-    await screen.findByRole('link', { name: /Spring sale starts/ })
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Show more' }))
     await waitFor(() => {
-      expect(document.querySelectorAll('[data-day]')).toHaveLength(60)
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
     })
-    await user.click(screen.getByRole('button', { name: 'Month' }))
-    await waitFor(() => {
-      expect(document.querySelectorAll('[data-day]')).toHaveLength(42)
-    })
-    await user.click(screen.getByRole('button', { name: 'Agenda' }))
-    await waitFor(() => {
-      expect(document.querySelectorAll('[data-day]')).toHaveLength(30)
-    })
-  })
-
-  it('does not show the empty message while the calendar loads', async () => {
-    let release!: (r: Response) => void
-    const pending = new Promise<Response>((r) => {
-      release = r
-    })
-    mockBackend([])
-    server.use(http.get(`${API}/api/v1/calendar`, async () => await pending))
-    renderCalendar()
-    await screen.findByRole('heading', { name: 'Calendar' })
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(screen.queryByText('Nothing scheduled in these days.')).toBeNull()
-    release(HttpResponse.json({ items: [] }))
-    expect(await screen.findByText('Nothing scheduled in these days.')).toBeInTheDocument()
   })
 
   it('an impossible date in the link shows today instead', async () => {
     mockBackend([itemFixture()])
     renderCalendar('/calendar?date=2026-99-99')
     expect(await screen.findByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: /Spring sale starts/ })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
+    })
   })
 
-  it('month grid uses logical classes only', async () => {
-    mockBackend([itemFixture({ campaign_id: 'c1', campaign_color: '#0091FF' })])
-    const { container } = renderCalendar()
-    await screen.findByRole('link', { name: /Spring sale starts/ })
-    for (const el of container.querySelectorAll('[class]')) {
-      const className = el.getAttribute('class') ?? ''
-      for (const cls of className.split(/\s+/)) {
-        expect(cls, cls).not.toMatch(/^(left|right|ml|mr|pl|pr)-/)
-        expect(cls, cls).not.toMatch(/^border-[lr](\b|-)/)
+  it('ignores unknown calendar kinds', async () => {
+    const occurrence = { ...itemFixture({ job_id: 'o1' }), kind: 'occurrence' } as unknown as CalendarItem
+    mockBackend([occurrence, itemFixture()])
+    renderCalendar()
+    await waitFor(() => {
+      expect(document.querySelector('[data-job-id="j1"]')).not.toBeNull()
+    })
+    expect(document.querySelector('[data-job-id="o1"]')).toBeNull()
+  })
+
+  it('the URL wins over a remembered view', async () => {
+    localStorage.setItem('postit.calendarView', 'week')
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?view=month&date=2026-12-20')
+    await waitFor(() => {
+      expect(screen.getByTestId('calendar-grid-stub')).toHaveAttribute('data-view', 'month')
+    })
+    expect(screen.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('uses the remembered view without one', async () => {
+    localStorage.setItem('postit.calendarView', 'workweek')
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar')
+    await waitFor(() => {
+      expect(screen.getByTestId('calendar-grid-stub')).toHaveAttribute('data-view', 'workweek')
+    })
+    expect(screen.getByRole('button', { name: 'Work week' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('opens Agenda below 960px whatever was remembered', async () => {
+    stubWide(false)
+    localStorage.setItem('postit.calendarView', 'week')
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar')
+    await waitFor(() => {
+      expect(screen.getByTestId('calendar-grid-stub')).toHaveAttribute('data-view', 'agenda')
+    })
+    expect(screen.getByRole('button', { name: 'Agenda' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('choosing a view writes view to the URL and remembers it on a wide page', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    await screen.findByTestId('calendar-grid-stub')
+    const user = userEvent.setup()
+    for (const [label, value] of [
+      ['Month', 'month'],
+      ['Week', 'week'],
+      ['Work week', 'workweek'],
+      ['Agenda', 'agenda'],
+    ] as const) {
+      await user.click(screen.getByRole('button', { name: label }))
+      await waitFor(() => {
+        expect(searchParams().get('view')).toBe(value)
+        expect(screen.getByTestId('calendar-grid-stub')).toHaveAttribute('data-view', value)
+      })
+      expect(localStorage.getItem('postit.calendarView')).toBe(value)
+    }
+  })
+
+  it('choosing a view below 960px writes the URL and leaves the remembered one alone', async () => {
+    stubWide(false)
+    localStorage.setItem('postit.calendarView', 'week')
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    await screen.findByTestId('calendar-grid-stub')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    await waitFor(() => {
+      expect(searchParams().get('view')).toBe('month')
+    })
+    expect(screen.getByTestId('calendar-grid-stub')).toHaveAttribute('data-view', 'month')
+    expect(localStorage.getItem('postit.calendarView')).toBe('week')
+  })
+
+  it('draws Los Angeles days when no zone is saved, and UTC days when UTC is saved', async () => {
+    const post = itemFixture({ scheduled_at: '2026-12-20T03:00:00Z', text_head: 'Zone post' })
+    const losAngeles = mockBackend([post], { timezone: null })
+    const first = renderCalendar('/calendar?date=2026-12-20')
+    await waitFor(() => {
+      expect(losAngeles.calls).toHaveLength(1)
+    })
+    expect(screen.getByTestId('calendar-grid-stub')).toHaveAttribute('data-zone', 'America/Los_Angeles')
+    expect(shownDay('j1')).toBe('2026-12-19')
+    first.unmount()
+
+    const utc = mockBackend([post], { timezone: 'UTC' })
+    renderCalendar('/calendar?date=2026-12-20')
+    await waitFor(() => {
+      expect(utc.calls).toHaveLength(1)
+    })
+    expect(screen.getByTestId('calendar-grid-stub')).toHaveAttribute('data-zone', 'UTC')
+    expect(shownDay('j1')).toBe('2026-12-20')
+  })
+
+  it('a click enlarges the post without changing the URL, and Escape returns focus to the block', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    const before = locationText()
+    const user = userEvent.setup()
+    await user.click(block)
+    expect(await screen.findByRole('dialog', { name: 'Post details' })).toBeInTheDocument()
+    expect(locationText()).toBe(before)
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Post details' })).toBeNull()
+    })
+    expect(document.activeElement).toHaveAttribute('data-job-id', 'j1')
+  })
+
+  it('with a post enlarged, an empty-slot click closes it and stays; the next click opens the composer', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    const user = userEvent.setup()
+    await user.click(block)
+    await screen.findByRole('dialog', { name: 'Post details' })
+    const before = locationText()
+    const cell = document.querySelector<HTMLElement>('[data-date="2026-12-21"]')!
+    clickSlot(cell)
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Post details' })).toBeNull()
+    })
+    expect(locationText()).toBe(before)
+    clickSlot(cell)
+    await waitFor(() => {
+      expect(locationText()).toBe('/compose/new?at=2026-12-21T09:00')
+    })
+  })
+
+  it('with the menu open, an empty-slot click closes it and stays; the next click opens the composer', async () => {
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20')
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    openContextMenu(block)
+    await screen.findByRole('menu', { name: 'Post actions' })
+    const before = locationText()
+    const cell = document.querySelector<HTMLElement>('[data-date="2026-12-21"]')!
+    clickSlot(cell)
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+    expect(locationText()).toBe(before)
+    clickSlot(cell)
+    await waitFor(() => {
+      expect(locationText()).toBe('/compose/new?at=2026-12-21T09:00')
+    })
+  })
+
+  it('with "+N more" open, an empty-slot click closes it and stays; the next click opens the composer', async () => {
+    const items = [1, 2, 3, 4, 5].map((n) =>
+      itemFixture({
+        job_id: `j${String(n)}`,
+        scheduled_at: `2026-12-20T0${String(n)}:00:00Z`,
+        text_head: `Job ${String(n)}`,
+      }),
+    )
+    mockBackend(items)
+    renderCalendar('/calendar?date=2026-12-20')
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-job-id]')).toHaveLength(3)
+    })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: '+2 more' }))
+    await waitFor(() => {
+      expect(document.querySelector('.postit-calendar-popover')).not.toBeNull()
+    })
+    const before = locationText()
+    const cell = document.querySelector<HTMLElement>('[data-date="2026-12-22"]')!
+    clickSlot(cell)
+    await waitFor(() => {
+      expect(document.querySelector('.postit-calendar-popover')).toBeNull()
+    })
+    expect(locationText()).toBe(before)
+    clickSlot(cell)
+    await waitFor(() => {
+      expect(locationText()).toBe('/compose/new?at=2026-12-22T09:00')
+    })
+  })
+
+  it('keeps an enlarged post open through a refresh, shows the new status, and closes when it leaves the range', async () => {
+    const initial = itemFixture()
+    const cal = mockBackend([initial])
+    const clock = createTestClock(NOW)
+    renderCalendar('/calendar?date=2026-12-20', { clock })
+    const block = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    await userEvent.setup().click(block)
+    const dialog = await screen.findByRole('dialog', { name: 'Post details' })
+    expect(within(dialog).getByText('Scheduled')).toBeInTheDocument()
+
+    cal.setItems([{ ...initial, status: 'publishing', etag: '"v2"' }])
+    act(() => {
+      clock.advance(60_000)
+    })
+    await waitFor(() => {
+      expect(cal.calls.length).toBeGreaterThanOrEqual(2)
+    })
+    await waitFor(() => {
+      expect(within(screen.getByRole('dialog', { name: 'Post details' })).getByText('Publishing')).toBeInTheDocument()
+    })
+
+    cal.setItems([])
+    act(() => {
+      clock.advance(60_000)
+    })
+    await waitFor(() => {
+      expect(cal.calls.length).toBeGreaterThanOrEqual(3)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Post details' })).toBeNull()
+    })
+  })
+
+  it('an empty slot opens the composer from Month; a view delegate click does nothing', async () => {
+    mockBackend([itemFixture()])
+    const owner = renderCalendar('/calendar?date=2026-12-20')
+    await screen.findByTestId('calendar-grid-stub')
+    clickSlot(document.querySelector<HTMLElement>('[data-date="2026-12-21"]')!)
+    await waitFor(() => {
+      expect(locationText()).toBe('/compose/new?at=2026-12-21T09:00')
+    })
+    owner.unmount()
+
+    mockBackend([itemFixture()])
+    renderCalendar('/calendar?date=2026-12-20', {
+      actAs: OWNER,
+      workspaces: [ownWorkspaceFixture(), delegatedWorkspaceFixture(OWNER, { level: 'view' })],
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('calendar-grid-stub')).toBeInTheDocument()
+    })
+    expect(gridMock.latest?.onSlot).toBeUndefined()
+    clickSlot(document.querySelector<HTMLElement>('[data-date="2026-12-21"]')!)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(locationText()).toBe('/calendar?date=2026-12-20')
+  })
+
+  it('offers Move to… only to the owner and a whole-workspace publish delegate', async () => {
+    const cases: {
+      name: string
+      item?: Partial<CalendarItem>
+      actAs?: string
+      workspaces?: Workspace[]
+      shown: boolean
+    }[] = [
+      { name: 'owner', shown: true },
+      {
+        name: 'whole-workspace publish delegate',
+        actAs: OWNER,
+        workspaces: [ownWorkspaceFixture(), delegatedWorkspaceFixture(OWNER, { level: 'publish' })],
+        shown: true,
+      },
+      {
+        name: 'view delegate',
+        actAs: OWNER,
+        workspaces: [ownWorkspaceFixture(), delegatedWorkspaceFixture(OWNER, { level: 'view' })],
+        shown: false,
+      },
+      {
+        name: 'limited publish delegate',
+        actAs: OWNER,
+        workspaces: [
+          ownWorkspaceFixture(),
+          delegatedWorkspaceFixture(OWNER, { level: 'publish', all_accounts: false, account_ids: ['a1'] }),
+        ],
+        shown: false,
+      },
+      { name: 'finished post', item: { status: 'published' }, shown: false },
+    ]
+    for (const one of cases) {
+      mockBackend([itemFixture(one.item)])
+      const rendered = renderCalendar('/calendar?date=2026-12-20', {
+        actAs: one.actAs,
+        workspaces: one.workspaces,
+      })
+      const block = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[data-job-id="j1"]')
+        expect(el, one.name).not.toBeNull()
+        return el!
+      })
+      openContextMenu(block)
+      const menu = await screen.findByRole('menu', { name: 'Post actions' })
+      if (one.shown) {
+        expect(within(menu).getByRole('menuitem', { name: 'Move to…' }), one.name).toBeInTheDocument()
+      } else {
+        expect(within(menu).queryByRole('menuitem', { name: 'Move to…' }), one.name).toBeNull()
       }
+      rendered.unmount()
     }
   })
 })
