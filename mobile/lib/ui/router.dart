@@ -15,6 +15,7 @@ import 'package:postit/ui/screens/connect_credentials_screen.dart';
 import 'package:postit/ui/screens/connect_platform_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
+import 'package:postit/ui/screens/media_library_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
@@ -138,6 +139,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ],
                   ),
                   GoRoute(path: 'target-groups', builder: (_, _) => const TargetGroupsScreen()),
+                  GoRoute(path: 'media', builder: (_, _) => const MediaLibraryScreen()),
                   GoRoute(
                     path: 'users',
                     builder: (_, _) => const UsersScreen(),

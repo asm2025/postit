@@ -24,6 +24,7 @@ void main() {
       '/alerts',
       '/profile',
       '/profile/accounts',
+      '/profile/media',
       '/profile/target-groups',
       '/profile/delegations',
       '/profile/preferences',
