@@ -9,6 +9,8 @@ class PreferencesRepository {
   static const _themeKey = 'postit.theme';
   static const _localeKey = 'postit.locale';
   static const _localeUnsavedKey = 'postit.localeUnsaved';
+  static const _serverUrlKey = 'postit.serverUrl';
+  static const _serverChosenKey = 'postit.serverChosen';
 
   static Future<PreferencesRepository> open() async {
     try {
@@ -69,6 +71,48 @@ class PreferencesRepository {
       await _prefs?.setBool(_localeUnsavedKey, unsaved);
     } on Object {
       // Storage unavailable: the flag lasts until the app closes.
+    }
+  }
+
+  /// A server address the user picked on this device, replacing the build's configured one.
+  String? get serverUrl {
+    try {
+      return _prefs?.getString(_serverUrlKey);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> setServerUrl(String url) async {
+    try {
+      await _prefs?.setString(_serverUrlKey, url);
+    } on Object {
+      // Storage unavailable: the choice lasts until the app closes.
+    }
+  }
+
+  Future<void> clearServerUrl() async {
+    try {
+      await _prefs?.remove(_serverUrlKey);
+    } on Object {
+      // Storage unavailable: nothing was saved anyway.
+    }
+  }
+
+  /// Whether the server screen has been completed once on this device.
+  bool get serverChosen {
+    try {
+      return _prefs?.getBool(_serverChosenKey) ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> setServerChosen(bool chosen) async {
+    try {
+      await _prefs?.setBool(_serverChosenKey, chosen);
+    } on Object {
+      // Storage unavailable: the choice lasts until the app closes.
     }
   }
 }

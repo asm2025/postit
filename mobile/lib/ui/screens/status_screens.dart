@@ -6,6 +6,7 @@ import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/screens/server_picker_sheet.dart';
 import 'package:postit/ui/widgets/language_switch.dart';
 import 'package:postit/ui/widgets/logo.dart';
 
@@ -103,6 +104,7 @@ class ErrorScreen extends ConsumerWidget {
         ),
         if (startup.error is AuthUnavailable)
           TextButton(onPressed: () => _signInAgain(ref), child: Text(l.screen_sign_in_again)),
+        TextButton(onPressed: () => showServerPickerSheet(context), child: Text(l.server_change)),
       ],
     );
   }
@@ -124,7 +126,11 @@ class NotConfiguredScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return StatusLayout(title: l.screen_not_configured_title, body: l.screen_not_configured_body);
+    return StatusLayout(
+      title: l.screen_not_configured_title,
+      body: l.screen_not_configured_body,
+      actions: [TextButton(onPressed: () => showServerPickerSheet(context), child: Text(l.server_change))],
+    );
   }
 }
 

@@ -16,11 +16,21 @@ void main() {
     AsyncValue<SessionManager?>? startup,
     SessionState session = signedIn,
     AsyncValue<MeDto>? meValue,
+    bool serverChosen = true,
   }) => gateTarget(
     startup: startup ?? AsyncData(manager),
     session: session,
     me: meValue ?? AsyncData(fakeMe(StatusDto.active)),
+    serverChosen: serverChosen,
   );
+
+  test('an unchosen server gates before every other state', () {
+    expect(target(serverChosen: false), GateTarget.server);
+    expect(target(serverChosen: false, session: const SessionState.signedOut()), GateTarget.server);
+    expect(target(serverChosen: false, startup: const AsyncLoading()), GateTarget.server);
+    expect(target(serverChosen: false, startup: const AsyncData(null)), GateTarget.server);
+    expect(target(serverChosen: true), GateTarget.shell);
+  });
 
   test('startup states', () {
     expect(target(startup: const AsyncLoading()), GateTarget.startup);
@@ -57,5 +67,8 @@ void main() {
     expect(redirectFor(GateTarget.shell, '/profile/users/u2', isAdmin: false), '/home');
     expect(redirectFor(GateTarget.shell, '/profile/users', isAdmin: true), isNull);
     expect(redirectFor(GateTarget.shell, '/profile/users/u2', isAdmin: true), isNull);
+    expect(redirectFor(GateTarget.server, '/server', isAdmin: false), isNull);
+    expect(redirectFor(GateTarget.server, '/sign-in', isAdmin: false), '/server');
+    expect(redirectFor(GateTarget.shell, '/server', isAdmin: false), '/home');
   });
 }

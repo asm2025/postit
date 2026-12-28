@@ -12,6 +12,8 @@ import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/auth/session_store.dart';
 import 'package:postit/data/auth/token_revoker.dart';
 import 'package:postit/data/config/app_config.dart';
+import 'package:postit/data/config/server_url.dart';
+import 'package:postit/data/http/dev_trust.dart';
 import 'package:postit/data/http/auth_interceptor.dart';
 import 'package:postit/data/http/dio_factory.dart';
 import 'package:postit/data/http/recheck_interceptor.dart';
@@ -34,6 +36,18 @@ final preferencesProvider = Provider<PreferencesRepository>(
 /// Extra TLS trust for dio: the dev CA in debug development builds (`devTrust`), else null.
 final trustProvider = Provider<SecurityContext?>((ref) => null);
 
+/// The server this device talks to: the saved override when valid, else the build's configured one.
+final activeServerUrlProvider = Provider<Uri>((ref) {
+  final config = ref.watch(appConfigProvider);
+  final raw = ref.watch(preferencesProvider).serverUrl;
+  if (raw == null) return config.apiBaseUrl;
+  try {
+    return validateServerUrl(raw);
+  } on FormatException {
+    return config.apiBaseUrl;
+  }
+});
+
 final platformProvider = Provider<MobilePlatform>(
   (ref) => Platform.isIOS ? MobilePlatform.ios : MobilePlatform.android,
 );
@@ -50,13 +64,15 @@ String? clientIdFor(AuthConfigDto config, MobilePlatform platform) => switch (pl
   MobilePlatform.ios => config.iosClientId,
 };
 
-final _publicDioProvider = Provider<Dio>(
-  (ref) => createDio(
-    ref.watch(appConfigProvider).apiBaseUrl,
-    trust: ref.watch(trustProvider),
+final _publicDioProvider = Provider<Dio>((ref) {
+  final config = ref.watch(appConfigProvider);
+  final baseUrl = ref.watch(activeServerUrlProvider);
+  return createDio(
+    baseUrl,
+    trust: trustFor(config, ref.watch(trustProvider), baseUrl),
     acceptLanguage: () => ref.read(localeProvider).apiTag,
-  ),
-);
+  );
+});
 
 /// The session for this platform's client, restored from storage; null when the deployment
 /// has no client for this platform.
@@ -97,9 +113,11 @@ final sessionStateProvider = Provider<SessionState>((ref) {
 final Provider<Dio> apiDioProvider = Provider<Dio>((ref) {
   final manager = ref.watch(sessionManagerProvider).requireValue;
   if (manager == null) throw const NotSignedIn();
+  final config = ref.watch(appConfigProvider);
+  final baseUrl = ref.watch(activeServerUrlProvider);
   final dio = createDio(
-    ref.watch(appConfigProvider).apiBaseUrl,
-    trust: ref.watch(trustProvider),
+    baseUrl,
+    trust: trustFor(config, ref.watch(trustProvider), baseUrl),
     acceptLanguage: () => ref.read(localeProvider).apiTag,
   );
   dio.interceptors

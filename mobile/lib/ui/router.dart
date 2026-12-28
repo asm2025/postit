@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/state/gate.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/server.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
+import 'package:postit/ui/screens/server_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/screens/sign_in_screen.dart';
 import 'package:postit/ui/screens/status_screens.dart';
@@ -20,6 +22,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     ..listen(sessionManagerProvider, bump)
     ..listen(sessionStateProvider, bump)
     ..listen(meProvider, bump)
+    ..listen(serverChosenProvider, bump)
     ..onDispose(refresh.dispose);
 
   final router = GoRouter(
@@ -30,6 +33,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         startup: ref.read(sessionManagerProvider),
         session: ref.read(sessionStateProvider),
         me: ref.read(meProvider),
+        serverChosen: ref.read(serverChosenProvider),
       );
       final isAdmin = ref.read(meProvider).value?.role == RoleDto.admin;
       return redirectFor(target, state.matchedLocation, isAdmin: isAdmin);
@@ -39,6 +43,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/startup', builder: (_, _) => const StartupScreen()),
       GoRoute(path: '/error', builder: (_, _) => const ErrorScreen()),
       GoRoute(path: '/not-configured', builder: (_, _) => const NotConfiguredScreen()),
+      GoRoute(path: '/server', builder: (_, _) => const ServerScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/pending', builder: (_, _) => const PendingScreen()),
       GoRoute(path: '/unavailable', builder: (_, _) => const UnavailableScreen()),

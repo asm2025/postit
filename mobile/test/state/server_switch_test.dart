@@ -1,0 +1,167 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:postit/data/auth/session_manager.dart';
+import 'package:postit/data/auth/session_store.dart';
+import 'package:postit/data/config/app_config.dart';
+import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/repositories/preferences_repository.dart';
+import 'package:postit/state/providers.dart';
+import 'package:postit/state/server.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/fakes.dart';
+import '../helpers/scripted_adapter.dart';
+
+void main() {
+  final config = AppConfig.parse(apiBaseUrl: 'https://api.test', env: 'development');
+
+  Map<String, Object?> authConfig({String? androidClientId = 'android'}) => {
+    'issuer': 'https://idp.new.test',
+    'client_id': 'web',
+    'android_client_id': androidClientId,
+    'ios_client_id': null,
+    'scopes': ['openid'],
+  };
+
+  ProviderContainer container({
+    required PreferencesRepository prefs,
+    required MemoryStore store,
+    required ScriptedAdapter adapter,
+    SessionManager? manager,
+    bool managerError = false,
+  }) {
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        appConfigProvider.overrideWithValue(config),
+        preferencesProvider.overrideWithValue(prefs),
+        sessionStoreProvider.overrideWithValue(store),
+        platformProvider.overrideWithValue(MobilePlatform.android),
+        serverProbeDioProvider.overrideWithValue(
+          (url) => Dio(BaseOptions(baseUrl: url.toString()))..httpClientAdapter = adapter,
+        ),
+        if (manager != null) sessionManagerProvider.overrideWith((ref) async => manager),
+        if (managerError) sessionManagerProvider.overrideWith((ref) async => throw const ApiError(0, 'network')),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  test('switching to the address in use marks it chosen and keeps the session', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final store = MemoryStore();
+    final client = FakeAuthClient();
+    final manager = SessionManager(client: client, store: store, revoke: (_) async {});
+    await manager.signIn();
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig()));
+    final c = container(prefs: prefs, store: store, adapter: adapter, manager: manager);
+    await c.read(sessionManagerProvider.future);
+
+    await c.read(serverSwitcherProvider).switchTo(Uri.parse('https://api.test'));
+
+    expect(adapter.requests, isEmpty);
+    expect(store.value, isNotNull);
+    expect(manager.state.value, const SessionState.signedIn());
+    expect(client.endedSessions, isEmpty);
+    expect(prefs.serverChosen, isTrue);
+    expect(prefs.serverUrl, isNull);
+  });
+
+  test('switchTo probes, checks the client id, signs out, clears the store, and persists the URL', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final store = MemoryStore();
+    final client = FakeAuthClient();
+    final revoked = <String>[];
+    final manager = SessionManager(
+      client: client,
+      store: store,
+      revoke: (refreshToken) async => revoked.add(refreshToken),
+    );
+    await manager.signIn();
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig()));
+    final c = container(prefs: prefs, store: store, adapter: adapter, manager: manager);
+    await c.read(sessionManagerProvider.future);
+    expect(c.read(activeServerUrlProvider), Uri.parse('https://api.test'));
+
+    await c.read(serverSwitcherProvider).switchTo(Uri.parse('https://new.test/'));
+
+    expect(adapter.requests, hasLength(1));
+    expect(adapter.requests.single.path, '/api/v1/auth/config');
+    expect(adapter.requests.single.uri.host, 'new.test');
+    expect(revoked, ['refresh-signin']);
+    expect(client.endedSessions, ['id-signin']);
+    expect(store.value, isNull);
+    expect(prefs.serverUrl, 'https://new.test');
+    expect((await SharedPreferences.getInstance()).getString('postit.serverUrl'), 'https://new.test');
+    expect(prefs.serverChosen, isTrue);
+    expect(manager.state.value, const SessionState.signedOut());
+    expect(c.read(activeServerUrlProvider), Uri.parse('https://new.test'));
+  });
+
+  test('a server without a client for this platform is refused before anything changes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final store = MemoryStore();
+    final client = FakeAuthClient();
+    final manager = SessionManager(client: client, store: store, revoke: (_) async {});
+    await manager.signIn();
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig(androidClientId: null)));
+    final c = container(prefs: prefs, store: store, adapter: adapter, manager: manager);
+    await c.read(sessionManagerProvider.future);
+
+    await expectLater(
+      c.read(serverSwitcherProvider).switchTo(Uri.parse('https://new.test')),
+      throwsA(isA<ServerNoClientException>()),
+    );
+
+    expect(adapter.requests, hasLength(1));
+    expect(store.value, isNotNull);
+    expect(manager.state.value, const SessionState.signedIn());
+    expect(prefs.serverUrl, isNull);
+    expect(c.read(activeServerUrlProvider), Uri.parse('https://api.test'));
+  });
+
+  test('a failed probe changes nothing', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final store = MemoryStore();
+    final client = FakeAuthClient();
+    final manager = SessionManager(client: client, store: store, revoke: (_) async {});
+    await manager.signIn();
+    final adapter = ScriptedAdapter(
+      (o) async => throw DioException(requestOptions: o, type: DioExceptionType.connectionError),
+    );
+    final c = container(prefs: prefs, store: store, adapter: adapter, manager: manager);
+    await c.read(sessionManagerProvider.future);
+
+    await expectLater(
+      c.read(serverSwitcherProvider).switchTo(Uri.parse('https://new.test')),
+      throwsA(isA<ApiError>().having((e) => e.code, 'code', 'network')),
+    );
+
+    expect(store.value, isNotNull);
+    expect(manager.state.value, const SessionState.signedIn());
+    expect(prefs.serverUrl, isNull);
+    expect(c.read(activeServerUrlProvider), Uri.parse('https://api.test'));
+  });
+
+  test('the stored session is cleared even when the session manager failed to load', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final store = MemoryStore(const StoredSession(refreshToken: 'old-refresh', idToken: 'old-id'));
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig()));
+    final c = container(prefs: prefs, store: store, adapter: adapter, managerError: true);
+    await expectLater(c.read(sessionManagerProvider.future), throwsA(isA<ApiError>()));
+
+    await c.read(serverSwitcherProvider).switchTo(Uri.parse('https://new.test'));
+
+    expect(store.value, isNull);
+    expect(prefs.serverUrl, 'https://new.test');
+    expect(prefs.serverChosen, isTrue);
+    expect(c.read(activeServerUrlProvider), Uri.parse('https://new.test'));
+  });
+}

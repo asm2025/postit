@@ -330,6 +330,26 @@
   "profile_idp_note": "Your name and email come from your sign-in provider.",
   "profile_manage_account": "Manage your account",
   "profile_theme": "Theme",
+  "profile_server": "Server",
+  "server_change": "Change server",
+  "server_current": "Current server",
+  "server_address": "Server address",
+  "server_continue": "Continue",
+  "server_screen_title": "Choose your server",
+  "server_screen_body": "Enter the address of your postit server.",
+  "server_url_invalid": "Enter a full https address, such as https://postit.example.com.",
+  "server_no_client": "This server has no sign-in client for this app.",
+  "server_switch_title": "Switch to this server?",
+  "server_switch_body": "Switching to {server} signs you out and clears this device's session.",
+  "@server_switch_body": {
+    "description": "Warning before switching servers while signed in.",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "server_switch_confirm": "Switch server",
   "profile_danger_zone": "Danger zone",
   "profile_delete_button": "Delete my postit account",
   "profile_delete_title": "Delete your postit account?",

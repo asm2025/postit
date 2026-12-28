@@ -20,3 +20,8 @@ Future<SecurityContext?> devTrust(AppConfig config, {AssetBundle? bundle}) async
     return null;
   }
 }
+
+/// [devTrust] only for the host the development build was configured with, never for another
+/// server the user points the app at.
+SecurityContext? trustFor(AppConfig config, SecurityContext? devTrust, Uri target) =>
+    devTrust != null && target.host == config.apiBaseUrl.host ? devTrust : null;

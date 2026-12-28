@@ -47,6 +47,14 @@ void main() {
     expect(await devTrust(dev, bundle: _Bundle({devCaAsset: 'not a certificate'.codeUnits})), isNull);
   });
 
+  test('trustFor trusts the dev CA only for the configured host, on any port', () {
+    final trust = SecurityContext();
+    expect(trustFor(dev, trust, Uri.parse('https://postit.local:9999')), same(trust));
+    expect(trustFor(dev, trust, Uri.parse('https://postit.local')), same(trust));
+    expect(trustFor(dev, trust, Uri.parse('https://other.test:44310')), isNull);
+    expect(trustFor(dev, null, Uri.parse('https://postit.local:44310')), isNull);
+  });
+
   test('createDio uses the given trust and the default adapter otherwise', () {
     expect(
       createDio(Uri.parse('https://api.test'), trust: SecurityContext()).httpClientAdapter,

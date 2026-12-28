@@ -8,6 +8,7 @@ enum GateTarget {
   startup('/startup'),
   error('/error'),
   notConfigured('/not-configured'),
+  server('/server'),
   signIn('/sign-in'),
   pending('/pending'),
   unavailable('/unavailable'),
@@ -22,7 +23,9 @@ GateTarget gateTarget({
   required AsyncValue<SessionManager?> startup,
   required SessionState session,
   required AsyncValue<MeDto> me,
+  required bool serverChosen,
 }) {
+  if (!serverChosen) return GateTarget.server;
   if (startup.isLoading) return GateTarget.startup;
   if (startup.hasError) return GateTarget.error;
   if (startup.value == null) return GateTarget.notConfigured;

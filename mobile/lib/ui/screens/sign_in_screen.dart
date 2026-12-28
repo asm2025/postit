@@ -5,8 +5,10 @@ import 'package:postit/data/auth/session_manager.dart' show sessionExpiredNotice
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/screens/server_picker_sheet.dart';
 import 'package:postit/ui/widgets/language_switch.dart';
 import 'package:postit/ui/widgets/logo.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
@@ -80,6 +82,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 ),
                 const SizedBox(height: 24),
                 const Center(child: LanguageSwitch()),
+                const SizedBox(height: 8),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => showServerPickerSheet(context),
+                    icon: const Icon(LucideIcons.server, size: 20),
+                    label: Text(l.server_change),
+                  ),
+                ),
               ],
             ),
           ),

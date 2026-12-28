@@ -6,6 +6,7 @@ import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/server.dart';
 import 'package:postit/ui/app.dart';
 
 import 'fakes.dart';
@@ -24,7 +25,20 @@ Future<SessionManager> signedOutManager([FakeAuthClient? client]) async {
   return m;
 }
 
-Future<void> pumpApp(WidgetTester tester, {required List<Override> overrides, Size size = const Size(400, 800)}) async {
+class _FixedServerChosen extends ServerChosenController {
+  _FixedServerChosen(this.initial);
+  final bool initial;
+
+  @override
+  bool build() => initial;
+}
+
+Future<void> pumpApp(
+  WidgetTester tester, {
+  required List<Override> overrides,
+  Size size = const Size(400, 800),
+  bool serverChosen = true,
+}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -35,6 +49,7 @@ Future<void> pumpApp(WidgetTester tester, {required List<Override> overrides, Si
         appConfigProvider.overrideWithValue(testConfig),
         preferencesProvider.overrideWithValue(PreferencesRepository(null)),
         clockProvider.overrideWithValue(() => DateTime(2026, 10, 16, 9)),
+        serverChosenProvider.overrideWith(() => _FixedServerChosen(serverChosen)),
         ...overrides,
       ],
       child: const PostitApp(),

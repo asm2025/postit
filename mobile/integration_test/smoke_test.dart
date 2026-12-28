@@ -13,6 +13,12 @@ void main() {
   testWidgets('signs in through Zitadel and reaches Home', (tester) async {
     unawaited(app.main());
     await tester.pumpAndSettle(const Duration(seconds: 5));
+    await tester.tap(find.text('Continue'));
+    final ready = DateTime.now().add(const Duration(minutes: 1));
+    while (find.text('Sign in').evaluate().isEmpty && DateTime.now().isBefore(ready)) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('Sign in'), findsOneWidget);
     await tester.tap(find.text('Sign in'));
     final deadline = DateTime.now().add(const Duration(minutes: 2));
     while (find.text('Profile').evaluate().isEmpty && DateTime.now().isBefore(deadline)) {

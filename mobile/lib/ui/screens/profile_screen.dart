@@ -8,6 +8,7 @@ import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
+import 'package:postit/ui/screens/server_picker_sheet.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/account_card.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
@@ -74,6 +75,18 @@ class ProfileScreen extends ConsumerWidget {
                       icon: const Icon(Icons.open_in_new),
                       label: Text(l.profile_manage_account),
                     ),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(LucideIcons.server, size: 20),
+                      title: Text(l.profile_server),
+                      subtitle: Text(ref.watch(activeServerUrlProvider).toString(), style: text.labelSmall),
+                      trailing: TextButton(
+                        onPressed: () => showServerPickerSheet(context),
+                        child: Text(l.server_change),
+                      ),
+                    ),
+                  ),
                   if (isAdmin) ...[const SizedBox(height: 8), const _AdminUsersTile()],
                   if (AppLocale.multilingual) ...[
                     const SizedBox(height: 24),
