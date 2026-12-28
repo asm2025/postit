@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/state/locale.dart';
@@ -9,15 +10,13 @@ import '../../helpers/fake_users.dart';
 import '../../helpers/harness.dart';
 import '../../helpers/isolates.dart';
 
+String currentPath(WidgetTester tester, Finder anchor) =>
+    (GoRouter.of(tester.element(anchor)).routerDelegate).state.uri.path;
+
 void main() {
   late FakeUsersRepository users;
 
-  Future<void> openUsers(
-    WidgetTester tester, {
-    Size size = const Size(400, 800),
-    AppLocale? locale,
-    String usersTab = 'Users',
-  }) async {
+  Future<void> openUsers(WidgetTester tester, {Size size = const Size(400, 800), AppLocale? locale}) async {
     final manager = await signedInManager();
     await pumpApp(
       tester,
@@ -29,7 +28,9 @@ void main() {
         usersRepositoryProvider.overrideWithValue(users),
       ],
     );
-    await tester.tap(find.text(usersTab));
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Users'));
     await tester.pumpAndSettle();
   }
 
@@ -51,6 +52,7 @@ void main() {
     await openUsers(tester);
     await tester.tap(find.text('Pat Pending'));
     await tester.pumpAndSettle();
+    expect(currentPath(tester, find.byType(Scaffold).last), '/profile/users/p1');
     await tester.tap(find.text('Approve'));
     await tester.pumpAndSettle();
     expect(users.calls, ['approve p1']);
@@ -175,6 +177,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(users.calls, ['delete a1']);
     expect(find.text('Ann Active'), findsNothing);
+    expect(currentPath(tester, find.byType(Scaffold).last), '/profile/users');
   });
 
   testWidgets('you cannot delete yourself from the detail screen', (tester) async {
@@ -187,7 +190,7 @@ void main() {
     expect(find.text('Delete'), findsNothing);
   });
 
-  testWidgets('members never reach /users', (tester) async {
+  testWidgets('members never reach /profile/users', (tester) async {
     final manager = await signedInManager();
     await pumpApp(
       tester,

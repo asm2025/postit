@@ -78,7 +78,7 @@ class HomeScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        FilledButton(onPressed: () => context.go('/users'), child: Text(l.home_queue_review)),
+                        FilledButton(onPressed: () => context.go('/profile/users'), child: Text(l.home_queue_review)),
                       ],
                     ),
                   ),

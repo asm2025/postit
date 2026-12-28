@@ -58,7 +58,7 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
       // Acting on yourself (say, Make member) changes /me: the gate then drops the Users tab.
       if (ref.read(meProvider).value?.id == widget.id) ref.invalidate(meProvider);
       if (leave) {
-        if (mounted) context.go('/users');
+        if (mounted) context.go('/profile/users');
       } else {
         ref.invalidate(userProvider(widget.id));
       }

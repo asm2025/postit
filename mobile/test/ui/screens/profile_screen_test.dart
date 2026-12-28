@@ -7,6 +7,7 @@ import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/repositories/me_repository.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/ui/screens/users_screen.dart';
 
 import '../../helpers/fake_users.dart';
 import '../../helpers/fakes.dart';
@@ -112,6 +113,40 @@ void main() {
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in'), findsOneWidget);
+  });
+
+  testWidgets('admins see Users in Profile with the pending count and open it', (tester) async {
+    final manager = await signedInManager();
+    final users = FakeUsersRepository([fakeUser('p1', status: StatusDto.pending), fakeUser('a1')]);
+    await pumpApp(
+      tester,
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active, role: RoleDto.admin)),
+        usersRepositoryProvider.overrideWithValue(users),
+      ],
+    );
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Users'), findsOneWidget);
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsOneWidget);
+    await tester.tap(find.text('Users'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UsersScreen), findsOneWidget);
+  });
+
+  testWidgets('members do not see Users in Profile', (tester) async {
+    final manager = await signedInManager();
+    await pumpApp(
+      tester,
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      ],
+    );
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Users'), findsNothing);
   });
 
   testWidgets('shows no language switch while one language ships', (tester) async {

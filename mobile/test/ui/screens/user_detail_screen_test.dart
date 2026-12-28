@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/screens/user_detail_screen.dart';
@@ -22,6 +23,8 @@ void main() {
         usersRepositoryProvider.overrideWithValue(users),
       ],
     );
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Users'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('All'));
@@ -29,6 +32,9 @@ void main() {
     await tester.tap(find.text(name));
     await tester.pumpAndSettle();
     expect(find.byType(UserDetailScreen), findsOneWidget);
+    final id = users.users.firstWhere((u) => u.displayName == name).id;
+    final path = (GoRouter.of(tester.element(find.byType(UserDetailScreen))).routerDelegate).state.uri.path;
+    expect(path, '/profile/users/$id');
   }
 
   TextDirection? directionOf(WidgetTester tester, String text) =>

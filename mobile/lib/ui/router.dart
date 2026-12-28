@@ -5,6 +5,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/state/gate.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/screens/home_screen.dart';
+import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/screens/sign_in_screen.dart';
@@ -48,17 +49,29 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())],
+            routes: [GoRoute(path: '/calendar', builder: (_, _) => const CalendarPlaceholderScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/compose', builder: (_, _) => const ComposePlaceholderScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/alerts', builder: (_, _) => const AlertsPlaceholderScreen())],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/users',
-                builder: (_, _) => const UsersScreen(),
+                path: '/profile',
+                builder: (_, _) => const ProfileScreen(),
                 routes: [
                   GoRoute(
-                    path: ':id',
-                    builder: (_, state) => UserDetailScreen(id: state.pathParameters['id']!),
+                    path: 'users',
+                    builder: (_, _) => const UsersScreen(),
+                    routes: [
+                      GoRoute(
+                        path: ':id',
+                        builder: (_, state) => UserDetailScreen(id: state.pathParameters['id']!),
+                      ),
+                    ],
                   ),
                 ],
               ),

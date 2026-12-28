@@ -53,8 +53,9 @@ void main() {
     expect(redirectFor(GateTarget.shell, '/sign-in', isAdmin: false), '/home');
     expect(redirectFor(GateTarget.shell, '/', isAdmin: false), '/home');
     expect(redirectFor(GateTarget.shell, '/profile', isAdmin: false), isNull);
-    expect(redirectFor(GateTarget.shell, '/users', isAdmin: false), '/home');
-    expect(redirectFor(GateTarget.shell, '/users/u2', isAdmin: false), '/home');
-    expect(redirectFor(GateTarget.shell, '/users/u2', isAdmin: true), isNull);
+    expect(redirectFor(GateTarget.shell, '/profile/users', isAdmin: false), '/home');
+    expect(redirectFor(GateTarget.shell, '/profile/users/u2', isAdmin: false), '/home');
+    expect(redirectFor(GateTarget.shell, '/profile/users', isAdmin: true), isNull);
+    expect(redirectFor(GateTarget.shell, '/profile/users/u2', isAdmin: true), isNull);
   });
 }

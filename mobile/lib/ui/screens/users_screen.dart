@@ -154,7 +154,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                         title: AutoDirectionText(u.displayName),
                         subtitle: AutoDirectionText(u.email ?? ''),
                         trailing: LabelText(statusLabel(context, u.status)),
-                        onTap: () => context.go('/users/${u.id}'),
+                        onTap: () => context.go('/profile/users/${u.id}'),
                       );
                     },
                   ),

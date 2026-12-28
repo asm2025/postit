@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:postit/api/exports.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/account_card.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
@@ -49,6 +53,7 @@ class ProfileScreen extends ConsumerWidget {
     if (me == null) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
     final accountUrl = me.accountUrl;
+    final isAdmin = me.role == RoleDto.admin;
     return Scaffold(
       body: SafeArea(
         // The danger zone stays pinned under the scrolling settings, set apart from them.
@@ -69,6 +74,7 @@ class ProfileScreen extends ConsumerWidget {
                       icon: const Icon(Icons.open_in_new),
                       label: Text(l.profile_manage_account),
                     ),
+                  if (isAdmin) ...[const SizedBox(height: 8), const _AdminUsersTile()],
                   if (AppLocale.multilingual) ...[
                     const SizedBox(height: 24),
                     LabelText(l.language_label),
@@ -105,6 +111,24 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AdminUsersTile extends ConsumerWidget {
+  const _AdminUsersTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final pending = ref.watch(pendingCountProvider).value ?? 0;
+    return Card(
+      child: ListTile(
+        leading: const Icon(LucideIcons.users, size: 20),
+        title: Text(l.nav_users),
+        trailing: pending > 0 ? Badge(label: Text(formatNumber(context, pending))) : null,
+        onTap: () => context.go('/profile/users'),
       ),
     );
   }

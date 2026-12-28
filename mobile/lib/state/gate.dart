@@ -59,6 +59,6 @@ String? redirectFor(GateTarget target, String location, {required bool isAdmin})
   if (path != null) return location == path ? null : path;
   final onGateScreen = location == '/' || GateTarget.values.any((t) => t.path == location);
   if (onGateScreen) return '/home';
-  if (location.startsWith('/users') && !isAdmin) return '/home';
+  if ((location == '/profile/users' || location.startsWith('/profile/users/')) && !isAdmin) return '/home';
   return null;
 }

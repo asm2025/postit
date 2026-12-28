@@ -1,12 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:postit/api/exports.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
-import 'package:postit/state/providers.dart';
-import 'package:postit/ui/format.dart';
+import 'package:postit/ui/theme/tokens.dart';
 
-/// Home, Profile and (admins) Users. Plan 03 D6 puts Posts and Calendar in slots 2 and 3.
+/// Home, Calendar, New, Alerts and Profile. Workspace screens nest under these tabs.
 class ShellScreen extends ConsumerWidget {
   const ShellScreen({super.key, required this.shell});
   final StatefulNavigationShell shell;
@@ -16,15 +15,16 @@ class ShellScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final isAdmin = ref.watch(meProvider).value?.role == RoleDto.admin;
-    final pending = isAdmin ? (ref.watch(pendingCountProvider).value ?? 0) : 0;
-    Widget usersIcon(IconData icon) =>
-        Badge(isLabelVisible: pending > 0, label: Text(formatNumber(context, pending)), child: Icon(icon));
+    final tokens = context.tokens;
     final items = [
-      (icon: const Icon(Icons.home_outlined), selected: const Icon(Icons.home), label: l.nav_home),
-      (icon: const Icon(Icons.person_outline), selected: const Icon(Icons.person), label: l.nav_profile),
-      if (isAdmin) (icon: usersIcon(Icons.group_outlined), selected: usersIcon(Icons.group), label: l.nav_users),
+      (icon: LucideIcons.house, label: l.nav_home),
+      (icon: LucideIcons.calendar, label: l.nav_calendar),
+      (icon: LucideIcons.plus, label: l.nav_new),
+      (icon: LucideIcons.bell, label: l.nav_alerts),
+      (icon: LucideIcons.userRound, label: l.nav_profile),
     ];
+    Widget icon(IconData data, {required bool selected}) =>
+        Icon(data, size: 20, color: selected ? tokens.accentStrong : tokens.inkMuted);
     void go(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
     final index = shell.currentIndex.clamp(0, items.length - 1);
 
@@ -39,8 +39,12 @@ class ShellScreen extends ConsumerWidget {
                   onDestinationSelected: go,
                   labelType: NavigationRailLabelType.all,
                   destinations: [
-                    for (final i in items)
-                      NavigationRailDestination(icon: i.icon, selectedIcon: i.selected, label: Text(i.label)),
+                    for (final item in items)
+                      NavigationRailDestination(
+                        icon: icon(item.icon, selected: false),
+                        selectedIcon: icon(item.icon, selected: true),
+                        label: Text(item.label),
+                      ),
                   ],
                 ),
                 const VerticalDivider(width: 1),
@@ -55,7 +59,12 @@ class ShellScreen extends ConsumerWidget {
             selectedIndex: index,
             onDestinationSelected: go,
             destinations: [
-              for (final i in items) NavigationDestination(icon: i.icon, selectedIcon: i.selected, label: i.label),
+              for (final item in items)
+                NavigationDestination(
+                  icon: icon(item.icon, selected: false),
+                  selectedIcon: icon(item.icon, selected: true),
+                  label: item.label,
+                ),
             ],
           ),
         );
