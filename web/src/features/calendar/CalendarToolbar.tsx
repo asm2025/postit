@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { cn } from 'cn'
 import { OptionSelect } from '@/components/kit/OptionSelect'
-import { pillClass } from '@/components/kit/pill'
 import { Button } from '@/components/ui/button'
 import type { Week } from '@/features/me/week'
 import type { Ymd } from '@/lib/zone'
@@ -128,7 +128,10 @@ export function CalendarToolbar({
               key={v}
               type="button"
               aria-pressed={view === v}
-              className={pillClass(view === v)}
+              className={cn(
+                'postit-calendar-view inline-flex min-h-11 items-center justify-center rounded-md px-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
+                view === v ? 'bg-pink text-on-pink' : 'bg-transparent text-ink hover:bg-raised',
+              )}
               onClick={() => {
                 onView(v)
               }}

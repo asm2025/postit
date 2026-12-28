@@ -161,6 +161,11 @@ describe.each(['ltr', 'rtl'] as const)('CalendarToolbar (%s)', (dir) => {
       expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(VIEWS.map((v) => String(v === view)))
       expect(buttons.every((b) => b.className.includes('font-medium'))).toBe(true)
       expect(buttons.some((b) => b.className.includes('font-semibold'))).toBe(false)
+      expect(buttons.every((b) => b.parentElement?.classList.contains('postit-calendar-views'))).toBe(true)
+      for (const [i, v] of VIEWS.entries()) {
+        if (v === view) expect(buttons[i]).toHaveClass('bg-pink', 'text-on-pink')
+        else expect(buttons[i]).not.toHaveClass('bg-pink')
+      }
       r.unmount()
     }
   })

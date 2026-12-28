@@ -48,10 +48,12 @@ function withoutComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
-const declarations = [...withoutComments(calendar).matchAll(/([\w-]+)\s*:\s*([^;{}]+);/g)].map((match) => ({
-  property: match[1],
-  value: match[2].trim(),
-}))
+const declarations = [...withoutComments(calendar).matchAll(/([\w-]+)\s*:\s*([^;{}]+?)\s*(?:;|(?=\}))/g)].map(
+  (match) => ({
+    property: match[1],
+    value: match[2].trim(),
+  }),
+)
 
 function ruleBody(selector: string): string {
   const match = new RegExp(`${selector.replaceAll('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(calendar)
