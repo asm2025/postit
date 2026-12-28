@@ -5,9 +5,12 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/platforms.dart';
+import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/format.dart';
 import 'package:postit/ui/labels.dart';
+import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:postit/ui/widgets/status_badge.dart';
@@ -60,6 +63,7 @@ class AccountsScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (access.own) const _PendingConnectionsSection(),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   key: const ValueKey('accounts-show-disconnected'),
@@ -113,6 +117,87 @@ class AccountsScreen extends ConsumerWidget {
         AsyncError(:final error) => Center(child: Text(messageFor(context, error))),
         _ => const Center(child: CircularProgressIndicator()),
       },
+    );
+  }
+}
+
+class _PendingConnectionsSection extends ConsumerStatefulWidget {
+  const _PendingConnectionsSection();
+
+  @override
+  ConsumerState<_PendingConnectionsSection> createState() => _PendingConnectionsSectionState();
+}
+
+class _PendingConnectionsSectionState extends ConsumerState<_PendingConnectionsSection> {
+  String? _error;
+
+  Future<void> _cancel(PendingSummaryDto pending) async {
+    setState(() => _error = null);
+    try {
+      await ref.read(accountsRepositoryProvider).cancelPending(pending.pendingId);
+      ref.invalidate(pendingConnectionsProvider);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = messageFor(context, e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final pending = ref.watch(pendingConnectionsProvider);
+    final rows = pending.value ?? const <PendingSummaryDto>[];
+    if (rows.isEmpty && _error == null) return const SizedBox.shrink();
+    final platforms = ref.watch(platformsProvider).value ?? const <AgentDescriptor>[];
+    String platformName(String id) {
+      for (final p in platforms) {
+        if (p.platform.toJson() == id) return p.displayName;
+      }
+      return id;
+    }
+
+    final now = ref.watch(clockProvider)();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l.pending_title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final p in rows)
+            Card(
+              key: ValueKey('pending-${p.pendingId}'),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      l.pending_row(platformName(p.platform), formatRelative(context, p.expiresAt, now: now)),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    OutlinedButton(
+                      key: ValueKey('pending-cancel-${p.pendingId}'),
+                      onPressed: () => _cancel(p),
+                      child: Text(l.action_cancel),
+                    ),
+                    FilledButton(
+                      key: ValueKey('pending-start-${p.pendingId}'),
+                      onPressed: () => context.go('/profile/accounts/connect/${p.platform}/credentials'),
+                      child: Text(l.pending_start_again),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!, style: TextStyle(color: context.tokens.danger)),
+            ),
+        ],
+      ),
     );
   }
 }

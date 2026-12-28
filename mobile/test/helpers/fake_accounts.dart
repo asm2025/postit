@@ -77,6 +77,15 @@ class FakeAccountsRepository implements AccountsRepository {
   final calls = <String>[];
   final savedStyles = <PutWritingStyleRequest>[];
   Object? failWith;
+  CredentialCheckResponse? credentialResponse;
+  Object? credentialError;
+  final credentialCalls = <Map<String, Object?>>[];
+  ConfirmResponse? confirmResponse;
+  Object? confirmError;
+  final confirmCalls = <Map<String, Object?>>[];
+  final pendingCalls = <String>[];
+  final cancelPendingCalls = <String>[];
+  final pending = <PendingSummaryDto>[];
 
   AccountDto _mutate(String id, AccountDto Function(AccountDto) change) {
     final i = accounts.indexWhere((a) => a.id == id);
@@ -133,6 +142,39 @@ class FakeAccountsRepository implements AccountsRepository {
     if (failWith case final error?) throw error;
     return styles[id] ?? fakeWritingStyle(id);
   }
+
+  @override
+  Future<CredentialCheckResponse> checkCredentials(String platform, Map<String, Object?> values) async {
+    credentialCalls.add({'platform': platform, 'values': values});
+    if (credentialError case final error?) throw error;
+    return credentialResponse ?? CredentialCheckResponse(discovered: const []);
+  }
+
+  @override
+  Future<ConfirmResponse> confirmConnection(String connectId, List<String> accountIds) async {
+    confirmCalls.add({'connect_id': connectId, 'account_ids': accountIds});
+    if (confirmError case final error?) throw error;
+    return confirmResponse ?? ConfirmResponse(connected: const [], skippedElsewhere: 0, unknown: const []);
+  }
+
+  @override
+  Future<void> cancelPending(String pendingId) async {
+    cancelPendingCalls.add(pendingId);
+    pending.removeWhere((p) => p.pendingId == pendingId);
+  }
+
+  @override
+  Future<List<PendingSummaryDto>> pendingConnections() async {
+    pendingCalls.add('pending');
+    if (failWith case final error?) throw error;
+    return [...pending];
+  }
+
+  @override
+  Future<OAuthStartResponse> startOAuth(String platform, String returnTo) => throw UnimplementedError();
+
+  @override
+  Future<PendingConnectionDto?> connectInfo(String connectId) => throw UnimplementedError();
 
   @override
   Future<WritingStyleDto> saveWritingStyle(String id, PutWritingStyleRequest body) async {

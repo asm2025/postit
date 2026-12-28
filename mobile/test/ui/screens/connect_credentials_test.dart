@@ -1,0 +1,235 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:postit/api/exports.dart';
+import 'package:postit/data/http/api_error.dart';
+import 'package:postit/state/accounts.dart';
+import 'package:postit/state/pending_connection.dart';
+import 'package:postit/state/platforms.dart';
+import 'package:postit/state/providers.dart';
+
+import '../../helpers/fake_accounts.dart';
+import '../../helpers/fake_users.dart';
+import '../../helpers/harness.dart';
+
+Map<String, Object?> _msg(String key, String en) => {'key': key, 'en': en};
+
+AgentDescriptor _platform({
+  String id = 'p1',
+  String name = 'Social One',
+  List<Map<String, String>> steps = const [],
+  String? url,
+  Map<String, Object?>? schema,
+}) => AgentDescriptor.fromJson({
+  'platform': id,
+  'display_name': name,
+  'brand_color': '#336699',
+  'kind': 'broadcast',
+  'connect': {
+    'method': 'credentials',
+    'schema':
+        schema ??
+        {
+          'type': 'object',
+          'required': ['token'],
+          'properties': {
+            'token': {'type': 'string', 'x-postit-label': _msg('p.token', 'Bot token'), 'x-postit-secret': true},
+            'chat': {'type': 'string', 'x-postit-label': _msg('p.chat', 'Chat ID')},
+          },
+        },
+  },
+  'formats': <Object?>[],
+  'capabilities': <Object?>[],
+  'config_schema_version': 1,
+  'quota_buckets': <Object?>[],
+  'options_schema': <String, Object?>{},
+  'guide': {'steps': steps, 'url': url},
+});
+
+Future<ProviderContainer> _pumpApp(
+  WidgetTester tester, {
+  required FakeAccountsRepository accounts,
+  required List<AgentDescriptor> platforms,
+  String path = '/profile/accounts/connect/p1/credentials',
+}) async {
+  final manager = await signedInManager();
+  await pumpApp(
+    tester,
+    overrides: [
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      accountsRepositoryProvider.overrideWithValue(accounts),
+      platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository(platforms)),
+    ],
+  );
+  GoRouter.of(tester.element(find.byType(NavigationBar))).go(path);
+  await tester.pumpAndSettle();
+  return ProviderScope.containerOf(tester.element(find.byType(NavigationBar)));
+}
+
+String _path(WidgetTester tester) {
+  final element = tester.element(find.byType(Scaffold).last);
+  return GoRouter.of(element).state.uri.path;
+}
+
+void main() {
+  testWidgets('shows the guide steps and external link from the platform descriptor', (tester) async {
+    final platform = _platform(
+      steps: [
+        {'key': 'p.s1', 'en': 'Open BotFather'},
+        {'key': 'p.s2', 'en': 'Create a bot'},
+      ],
+      url: 'https://help.example.test/bots',
+    );
+    await _pumpApp(tester, accounts: FakeAccountsRepository([]), platforms: [platform]);
+
+    expect(find.text('Before you start'), findsOneWidget);
+    expect(find.text('Open BotFather'), findsOneWidget);
+    expect(find.text('Create a bot'), findsOneWidget);
+    expect(find.text('More help'), findsOneWidget);
+    expect(find.byTooltip('https://help.example.test/bots'), findsOneWidget);
+    expect(find.text('Bot token *'), findsOneWidget);
+    expect(find.text('Chat ID'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('empty discovery shows the message and creates no pending connection', (tester) async {
+    final repo = FakeAccountsRepository([])..credentialResponse = CredentialCheckResponse(discovered: const []);
+    await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('These credentials work, but they reach no account.'), findsOneWidget);
+    expect(_path(tester), '/profile/accounts/connect/p1/credentials');
+    expect(repo.cancelPendingCalls, isEmpty);
+    final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).last));
+    expect(container.read(pendingConnectionProvider), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets("credentials_invalid shows the agent's message under the named field", (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialError = ApiError.from(422, {
+        'code': 'credentials_invalid',
+        'field': 'token',
+        'message': {'key': 'p.bad_token', 'en': 'That token is expired.'},
+      });
+    await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('schema-field-token')),
+        matching: find.text('That token is expired.'),
+      ),
+      findsOneWidget,
+    );
+    expect(repo.credentialCalls, hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a validation_failed violation renders under its field', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialError = ApiError.from(422, {
+        'code': 'validation_failed',
+        'violations': [
+          {
+            'code': 'option_too_long',
+            'path': 'options.token',
+            'params': {'name': 'Token', 'max': 5, 'actual': 9},
+          },
+        ],
+      });
+    await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('schema-field-token')),
+        matching: find.text('Token can be at most 5 characters.'),
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the checklist confirms chosen accounts and shows skipped-elsewhere count', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialResponse = CredentialCheckResponse(
+        connectId: 'cid1',
+        pendingId: 'pid1',
+        expiresAt: DateTime.utc(2026, 12, 1),
+        discovered: [
+          DiscoveredAccountDto.fromJson({'remote_id': 'r1', 'display_name': 'One'}),
+          DiscoveredAccountDto.fromJson({'remote_id': 'r2', 'display_name': 'Two'}),
+        ],
+      )
+      ..confirmResponse = ConfirmResponse.fromJson({
+        'connected': [
+          {'account': fakeAccount('a1').toJson(), 'change': 'created'},
+        ],
+        'skipped_elsewhere': 1,
+        'unknown': <String>[],
+      });
+    final container = await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/profile/accounts/connect/confirm');
+    expect(find.text('Choose the accounts to connect'), findsOneWidget);
+    expect(container.read(pendingConnectionProvider)?.connectId, 'cid1');
+
+    await tester.tap(find.byKey(const ValueKey('discovered-r2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(repo.confirmCalls, [
+      {
+        'connect_id': 'cid1',
+        'account_ids': ['r1'],
+      },
+    ]);
+    expect(find.text('1 account connected.'), findsOneWidget);
+    expect(find.text('1 account was skipped because someone else already has it connected.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('pending connections on Accounts show Cancel and Start again, never Confirm', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..pending.add(
+        PendingSummaryDto.fromJson({
+          'pending_id': 'pend1',
+          'platform': 'p1',
+          'created_at': '2026-10-16T09:00:00Z',
+          'expires_at': '2026-10-16T09:10:00Z',
+        }),
+      );
+    await _pumpApp(tester, accounts: repo, platforms: [_platform()], path: '/profile/accounts');
+
+    expect(find.textContaining('Unfinished connection to Social One'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pending-cancel-pend1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pending-start-pend1')), findsOneWidget);
+    expect(find.text('Confirm'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('pending-cancel-pend1')));
+    await tester.pumpAndSettle();
+    expect(repo.cancelPendingCalls, ['pend1']);
+    expect(find.textContaining('Unfinished connection to Social One'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

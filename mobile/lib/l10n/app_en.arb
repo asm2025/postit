@@ -1126,5 +1126,79 @@
   },
   "target_groups_delete_button": "Delete group",
   "placeholder_connect_title": "Connect an account",
-  "placeholder_connect_body": "Connecting an account arrives in a later version."
+  "placeholder_connect_body": "Connecting an account arrives in a later version.",
+  "action_confirm": "Confirm",
+  "connect_unknown_platform": "This platform is not available here.",
+  "connect_none": "No platforms are available to connect yet. Ask an admin to switch one on.",
+  "connect_via_oauth": "Sign in on the platform",
+  "connect_via_credentials": "Paste your credentials",
+  "connect_button": "Connect",
+  "connect_oauth_body": "You will sign in on {platform} and come back here to choose which accounts to connect.",
+  "@connect_oauth_body": {
+    "description": "OAuth explanation naming the platform.",
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "connect_oauth_button": "Continue to {platform}",
+  "@connect_oauth_button": {
+    "description": "OAuth continue button naming the platform.",
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "connect_guide": "Before you start",
+  "connect_more_help": "More help",
+  "connect_check": "Check credentials",
+  "connect_no_accounts": "These credentials work, but they reach no account.",
+  "checklist_title": "Choose the accounts to connect",
+  "checklist_intro": "These accounts can be connected with what you entered.",
+  "checklist_minutes_left": "{count, plural, one{{count} minute left to confirm.} other{{count} minutes left to confirm.}}",
+  "@checklist_minutes_left": {
+    "description": "Minutes left to confirm a connection.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "checklist_connected": "{count, plural, one{{count} account connected.} other{{count} accounts connected.}}",
+  "@checklist_connected": {
+    "description": "Accounts connected summary.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "checklist_skipped_elsewhere": "{count, plural, one{{count} account was skipped because someone else already has it connected.} other{{count} accounts were skipped because someone else already has them connected.}}",
+  "@checklist_skipped_elsewhere": {
+    "description": "Accounts skipped because connected elsewhere.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "checklist_expired": "This connection expired. Start again.",
+  "checklist_start_again": "Start again",
+  "checklist_done": "Done",
+  "pending_title": "Unfinished connections",
+  "pending_row": "Unfinished connection to {platform}, expires {when}",
+  "@pending_row": {
+    "description": "An unfinished connection row.",
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "pending_start_again": "Start again"
 }

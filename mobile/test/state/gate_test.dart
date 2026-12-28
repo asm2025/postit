@@ -67,6 +67,18 @@ void main() {
     expect(redirectFor(GateTarget.shell, '/profile/users/u2', isAdmin: false), '/home');
     expect(redirectFor(GateTarget.shell, '/profile/users', isAdmin: true), isNull);
     expect(redirectFor(GateTarget.shell, '/profile/users/u2', isAdmin: true), isNull);
+    expect(
+      redirectFor(GateTarget.shell, '/profile/accounts/connect', isAdmin: false, ownWorkspace: false),
+      '/profile/accounts',
+    );
+    expect(
+      redirectFor(GateTarget.shell, '/profile/accounts/connect/p1/credentials', isAdmin: false, ownWorkspace: false),
+      '/profile/accounts',
+    );
+    expect(
+      redirectFor(GateTarget.shell, '/profile/accounts/connect/p1/credentials', isAdmin: false, ownWorkspace: true),
+      isNull,
+    );
     expect(redirectFor(GateTarget.server, '/server', isAdmin: false), isNull);
     expect(redirectFor(GateTarget.server, '/sign-in', isAdmin: false), '/server');
     expect(redirectFor(GateTarget.shell, '/server', isAdmin: false), '/home');

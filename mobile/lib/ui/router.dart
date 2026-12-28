@@ -9,6 +9,9 @@ import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/account_detail_screen.dart';
 import 'package:postit/ui/screens/accounts_screen.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
+import 'package:postit/ui/screens/connect_confirm_screen.dart';
+import 'package:postit/ui/screens/connect_credentials_screen.dart';
+import 'package:postit/ui/screens/connect_platform_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
@@ -63,7 +66,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         serverChosen: ref.read(serverChosenProvider),
       );
       final isAdmin = ref.read(meProvider).value?.role == RoleDto.admin;
-      return redirectFor(target, state.matchedLocation, isAdmin: isAdmin);
+      final ownWorkspace = ref.read(activeWorkspaceOwnerIdProvider) == null;
+      return redirectFor(target, state.matchedLocation, isAdmin: isAdmin, ownWorkspace: ownWorkspace);
     },
     routes: [
       GoRoute(path: '/', redirect: (_, _) => '/home'),
@@ -110,7 +114,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'accounts',
                     builder: (_, _) => const AccountsScreen(),
                     routes: [
-                      GoRoute(path: 'connect', builder: (_, _) => const ConnectPlaceholderScreen()),
+                      GoRoute(
+                        path: 'connect',
+                        builder: (_, _) => const ConnectPlatformScreen(),
+                        routes: [
+                          GoRoute(path: 'confirm', builder: (_, _) => const ConnectConfirmScreen()),
+                          GoRoute(
+                            path: ':platform/credentials',
+                            builder: (_, state) =>
+                                ConnectCredentialsScreen(platform: state.pathParameters['platform']!),
+                          ),
+                        ],
+                      ),
                       GoRoute(
                         path: ':id',
                         builder: (_, state) => AccountDetailScreen(id: state.pathParameters['id']!),

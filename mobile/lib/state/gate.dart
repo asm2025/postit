@@ -57,11 +57,18 @@ GateTarget gateTarget({
 }
 
 /// go_router redirect for [target] at [location].
-String? redirectFor(GateTarget target, String location, {required bool isAdmin}) {
+String? redirectFor(GateTarget target, String location, {required bool isAdmin, bool ownWorkspace = true}) {
   final path = target.path;
   if (path != null) return location == path ? null : path;
   final onGateScreen = location == '/' || GateTarget.values.any((t) => t.path == location);
   if (onGateScreen) return '/home';
   if ((location == '/profile/users' || location.startsWith('/profile/users/')) && !isAdmin) return '/home';
+  if (!ownWorkspace &&
+      (location == '/profile/accounts/connect' ||
+          location.startsWith('/profile/accounts/connect/') ||
+          location == '/profile/accounts/import' ||
+          location.startsWith('/profile/accounts/import/'))) {
+    return '/profile/accounts';
+  }
   return null;
 }

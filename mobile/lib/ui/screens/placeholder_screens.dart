@@ -57,13 +57,3 @@ class PublishJobPlaceholderScreen extends StatelessWidget {
     return PlaceholderScreen(title: l.placeholder_publish_job_title, body: l.placeholder_publish_job_body);
   }
 }
-
-class ConnectPlaceholderScreen extends StatelessWidget {
-  const ConnectPlaceholderScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return PlaceholderScreen(title: l.placeholder_connect_title, body: l.placeholder_connect_body);
-  }
-}
