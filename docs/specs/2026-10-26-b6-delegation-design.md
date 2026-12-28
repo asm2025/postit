@@ -38,7 +38,7 @@ B6 unblocks C1 (contacts follow the capability table), D1, and D3.
   and D6 (mobile); B6 only regenerates the clients.
 - No in-app notifications. They arrive with `postit-notify` in D1 (the roadmap says so for
   delegation changes). The "empty account limit" notification to both parties is also D1; it is
-  recorded in `docs/plans/2026-10-26-b6-delegation-deferred.md` with trigger D1.
+  recorded in `docs/plans/2026-10-26-b6-delegation-deferred-done.md` with trigger D1.
 - No new owned-content repositories. Target groups, writing styles, campaigns, contacts, inbox,
   recurrences, and the brand profile already filter through `OwnerScope` from B2; B6 checks
   their capabilities against plan 01's table and fixes any mismatch, nothing more.

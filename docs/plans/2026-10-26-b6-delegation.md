@@ -220,7 +220,7 @@
 
 **Files:**
 - Modify: `backend/openapi.json`, `web/src/api/schema.d.ts`, `mobile/lib/api/` (all generated), `docs/security.md` (delegation threat entries: act-as resolution, the signed-URL window after a grant ends with the TTLs `media.view_url_ttl` 10 minutes and `media.public_url_ttl` 1 hour, lookup enumeration), `CLAUDE.md` (project state: B6 built)
-- Create: `docs/plans/2026-10-26-b6-delegation-deferred.md`
+- Create: `docs/plans/2026-10-26-b6-delegation-deferred-done.md`
 
 - [ ] **Step 1: Regenerate** with `cargo xtask openapi` from `backend/` (needs `pnpm install` in `web/` and `flutter pub get` in `mobile/`); check the new routes and both new error codes appear.
 - [ ] **Step 2: Write the docs** listed above. Write the deferred file with one entry: "Notify both parties when a limited grant loses its last account, and the other party on every grant, change, revocation, leave, and expiry. Why not now: in-app notifications need `postit-notify`, which D1 creates. Trigger: plan 03 D1." Add any other issue found during execution that truly cannot be fixed in B6, each with its trigger.

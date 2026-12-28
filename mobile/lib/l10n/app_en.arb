@@ -909,5 +909,125 @@
   "placeholder_delegations_title": "Delegations",
   "placeholder_delegations_body": "Delegations arrive in a later version.",
   "placeholder_account_title": "Account",
-  "placeholder_account_body": "Account details arrive in a later version."
+  "placeholder_account_body": "Account details arrive in a later version.",
+  "action_edit": "Edit",
+  "action_save": "Save",
+  "delegations_title": "Delegations",
+  "delegations_tab_granted": "Granted",
+  "delegations_tab_received": "Received",
+  "delegations_level_view": "View",
+  "delegations_level_edit": "Edit",
+  "delegations_level_publish": "Publish",
+  "delegations_level_help_view": "Can see everything but change nothing.",
+  "delegations_level_help_edit": "Can also write and change posts, but not publish them.",
+  "delegations_level_help_publish": "Can also publish and schedule posts.",
+  "delegations_accounts_all": "All accounts",
+  "delegations_accounts_some": "{count, plural, one{{formatted} account} other{{formatted} accounts}}",
+  "@delegations_accounts_some": {
+    "description": "How many accounts a limited grant reaches.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_expiry_never": "Never",
+  "delegations_status_active": "Active",
+  "delegations_status_paused": "Paused",
+  "delegations_granted_empty": "You have not given anyone access.",
+  "delegations_received_empty": "Nobody has given you access.",
+  "delegations_grant_open": "Give access",
+  "delegations_grant_title": "Give access",
+  "delegations_grant_body": "Choose who may work in your workspace and what they may do.",
+  "delegations_grant_edit_title": "Change access",
+  "delegations_grant_edit_body": "Change what {name} may do in your workspace.",
+  "@delegations_grant_edit_body": {
+    "description": "Edited grant description.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_grant_email": "Their email",
+  "delegations_grant_found": "Found: {name}",
+  "@delegations_grant_found": {
+    "description": "Recognized delegate by email.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_grant_not_found": "No postit user has this email",
+  "delegations_grant_wait": "Too many lookups. Try again in {seconds} seconds.",
+  "@delegations_grant_wait": {
+    "description": "Lookup rate limit wait.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "delegations_grant_level": "Access level",
+  "delegations_grant_accounts": "Accounts",
+  "delegations_grant_all_accounts": "All accounts",
+  "delegations_grant_chosen_accounts": "Only these accounts",
+  "delegations_grant_expiry": "Expires on",
+  "delegations_grant_expiry_help": "Leave empty for no end date.",
+  "delegations_grant_submit": "Give access",
+  "delegations_revoke_button": "Revoke access",
+  "delegations_revoke_title": "Revoke access?",
+  "delegations_revoke_body": "They can no longer work in your workspace. You can give access again later.",
+  "delegations_revoke_confirm": "{name} will lose access to your workspace right away.",
+  "@delegations_revoke_confirm": {
+    "description": "Confirm revoking a grant.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_leave_label": "Leave",
+  "delegations_leave_button": "Leave {name}'s workspace",
+  "@delegations_leave_button": {
+    "description": "Leave button label naming the owner.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_leave_title": "Leave this workspace?",
+  "delegations_leave_confirm": "You will lose access to {name}'s workspace. They can give it to you again.",
+  "@delegations_leave_confirm": {
+    "description": "Confirm leaving a workspace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_edit": "Edit access for {name}",
+  "@delegations_edit": {
+    "description": "Accessibility label for the edit button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_open": "Open {name}'s workspace",
+  "@delegations_open": {
+    "description": "Accessibility label for opening a workspace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegations_open_workspace": "Open workspace"
 }

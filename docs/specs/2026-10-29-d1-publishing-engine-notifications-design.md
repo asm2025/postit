@@ -367,7 +367,7 @@ Everything in the plan 03 D1 test list, plus:
   D1.
 - `2026-10-26-b4-media-deferred.md`, second entry: media files removed in the deletion step
   (the first entry stays for D6).
-- `2026-10-26-b6-delegation-deferred.md`, first entry: delegation notifications (the second
+- `2026-10-26-b6-delegation-deferred-done.md`, first entry: delegation notifications (the second
   stays for D6).
 - `2026-10-28-b7-oauth-connection-deferred.md`: reconnect notifications and warning stages. Its
   only entry, so the file is renamed `-deferred-done.md` at the end of D1.

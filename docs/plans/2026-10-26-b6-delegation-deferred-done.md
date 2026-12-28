@@ -16,7 +16,7 @@ each of these events in the audit log only.
 
 Trigger: plan 03 D1. It creates `postit-notify` and wires the delegation service's events to it.
 
-## The generated Dart client clears `expires_at` on a PATCH (open, trigger D6)
+## The generated Dart client clears `expires_at` on a PATCH (resolved in D6a Task 8)
 
 The generated Dart client (`mobile/lib/api/`) serializes absent optional fields as `null`, so a
 `PATCH /delegations/{id}` built from the generated model clears `expires_at` when the caller meant to
@@ -26,3 +26,8 @@ Why it cannot be fixed now: B6 has no mobile screens and no caller of this route
 
 Trigger: plan 03 D6. The mobile Delegations screen must send the current `expires_at` or build the
 PATCH body as a map with only the changed keys.
+
+Resolved in plan 03 D6a Task 8: `DelegationsRepository.change` sends a raw JSON map through Dio with
+`ExpiryPatch` (`keep` omits `expires_at`, `clear` sends `null`, `set` sends UTC RFC 3339) and
+`AccountLimitPatch` (`keep` omits both keys, `all` sends only `all_accounts: true`, `only` sends only
+`account_ids`). Tests: `mobile/test/data/repositories/delegations_repository_test.dart`.

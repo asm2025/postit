@@ -58,16 +58,6 @@ class PublishJobPlaceholderScreen extends StatelessWidget {
   }
 }
 
-class DelegationsPlaceholderScreen extends StatelessWidget {
-  const DelegationsPlaceholderScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return PlaceholderScreen(title: l.placeholder_delegations_title, body: l.placeholder_delegations_body);
-  }
-}
-
 class AccountDetailPlaceholderScreen extends StatelessWidget {
   const AccountDetailPlaceholderScreen({super.key});
 

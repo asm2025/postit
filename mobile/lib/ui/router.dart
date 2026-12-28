@@ -7,6 +7,7 @@ import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
+import 'package:postit/ui/screens/delegations_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/preferences_screen.dart';
@@ -98,7 +99,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (_, _) => const ProfileScreen(),
                 routes: [
                   GoRoute(path: 'preferences', builder: (_, _) => const PreferencesScreen()),
-                  GoRoute(path: 'delegations', builder: (_, _) => const DelegationsPlaceholderScreen()),
+                  GoRoute(
+                    path: 'delegations',
+                    builder: (_, state) => DelegationsScreen(tabParam: state.uri.queryParameters['tab']),
+                  ),
                   GoRoute(path: 'accounts/:id', builder: (_, _) => const AccountDetailPlaceholderScreen()),
                   GoRoute(
                     path: 'users',

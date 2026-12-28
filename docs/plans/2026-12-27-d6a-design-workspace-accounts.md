@@ -42,7 +42,7 @@
 ## Deferred items pulled in
 
 - `docs/plans/2026-10-23-b3-credential-connection-deferred.md` — CSV import `text/csv` header (Task 14; the last open entry, so mark it resolved and `git mv` the file to `2026-10-23-b3-credential-connection-deferred-done.md`).
-- `docs/plans/2026-10-26-b6-delegation-deferred.md` — tri-state `expires_at` on `PATCH /delegations/{id}` (Task 8; the last open entry, so mark it resolved and `git mv` the file to `2026-10-26-b6-delegation-deferred-done.md`).
+- `docs/plans/2026-10-26-b6-delegation-deferred-done.md` — tri-state `expires_at` on `PATCH /delegations/{id}` (Task 8; the last open entry, so mark it resolved and `git mv` the file to `2026-10-26-b6-delegation-deferred-done.md`).
 - `docs/plans/2026-10-30-c1-c2-contacts-email-agent-deferred.md` — DNS finding codes catalog, mobile half (Task 13; mark resolved; other entries stay open, so the file keeps its name).
 - `docs/plans/2026-11-01-c3-telegram-agent-deferred.md` — connection guide, mobile half (Task 11; mark resolved; other entries stay open, so the file keeps its name).
 - D0 open items — device preferred locale list and unknown `StatusDto` / `AccountStatusDto` labels (Task 2).
@@ -211,11 +211,11 @@
 
 ### Task 8: Delegations (Granted, Received, and tri-state PATCH)
 
-Resolves `docs/plans/2026-10-26-b6-delegation-deferred.md`.
+Resolves `docs/plans/2026-10-26-b6-delegation-deferred-done.md`.
 
 **Files:**
 - Create: `mobile/lib/data/repositories/delegations_repository.dart`, `mobile/lib/state/delegations.dart`, `mobile/lib/ui/screens/delegations_screen.dart`
-- Modify: `mobile/lib/ui/screens/profile_screen.dart`, `mobile/lib/ui/router.dart`, `mobile/lib/l10n/app_en.arb`, `docs/plans/2026-10-26-b6-delegation-deferred.md` (renamed to `-deferred-done.md`)
+- Modify: `mobile/lib/ui/screens/profile_screen.dart`, `mobile/lib/ui/router.dart`, `mobile/lib/l10n/app_en.arb`, `docs/plans/2026-10-26-b6-delegation-deferred-done.md` (renamed to `-deferred-done.md`)
 - Test: `mobile/test/data/repositories/delegations_repository_test.dart`, `mobile/test/ui/screens/delegations_screen_test.dart`
 
 **Interfaces:**
@@ -223,7 +223,7 @@ Resolves `docs/plans/2026-10-26-b6-delegation-deferred.md`.
 
 - [ ] **Step 1: Write failing tests.** In `delegations_repository_test.dart`, capture the exact JSON body sent via `ScriptedAdapter` for all three `ExpiryPatch` variants: `keep()` omits `expires_at`, `clear()` sends `"expires_at": null`, and `set(dt)` sends UTC ISO 8601; and for all three `AccountLimitPatch` variants: `keep()` sends neither key, `all()` sends only `"all_accounts": true`, and `only([])` sends only `"account_ids": []`. In `delegations_screen_test.dart`, verify own workspace shows Granted + Received tabs, delegated workspace shows Received only, lookup by exact email works, account limit picker works, and revoke/leave ask for confirmation.
 - [ ] **Step 2: Run** `flutter test test/data/repositories/delegations_repository_test.dart test/ui/screens/delegations_screen_test.dart`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Write `DelegationsRepository` using raw JSON map serialization for `PATCH /delegations/{id}`, build `DelegationsScreen` with grant/edit bottom sheet and confirm dialogs, and link from `ProfileScreen`. Mark the entry resolved in `docs/plans/2026-10-26-b6-delegation-deferred.md` with this task's number, `git mv` the file to `docs/plans/2026-10-26-b6-delegation-deferred-done.md`, and update every link to the old name (`git grep -n b6-delegation-deferred`).
+- [ ] **Step 3: Implement.** Write `DelegationsRepository` using raw JSON map serialization for `PATCH /delegations/{id}`, build `DelegationsScreen` with grant/edit bottom sheet and confirm dialogs, and link from `ProfileScreen`. Mark the entry resolved in `docs/plans/2026-10-26-b6-delegation-deferred-done.md` with this task's number, `git mv` the file to `docs/plans/2026-10-26-b6-delegation-deferred-done.md`, and update every link to the old name (`git grep -n b6-delegation-deferred`).
 - [ ] **Step 4: Run** the tests above plus `flutter analyze`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(mobile): add delegations screen with tri-state expiry PATCH`.
 

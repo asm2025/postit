@@ -86,6 +86,15 @@ class ProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Card(
                     child: ListTile(
+                      leading: const Icon(LucideIcons.shieldCheck, size: 20),
+                      title: Text(l.delegations_title),
+                      trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                      onTap: () => context.go('/profile/delegations'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: ListTile(
                       leading: const Icon(LucideIcons.server, size: 20),
                       title: Text(l.profile_server),
                       subtitle: Text(ref.watch(activeServerUrlProvider).toString(), style: text.labelSmall),
