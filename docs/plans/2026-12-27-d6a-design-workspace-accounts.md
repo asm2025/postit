@@ -41,7 +41,7 @@
 
 ## Deferred items pulled in
 
-- `docs/plans/2026-10-23-b3-credential-connection-deferred.md` — CSV import `text/csv` header (Task 14; the last open entry, so mark it resolved and `git mv` the file to `2026-10-23-b3-credential-connection-deferred-done.md`).
+- `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md` — CSV import `text/csv` header (Task 14; the last open entry, so mark it resolved and `git mv` the file to `2026-10-23-b3-credential-connection-deferred-done.md`).
 - `docs/plans/2026-10-26-b6-delegation-deferred-done.md` — tri-state `expires_at` on `PATCH /delegations/{id}` (Task 8; the last open entry, so mark it resolved and `git mv` the file to `2026-10-26-b6-delegation-deferred-done.md`).
 - `docs/plans/2026-10-30-c1-c2-contacts-email-agent-deferred.md` — DNS finding codes catalog, mobile half (Task 13; mark resolved; other entries stay open, so the file keeps its name).
 - `docs/plans/2026-11-01-c3-telegram-agent-deferred.md` — connection guide, mobile half (Task 11; mark resolved; other entries stay open, so the file keeps its name).
@@ -321,11 +321,11 @@ Resolves the mobile half of `docs/plans/2026-10-30-c1-c2-contacts-email-agent-de
 
 ### Task 14: Account CSV import
 
-Resolves `docs/plans/2026-10-23-b3-credential-connection-deferred.md`.
+Resolves `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md`.
 
 **Files:**
 - Modify: `mobile/pubspec.yaml` (add `file_picker`)
-- Modify: `mobile/lib/data/repositories/accounts_repository.dart`, `mobile/lib/ui/screens/accounts_screen.dart`, `mobile/lib/ui/router.dart`, `mobile/lib/l10n/app_en.arb`, `docs/plans/2026-10-23-b3-credential-connection-deferred.md` (renamed to `-deferred-done.md`)
+- Modify: `mobile/lib/data/repositories/accounts_repository.dart`, `mobile/lib/ui/screens/accounts_screen.dart`, `mobile/lib/ui/router.dart`, `mobile/lib/l10n/app_en.arb`, `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md` (renamed to `-deferred-done.md`)
 - Create: `mobile/lib/ui/screens/account_import_screen.dart`, `mobile/lib/data/files/csv_picker.dart`
 - Test: `mobile/test/data/repositories/account_import_test.dart`, `mobile/test/data/files/csv_picker_test.dart`, `mobile/test/ui/screens/account_import_screen_test.dart`
 
@@ -335,7 +335,7 @@ Resolves `docs/plans/2026-10-23-b3-credential-connection-deferred.md`.
 
 - [ ] **Step 1: Write failing tests.** In `account_import_test.dart`, assert via `ScriptedAdapter` that `AccountsClient.import2` sends `Content-Type: text/csv` and decodes `202` `AccountImportDto`. In `account_import_screen_test.dart`, test dry run vs commit, 2s polling while `processing`, per-row report showing line numbers and codes without cell values, `awaiting_decision` Continue / Cancel buttons, and the `csv_invalid` and `payload_too_large` refusals. In `csv_picker_test.dart`, with a fake `FilePickerPlatform`, test the temporary files are cleared after a good read, a failed read, bytes that are not UTF-8, and a canceled pick.
 - [ ] **Step 2: Run** `flutter test test/data/repositories/account_import_test.dart test/data/files/csv_picker_test.dart test/ui/screens/account_import_screen_test.dart`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Add `file_picker` and its `file_picker_platform_interface` (dev, for the fake), write `CsvPicker`, wire repository methods over `AccountsClient.import2`, build `AccountImportScreen` (owner only, credential platforms only), and mark the entry resolved in `docs/plans/2026-10-23-b3-credential-connection-deferred.md` with this task's number. `git mv` that file to `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md` and update every link to the old name, contract 03's D6 section included (`git grep -n b3-credential-connection-deferred`).
+- [ ] **Step 3: Implement.** Add `file_picker` and its `file_picker_platform_interface` (dev, for the fake), write `CsvPicker`, wire repository methods over `AccountsClient.import2`, build `AccountImportScreen` (owner only, credential platforms only), and mark the entry resolved in `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md` with this task's number. `git mv` that file to `docs/plans/2026-10-23-b3-credential-connection-deferred-done.md` and update every link to the old name, contract 03's D6 section included (`git grep -n b3-credential-connection-deferred`).
 - [ ] **Step 4: Run** the tests above plus `flutter test test/ui/no_platform_ids_test.dart test/ui/l10n_test.dart` and `flutter analyze`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(mobile): add account CSV import`.
 
