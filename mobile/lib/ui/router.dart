@@ -16,6 +16,7 @@ import 'package:postit/ui/screens/connect_confirm_screen.dart';
 import 'package:postit/ui/screens/connect_credentials_screen.dart';
 import 'package:postit/ui/screens/connect_platform_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
+import 'package:postit/ui/screens/drafts_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/media_library_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
@@ -92,7 +93,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/calendar', builder: (_, _) => const CalendarPlaceholderScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/compose', builder: (_, _) => const ComposePlaceholderScreen())],
+            routes: [
+              GoRoute(
+                path: '/compose',
+                builder: (_, _) => const DraftsScreen(),
+                routes: [GoRoute(path: ':postId', builder: (_, _) => const ComposePlaceholderScreen())],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [

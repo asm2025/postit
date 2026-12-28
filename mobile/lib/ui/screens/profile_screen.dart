@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/screens/server_picker_sheet.dart';
 import 'package:postit/ui/theme/tokens.dart';
@@ -31,6 +32,11 @@ class _SignOutButtonState extends ConsumerState<_SignOutButton> {
     if (manager == null) return;
     setState(() => _busy = true);
     try {
+      if (!await confirmLeaveComposer(context, ref)) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+      if (!mounted) return;
       await manager.signOut();
     } finally {
       if (mounted) setState(() => _busy = false);

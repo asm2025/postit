@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,7 @@ import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/workspace_banner.dart';
@@ -44,6 +47,14 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
     super.dispose();
   }
 
+  Future<void> _go(int i) async {
+    final shell = widget.shell;
+    if (i == shell.currentIndex && i == 2) {
+      if (!await confirmLeaveComposer(context, ref) || !mounted) return;
+    }
+    shell.goBranch(i, initialLocation: i == shell.currentIndex);
+  }
+
   /// The shell with the workspace banner above it. The banner then takes the status bar's space,
   /// so the page below must not leave room for it again.
   Widget _content() {
@@ -77,7 +88,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
       return Badge(label: Text(formatNumber(context, item.badge)), child: glyph);
     }
 
-    void go(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    void go(int i) => unawaited(_go(i));
     final index = shell.currentIndex.clamp(0, items.length - 1);
 
     return LayoutBuilder(

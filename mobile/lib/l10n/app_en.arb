@@ -1532,5 +1532,21 @@
   "campaigns_color_teal": "Teal",
   "campaigns_color_blue": "Blue",
   "campaigns_color_violet": "Violet",
-  "campaigns_color_pink": "Pink"
+  "campaigns_color_pink": "Pink",
+  "composer_discard_title": "Discard unsaved changes?",
+  "composer_discard_body": "Your unsaved changes will be lost.",
+  "composer_discard_confirm": "Discard",
+  "drafts_title": "Posts",
+  "drafts_new_post": "New post",
+  "drafts_empty": "No posts yet.",
+  "drafts_no_text": "No text",
+  "drafts_status_all": "All",
+  "post_status_draft": "Draft",
+  "post_status_scheduled": "Scheduled",
+  "post_status_publishing": "Publishing",
+  "post_status_published": "Published",
+  "post_status_partial": "Partial",
+  "post_status_failed": "Failed",
+  "post_status_canceled": "Canceled",
+  "post_status_unknown": "Unknown status"
 }

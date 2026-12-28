@@ -8,6 +8,7 @@ import 'package:postit/data/deep_links/oauth_return_listener.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/media_uploads.dart';
+import 'package:postit/state/open_composer.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/theme.dart';
 import 'package:postit/state/workspace.dart';
@@ -27,6 +28,7 @@ class PostitApp extends ConsumerWidget {
       if (status == SessionStatus.signedIn) ref.read(localeProvider.notifier).syncFromServer();
       if (previous == SessionStatus.signedIn && status != SessionStatus.signedIn) {
         ref.read(activeWorkspaceOwnerIdProvider.notifier).resetToOwn();
+        ref.read(openComposerProvider).forget();
         ref.read(workspaceNoticeProvider.notifier).dismiss();
         final session = ref.read(sessionStateProvider);
         if (session.notice == null) {

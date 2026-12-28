@@ -9,6 +9,7 @@ import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/errors/show_error.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/labels.dart';
@@ -89,7 +90,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     if (mounted) ref.invalidate(unreadCountProvider);
   }
 
-  void _open(Notice notice) {
+  Future<void> _open(Notice notice) async {
     if (notice.readAt == null) {
       final notifier = ref.read(notificationsProvider.notifier);
       unawaited(_reportFailure(() => notifier.markRead(notice.id)));
@@ -99,8 +100,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     if (link == null) return;
     final active = ref.read(activeWorkspaceOwnerIdProvider) ?? myId;
     if (link.scope == NotificationLinkScope.owner && notice.ownerId != null && notice.ownerId != active) {
-      ref.read(workspaceSwitchTargetProvider).location = link.path;
-      ref.read(activeWorkspaceOwnerIdProvider.notifier).switchTo(notice.ownerId == myId ? null : notice.ownerId);
+      await switchWorkspace(context, ref, notice.ownerId == myId ? null : notice.ownerId, location: link.path);
       return;
     }
     context.go(link.path);
@@ -203,7 +203,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
               decoration: BoxDecoration(color: context.tokens.accent, shape: BoxShape.circle),
             )
           : null,
-      onTap: () => _open(notice),
+      onTap: () => unawaited(_open(notice)),
     );
   }
 }

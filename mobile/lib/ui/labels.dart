@@ -59,3 +59,27 @@ PostitStatusTone accountStatusTone(AccountStatusDto status) => switch (status) {
   AccountStatusDto.needsReconnect || AccountStatusDto.revoked => PostitStatusTone.warning,
   _ => PostitStatusTone.muted,
 };
+
+String postStatusLabel(BuildContext context, PostStatusDto status) {
+  final l = AppLocalizations.of(context);
+  return switch (status) {
+    PostStatusDto.draft => l.post_status_draft,
+    PostStatusDto.scheduled => l.post_status_scheduled,
+    PostStatusDto.publishing => l.post_status_publishing,
+    PostStatusDto.published => l.post_status_published,
+    PostStatusDto.partial => l.post_status_partial,
+    PostStatusDto.failed => l.post_status_failed,
+    PostStatusDto.canceled => l.post_status_canceled,
+    _ => l.post_status_unknown,
+  };
+}
+
+PostitStatusTone postStatusTone(PostStatusDto status) => switch (status) {
+  PostStatusDto.draft => PostitStatusTone.draft,
+  PostStatusDto.scheduled => PostitStatusTone.scheduled,
+  PostStatusDto.publishing => PostitStatusTone.publishing,
+  PostStatusDto.published => PostitStatusTone.success,
+  PostStatusDto.partial => PostitStatusTone.warning,
+  PostStatusDto.failed => PostitStatusTone.danger,
+  _ => PostitStatusTone.muted,
+};

@@ -5,6 +5,7 @@ import 'package:postit/data/config/server_url.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/errors/messages.dart';
 
 Future<void> showServerPickerSheet(BuildContext context) =>
@@ -61,6 +62,8 @@ class _ServerPickerSheetState extends ConsumerState<ServerPickerSheet> {
       if (signedIn && url != current) {
         if (!mounted) return;
         if (!await _confirmSwitch(l, url)) return;
+        if (!mounted) return;
+        if (!await confirmLeaveComposer(context, ref)) return;
       }
       if (!mounted) return;
       Navigator.of(context).pop();
