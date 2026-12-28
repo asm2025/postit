@@ -13,6 +13,7 @@ class ApiError implements Exception {
     this.violations = const [],
     this.agentMessage,
     this.retryAfter,
+    this.check,
   ]);
 
   final int status;
@@ -22,6 +23,9 @@ class ApiError implements Exception {
   final List<Violation> violations;
   final Message? agentMessage;
   final Duration? retryAfter;
+
+  /// The validation answer carried by a `409 smaller_copies_not_confirmed`, when present.
+  final ValidationDto? check;
 
   factory ApiError.from(int status, Object? body) {
     if (body is! Map) return ApiError(status, 'unknown');
@@ -49,6 +53,15 @@ class ApiError implements Exception {
         }
       }
     }
+    ValidationDto? check;
+    final rawCheck = body['check'];
+    if (rawCheck is Map) {
+      try {
+        check = ValidationDto.fromJson(Map<String, Object?>.from(rawCheck));
+      } on Object {
+        check = null;
+      }
+    }
     return ApiError(
       status,
       code is String ? code : 'unknown',
@@ -56,6 +69,8 @@ class ApiError implements Exception {
       field is String ? field : null,
       violations,
       agentMessage,
+      null,
+      check,
     );
   }
 
@@ -71,7 +86,16 @@ class ApiError implements Exception {
       final seconds = int.tryParse(header);
       if (seconds != null && seconds >= 0) retryAfter = Duration(seconds: seconds);
     }
-    return ApiError(base.status, base.code, base.detail, base.field, base.violations, base.agentMessage, retryAfter);
+    return ApiError(
+      base.status,
+      base.code,
+      base.detail,
+      base.field,
+      base.violations,
+      base.agentMessage,
+      retryAfter,
+      base.check,
+    );
   }
 
   @override
