@@ -121,4 +121,59 @@ class PreferencesRepository {
       // Storage unavailable: the choice lasts until the app closes.
     }
   }
+
+  static const _uploadSessionsKey = 'postit.uploadSessions';
+  static const _pendingPickKey = 'postit.pendingPick';
+  bool _uploadSessionsSet = false;
+  String? _uploadSessionsMemory;
+  bool _pendingPickSet = false;
+  String? _pendingPickMemory;
+
+  /// The persisted resumable upload sessions as JSON, if any.
+  String? get uploadSessions {
+    if (_uploadSessionsSet) return _uploadSessionsMemory;
+    try {
+      return _prefs?.getString(_uploadSessionsKey);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> setUploadSessions(String? raw) async {
+    _uploadSessionsSet = true;
+    _uploadSessionsMemory = raw;
+    try {
+      if (raw == null) {
+        await _prefs?.remove(_uploadSessionsKey);
+      } else {
+        await _prefs?.setString(_uploadSessionsKey, raw);
+      }
+    } on Object {
+      // Storage unavailable: the value lives in memory until the app closes.
+    }
+  }
+
+  /// The workspace a camera or gallery pick was started in, as JSON, until the picker returns.
+  String? get pendingPick {
+    if (_pendingPickSet) return _pendingPickMemory;
+    try {
+      return _prefs?.getString(_pendingPickKey);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> setPendingPick(String? raw) async {
+    _pendingPickSet = true;
+    _pendingPickMemory = raw;
+    try {
+      if (raw == null) {
+        await _prefs?.remove(_pendingPickKey);
+      } else {
+        await _prefs?.setString(_pendingPickKey, raw);
+      }
+    } on Object {
+      // Storage unavailable: the value lives in memory until the app closes.
+    }
+  }
 }

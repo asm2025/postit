@@ -29,6 +29,8 @@ dependencies:
     timezone: ^0.11.2
     app_links: ^7.2.2
     file_picker: ^13.6.3
+    image_picker: ^1.2.4
+    path_provider: ^2.1.7
 
 dev_dependencies:
     flutter_test:
@@ -46,6 +48,7 @@ dev_dependencies:
     cross_file: ^0.3.5+5
     plugin_platform_interface: ^2.1.8
     app_links_platform_interface: ^2.0.4
+    image_picker_platform_interface: ^2.11.2
 
 flutter:
     generate: true

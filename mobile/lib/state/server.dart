@@ -7,6 +7,7 @@ import 'package:postit/data/http/dev_trust.dart';
 import 'package:postit/data/http/dio_factory.dart';
 import 'package:postit/data/repositories/auth_config_repository.dart';
 import 'package:postit/state/locale.dart';
+import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
@@ -74,6 +75,7 @@ class ServerSwitcherController {
       return;
     }
     if (probed == null) await probe(url);
+    await _ref.read(uploadQueueProvider.notifier).clearAll();
     final manager = _ref.read(sessionManagerProvider).value;
     if (manager != null) {
       try {

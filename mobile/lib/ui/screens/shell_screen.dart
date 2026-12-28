@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
@@ -33,6 +34,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
       if (_adopted || !mounted) return;
       _adopted = true;
       ref.read(userPreferencesProvider.notifier).adoptDeviceTimezone();
+      ref.read(uploadQueueProvider.notifier).recoverLostPick();
     });
   }
 
