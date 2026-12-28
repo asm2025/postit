@@ -98,6 +98,14 @@ class ActiveWorkspaceController extends Notifier<String?> {
   void resetToOwn() => state = null;
 }
 
+/// The location a workspace switch should land on, when the switch also navigates (a notification
+/// pointing into another workspace). The router consumes and clears it when it rebuilds.
+class WorkspaceSwitchTarget {
+  String? location;
+}
+
+final workspaceSwitchTargetProvider = Provider<WorkspaceSwitchTarget>((ref) => WorkspaceSwitchTarget());
+
 /// The owner whose workspace is active; null is the user's own workspace.
 final activeWorkspaceOwnerIdProvider = NotifierProvider<ActiveWorkspaceController, String?>(
   ActiveWorkspaceController.new,

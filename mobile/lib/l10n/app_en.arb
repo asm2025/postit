@@ -900,5 +900,14 @@
   "notification_kind_reconnect_reminder": "Reconnect soon",
   "notification_kind_delegation_changed": "Shared access changed",
   "notification_kind_new_comments": "New comments",
-  "notification_kind_user_pending": "New user waiting"
+  "notification_kind_user_pending": "New user waiting",
+  "alerts_mark_all": "Mark all read",
+  "alerts_empty": "No notifications yet.",
+  "alerts_load_more_failed": "Couldn't load more.",
+  "placeholder_publish_job_title": "Post details",
+  "placeholder_publish_job_body": "Post details arrive in a later version.",
+  "placeholder_delegations_title": "Delegations",
+  "placeholder_delegations_body": "Delegations arrive in a later version.",
+  "placeholder_account_title": "Account",
+  "placeholder_account_body": "Account details arrive in a later version."
 }

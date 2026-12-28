@@ -6,6 +6,7 @@ import 'package:postit/state/calendar_week.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/language_switch.dart';
 import 'package:postit/ui/widgets/theme_control.dart';
@@ -20,26 +21,6 @@ String _weekdayLabel(AppLocalizations l, WeekdayDto day) => switch (day) {
   WeekdayDto.saturday => l.weekday_saturday,
   WeekdayDto.sunday => l.weekday_sunday,
   _ => day.toJson(),
-};
-
-String _kindLabel(AppLocalizations l, NotificationKind kind) => switch (kind) {
-  NotificationKind.deliveryDeadLettered => l.notification_kind_delivery_dead_lettered,
-  NotificationKind.deliveryFailed => l.notification_kind_delivery_failed,
-  NotificationKind.deliveryOutcomeUnknown => l.notification_kind_delivery_outcome_unknown,
-  NotificationKind.deliveryParked => l.notification_kind_delivery_parked,
-  NotificationKind.smallerCopyQuestion => l.notification_kind_smaller_copy_question,
-  NotificationKind.deliveryStale => l.notification_kind_delivery_stale,
-  NotificationKind.jobPartial => l.notification_kind_job_partial,
-  NotificationKind.accountNeedsReconnect => l.notification_kind_account_needs_reconnect,
-  NotificationKind.accountRevokedByPlatform => l.notification_kind_account_revoked_by_platform,
-  NotificationKind.reconnectByPassed => l.notification_kind_reconnect_by_passed,
-  NotificationKind.recurrenceSkipped => l.notification_kind_recurrence_skipped,
-  NotificationKind.deliveryPublished => l.notification_kind_delivery_published,
-  NotificationKind.reconnectReminder => l.notification_kind_reconnect_reminder,
-  NotificationKind.delegationChanged => l.notification_kind_delegation_changed,
-  NotificationKind.newComments => l.notification_kind_new_comments,
-  NotificationKind.userPending => l.notification_kind_user_pending,
-  _ => kind.toJson(),
 };
 
 List<WeekdayDto> _orderedDays(Iterable<WeekdayDto> days) {
@@ -273,7 +254,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_kindLabel(l, item.kind), style: text.titleMedium),
+            Text(notificationKindLabel(context, item.kind), style: text.titleMedium),
             Row(
               children: [
                 Expanded(

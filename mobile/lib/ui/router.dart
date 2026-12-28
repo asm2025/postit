@@ -6,6 +6,7 @@ import 'package:postit/state/gate.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/screens/alerts_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/preferences_screen.dart';
@@ -27,12 +28,17 @@ final _routerMemoryProvider = Provider<_RouterMemory>((ref) => _RouterMemory());
 final routerProvider = Provider<GoRouter>((ref) {
   final memory = ref.watch(_routerMemoryProvider);
   ref.watch(activeWorkspaceOwnerIdProvider);
+  final switchTarget = ref.read(workspaceSwitchTargetProvider);
+  final explicit = switchTarget.location;
+  switchTarget.location = null;
   final previous = memory.location;
-  final initialLocation = previous == null
-      ? '/startup'
-      : keepsOnSwitch(Uri.parse(previous).path)
-      ? previous
-      : '/home';
+  final initialLocation =
+      explicit ??
+      (previous == null
+          ? '/startup'
+          : keepsOnSwitch(Uri.parse(previous).path)
+          ? previous
+          : '/home');
   final refresh = ValueNotifier<int>(0);
   void bump(Object? previous, Object? next) => refresh.value++;
   ref
@@ -77,7 +83,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/compose', builder: (_, _) => const ComposePlaceholderScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/alerts', builder: (_, _) => const AlertsPlaceholderScreen())],
+            routes: [
+              GoRoute(
+                path: '/alerts',
+                builder: (_, _) => const AlertsScreen(),
+                routes: [GoRoute(path: 'publish-jobs/:id', builder: (_, _) => const PublishJobPlaceholderScreen())],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [
@@ -86,6 +98,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (_, _) => const ProfileScreen(),
                 routes: [
                   GoRoute(path: 'preferences', builder: (_, _) => const PreferencesScreen()),
+                  GoRoute(path: 'delegations', builder: (_, _) => const DelegationsPlaceholderScreen()),
+                  GoRoute(path: 'accounts/:id', builder: (_, _) => const AccountDetailPlaceholderScreen()),
                   GoRoute(
                     path: 'users',
                     builder: (_, _) => const UsersScreen(),
@@ -110,7 +124,13 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   router.routerDelegate.addListener(track);
   ref.onDispose(() {
-    memory.location = router.state.uri.toString();
+    try {
+      if (router.routerDelegate.currentConfiguration.isNotEmpty) {
+        memory.location = router.state.uri.toString();
+      }
+    } on Object {
+      // The router never mounted; nothing to remember.
+    }
     router.routerDelegate.removeListener(track);
     router.dispose();
   });

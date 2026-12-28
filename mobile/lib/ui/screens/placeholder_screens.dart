@@ -48,12 +48,32 @@ class ComposePlaceholderScreen extends StatelessWidget {
   }
 }
 
-class AlertsPlaceholderScreen extends StatelessWidget {
-  const AlertsPlaceholderScreen({super.key});
+class PublishJobPlaceholderScreen extends StatelessWidget {
+  const PublishJobPlaceholderScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return PlaceholderScreen(title: l.nav_alerts, body: l.placeholder_alerts_body);
+    return PlaceholderScreen(title: l.placeholder_publish_job_title, body: l.placeholder_publish_job_body);
+  }
+}
+
+class DelegationsPlaceholderScreen extends StatelessWidget {
+  const DelegationsPlaceholderScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return PlaceholderScreen(title: l.placeholder_delegations_title, body: l.placeholder_delegations_body);
+  }
+}
+
+class AccountDetailPlaceholderScreen extends StatelessWidget {
+  const AccountDetailPlaceholderScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return PlaceholderScreen(title: l.placeholder_account_title, body: l.placeholder_account_body);
   }
 }

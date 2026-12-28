@@ -6,6 +6,7 @@ import 'package:postit/api/exports.dart' show WorkspaceDto;
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
+import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
 import 'package:postit/state/workspace.dart';
@@ -27,6 +28,11 @@ Future<SessionManager> signedOutManager([FakeAuthClient? client]) async {
   return m;
 }
 
+class _FixedUnread extends UnreadCountNotifier {
+  @override
+  Future<int> build() async => 0;
+}
+
 class _FixedServerChosen extends ServerChosenController {
   _FixedServerChosen(this.initial);
   final bool initial;
@@ -41,6 +47,7 @@ Future<void> pumpApp(
   Size size = const Size(400, 800),
   bool serverChosen = true,
   List<WorkspaceDto> workspaces = const [],
+  bool realUnread = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -54,6 +61,7 @@ Future<void> pumpApp(
         clockProvider.overrideWithValue(() => DateTime(2026, 10, 16, 9)),
         serverChosenProvider.overrideWith(() => _FixedServerChosen(serverChosen)),
         workspacesProvider.overrideWith((ref) async => workspaces),
+        if (!realUnread) unreadCountProvider.overrideWith(_FixedUnread.new),
         ...overrides,
       ],
       child: const PostitApp(),
