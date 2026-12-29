@@ -4,11 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart' show AccountDto, AccountStatusDto, RoleDto, StatusDto, WorkspaceDto;
+import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
+import 'package:postit/ui/theme/app_theme.dart';
 
 import '../../helpers/fake_accounts.dart';
 import '../../helpers/fake_publishing.dart';
@@ -210,7 +214,18 @@ void main() {
     expect(failed.uri.queryParameters['dry_run'], 'false');
     expect(failed.uri.queryParameters['page_size'], '3');
     expect(failed.uri.queryParameters['phase'], 'finished');
-    expect(DateTime.parse(failed.uri.queryParameters['from']!), DateTime.utc(2026, 12, 22, 9));
+    expect(DateTime.parse(failed.uri.queryParameters['from']!), DateTime.utc(2026, 12, 22));
+    expect(
+      server.requests.where((r) => r.uri.path == '/api/v1/publish-jobs' && r.uri.queryParameters['status'] == 'failed'),
+      hasLength(1),
+      reason: 'a rebuild must not key a new request',
+    );
+    expect(
+      server.requests.where(
+        (r) => r.uri.path == '/api/v1/publish-jobs' && r.uri.queryParameters['status'] == 'partial',
+      ),
+      hasLength(1),
+    );
 
     await tester.tap(find.byKey(const ValueKey('home-account-a2')));
     await tester.pumpAndSettle();
@@ -244,5 +259,39 @@ void main() {
     expect(server.jobRequests(), greaterThan(jobRequestsBefore));
     expect(accounts.calls.where((c) => c == 'list').length, greaterThan(accountCallsBefore));
     expect(container.read(activeWorkspaceOwnerIdProvider), isNull);
+  });
+
+  testWidgets('Home renders in RTL', (tester) async {
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final adapter = ScriptedAdapter(
+      (o) async => ScriptedAdapter.json(200, {'data': <Object?>[], 'page': 1, 'page_size': 3, 'total': 0}),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiDioProvider.overrideWithValue(dio),
+          accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository([fakeAccount('a1')])),
+          platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform()])),
+          workspacesProvider.overrideWith((ref) async => [ownWorkspace()]),
+          meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+          clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 29, 9)),
+          zoneProvider.overrideWithValue('UTC'),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: buildTheme(Brightness.light),
+          home: const Directionality(textDirection: TextDirection.rtl, child: HomeScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Up next'), findsOneWidget);
+    expect(find.text('Nothing scheduled yet'), findsOneWidget);
+    expect(find.text('Quick links'), findsOneWidget);
   });
 }

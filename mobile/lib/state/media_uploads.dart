@@ -224,7 +224,8 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
       final capMs = math.min(30000, 1000 * math.pow(2, failures - 1).toInt());
       delay = Duration(milliseconds: ref.read(uploadRandomProvider).nextInt(capMs + 1));
     }
-    await ref.read(uploadDelayProvider)(delay);
+    final canceled = token.whenCancel.then<void>((_) {}, onError: (Object _) {});
+    await Future.any([ref.read(uploadDelayProvider)(delay), canceled]);
     _checkpoint(itemId, token, epoch);
   }
 

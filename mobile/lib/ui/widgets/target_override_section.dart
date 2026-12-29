@@ -60,7 +60,7 @@ class _TargetOverrideSectionState extends ConsumerState<TargetOverrideSection> {
 
   bool _removesLink() {
     final own = _own();
-    return own != null && own.patch.containsKey('link') && own.patch['link'] == null;
+    return own != null && own.patch.containsKey('link') && own.patch['link'] == null && widget.state.base.link != null;
   }
 
   String _effectiveLink() {
@@ -141,7 +141,7 @@ class _TargetOverrideSectionState extends ConsumerState<TargetOverrideSection> {
         ...current.patch,
         'text': widget.state.base.text,
         'tags': [...widget.state.base.tags],
-        'link': widget.state.base.link,
+        if (widget.state.base.link != null) 'link': widget.state.base.link,
       });
     } else {
       _set(TargetOverride(patch: {}, options: {...current.options}));
@@ -188,12 +188,15 @@ class _TargetOverrideSectionState extends ConsumerState<TargetOverrideSection> {
     final hasOwn = own != null && own.patch.isNotEmpty;
     final mediaKinds = <MediaKind>[];
     final mediaNames = <String, String>{};
+    final effectiveMedia = _effectiveMediaIds().toSet();
     for (final media in widget.state.base.media) {
       final item = ref.watch(mediaItemProvider(media.mediaId)).value;
       if (item != null) {
         mediaNames[media.mediaId] = item.originalFilename ?? media.mediaId;
-        if (item.kind == MediaKindDto.image) mediaKinds.add(MediaKind.image);
-        if (item.kind == MediaKindDto.video) mediaKinds.add(MediaKind.video);
+        if (effectiveMedia.contains(media.mediaId)) {
+          if (item.kind == MediaKindDto.image) mediaKinds.add(MediaKind.image);
+          if (item.kind == MediaKindDto.video) mediaKinds.add(MediaKind.video);
+        }
       } else {
         mediaNames[media.mediaId] = media.mediaId;
       }

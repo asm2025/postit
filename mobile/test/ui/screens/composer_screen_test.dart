@@ -3,18 +3,22 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:postit/api/exports.dart' show StatusDto, WorkspaceDto;
+import 'package:postit/api/exports.dart' show AccountDto, AgentDescriptor, FormatSpec, StatusDto, WorkspaceDto;
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/accounts.dart';
 import 'package:postit/state/composer.dart';
 import 'package:postit/state/composer_state.dart';
+import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/composer_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/theme/app_theme.dart';
+import 'package:postit/ui/widgets/text_counter.dart';
 import 'package:postit/ui/widgets/unsaved_conflict_card.dart';
 
 import '../../helpers/fake_accounts.dart';
@@ -251,6 +255,8 @@ Future<({ProviderContainer container, _PostsServer server})> _pumpComposer(
   List<WorkspaceDto> workspaces = const [],
   String? activeOwner,
   Size size = const Size(400, 1600),
+  List<AccountDto>? accounts,
+  List<AgentDescriptor>? platforms,
 }) async {
   final manager = await signedInManager();
   await pumpApp(
@@ -261,6 +267,8 @@ Future<({ProviderContainer container, _PostsServer server})> _pumpComposer(
       sessionManagerProvider.overrideWith((ref) async => manager),
       meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
       apiDioProvider.overrideWithValue(server.dio()),
+      if (accounts != null) accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository(accounts)),
+      if (platforms != null) platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository(platforms)),
     ],
   );
   final container = ProviderScope.containerOf(tester.element(find.byType(ShellScreen)));
@@ -665,7 +673,106 @@ void main() {
     expect(find.text('Your unsaved changes'), findsOneWidget);
     expect(find.text('Shared post'), findsOneWidget);
     expect(find.text('Account: Shop'), findsOneWidget);
+    expect(find.text('Changed: Post text'), findsNWidgets(2));
     expect(find.text('Reapply my changes'), findsOneWidget);
     expect(find.text('Copy text'), findsOneWidget);
+  });
+
+  testWidgets('a formatted option selects the composer counter format', (tester) async {
+    final account = AccountDto.fromJson({
+      'id': 'a1',
+      'platform': 'p1',
+      'display_name': 'Shop',
+      'remote_account_id': 'r1',
+      'status': 'active',
+      'test_account': false,
+      'created_at': '2026-10-01T10:00:00Z',
+      'updated_at': '2026-10-01T10:00:00Z',
+      'formats': [
+        FormatSpec.fromJson({
+          'id': 'text',
+          'media': {
+            'aspect_ratios': <Object?>[],
+            'kinds': <Object?>[],
+            'max_count': 0,
+            'min_count': 0,
+            'mime_types': <Object?>[],
+            'safe_zones': <Object?>[],
+          },
+          'text': {'max': 280, 'measure': 'graphemes', 'required': true},
+        }).toJson(),
+        FormatSpec.fromJson({
+          'id': 'image',
+          'selected_by': {'option': 'kind', 'value': 'pic'},
+          'media': {
+            'aspect_ratios': <Object?>[],
+            'kinds': <Object?>[],
+            'max_count': 0,
+            'min_count': 0,
+            'mime_types': <Object?>[],
+            'safe_zones': <Object?>[],
+          },
+          'text': {'max': 100, 'measure': 'graphemes', 'required': true},
+        }).toJson(),
+      ],
+    });
+    final server = _PostsServer();
+    server.addPost(
+      'p1',
+      text: 'Hello',
+      targets: const ['a1'],
+      overrides: const [
+        {
+          'account_id': 'a1',
+          'patch': <String, Object?>{},
+          'options': {'kind': 'pic'},
+          'updated_at': '2026-12-01T10:00:00Z',
+        },
+      ],
+    );
+    await _pumpComposer(tester, server, location: '/compose/p1', accounts: [account], platforms: [fakePlatform()]);
+    expect(find.byWidgetPredicate((w) => w is TextCounter && w.max == 100), findsWidgets);
+    expect(find.byWidgetPredicate((w) => w is TextCounter && w.max == 280), findsNothing);
+  });
+
+  testWidgets('Copy on the unsaved card copies the shared and override texts', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final snapshot = UnsavedSnapshot(
+      basePatch: const {'text': 'mine', 'link': 'https://x.example/'},
+      targets: null,
+      overrides: const {
+        'a1': TargetOverride(patch: {'text': 'own'}, options: {'kind': 'pic'}),
+      },
+      removed: const [],
+      generationId: null,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: UnsavedConflictCard(
+            snapshot: snapshot,
+            accounts: [fakeAccount('a1', name: 'Shop')],
+            onReapply: () {},
+            onDismiss: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Changed: Post text, Link'), findsOneWidget);
+    expect(find.text('Changed: Post text, Options'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('conflict-copy')));
+    await tester.pump();
+    expect(copied, 'mine\n\nown');
   });
 }

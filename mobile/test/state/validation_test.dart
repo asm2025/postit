@@ -17,7 +17,7 @@ class _Scheduled {
   _Scheduled(this.wait, this.callback);
   final Duration wait;
   final void Function() callback;
-  bool cancelled = false;
+  bool canceled = false;
 }
 
 class _ManualScheduler {
@@ -25,7 +25,7 @@ class _ManualScheduler {
   ScheduleCancel schedule(Duration wait, void Function() callback) {
     final entry = _Scheduled(wait, callback);
     scheduled.add(entry);
-    return () => entry.cancelled = true;
+    return () => entry.canceled = true;
   }
 
   void runLast() => scheduled.last.callback();
@@ -151,7 +151,7 @@ void main() {
     expect(scheduler.scheduled.single.wait, const Duration(milliseconds: 800));
 
     composer.dispatch(const SetBase({'text': 'abcd'}));
-    expect(scheduler.scheduled.first.cancelled, isTrue);
+    expect(scheduler.scheduled.first.canceled, isTrue);
     expect(scheduler.scheduled, hasLength(2));
     expect(scheduler.scheduled.last.wait, const Duration(milliseconds: 800));
 

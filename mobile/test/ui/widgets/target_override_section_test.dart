@@ -318,4 +318,73 @@ void main() {
       expect(find.text('Customize for this account'), findsOneWidget);
     }
   });
+
+  testWidgets('customizing a post with no link leaves the link field usable', (tester) async {
+    final key = GlobalKey<_HostState>();
+    await tester.pumpWidget(
+      _wrap(
+        _Host(key: key, account: _account(), platform: _platform(), initial: _state()),
+        accountsRepo: FakeAccountsRepository(const []),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Customize for this account'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('target-remove-link-a1'))).value, isFalse);
+    final linkField = tester.widget<TextField>(find.byKey(const ValueKey('target-link-a1')));
+    expect(linkField.enabled, isTrue);
+    expect(key.currentState!.state.overrides['a1']!.patch.containsKey('link'), isFalse);
+
+    await tester.enterText(find.byKey(const ValueKey('target-link-a1')), 'https://x.example/');
+    await tester.pump();
+    expect(key.currentState!.state.overrides['a1']!.patch['link'], 'https://x.example/');
+  });
+
+  testWidgets('removing override media switches the counter to the text-only format', (tester) async {
+    final platform = _platform(
+      formats: [
+        {
+          'id': 'text',
+          'media': {
+            'aspect_ratios': <Object?>[],
+            'kinds': <Object?>[],
+            'max_count': 0,
+            'min_count': 0,
+            'mime_types': <Object?>[],
+            'safe_zones': <Object?>[],
+          },
+          'text': {'max': 280, 'measure': 'graphemes', 'required': true},
+        },
+        {
+          'id': 'image',
+          'media': {
+            'aspect_ratios': <Object?>[],
+            'kinds': ['image'],
+            'max_count': 1,
+            'min_count': 1,
+            'mime_types': <Object?>[],
+            'safe_zones': <Object?>[],
+          },
+          'text': {'max': 100, 'measure': 'graphemes', 'required': true},
+        },
+      ],
+    );
+    final state = _state(media: const [(mediaId: 'm1', altText: null)]);
+    await tester.pumpWidget(
+      _wrap(
+        _Host(account: _account(), platform: platform, initial: state),
+        accountsRepo: FakeAccountsRepository(const []),
+        mediaRepo: FakeMediaRepository(items: [fakeMedia('m1')]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Customize for this account'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 / 100'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('target-media-a1-m1')));
+    await tester.pumpAndSettle();
+    expect(find.text('5 / 280'), findsOneWidget);
+    expect(find.text('5 / 100'), findsNothing);
+  });
 }

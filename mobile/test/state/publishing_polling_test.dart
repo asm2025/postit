@@ -5,13 +5,14 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/publishing.dart';
 
+import '../helpers/fake_publishing.dart';
 import '../helpers/scripted_adapter.dart';
 
 class _Scheduled {
   _Scheduled(this.wait, this.callback);
   final Duration wait;
   final void Function() callback;
-  bool cancelled = false;
+  bool canceled = false;
 }
 
 class _ManualScheduler {
@@ -19,7 +20,7 @@ class _ManualScheduler {
   PublishCancel schedule(Duration wait, void Function() callback) {
     final entry = _Scheduled(wait, callback);
     scheduled.add(entry);
-    return () => entry.cancelled = true;
+    return () => entry.canceled = true;
   }
 }
 
@@ -149,11 +150,47 @@ void main() {
     expect(scheduler.scheduled.single.wait, const Duration(seconds: 5));
 
     foreground.set(false);
-    expect(scheduler.scheduled.single.cancelled, isTrue);
+    expect(scheduler.scheduled.single.canceled, isTrue);
     now = now.add(const Duration(seconds: 5));
     scheduler.scheduled.single.callback();
     await Future<void>.delayed(Duration.zero);
     expect(adapter.requests, hasLength(1), reason: 'still paused');
+  });
+
+  test('the open jobs list schedules its 30 s foreground poll from the first build', () async {
+    final adapter = ScriptedAdapter(
+      (o) async => ScriptedAdapter.json(200, {
+        'data': [jobSummaryJson(id: 'j1')],
+        'page': 1,
+        'page_size': 3,
+        'total': 1,
+      }),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+    final scheduler = _ManualScheduler();
+    final container = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        apiDioProvider.overrideWithValue(dio),
+        publishSchedulerProvider.overrideWithValue(scheduler.schedule),
+        appForegroundProvider.overrideWith(() => _TestForeground(true)),
+      ],
+    );
+    addTearDown(container.dispose);
+    const query = PublishJobsQuery(phase: JobPhaseDto.open, pageSize: 3);
+    final sub = container.listen(publishJobsProvider(query), (_, _) {});
+    addTearDown(sub.close);
+    await container.read(publishJobsProvider(query).future);
+    expect(scheduler.scheduled, hasLength(1));
+    expect(scheduler.scheduled.single.wait, const Duration(seconds: 30));
+
+    final foreground = container.read(appForegroundProvider.notifier) as _TestForeground;
+    foreground.set(false);
+    expect(scheduler.scheduled.single.canceled, isTrue);
+    foreground.set(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(scheduler.scheduled, hasLength(2));
+    expect(scheduler.scheduled.last.wait, const Duration(seconds: 30));
   });
 
   test('a terminal job schedules no poll', () async {

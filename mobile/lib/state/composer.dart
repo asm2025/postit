@@ -172,6 +172,7 @@ class ComposerSessionController extends Notifier<ComposerSession> {
     }
     try {
       final fetched = await ref.read(postsRepositoryProvider).get(postId);
+      if (!ref.mounted) return;
       final loaded = reduceComposer(emptyComposerState(), LoadPost(fetched.data, fetched.etag));
       final owner = ref.read(activeWorkspaceOwnerIdProvider);
       final kept = ref.read(openComposerProvider).take(ownerId: owner, postId: postId);
@@ -190,6 +191,7 @@ class ComposerSessionController extends Notifier<ComposerSession> {
       }
       state = state.copyWith(state: loaded, loading: false, conflict: conflict, loadError: null);
     } on Object catch (e) {
+      if (!ref.mounted) return;
       state = state.copyWith(loading: false, loadError: e);
     }
   }
@@ -200,12 +202,14 @@ class ComposerSessionController extends Notifier<ComposerSession> {
     if (id == null) return;
     try {
       final fresh = await ref.read(postsRepositoryProvider).get(id);
+      if (!ref.mounted) return;
       state = state.copyWith(
         state: reduceComposer(state.state, LoadPost(fresh.data, fresh.etag)),
         saveError: null,
         loadError: null,
       );
     } on Object catch (e) {
+      if (!ref.mounted) return;
       state = state.copyWith(saveError: e);
     }
   }
@@ -239,11 +243,13 @@ class ComposerSessionController extends Notifier<ComposerSession> {
       final repo = ref.read(postsRepositoryProvider);
       if (first.postId == null) {
         final created = await repo.create(_createBody(first));
+        if (!ref.mounted) return false;
         dispatch(MarkSavedStep.base(created.data, created.etag, first.generationId));
       } else {
         final body = basePatchBody(first);
         if (body.isNotEmpty) {
           final pushed = await repo.patch(first.postId!, body, etag: first.etag ?? '');
+          if (!ref.mounted) return false;
           dispatch(MarkSavedStep.base(pushed.data, pushed.etag, first.generationId));
         }
       }
@@ -259,13 +265,16 @@ class ComposerSessionController extends Notifier<ComposerSession> {
           options: override.options,
           etag: now.etag ?? '',
         );
+        if (!ref.mounted) return false;
         dispatch(MarkSavedStep.override(put.data, put.etag, account));
       }
       for (final account in changed.remove) {
         try {
           final deleted = await repo.deleteOverride(id, account, etag: state.state.etag ?? '');
+          if (!ref.mounted) return false;
           dispatch(MarkSavedStep.override(deleted.data, deleted.etag, account));
         } on ApiError catch (e) {
+          if (!ref.mounted) return false;
           if (e.status == 404) {
             dispatch(OverrideGone(account));
           } else {
@@ -276,16 +285,19 @@ class ComposerSessionController extends Notifier<ComposerSession> {
       ok = true;
       state = state.copyWith(conflict: null, saveError: null);
     } on ApiError catch (e) {
+      if (!ref.mounted) return false;
       if (e.code == 'version_conflict') {
         final snapshot = snapshotOf(state.state);
         try {
           final fresh = await ref.read(postsRepositoryProvider).get(state.state.postId ?? '');
+          if (!ref.mounted) return false;
           state = state.copyWith(
             state: reduceComposer(state.state, LoadPost(fresh.data, fresh.etag)),
             conflict: snapshot,
             saveError: null,
           );
         } on Object catch (reloadError) {
+          if (!ref.mounted) return false;
           state = state.copyWith(saveError: reloadError);
         }
       } else if (e.code == 'post_locked') {
@@ -294,11 +306,14 @@ class ComposerSessionController extends Notifier<ComposerSession> {
         state = state.copyWith(saveError: e);
       }
     } on Object catch (e) {
+      if (!ref.mounted) return false;
       state = state.copyWith(saveError: e);
     } finally {
-      state = state.copyWith(saving: false);
-      if (first.postId == null && state.state.postId != null) {
-        onCreated?.call(state.state.postId!);
+      if (ref.mounted) {
+        state = state.copyWith(saving: false);
+        if (first.postId == null && state.state.postId != null) {
+          onCreated?.call(state.state.postId!);
+        }
       }
     }
     return ok;
@@ -322,9 +337,11 @@ class ComposerSessionController extends Notifier<ComposerSession> {
     if (id == null) return false;
     try {
       await ref.read(postsRepositoryProvider).delete(id, etag: current.etag ?? '');
+      if (!ref.mounted) return false;
       state = state.copyWith(conflict: null, saveError: null);
       return true;
     } on Object catch (e) {
+      if (!ref.mounted) return false;
       state = state.copyWith(saveError: e);
       return false;
     }

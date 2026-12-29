@@ -7,11 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/dio_factory.dart';
+import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/media.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
 
+import 'package:postit/ui/screens/media_library_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
+import 'package:postit/ui/theme/app_theme.dart';
 
 import '../../helpers/fake_media.dart';
 import '../../helpers/fake_users.dart';
@@ -242,5 +245,30 @@ void main() {
       final delegate = grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
       expect(delegate.crossAxisCount, columns, reason: '$size');
     }
+  });
+
+  testWidgets('the media library renders in RTL', (tester) async {
+    tester.view.physicalSize = const Size(400, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mediaRepositoryProvider.overrideWithValue(FakeMediaRepository()),
+          workspacesProvider.overrideWith((ref) async => [ownWorkspace()]),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: buildTheme(Brightness.light),
+          home: const Directionality(textDirection: TextDirection.rtl, child: MediaLibraryScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Media library'), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-upload')), findsOneWidget);
+    expect(find.text('postit removes location, camera, and other hidden data from files you upload.'), findsOneWidget);
   });
 }

@@ -1459,6 +1459,7 @@
   "media_upload_queued": "Queued",
   "media_upload_stalled": "Paused",
   "media_upload_done": "Done",
+  "media_upload_dismiss": "Dismiss",
   "media_upload_failed": "Failed",
   "media_upload_retry_other_workspace": "Switch back to this workspace to retry.",
   "media_detail_title": "File details",
@@ -1701,6 +1702,14 @@
   "composer_locked_link": "See it in the queue",
   "composer_conflict_title": "Your unsaved changes",
   "composer_conflict_shared": "Shared post",
+  "composer_conflict_fields": "Changed: {fields}",
+  "@composer_conflict_fields": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
   "composer_conflict_account": "Account: {name}",
   "@composer_conflict_account": {
     "placeholders": {

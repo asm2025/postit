@@ -219,7 +219,6 @@ class PublishJobsNotifier extends AsyncNotifier<PublishJobsPage> {
   void _schedule() {
     _cancelPoll();
     if (query.phase != JobPhaseDto.open || !ref.read(appForegroundProvider)) return;
-    if (state.value == null) return;
     final epoch = _epoch;
     _cancelTimer = ref.read(publishSchedulerProvider)(const Duration(seconds: 30), () {
       if (!ref.mounted || epoch != _epoch) return;

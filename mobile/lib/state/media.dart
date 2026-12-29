@@ -22,9 +22,13 @@ class MediaList {
   final int total;
 }
 
-bool _finishedUpload(List<UploadItem>? previous, List<UploadItem> next) {
-  final before = {for (final item in previous ?? const <UploadItem>[]) item.id};
-  return next.any((item) => item.state == UploadItemState.done && !before.contains(item.id));
+/// Whether an upload finished since [previous]: an item is done now and was absent or not done before.
+bool finishedUpload(List<UploadItem>? previous, List<UploadItem> next) {
+  final before = {for (final item in previous ?? const <UploadItem>[]) item.id: item.state};
+  for (final item in next) {
+    if (item.state == UploadItemState.done && before[item.id] != UploadItemState.done) return true;
+  }
+  return false;
 }
 
 class MediaListNotifier extends AsyncNotifier<MediaList> {
@@ -36,7 +40,7 @@ class MediaListNotifier extends AsyncNotifier<MediaList> {
   Future<MediaList> build() async {
     ref.watch(activeWorkspaceOwnerIdProvider);
     ref.listen<List<UploadItem>>(uploadQueueProvider, (previous, next) {
-      if (_finishedUpload(previous, next)) ref.invalidateSelf();
+      if (finishedUpload(previous, next)) ref.invalidateSelf();
     });
     final repo = ref.watch(mediaRepositoryProvider);
     final first = await repo.list(page: 1, pageSize: _pageSize);
@@ -73,7 +77,7 @@ final mediaListProvider = AsyncNotifierProvider.autoDispose<MediaListNotifier, M
 final mediaUsageProvider = FutureProvider.autoDispose<MediaUsageDto>((ref) {
   ref.watch(activeWorkspaceOwnerIdProvider);
   ref.listen<List<UploadItem>>(uploadQueueProvider, (previous, next) {
-    if (_finishedUpload(previous, next)) ref.invalidateSelf();
+    if (finishedUpload(previous, next)) ref.invalidateSelf();
   });
   return ref.watch(mediaRepositoryProvider).usage();
 });

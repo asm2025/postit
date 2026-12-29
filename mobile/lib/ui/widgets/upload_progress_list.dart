@@ -36,6 +36,7 @@ class UploadProgressList extends ConsumerWidget {
       children: [
         for (final item in items)
           Padding(
+            key: ValueKey('upload-item-${item.id}'),
             padding: const EdgeInsets.only(bottom: 8),
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -71,7 +72,16 @@ class UploadProgressList extends ConsumerWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(messageFor(context, error), style: text.bodySmall?.copyWith(color: tokens.danger)),
                       ),
-                    if (item.state != UploadItemState.done)
+                    if (item.state == UploadItemState.done)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
+                          key: ValueKey('upload-dismiss-${item.id}'),
+                          onPressed: () => ref.read(uploadQueueProvider.notifier).dismissDone(item.id),
+                          child: Text(l.media_upload_dismiss),
+                        ),
+                      )
+                    else
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [

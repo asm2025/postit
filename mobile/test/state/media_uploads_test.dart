@@ -191,6 +191,7 @@ PickedMediaFile _pick(Directory dir, String name, List<int> bytes) {
   required Directory root,
   required FakeUploadServer server,
   List<Duration>? delays,
+  Future<void> Function(Duration)? delay,
   MediaPicker? picker,
   DateTime Function()? clock,
 }) {
@@ -205,9 +206,12 @@ PickedMediaFile _pick(Directory dir, String name, List<int> bytes) {
       uploadFilesProvider.overrideWithValue(UploadFiles(root: () async => root)),
       apiDioProvider.overrideWithValue(dio),
       meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
-      uploadDelayProvider.overrideWithValue((d) async {
-        delays?.add(d);
-      }),
+      uploadDelayProvider.overrideWithValue(
+        delay ??
+            (d) async {
+              delays?.add(d);
+            },
+      ),
       uploadRandomProvider.overrideWithValue(Random(7)),
       if (picker != null) mediaPickerProvider.overrideWithValue(picker),
       if (clock != null) clockProvider.overrideWithValue(clock),
@@ -717,6 +721,37 @@ void main() {
       await UploadSessionStore(prefs).listFor(serverUrl: 'https://api.test', userId: 'u1', now: DateTime.now()),
       isEmpty,
     );
+  });
+
+  test('cancel during a retry backoff ends promptly', () async {
+    final prefs = await _openPrefs();
+    final server = FakeUploadServer();
+    final entered = Completer<void>();
+    final hold = Completer<void>();
+    server.interceptor = (o, s) async {
+      if (o.method == 'POST' && o.uri.path == '/api/v1/media/uploads') {
+        throw DioException(requestOptions: o, type: DioExceptionType.connectionError);
+      }
+      return null;
+    };
+    final (:container, :owner) = _makeContainer(
+      prefs: prefs,
+      root: root,
+      server: server,
+      delay: (d) {
+        entered.complete();
+        return hold.future;
+      },
+    );
+    await container.read(uploadQueueProvider.notifier).enqueue([
+      _pick(src, 'a.bin', [1, 2, 3, 4]),
+    ]);
+    await entered.future;
+    final item = container.read(uploadQueueProvider).single;
+    await container.read(uploadQueueProvider.notifier).cancel(item.id).timeout(const Duration(seconds: 1));
+    expect(container.read(uploadQueueProvider), isEmpty);
+    expect((await UploadFiles(root: () async => root).resolve(item.storedFile)).existsSync(), isFalse);
+    hold.complete();
   });
 
   test('canceling an item of workspace A while B is active sends DELETE with A as act-as', () async {

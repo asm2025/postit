@@ -56,7 +56,8 @@ class HomeScreen extends ConsumerWidget {
     final platforms = ref.watch(platformsProvider).value ?? const <AgentDescriptor>[];
 
     const upNextQuery = PublishJobsQuery(phase: JobPhaseDto.open, pageSize: 3);
-    final cutoff = now.subtract(const Duration(days: 7));
+    final utcNow = now.toUtc();
+    final cutoff = DateTime.utc(utcNow.year, utcNow.month, utcNow.day).subtract(const Duration(days: 7));
     final failedQuery = PublishJobsQuery(
       phase: JobPhaseDto.finished,
       status: JobStatus.failed,

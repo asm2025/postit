@@ -61,7 +61,8 @@ List<({int count, int max})> _countersFor(
       }
     }
     if (platform == null) continue;
-    final format = selectedFormat(effectiveFormats(account, platform), const {}, mediaKinds);
+    final options = state.overrides[targetId]?.options ?? const <String, Object?>{};
+    final format = selectedFormat(effectiveFormats(account, platform), options, mediaKinds);
     if (format == null) continue;
     final rules = format.text;
     final counted = countedText(
