@@ -224,6 +224,32 @@ void main() {
       expect(invalidCalls, 1);
       expect(adapter.requests.single.headers['X-Postit-Act-As'], 'A');
     });
+
+    test('a pinned request ignores the active workspace', () async {
+      final session = await signedIn();
+      final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, {'ok': true}));
+      final dio = dioWith(adapter, session, owner: () => 'B');
+
+      await dio.get<Object?>('/api/v1/media/m-1', options: Options(extra: pinnedWorkspace('A')));
+      expect(adapter.requests.last.headers['X-Postit-Act-As'], 'A');
+
+      // Pinned to the user's own workspace, even while B is active: no header.
+      await dio.get<Object?>('/api/v1/media/m-1', options: Options(extra: pinnedWorkspace(null)));
+      expect(adapter.requests.last.headers.containsKey('X-Postit-Act-As'), isFalse);
+    });
+
+    test('a late delegation_invalid on a pinned request of the active workspace still reports it', () async {
+      final session = await signedIn();
+      var invalidCalls = 0;
+      final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(403, {'code': 'delegation_invalid'}));
+      final dio = dioWith(adapter, session, owner: () => 'A', onDelegationInvalid: () => invalidCalls++);
+
+      await expectLater(
+        dio.get<Object?>('/api/v1/media/m-1', options: Options(extra: pinnedWorkspace('A'))),
+        throwsA(isA<DioException>()),
+      );
+      expect(invalidCalls, 1);
+    });
   });
 
   test('needsActAs also matches a server that lives under a path', () {

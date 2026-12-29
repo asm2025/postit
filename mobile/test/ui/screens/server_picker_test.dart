@@ -28,6 +28,8 @@ void main() {
     final manager = await signedOutManager();
     await pumpApp(tester, overrides: [sessionManagerProvider.overrideWith((ref) async => manager)]);
 
+    await tester.ensureVisible(find.text('Change server'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Change server'));
     await tester.pumpAndSettle();
     expect(find.text('Current server'), findsOneWidget);
@@ -52,6 +54,8 @@ void main() {
       ],
     );
 
+    await tester.ensureVisible(find.text('Change server'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Change server'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'https://new.test');
@@ -71,6 +75,8 @@ void main() {
       ],
     );
 
+    await tester.ensureVisible(find.text('Change server'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Change server'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'https://new.test');
@@ -94,6 +100,8 @@ void main() {
     );
 
     await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Change server'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change server'));
     await tester.pumpAndSettle();

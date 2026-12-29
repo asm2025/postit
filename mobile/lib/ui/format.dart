@@ -10,6 +10,21 @@ String _tag(BuildContext context) => Localizations.localeOf(context).languageCod
 
 String formatNumber(BuildContext context, num value) => NumberFormat.decimalPattern(_tag(context)).format(value);
 
+/// A file size in decimal units (1 KB = 1,000 bytes), matching what the server's limits say.
+String formatBytes(int bytes) {
+  if (bytes < 1000) return '$bytes B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  var value = bytes / 1000;
+  var unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  final text = value >= 10 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+  final trimmed = text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
+  return '$trimmed ${units[unit]}';
+}
+
 /// [value] as wall-clock time in [zone], or the device zone when [zone] is null or unknown.
 DateTime wallTime(DateTime value, String? zone) {
   if (zone == null) return value.toLocal();
@@ -26,6 +41,12 @@ DateTime wallTime(DateTime value, String? zone) {
 String formatDate(BuildContext context, DateTime value, {String? pattern, String? zone}) {
   final tag = _tag(context);
   final format = pattern == null ? DateFormat.yMMMd(tag) : DateFormat(pattern, tag);
+  return format.format(wallTime(value, zone));
+}
+
+/// A date and time in [zone], or the device time zone when none is given.
+String formatDateTime(BuildContext context, DateTime value, {String? zone, String? pattern}) {
+  final format = DateFormat(pattern ?? 'MMM d, y HH:mm', _tag(context));
   return format.format(wallTime(value, zone));
 }
 

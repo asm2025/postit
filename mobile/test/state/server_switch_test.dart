@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,7 +8,11 @@ import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/auth/session_store.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/media/media_picker.dart';
+import 'package:postit/data/media/upload_files.dart';
+import 'package:postit/data/media/upload_session_store.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
+import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
@@ -228,5 +234,97 @@ void main() {
     await prefs.clearServerUrl();
     c.invalidate(activeServerUrlProvider);
     expect(c.read(activeServerUrlProvider), Uri.parse('https://api.test'));
+  });
+
+  test('switchTo clears stored upload sessions and files', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final temp = await Directory.systemTemp.createTemp('postit-server-switch-');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final files = UploadFiles(root: () async => temp);
+    final owned = await files.adopt(
+      PickedMediaFile(
+        path: (File('${temp.path}/src.bin')..writeAsBytesSync([1, 2])).path,
+        name: 'src.bin',
+        size: 2,
+        ownedTempCopy: true,
+      ),
+    );
+    await UploadSessionStore(prefs).save(
+      StoredUploadSession(
+        sessionId: 's1',
+        serverUrl: 'https://api.test',
+        userId: 'u1',
+        ownerId: null,
+        storedFile: owned.storedFile,
+        fileName: 'src.bin',
+        size: 2,
+        chunkMax: 2,
+        expiresAtMs: DateTime.utc(2099).millisecondsSinceEpoch,
+        idempotencyKey: 'k1',
+      ),
+    );
+    expect((await files.resolve(owned.storedFile)).existsSync(), isTrue);
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig()));
+    final manager = SessionManager(client: FakeAuthClient(), store: MemoryStore(), revoke: (_) async {});
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        appConfigProvider.overrideWithValue(config),
+        preferencesProvider.overrideWithValue(prefs),
+        sessionStoreProvider.overrideWithValue(MemoryStore()),
+        platformProvider.overrideWithValue(MobilePlatform.android),
+        uploadFilesProvider.overrideWithValue(files),
+        serverProbeDioProvider.overrideWithValue(
+          (url) => Dio(BaseOptions(baseUrl: url.toString()))..httpClientAdapter = adapter,
+        ),
+        sessionManagerProvider.overrideWith((ref) async => manager),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(sessionManagerProvider.future);
+
+    await c.read(serverSwitcherProvider).switchTo(Uri.parse('https://new.test'));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(
+      await UploadSessionStore(prefs).listFor(serverUrl: 'https://api.test', userId: 'u1', now: DateTime.now()),
+      isEmpty,
+    );
+    expect((await files.resolve(owned.storedFile)).existsSync(), isFalse);
+  });
+
+  test('switchTo clears uploads on first launch with no session', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    final temp = await Directory.systemTemp.createTemp('postit-server-switch-first-');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final files = UploadFiles(root: () async => temp);
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, authConfig()));
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        appConfigProvider.overrideWithValue(config),
+        preferencesProvider.overrideWithValue(prefs),
+        sessionStoreProvider.overrideWithValue(MemoryStore()),
+        platformProvider.overrideWithValue(MobilePlatform.android),
+        uploadFilesProvider.overrideWithValue(files),
+        serverProbeDioProvider.overrideWithValue(
+          (url) => Dio(BaseOptions(baseUrl: url.toString()))..httpClientAdapter = adapter,
+        ),
+        sessionManagerProvider.overrideWith((ref) async => throw const ApiError(0, 'network')),
+      ],
+    );
+    addTearDown(c.dispose);
+    await expectLater(c.read(sessionManagerProvider.future), throwsA(isA<ApiError>()));
+
+    await c.read(serverSwitcherProvider).switchTo(Uri.parse('https://new.test'));
+
+    expect(prefs.serverUrl, 'https://new.test');
+    expect(prefs.serverChosen, isTrue);
   });
 }

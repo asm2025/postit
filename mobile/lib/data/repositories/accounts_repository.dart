@@ -35,6 +35,8 @@ class AccountsRepository {
   Future<DnsCheckResponse> dnsCheck(String id, {String? dkimSelector}) =>
       apiCall(() => _api.dnsCheck(id: id, dkimSelector: dkimSelector));
 
+  Future<OptionsSchema> publishOptions(String id) => apiCall(() => _api.getPublishOptions(id: id));
+
   Future<AccountImportDto> importCsv(String platform, String csv, {required bool commit}) =>
       apiCall(() => _api.import2(platform: platform, commit: commit, body: csv));
 

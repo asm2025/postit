@@ -37,23 +37,3 @@ class CalendarPlaceholderScreen extends StatelessWidget {
     return PlaceholderScreen(title: l.nav_calendar, body: l.placeholder_calendar_body);
   }
 }
-
-class ComposePlaceholderScreen extends StatelessWidget {
-  const ComposePlaceholderScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return PlaceholderScreen(title: l.placeholder_compose_title, body: l.placeholder_compose_body);
-  }
-}
-
-class PublishJobPlaceholderScreen extends StatelessWidget {
-  const PublishJobPlaceholderScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return PlaceholderScreen(title: l.placeholder_publish_job_title, body: l.placeholder_publish_job_body);
-  }
-}

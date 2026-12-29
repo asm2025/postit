@@ -298,8 +298,6 @@
   "workspace_dismiss": "Dismiss",
   "nav_users": "Users",
   "placeholder_calendar_body": "The calendar arrives in a later version.",
-  "placeholder_compose_title": "New post",
-  "placeholder_compose_body": "Writing posts arrives in a later version.",
   "placeholder_alerts_body": "Alerts arrive in a later version.",
   "action_sign_in": "Sign in",
   "action_sign_out": "Sign out",
@@ -355,6 +353,19 @@
   "home_queue_title": "Approval queue",
   "home_queue_waiting": "waiting for approval",
   "home_queue_review": "Review",
+  "home_up_next": "Up next",
+  "home_see_all": "See all",
+  "home_up_next_empty": "Nothing scheduled yet",
+  "home_needs_you": "Needs you",
+  "home_account_count": "{count, plural, one{{count} account} other{{count} accounts}}",
+  "@home_account_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "home_quick_links": "Quick links",
   "role_admin": "Admin",
   "role_member": "Member",
   "user_status_pending": "Pending",
@@ -904,8 +915,6 @@
   "alerts_mark_all": "Mark all read",
   "alerts_empty": "No notifications yet.",
   "alerts_load_more_failed": "Couldn't load more.",
-  "placeholder_publish_job_title": "Post details",
-  "placeholder_publish_job_body": "Post details arrive in a later version.",
   "placeholder_delegations_title": "Delegations",
   "placeholder_delegations_body": "Delegations arrive in a later version.",
   "placeholder_account_title": "Account",
@@ -1416,5 +1425,630 @@
       }
     }
   },
-  "oauth_result_fetch_failed": "Could not finish connecting. Try again."
+  "oauth_result_fetch_failed": "Could not finish connecting. Try again.",
+  "media_title": "Media library",
+  "media_cleaning_notice": "postit removes location, camera, and other hidden data from files you upload.",
+  "media_upload": "Upload",
+  "media_upload_camera_photo": "Camera photo",
+  "media_upload_camera_video": "Camera video",
+  "media_upload_gallery": "Photo/video gallery",
+  "media_upload_file": "Pick file",
+  "media_usage_unlimited": "Unlimited",
+  "media_usage_of": "{used} of {quota}",
+  "@media_usage_of": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "quota": {
+        "type": "String"
+      }
+    }
+  },
+  "media_status_uploading": "Uploading",
+  "media_status_processing": "Processing",
+  "media_status_failed": "Failed",
+  "media_kind_image": "Image",
+  "media_kind_video": "Video",
+  "media_kind_other": "File",
+  "media_delete_title": "Delete this file?",
+  "media_delete_body": "This deletes the file for good. A post that uses it keeps its text but will need a new file.",
+  "media_empty": "No media yet.",
+  "media_picker_title": "Choose media",
+  "media_picker_done": "Done",
+  "media_upload_queued": "Queued",
+  "media_upload_stalled": "Paused",
+  "media_upload_done": "Done",
+  "media_upload_dismiss": "Dismiss",
+  "media_upload_failed": "Failed",
+  "media_upload_retry_other_workspace": "Switch back to this workspace to retry.",
+  "media_detail_title": "File details",
+  "media_fact_kind": "Kind",
+  "media_fact_size": "Size",
+  "media_fact_dimensions": "Dimensions",
+  "media_fact_duration": "Duration",
+  "media_fact_filename": "File name",
+  "media_fact_created": "Added",
+  "media_dimensions": "{width} × {height}",
+  "@media_dimensions": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "notice_image_will_shrink": "Photo {n} is {size}. {platform} accepts up to {limit}, so a smaller copy will be sent. The photo in your library is not changed.",
+  "@notice_image_will_shrink": {
+    "description": "Notice for the image_will_shrink code.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "platform": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "notice_megapixel": "megapixel",
+  "notice_megapixels": "megapixels",
+  "notice_bytes": "{n, plural, one{{n} byte} other{{n} bytes}}",
+  "@notice_bytes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "fix_shorten": "Shorten the text to {max}",
+  "@fix_shorten": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "fix_remove_media": "Remove this file",
+  "fix_remove_all_media": "Remove all files",
+  "fix_keep_first_media": "{count, plural, one{Keep only the first file} other{Keep only the first {count} files}}",
+  "@fix_keep_first_media": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fix_fit": "Needs a {aspect} crop",
+  "@fix_fit": {
+    "placeholders": {
+      "aspect": {
+        "type": "String"
+      }
+    }
+  },
+  "fix_trim": "Needs a video of {seconds} seconds or less",
+  "@fix_trim": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "field_text": "Text",
+  "field_link": "Link",
+  "field_tags": "Tags",
+  "field_media": "File {n}",
+  "@field_media": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "field_option": "Option {name}",
+  "@field_option": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "compose_unknown_account": "An account you cannot see",
+  "schedule_date": "Date",
+  "schedule_time": "Time",
+  "schedule_zone_label": "Zone: {zone}",
+  "@schedule_zone_label": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "brand_title": "Brand profile",
+  "brand_intro": "Tell the drafter about your brand, so its drafts sound like you. Nothing here is posted anywhere.",
+  "brand_description": "What your business does",
+  "brand_audience": "Who you write for",
+  "brand_offerings": "What you offer",
+  "brand_avoid": "Words to avoid",
+  "brand_add_word": "Add",
+  "brand_default_language": "Default language",
+  "brand_no_language": "None",
+  "brand_examples": "Example posts",
+  "brand_examples_hint": "Up to five posts that sound like you.",
+  "brand_example": "Example {n}",
+  "@brand_example": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "brand_add_example": "Add example",
+  "brand_remove_example": "Remove example {n}",
+  "@brand_remove_example": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "brand_saved": "Saved.",
+  "campaigns_title": "Campaigns",
+  "campaigns_intro": "A campaign groups the posts that belong together.",
+  "campaigns_create": "New campaign",
+  "campaigns_empty": "No campaigns yet.",
+  "campaigns_show_archived": "Show archived",
+  "campaigns_archived_badge": "Archived",
+  "campaigns_no_dates": "No dates",
+  "campaigns_dates": "{from} to {to}",
+  "@campaigns_dates": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "campaigns_from": "From {date}",
+  "@campaigns_from": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "campaigns_until": "Until {date}",
+  "@campaigns_until": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "campaigns_dialog_create_title": "New campaign",
+  "campaigns_dialog_edit_title": "Edit campaign",
+  "campaigns_dialog_name": "Name",
+  "campaigns_dialog_starts": "Starts on",
+  "campaigns_dialog_ends": "Ends on",
+  "campaigns_dialog_color": "Color",
+  "campaigns_end_before_start": "The end date can't be before the start date.",
+  "campaigns_archive": "Archive",
+  "campaigns_restore": "Restore",
+  "campaigns_delete_title": "Delete this campaign?",
+  "campaigns_delete_body": "Posts in this campaign stay; they just leave it.",
+  "campaigns_select_label": "Campaign",
+  "campaigns_select_none": "No campaign",
+  "campaigns_clear_date": "Clear",
+  "campaigns_color_none": "None",
+  "campaigns_color_red": "Red",
+  "campaigns_color_orange": "Orange",
+  "campaigns_color_amber": "Amber",
+  "campaigns_color_green": "Green",
+  "campaigns_color_teal": "Teal",
+  "campaigns_color_blue": "Blue",
+  "campaigns_color_violet": "Violet",
+  "campaigns_color_pink": "Pink",
+  "composer_discard_title": "Discard unsaved changes?",
+  "composer_discard_body": "Your unsaved changes will be lost.",
+  "composer_discard_confirm": "Discard",
+  "drafts_title": "Posts",
+  "drafts_new_post": "New post",
+  "drafts_empty": "No posts yet.",
+  "drafts_no_text": "No text",
+  "drafts_status_all": "All",
+  "post_status_draft": "Draft",
+  "post_status_scheduled": "Scheduled",
+  "post_status_publishing": "Publishing",
+  "post_status_published": "Published",
+  "post_status_partial": "Partial",
+  "post_status_failed": "Failed",
+  "post_status_canceled": "Canceled",
+  "post_status_unknown": "Unknown status",
+  "composer_title_new": "New post",
+  "composer_title_edit": "Edit post",
+  "composer_text_label": "Post text",
+  "composer_link_label": "Link",
+  "composer_tags_label": "Tags",
+  "composer_add_tag": "Add tag",
+  "composer_remove_tag": "Remove {tag}",
+  "@composer_remove_tag": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "composer_media_label": "Media",
+  "composer_add_media": "Add media",
+  "composer_media_up": "Move up",
+  "composer_media_down": "Move down",
+  "composer_media_remove": "Remove file",
+  "composer_media_alt": "Alt text",
+  "composer_disclose_ai": "Mark as made with AI",
+  "composer_save_draft": "Save draft",
+  "composer_delete_title": "Delete this post?",
+  "composer_delete_body": "This deletes the draft for good.",
+  "composer_locked": "This post is being published right now and can't be changed.",
+  "composer_locked_link": "See it in the queue",
+  "composer_conflict_title": "Your unsaved changes",
+  "composer_conflict_shared": "Shared post",
+  "composer_conflict_fields": "Changed: {fields}",
+  "@composer_conflict_fields": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "composer_conflict_account": "Account: {name}",
+  "@composer_conflict_account": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "composer_conflict_reapply": "Reapply my changes",
+  "composer_conflict_copy": "Copy text",
+  "composer_conflict_dismiss": "Dismiss",
+  "composer_counter_label": "Text length",
+  "composer_targets_label": "Targets",
+  "composer_choose_targets": "Choose accounts",
+  "composer_no_targets": "No accounts chosen yet.",
+  "composer_check": "Check",
+  "composer_valid": "No problems found.",
+  "composer_paused": "Checks are paused for {seconds} s.",
+  "@composer_paused": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "target_picker_title": "Choose accounts",
+  "target_picker_done": "Done",
+  "target_shared": "Use shared post",
+  "target_own": "Customize for this account",
+  "target_remove_link": "Remove link",
+  "target_files": "Files",
+  "target_options_title": "Options",
+  "target_format_hint": "Format: {format}",
+  "@target_format_hint": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "target_direct_placeholder": "Email content arrives in a later version.",
+  "publish_button": "Publish",
+  "publish_save_and_publish": "Save and publish",
+  "publish_title": "Publish this post",
+  "publish_description": "Choose when it goes out and to which accounts.",
+  "publish_when_label": "When",
+  "publish_when_now": "Now",
+  "publish_when_later": "Later",
+  "publish_native_switch": "Let platforms hold the post until then",
+  "publish_native_held": "Held by {platform}",
+  "@publish_native_held": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "publish_native_sent": "Sent by postit at that time",
+  "publish_dry_run_switch": "Test run: nothing is posted",
+  "publish_dry_run_locked": "You can test posts; publishing needs the publish level.",
+  "publish_targets_label": "Accounts",
+  "publish_targets_pick_one": "Pick at least one account.",
+  "publish_summary_title": "What will happen",
+  "publish_summary_already": "This version already went to {account} on {date}.",
+  "@publish_summary_already": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "publish_summary_consent": "Agreed for {account}: {text}",
+  "@publish_summary_consent": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "publish_format_text": "Text post",
+  "publish_format_link": "Link post",
+  "publish_format_image": "Picture",
+  "publish_format_carousel": "Carousel",
+  "publish_format_video": "Video",
+  "publish_format_short_video": "Short video",
+  "publish_format_story": "Story",
+  "publish_format_reel": "Reel",
+  "publish_format_html_email": "Email",
+  "publish_checking": "Checking the post…",
+  "publish_paused": "Checks are paused for {seconds} s.",
+  "@publish_paused": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "publish_ambiguous": "Which one did you mean?",
+  "publish_confirm": "{count, plural, one{I understand this publishes for real to {count} account.} other{I understand this publishes for real to {count} accounts.}}",
+  "@publish_confirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "publish_submit_now": "Publish now",
+  "publish_submit_later": "Schedule it",
+  "publish_submit_dry": "Run a test",
+  "publish_submit_busy": "Working…",
+  "publish_outcome_scheduled": "Scheduled for {time}.",
+  "@publish_outcome_scheduled": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "publish_outcome_now": "Publishing now.",
+  "publish_outcome_dry": "Test run started.",
+  "publish_outcome_view": "See the job",
+  "publish_conflict": "This post changed elsewhere. Check it again before publishing.",
+  "publish_locked": "This post is still publishing. Finish or cancel that run first.",
+  "publish_queue": "Open the queue",
+  "queue_title": "Queue",
+  "queue_intro": "Posts that are waiting to go out or going out now.",
+  "queue_empty": "Nothing is waiting to go out.",
+  "queue_compose": "Compose a post",
+  "history_title": "History",
+  "history_intro": "Posts that have gone out, or stopped.",
+  "history_empty": "Nothing has gone out yet.",
+  "queue_no_text": "No text",
+  "queue_test_run": "Test run",
+  "job_filter_status": "Status",
+  "job_filter_any_status": "Any status",
+  "job_filter_runs": "Runs",
+  "job_filter_any_runs": "All runs",
+  "job_filter_only_tests": "Test runs only",
+  "job_filter_no_tests": "Real runs only",
+  "job_filter_post": "One post",
+  "job_filter_clear_post": "Show all posts",
+  "job_filter_from": "From",
+  "job_filter_to": "Until",
+  "job_filter_clear": "Clear",
+  "job_status_scheduled": "Scheduled",
+  "job_status_publishing": "Publishing",
+  "job_status_published": "Published",
+  "job_status_canceled": "Canceled",
+  "job_status_failed": "Failed",
+  "job_status_partial": "Partly published",
+  "job_status_unknown": "Unknown status",
+  "delivery_state_pending": "Waiting",
+  "delivery_state_claimed": "Starting",
+  "delivery_state_in_flight": "Sending",
+  "delivery_state_processing": "Being processed",
+  "delivery_state_outcome_unknown": "Outcome unknown",
+  "delivery_state_parked": "On hold",
+  "delivery_state_published": "Published",
+  "delivery_state_failed": "Failed",
+  "delivery_state_dead_letter": "Gave up",
+  "delivery_state_canceled": "Canceled",
+  "delivery_state_simulated": "Test run done",
+  "delivery_state_unknown": "Unknown state",
+  "park_reason_owner_disabled": "The account owner is switched off.",
+  "park_reason_account_needs_reconnect": "The account needs to be connected again.",
+  "park_reason_platform_unavailable": "The platform is not available right now.",
+  "park_reason_platform_disabled": "An admin has switched this platform off.",
+  "park_reason_live_publish_disabled": "Live publishing is switched off on this server.",
+  "park_reason_quota_exceeded": "The platform limit for today was reached.",
+  "park_reason_smaller_copy_not_agreed": "A photo would be sent as a smaller copy, and nobody has agreed to that yet.",
+  "park_reason_outcome_unresolvable": "It may or may not be live, and postit cannot tell.",
+  "park_reason_unknown": "This delivery is on hold.",
+  "park_hint_owner_disabled": "It continues once the owner is active again.",
+  "park_hint_account_needs_reconnect": "Connect the account again, then it continues.",
+  "park_hint_platform_unavailable": "It continues on its own once the platform is back.",
+  "park_hint_platform_disabled": "It continues once an admin switches the platform on.",
+  "park_hint_live_publish_disabled": "It continues once an admin turns live publishing on.",
+  "park_hint_quota_exceeded": "It waits for you: it will not continue on its own.",
+  "park_hint_smaller_copy_not_agreed": "Agree to send a smaller copy, or cancel it.",
+  "park_hint_outcome_unresolvable": "Check the account yourself, then mark what happened.",
+  "park_hint_resumes": "It resumes at {time}. You can cancel this post until then.",
+  "@park_hint_resumes": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "error_class_retryable": "Trying again",
+  "error_class_retry_after": "Waiting to try again",
+  "error_class_permanent": "Will not work as is",
+  "error_class_needs_reconnect": "The account needs to be connected again",
+  "error_class_quota_exceeded": "Platform limit reached",
+  "error_class_ambiguous": "Unclear whether it went out",
+  "error_class_canceled": "Stopped on request",
+  "error_class_unknown": "Failed",
+  "queue_job_title": "Publish job",
+  "queue_job_created_by": "Started by",
+  "queue_job_scheduled_for": "Due",
+  "queue_job_test": "Test run",
+  "queue_job_native": "Held by the platform",
+  "queue_job_you": "You",
+  "queue_job_someone": "Someone with access",
+  "queue_job_deliveries": "Deliveries",
+  "queue_job_no_deliveries": "No deliveries you can see.",
+  "queue_job_not_found": "That job no longer exists.",
+  "delivery_remote": "See it on the platform",
+  "delivery_error": "Last error: {errorClass}",
+  "@delivery_error": {
+    "placeholders": {
+      "errorClass": {
+        "type": "String"
+      }
+    }
+  },
+  "delivery_error_code": "Last error: {errorClass} ({code})",
+  "@delivery_error_code": {
+    "placeholders": {
+      "errorClass": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "delivery_next": "Next try {time}",
+  "@delivery_next": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "delivery_tried": "{count, plural, one{Tried {count} time, last {time}} other{Tried {count} times, last {time}}}",
+  "@delivery_tried": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "delivery_native_at": "The platform publishes it {time}",
+  "@delivery_native_at": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "delivery_direct": "{sent} of {audience} sent, {failed} failed, {bounced} bounced, {skipped} skipped",
+  "@delivery_direct": {
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "audience": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "bounced": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "queue_action_cancel": "Cancel",
+  "queue_action_retry": "Try again",
+  "queue_action_agree": "Send smaller copy",
+  "queue_action_resolve": "Mark what happened",
+  "agree_title": "Send a smaller copy?",
+  "agree_body": "These photos will be sent as smaller copies. The photos in your library are not changed.",
+  "agree_confirm": "Yes, send the smaller copies for real.",
+  "agree_button": "Send smaller copy",
+  "agree_empty_title": "Send this post?",
+  "agree_empty_body": "No photo needs a smaller copy now. Confirming clears the hold and sends the post as it is. The photos in your library are not changed.",
+  "agree_empty_confirm": "Yes, send the post for real.",
+  "agree_empty_button": "Send post",
+  "cancel_canceled": "{count, plural, one{{count} canceled.} other{{count} canceled.}}",
+  "@cancel_canceled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cancel_requested": "{count, plural, one{{count} will stop at its next safe point and may still go out.} other{{count} will stop at their next safe point and may still go out.}}",
+  "@cancel_requested": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cancel_not_unknown": "Its outcome is unknown: mark what happened instead.",
+  "cancel_not_processing": "A platform is still processing it.",
+  "cancel_not_held": "The platform holds it, and postit could not take it back.",
+  "cancel_not_finished": "It already finished, so it cannot be canceled.",
+  "cancel_delivery_title": "Cancel this delivery?",
+  "cancel_delivery_body": "It stops before it goes out.",
+  "cancel_delivery_body_in_flight": "It is being sent now: it stops at its next safe point, and may still go out.",
+  "cancel_delivery_body_direct": "Mail that was already sent stays sent.",
+  "cancel_delivery_button": "Cancel delivery",
+  "cancel_job_button": "Cancel job",
+  "cancel_job_title": "Cancel this job?",
+  "cancel_job_body": "Everything that has not gone out stops.",
+  "cancel_job_confirm": "Cancel job",
+  "retry_title": "Send it again?",
+  "retry_body": "This sends the post to this account again.",
+  "retry_confirm": "Yes, send it again for real.",
+  "retry_acknowledge": "This post may already be live. Send it again anyway.",
+  "retry_button": "Send again",
+  "resolve_title": "What happened?",
+  "resolve_body": "Check the account, then tell postit.",
+  "resolve_published": "It is live",
+  "resolve_failed": "It did not go out",
+  "reschedule_button": "Change the time",
+  "reschedule_title": "Change when this goes out",
+  "reschedule_confirm": "Move it",
+  "reschedule_held": "{count, plural, one{{count} held by the platform kept their old time.} other{{count} held by the platform kept their old time.}}",
+  "@reschedule_held": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reschedule_ambiguous": "Which one did you mean?"
 }

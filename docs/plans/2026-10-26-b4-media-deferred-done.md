@@ -1,6 +1,8 @@
 # B4 media: deferred issues
 
-## The generated mobile client cannot send file bytes (open, trigger D6)
+## The generated mobile client cannot send file bytes (resolved)
+
+**Resolved in D6b (Task 1, branch `feat/d6b-media-compose-publish-queue`).** `mobile/lib/data/media/media_transfer_client.dart` adds `MediaTransferClient` over Dio for `POST /media/uploads`, `HEAD /media/uploads/{id}`, chunked `PUT /media/uploads/{id}` with `Content-Range` and streamed bytes, `POST /media/uploads/{id}/complete`, authenticated thumbnail bytes, `GET /media/{id}`, and `DELETE /media/{id}`; the generated methods stay unused.
 
 `cargo xtask openapi` generates `mobile/lib/api/clients/media_api.dart` from the spec. The routes that
 take raw bytes (`POST /media`, `PUT /media/uploads/{id}`) are described as

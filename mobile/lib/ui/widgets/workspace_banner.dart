@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 
@@ -76,10 +77,7 @@ class WorkspaceBanner extends ConsumerWidget {
           if (delegated)
             box([
               Text(l.workspace_banner(name, level), style: Theme.of(context).textTheme.bodySmall),
-              TextButton(
-                onPressed: () => ref.read(activeWorkspaceOwnerIdProvider.notifier).switchTo(null),
-                child: Text(l.workspace_back),
-              ),
+              TextButton(onPressed: () => switchWorkspace(context, ref, null), child: Text(l.workspace_back)),
             ]),
         ],
       ),

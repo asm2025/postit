@@ -4,6 +4,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/not_signed_in.dart';
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/repositories/workspaces_repository.dart';
+import 'package:postit/state/open_composer.dart';
 import 'package:postit/state/providers.dart';
 
 enum AccessLevel { owner, view, edit, publish }
@@ -96,22 +97,26 @@ class ActiveWorkspaceController extends Notifier<String?> {
       final owner = state;
       if (list == null || owner == null) return;
       if (!list.any((w) => !w.own && w.owner.id == owner)) {
-        state = null;
+        _setOwner(null);
         ref.read(workspaceNoticeProvider.notifier).show();
       }
     });
     return null;
   }
 
-  /// Switches workspace with no navigation; callers that own the page decide where to go. Opening
-  /// someone else's workspace reloads the list, since the grant may be newer than it.
-  void switchTo(String? owner) {
-    if (state == owner) return;
+  void _setOwner(String? owner) {
+    final previous = state;
+    if (previous == owner) return;
+    ref.read(openComposerProvider).keepFor(previous);
     state = owner;
     if (owner != null) ref.invalidate(workspacesProvider);
   }
 
-  void resetToOwn() => state = null;
+  /// Switches workspace with no navigation; callers that own the page decide where to go. Opening
+  /// someone else's workspace reloads the list, since the grant may be newer than it.
+  void switchTo(String? owner) => _setOwner(owner);
+
+  void resetToOwn() => _setOwner(null);
 }
 
 /// The location a workspace switch should land on, when the switch also navigates (a notification

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 
@@ -81,7 +82,7 @@ class WorkspaceSwitcher extends ConsumerWidget {
               ],
               onChanged: (selected) {
                 if (selected == null) return;
-                ref.read(activeWorkspaceOwnerIdProvider.notifier).switchTo(selected == _ownValue ? null : selected);
+                switchWorkspace(context, ref, selected == _ownValue ? null : selected);
               },
             ),
           ),

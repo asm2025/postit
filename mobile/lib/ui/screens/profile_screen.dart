@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/screens/server_picker_sheet.dart';
 import 'package:postit/ui/theme/tokens.dart';
@@ -31,6 +32,11 @@ class _SignOutButtonState extends ConsumerState<_SignOutButton> {
     if (manager == null) return;
     setState(() => _busy = true);
     try {
+      if (!await confirmLeaveComposer(context, ref)) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+      if (!mounted) return;
       await manager.signOut();
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -98,6 +104,30 @@ class ProfileScreen extends ConsumerWidget {
                           title: Text(l.accounts_groups),
                           trailing: const Icon(LucideIcons.chevronRight, size: 20),
                           onTap: () => context.go('/profile/target-groups'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('profile-media'),
+                          leading: const Icon(LucideIcons.image, size: 20),
+                          title: Text(l.media_title),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/media'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('profile-campaigns'),
+                          leading: const Icon(LucideIcons.megaphone, size: 20),
+                          title: Text(l.campaigns_title),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/campaigns'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('profile-brand'),
+                          leading: const Icon(LucideIcons.palette, size: 20),
+                          title: Text(l.brand_title),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/brand'),
                         ),
                         const Divider(height: 1),
                         ListTile(

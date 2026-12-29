@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:postit/api/exports.dart';
@@ -7,11 +9,15 @@ import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/repositories/me_repository.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/ui/screens/brand_profile_screen.dart';
+import 'package:postit/ui/screens/campaigns_screen.dart';
+import 'package:postit/ui/screens/media_library_screen.dart';
 import 'package:postit/ui/screens/users_screen.dart';
 
 import '../../helpers/fake_users.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/harness.dart';
+import '../../helpers/scripted_adapter.dart';
 
 class _FakeMe implements MeRepository {
   final deleted = <String>[];
@@ -168,5 +174,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DropdownButton<AppLocale>), findsNothing);
     expect(find.text('LANGUAGE'), findsNothing);
+  });
+
+  testWidgets('Profile links to the media library, campaigns, and brand profile', (tester) async {
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(503, {'code': 'unavailable', 'status': 503}));
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+    final manager = await signedInManager();
+    await pumpApp(
+      tester,
+      size: const Size(400, 2000),
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        apiDioProvider.overrideWithValue(dio),
+      ],
+    );
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    for (final (text, path, type) in [
+      ('Media library', '/profile/media', MediaLibraryScreen),
+      ('Campaigns', '/profile/campaigns', CampaignsScreen),
+      ('Brand profile', '/profile/brand', BrandProfileScreen),
+    ]) {
+      await tester.ensureVisible(find.text(text));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+      expect(find.byType(type), findsOneWidget, reason: text);
+      expect(GoRouter.of(tester.element(find.byType(type))).state.uri.toString(), path, reason: text);
+      GoRouter.of(tester.element(find.byType(type))).go('/profile');
+      await tester.pumpAndSettle();
+    }
   });
 }

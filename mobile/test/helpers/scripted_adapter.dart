@@ -10,11 +10,12 @@ class ScriptedAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) respond;
   final requests = <RequestOptions>[];
 
-  static ResponseBody json(int status, Object? body) => ResponseBody.fromString(
+  static ResponseBody json(int status, Object? body, {Map<String, List<String>>? headers}) => ResponseBody.fromString(
     jsonEncode(body),
     status,
     headers: {
       Headers.contentTypeHeader: ['application/json'],
+      ...?headers,
     },
   );
 

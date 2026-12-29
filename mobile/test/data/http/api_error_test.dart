@@ -154,4 +154,57 @@ void main() {
     expect(withHeader('soon').retryAfter, isNull);
     expect(withHeader('1.5').retryAfter, isNull);
   });
+
+  test('reads the check on smaller_copies_not_confirmed', () {
+    final e = ApiError.from(409, {
+      'code': 'smaller_copies_not_confirmed',
+      'status': 409,
+      'check': {
+        'valid': false,
+        'violations': [
+          {'code': 'media_too_large', 'path': 'media.0'},
+        ],
+        'targets': [
+          {
+            'account_id': 'acc-1',
+            'violations': [
+              {'code': 'media_too_large', 'path': 'media.0'},
+            ],
+            'notices': [
+              {
+                'code': 'image_will_shrink',
+                'media': [0],
+                'max_bytes': 1000000,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(e.code, 'smaller_copies_not_confirmed');
+    expect(e.check, isNotNull);
+    expect(e.check!.valid, isFalse);
+    expect(e.check!.targets.single.accountId, 'acc-1');
+    expect(e.check!.targets.single.notices!.single.code, NoticeCode.imageWillShrink);
+  });
+
+  test('malformed check is dropped and never thrown on', () {
+    for (final check in <Object?>[
+      null,
+      'oops',
+      3,
+      <String, Object?>{},
+      <String, Object?>{'valid': 'yes', 'violations': <Object?>[], 'targets': <Object?>[]},
+      <String, Object?>{'valid': true, 'violations': 'nope', 'targets': <Object?>[]},
+      <String, Object?>{
+        'valid': true,
+        'violations': <Object?>[],
+        'targets': <Object?>['bad'],
+      },
+    ]) {
+      final e = ApiError.from(409, {'code': 'smaller_copies_not_confirmed', 'check': check});
+      expect(e.check, isNull, reason: '$check');
+    }
+    expect(ApiError.from(409, {'code': 'x'}).check, isNull);
+  });
 }

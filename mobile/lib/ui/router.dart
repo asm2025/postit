@@ -10,11 +10,19 @@ import 'package:postit/ui/screens/account_detail_screen.dart';
 import 'package:postit/ui/screens/account_import_screen.dart';
 import 'package:postit/ui/screens/accounts_screen.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
+import 'package:postit/ui/screens/brand_profile_screen.dart';
+import 'package:postit/ui/screens/campaigns_screen.dart';
 import 'package:postit/ui/screens/connect_confirm_screen.dart';
 import 'package:postit/ui/screens/connect_credentials_screen.dart';
+import 'package:postit/ui/screens/composer_screen.dart';
 import 'package:postit/ui/screens/connect_platform_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
+import 'package:postit/ui/screens/drafts_screen.dart';
+import 'package:postit/ui/screens/history_screen.dart';
 import 'package:postit/ui/screens/home_screen.dart';
+import 'package:postit/ui/screens/media_library_screen.dart';
+import 'package:postit/ui/screens/publish_job_screen.dart';
+import 'package:postit/ui/screens/queue_screen.dart';
 import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
@@ -40,13 +48,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final explicit = switchTarget.location;
   switchTarget.location = null;
   final previous = memory.location;
-  final initialLocation =
-      explicit ??
-      (previous == null
-          ? '/startup'
-          : keepsOnSwitch(Uri.parse(previous).path)
-          ? previous
-          : '/home');
+  final initialLocation = explicit ?? (previous == null ? '/startup' : locationAfterSwitch(Uri.parse(previous)));
   final refresh = ValueNotifier<int>(0);
   void bump(Object? previous, Object? next) => refresh.value++;
   ref
@@ -83,20 +85,51 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _, shell) => ShellScreen(shell: shell),
         branches: [
           StatefulShellBranch(
-            routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())],
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (_, _) => const HomeScreen(),
+                routes: [
+                  GoRoute(path: 'queue', builder: (_, _) => const QueueScreen()),
+                  GoRoute(path: 'history', builder: (_, _) => const HistoryScreen()),
+                  GoRoute(
+                    path: 'publish-jobs/:id',
+                    builder: (_, state) => PublishJobScreen(id: state.pathParameters['id']!),
+                  ),
+                ],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/calendar', builder: (_, _) => const CalendarPlaceholderScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/compose', builder: (_, _) => const ComposePlaceholderScreen())],
+            routes: [
+              GoRoute(
+                path: '/compose',
+                builder: (_, _) => const DraftsScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':postId',
+                    builder: (_, state) => ComposerScreen(
+                      postId: state.pathParameters['postId'] == 'new' ? null : state.pathParameters['postId'],
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/alerts',
                 builder: (_, _) => const AlertsScreen(),
-                routes: [GoRoute(path: 'publish-jobs/:id', builder: (_, _) => const PublishJobPlaceholderScreen())],
+                routes: [
+                  GoRoute(
+                    path: 'publish-jobs/:id',
+                    builder: (_, state) => PublishJobScreen(id: state.pathParameters['id']!),
+                  ),
+                ],
               ),
             ],
           ),
@@ -138,6 +171,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ],
                   ),
                   GoRoute(path: 'target-groups', builder: (_, _) => const TargetGroupsScreen()),
+                  GoRoute(path: 'media', builder: (_, _) => const MediaLibraryScreen()),
+                  GoRoute(path: 'brand', builder: (_, _) => const BrandProfileScreen()),
+                  GoRoute(path: 'campaigns', builder: (_, _) => const CampaignsScreen()),
                   GoRoute(
                     path: 'users',
                     builder: (_, _) => const UsersScreen(),

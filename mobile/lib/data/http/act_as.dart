@@ -20,6 +20,10 @@ bool needsActAs(Uri url) {
   return true;
 }
 
+/// Request `extra` that pins a request to [ownerId]'s workspace (`null` = the user's own),
+/// whichever workspace is active when the request leaves.
+Map<String, Object?> pinnedWorkspace(String? ownerId) => {ActAsInterceptor._extraKey: ownerId};
+
 /// Pins each request to the workspace it started in, so a token refresh or a 401 retry that
 /// outlasts a workspace switch still goes to the original workspace.
 class ActAsInterceptor extends Interceptor {

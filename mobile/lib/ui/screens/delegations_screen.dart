@@ -17,6 +17,7 @@ import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
 import 'package:postit/ui/widgets/load_error.dart';
+import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -339,9 +340,7 @@ class _ReceivedTabState extends ConsumerState<_ReceivedTab> {
                           children: [
                             OutlinedButton(
                               key: ValueKey('open-${d.id}'),
-                              onPressed: active == d.owner.id
-                                  ? null
-                                  : () => ref.read(activeWorkspaceOwnerIdProvider.notifier).switchTo(d.owner.id),
+                              onPressed: active == d.owner.id ? null : () => switchWorkspace(context, ref, d.owner.id),
                               child: Text(l.delegations_open_workspace),
                             ),
                             OutlinedButton(
