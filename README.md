@@ -595,13 +595,20 @@ The Flutter client lives in `mobile/` and runs on Android and iOS. It signs in t
 - Physical devices: for USB, run `adb reverse tcp:44300 tcp:44300` and `adb reverse tcp:44310 tcp:44310`, and make `postit.local` resolve to the dev machine (a hosts entry only works on rooted devices; a LAN DNS record works otherwise). Install the dev CA through Settings > Security > Encryption & credentials > Install a certificate > CA certificate.
 - Opt-in smoke test: `flutter test integration_test/smoke_test.dart --flavor development --dart-define-from-file=config/development.json` from `mobile/`, with the dev stack running and the AVD started. Sign in by hand in Chrome within two minutes. The dev bootstrap turns off Zitadel's second-factor prompts, so the password is enough.
 - Generated client: `cargo xtask openapi` also writes `mobile/lib/api/` and needs Flutter and `flutter pub get` in `mobile/`. `--skip-dart` skips it on a machine without Flutter; `--check` and CI never skip it.
-- iOS builds need a Mac, and CI does not cover them:
-    1. Run `pod install` in `mobile/ios`.
-    2. In Xcode, duplicate the Debug and Release configurations as `Debug-development`/`Release-development`, `-qa` and `-production`, each based on its flavor xcconfig in `mobile/ios/Flutter/`.
-    3. Create the schemes `development`, `qa` and `production`.
-    4. Install the dev CA profile on the simulator (drag `postit-dev-ca.crt` onto it, then Settings > General > About > Certificate Trust Settings). This covers the system browser and native code.
-    5. Copy `docker/shared/nginx/certs/postit-dev-ca.crt` to `mobile/assets/dev/postit-dev-ca.crt` (git-ignored). Only the Android Gradle build copies it automatically, and dio needs it on iOS too.
-    6. Map `postit.local` in the Mac's `/etc/hosts`.
+- To reproduce the iOS CI build on a Mac with Xcode, run these commands from `mobile/`.
+  The shared `Runner` scheme uses `Production.xcconfig` for Release. No signing credentials are needed.
+
+    ```sh
+    flutter pub get --enforce-lockfile
+    flutter build ios --release --no-codesign --no-pub --dart-define-from-file=config/production.json
+    ```
+
+- For local iOS development with named flavors:
+    1. In Xcode, duplicate the Debug and Release configurations as `Debug-development`/`Release-development`, `-qa` and `-production`, each based on its flavor xcconfig in `mobile/ios/Flutter/`.
+    2. Create the schemes `development`, `qa` and `production`.
+    3. Install the dev CA profile on the simulator (drag `postit-dev-ca.crt` onto it, then Settings > General > About > Certificate Trust Settings). This covers the system browser and native code.
+    4. Copy `docker/shared/nginx/certs/postit-dev-ca.crt` to `mobile/assets/dev/postit-dev-ca.crt` (git-ignored). Only the Android Gradle build copies it automatically, and dio needs it on iOS too.
+    5. Map `postit.local` in the Mac's `/etc/hosts`.
 
 ## PostgreSQL named volume
 
@@ -694,6 +701,8 @@ Papercut, `localhost:25`).
 - **`web`** — install, dependency audit, typecheck, lint, format check, test and build of `web/`.
 - **`app`** — `flutter pub get`, `dart format` check, `flutter analyze`, `flutter test` and
   qa and production debug APK builds of `mobile/`, checked to carry no dev trust configuration.
+- **`cli-macos (iOS build)`** — compiles the unsigned production iOS release on macOS.
+  Sign-in, camera permissions and HEIC conversion still need simulator or device checks.
 - **`contract`** — `cargo xtask openapi --check`, then an oasdiff breaking-change check
   against the newest `v*` tag (skipped with a notice when there is none).
 - **`docker`** — runs the operator script tests (`tests/scripts/run.sh`, Bash and PowerShell
