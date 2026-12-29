@@ -31,6 +31,8 @@ Future<({ProviderContainer container, ScriptedAdapter adapter})> _pumpQueue(
   List<AccountDto>? accounts,
   List<CampaignDto>? campaigns,
   String location = '/home/queue',
+  String zone = 'UTC',
+  DateTime Function()? clock,
 }) async {
   final adapter = ScriptedAdapter((o) async {
     if (o.uri.path == '/api/v1/publish-jobs' && o.method == 'GET') {
@@ -48,6 +50,8 @@ Future<({ProviderContainer container, ScriptedAdapter adapter})> _pumpQueue(
   await pumpApp(
     tester,
     size: const Size(400, 1400),
+    zone: zone,
+    clock: clock,
     workspaces: [ownWorkspace(), ...workspaces],
     overrides: [
       sessionManagerProvider.overrideWith((ref) async => manager),
@@ -141,6 +145,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(_lastQueueRequest(adapter).uri.queryParameters['campaign_id'], 'c1');
   });
+
+  // 05:00 on Dec 29 in Tokyo, still Dec 28 in UTC; 22:00 on Dec 28 in New York, already Dec 29 in UTC.
+  for (final (zone, now, label, from, to) in [
+    (
+      'Asia/Tokyo',
+      DateTime.utc(2026, 12, 28, 20),
+      'Dec 29, 2026',
+      DateTime.utc(2026, 12, 28, 15),
+      DateTime.utc(2026, 12, 29, 14, 59, 59),
+    ),
+    (
+      'America/New_York',
+      DateTime.utc(2026, 12, 29, 3),
+      'Dec 28, 2026',
+      DateTime.utc(2026, 12, 28, 5),
+      DateTime.utc(2026, 12, 29, 4, 59, 59),
+    ),
+  ]) {
+    testWidgets('the date filters cover the picked day in $zone', (tester) async {
+      final (container: _, :adapter) = await _pumpQueue(
+        tester,
+        summaries: [jobSummaryJson(id: 'j1', scheduledAt: '2026-06-01T10:00:00Z')],
+        zone: zone,
+        clock: () => now,
+      );
+      Future<void> pickShownDay(String key) async {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      DateTime sent(String name) => DateTime.parse(_lastQueueRequest(adapter).uri.queryParameters[name]!).toUtc();
+
+      await pickShownDay('job-filter-from');
+      expect(sent('from'), from);
+      expect(find.text(label), findsOneWidget);
+
+      await pickShownDay('job-filter-to');
+      expect(sent('to'), to);
+      expect(find.text(label), findsNWidgets(2));
+
+      // The picker opens on the chosen day, so confirming it again changes nothing.
+      await pickShownDay('job-filter-from');
+      await pickShownDay('job-filter-to');
+      expect(sent('from'), from);
+      expect(sent('to'), to);
+    });
+  }
 
   testWidgets('a ?post chip filters, and a workspace switch keeps the queue without the filter', (tester) async {
     final (:container, :adapter) = await _pumpQueue(

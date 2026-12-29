@@ -40,10 +40,21 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
   Object? _problem;
   bool _busy = false;
 
+  /// The tag the sheet opened with, replaced only after the server refuses it: sending one a
+  /// background poll brought in would overwrite another person's change without a conflict.
+  String? _etag;
+
+  String? _latestEtag() => ref.read(publishJobProvider(widget.jobId)).value?.etag;
+
+  @override
+  void initState() {
+    super.initState();
+    _etag = _latestEtag();
+  }
+
   Future<void> _submit([ScheduleValue? picked]) async {
     final value = picked ?? _at;
     if (value == null) return;
-    final etag = ref.read(publishJobProvider(widget.jobId)).value?.etag ?? '';
     setState(() {
       _busy = true;
       _problem = null;
@@ -52,7 +63,7 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
     try {
       final outcome = await ref
           .read(publishingRepositoryProvider)
-          .reschedule(widget.jobId, at: toScheduleInput(value), etag: etag);
+          .reschedule(widget.jobId, at: toScheduleInput(value), etag: _etag ?? '');
       if (!mounted) return;
       Navigator.of(context).pop();
       widget.onMoved(outcome);
@@ -60,6 +71,7 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
     } on ApiError catch (e) {
       await ref.read(publishJobProvider(widget.jobId).notifier).refresh();
       if (!mounted) return;
+      if (e.status == 412) _etag = _latestEtag();
       if (e.code == 'validation_failed' && e.violations.isNotEmpty) {
         setState(() {
           _busy = false;
