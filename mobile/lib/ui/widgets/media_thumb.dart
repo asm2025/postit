@@ -115,7 +115,11 @@ class MediaThumb extends ConsumerWidget {
         ),
         if (filename != null && filename.isNotEmpty) ...[
           const SizedBox(height: 4),
-          AutoDirectionText(filename, style: text.bodySmall),
+          DefaultTextStyle.merge(
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            child: AutoDirectionText(filename, style: text.bodySmall),
+          ),
         ],
       ],
     );

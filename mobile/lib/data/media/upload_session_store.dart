@@ -14,6 +14,7 @@ class StoredUploadSession {
     required this.storedFile,
     required this.fileName,
     required this.size,
+    this.offset = 0,
     required this.chunkMax,
     required this.expiresAtMs,
     required this.idempotencyKey,
@@ -26,6 +27,9 @@ class StoredUploadSession {
   final String storedFile;
   final String fileName;
   final int size;
+
+  /// Last server acknowledgement for display while offline. Resume always rechecks HEAD.
+  final int offset;
   final int chunkMax;
   final int expiresAtMs;
   final String idempotencyKey;
@@ -38,6 +42,7 @@ class StoredUploadSession {
     'storedFile': storedFile,
     'fileName': fileName,
     'size': size,
+    'offset': offset,
     'chunkMax': chunkMax,
     'expiresAtMs': expiresAtMs,
     'idempotencyKey': idempotencyKey,
@@ -51,6 +56,7 @@ class StoredUploadSession {
     storedFile: json['storedFile'] as String,
     fileName: json['fileName'] as String,
     size: json['size'] as int,
+    offset: json['offset'] as int? ?? 0,
     chunkMax: json['chunkMax'] as int,
     expiresAtMs: json['expiresAtMs'] as int,
     idempotencyKey: json['idempotencyKey'] as String,

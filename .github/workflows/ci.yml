@@ -188,6 +188,28 @@ jobs:
             echo "$flavor APK carries no dev trust configuration"
           done
 
+  cli-macos:
+    name: cli-macos (iOS build)
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: mobile/pubspec.yaml
+          channel: stable
+          cache: true
+      - name: Install Flutter packages
+        run: flutter pub get --enforce-lockfile
+      # Runner's Release configuration includes Production.xcconfig.
+      - name: Build unsigned iOS release
+        run: flutter build ios --release --no-codesign --no-pub --dart-define-from-file=config/production.json
+
   contract:
     name: contract
     runs-on: ubuntu-latest
