@@ -97,6 +97,7 @@ ThemeData buildTheme(Brightness brightness) {
   final buttonText = sans(text.labelLarge, size: 15, line: 24, w: 600, color: t.onAccent);
   final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
   return base.copyWith(
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: t.accentStrong, linearTrackColor: t.line),
     textTheme: text.copyWith(
       displayLarge: display(text.displayLarge, size: 34, line: 42),
       displayMedium: display(text.displayMedium, size: 30, line: 38),

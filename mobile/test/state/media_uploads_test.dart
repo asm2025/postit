@@ -374,6 +374,8 @@ void main() {
     final restored = second.container.read(uploadQueueProvider).single;
     expect(restored.state, UploadItemState.stalled);
     expect(restored.sessionId, 'm1');
+    expect(restored.sentBytes, 4);
+    expect(server.requests, hasLength(before));
     expect(restored.storedFile, saved.storedFile);
 
     await second.container.read(uploadQueueProvider.notifier).retry(restored.id);
@@ -382,6 +384,7 @@ void main() {
     expect(server.sessions['m1']!.bytes, bytes);
     expect(server.sessions.length, 1, reason: 'no new session was started');
     final resumed = server.requests.sublist(before);
+    expect(resumed.first.method, 'HEAD');
     expect(resumed.where((r) => r.method == 'POST' && r.uri.path == '/api/v1/media/uploads'), isEmpty);
     expect(resumed.where((r) => r.method == 'PUT').map((r) => r.headers['Content-Range']).toList(), [
       'bytes 4-7/10',

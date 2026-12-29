@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:postit/ui/theme/app_theme.dart';
 import 'package:postit/ui/theme/tokens.dart';
 
 double contrast(Color a, Color b) {
@@ -12,6 +13,11 @@ double contrast(Color a, Color b) {
 
 void main() {
   for (final (name, t) in [('light', PostitTokens.light), ('dark', PostitTokens.dark)]) {
+    test('$name progress is distinct from its track', () {
+      final progress = buildTheme(name == 'light' ? Brightness.light : Brightness.dark).progressIndicatorTheme;
+      expect(contrast(progress.color!, progress.linearTrackColor!), greaterThanOrEqualTo(3));
+    });
+
     test('$name text meets WCAG AA on ground and surface', () {
       for (final bg in [t.ground, t.surface]) {
         for (final fg in [t.ink, t.inkBody, t.inkMuted, t.accentStrong, t.success, t.warning, t.danger]) {

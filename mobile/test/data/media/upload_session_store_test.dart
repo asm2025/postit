@@ -42,6 +42,11 @@ void main() {
     expect(listed.last.ownerId, 'A');
   });
 
+  test('older sessions without an offset still restore', () {
+    final legacy = session('s1').toJson()..remove('offset');
+    expect(StoredUploadSession.fromJson(legacy).offset, 0);
+  });
+
   test('persists through postit.uploadSessions', () async {
     final prefs = await openPrefs();
     final store = UploadSessionStore(prefs);

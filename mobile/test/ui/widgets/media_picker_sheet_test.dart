@@ -71,6 +71,22 @@ void main() {
     );
   }
 
+  testWidgets('a long camera filename fits the picker before and after selection', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    const filename = '1fb3052a-89d7-424c-835f-399ebf1f95ab6196315341289753660.jpg';
+    repo = FakeMediaRepository(items: [fakeMedia('photo', filename: filename)]);
+    await tester.pumpWidget(wrap(_Opener(selected: const [], onResult: (_) {})));
+    await tester.tap(find.byKey(const ValueKey('open-picker')));
+    await tester.pumpAndSettle();
+    expect(find.text(filename), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-pick-photo')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-thumb-selected-photo')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows ready assets only, filtered by kinds', (tester) async {
     List<String>? result;
     await tester.pumpWidget(wrap(_Opener(selected: const [], onResult: (r) => result = r)));

@@ -283,6 +283,7 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
     String? sessionId = item.sessionId;
     var offset = item.sentBytes;
     var chunkMax = 0;
+    late int expiresAtMs;
     var failures = 0;
     var mismatches = 0;
     var restarted = false;
@@ -296,6 +297,7 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
         _updateSession(item.id, null, 0);
       } else {
         chunkMax = stored.chunkMax;
+        expiresAtMs = stored.expiresAtMs;
         if (stored.expiresAtMs <= ref.read(clockProvider)().millisecondsSinceEpoch) {
           await store.remove(sessionId);
           sessionId = null;
@@ -303,6 +305,26 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
           _updateSession(item.id, null, 0);
         }
       }
+    }
+
+    Future<void> recordOffset(String id) async {
+      await store.save(
+        StoredUploadSession(
+          sessionId: id,
+          offset: offset,
+          serverUrl: item.serverUrl,
+          userId: item.userId,
+          ownerId: item.ownerId,
+          storedFile: item.storedFile,
+          fileName: item.fileName,
+          size: total,
+          chunkMax: chunkMax,
+          expiresAtMs: expiresAtMs,
+          idempotencyKey: idempotencyKey,
+        ),
+      );
+      _checkpoint(item.id, token, epoch);
+      _updateSession(item.id, id, offset);
     }
 
     var phase = sessionId == null ? _Phase.start : _Phase.head;
@@ -322,25 +344,10 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
             sessionId = session.id;
             chunkMax = session.chunkMax;
             offset = session.offset;
-            final expiresAtMs =
+            expiresAtMs =
                 session.expiresAt?.millisecondsSinceEpoch ??
                 ref.read(clockProvider)().add(const Duration(hours: 24)).millisecondsSinceEpoch;
-            await store.save(
-              StoredUploadSession(
-                sessionId: sessionId,
-                serverUrl: item.serverUrl,
-                userId: item.userId,
-                ownerId: item.ownerId,
-                storedFile: item.storedFile,
-                fileName: item.fileName,
-                size: total,
-                chunkMax: chunkMax,
-                expiresAtMs: expiresAtMs,
-                idempotencyKey: idempotencyKey,
-              ),
-            );
-            _checkpoint(item.id, token, epoch);
-            _updateSession(item.id, sessionId, offset);
+            await recordOffset(sessionId);
             failures = 0;
             mismatches = 0;
             phase = offset >= total ? _Phase.complete : _Phase.put;
@@ -348,7 +355,7 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
             final status = await client.status(sessionId!, cancelToken: token);
             _checkpoint(item.id, token, epoch);
             offset = status.offset;
-            _updateSession(item.id, sessionId, offset);
+            await recordOffset(sessionId);
             phase = offset >= total ? _Phase.complete : _Phase.put;
           case _Phase.put:
             if (offset >= total) {
@@ -368,7 +375,7 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
             offset = result.offset;
             failures = 0;
             mismatches = 0;
-            _updateSession(item.id, sessionId, offset);
+            await recordOffset(sessionId);
             phase = offset >= total ? _Phase.complete : _Phase.put;
           case _Phase.complete:
             final media = await client.complete(sessionId!, cancelToken: token);
@@ -559,7 +566,7 @@ class UploadQueueNotifier extends Notifier<List<UploadItem>> {
             userId: s.userId,
             sessionId: s.sessionId,
             state: UploadItemState.stalled,
-            sentBytes: 0,
+            sentBytes: s.offset,
             totalBytes: s.size,
             error: null,
             media: null,

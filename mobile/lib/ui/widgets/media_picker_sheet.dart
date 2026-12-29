@@ -133,25 +133,32 @@ class _MediaPickerSheetState extends ConsumerState<_MediaPickerSheet> {
                     child: Text(l.media_empty, style: text.bodySmall, textAlign: TextAlign.center),
                   ),
                   _ => LayoutBuilder(
-                    builder: (context, constraints) => GridView.builder(
-                      shrinkWrap: true,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: constraints.maxWidth >= 600 ? 4 : 2,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: 0.8,
-                      ),
-                      itemCount: visible.length,
-                      itemBuilder: (context, index) {
-                        final media = visible[index];
-                        return MediaThumb(
-                          key: ValueKey('media-pick-${media.id}'),
-                          media: media,
-                          selected: _selected.contains(media.id),
-                          onTap: () => _toggle(media.id),
-                        );
-                      },
-                    ),
+                    builder: (context, constraints) {
+                      final columns = constraints.maxWidth >= 600 ? 4 : 2;
+                      final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+                      final label = text.bodySmall!;
+                      final line = MediaQuery.textScalerOf(context).scale(label.fontSize!) * label.height!;
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          // Square thumbnail, filename gap and two lines even at larger text sizes.
+                          mainAxisExtent: width + 4 + 2 * line.ceil(),
+                        ),
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final media = visible[index];
+                          return MediaThumb(
+                            key: ValueKey('media-pick-${media.id}'),
+                            media: media,
+                            selected: _selected.contains(media.id),
+                            onTap: () => _toggle(media.id),
+                          );
+                        },
+                      );
+                    },
                   ),
                 },
               ),

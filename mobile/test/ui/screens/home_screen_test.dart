@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,6 +96,8 @@ void main() {
   testWidgets('home greets by time of day and warns the only admin as before', (tester) async {
     await _pumpHome(tester, _HomeServer(), role: RoleDto.admin);
     expect(findIsolatedText('Good morning, Ada'), findsOneWidget);
+    final overlay = tester.binding.renderViews.first.debugLayer!.find<SystemUiOverlayStyle>(const Offset(200, 1));
+    expect(overlay?.statusBarIconBrightness, Brightness.dark);
     expect(find.text('TUESDAY, 29 DECEMBER'), findsOneWidget);
     expect(find.textContaining('only active admin'), findsOneWidget);
     expect(find.text('Review'), findsOneWidget);
