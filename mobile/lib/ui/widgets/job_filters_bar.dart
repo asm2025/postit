@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/providers.dart';
 import 'package:postit/state/publishing.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/publishing/delivery_states.dart';
 import 'package:postit/ui/widgets/campaign_selector.dart';
-import 'package:postit/ui/widgets/schedule_input.dart';
 
 const _openStatuses = [JobStatus.scheduled, JobStatus.publishing];
 const _finishedStatuses = [JobStatus.published, JobStatus.partial, JobStatus.failed, JobStatus.canceled];
@@ -20,20 +20,16 @@ class JobFiltersBar extends ConsumerWidget {
   final PublishJobsQuery query;
   final ValueChanged<PublishJobsQuery> onChanged;
 
-  Future<DateTime?> _pickDate(BuildContext context, WidgetRef ref, DateTime? current) async {
-    var shown = current == null ? DateTime.now() : wallTime(current, null);
+  /// The day picked, as the picker gives it: a calendar date with no zone. It opens on [current]'s
+  /// day, or today, in the zone the list shows times in.
+  Future<DateTime?> _pickDay(BuildContext context, WidgetRef ref, DateTime? current) async {
+    final shown = wallTime(current ?? ref.read(clockProvider)(), ref.read(zoneProvider));
     final first = DateTime(2020);
     final last = DateTime(2100, 12, 31);
-    if (shown.isBefore(first)) shown = first;
-    if (shown.isAfter(last)) shown = last;
-    final picked = await showDatePicker(context: context, initialDate: shown, firstDate: first, lastDate: last);
-    if (picked == null) return null;
-    final local = ScheduleLocal(
-      local:
-          '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}T00:00:00',
-      zone: ref.read(zoneProvider),
-    );
-    return scheduleInstant(local) ?? DateTime(picked.year, picked.month, picked.day).toUtc();
+    var initial = DateTime(shown.year, shown.month, shown.day);
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
+    return showDatePicker(context: context, initialDate: initial, firstDate: first, lastDate: last);
   }
 
   @override
@@ -46,12 +42,6 @@ class JobFiltersBar extends ConsumerWidget {
     for (final status in statuses) {
       if (status == query.status) selectedStatus = status;
     }
-    DateTime? boundary(DateTime date, {required bool end}) {
-      final day =
-          '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-      return scheduleInstant(ScheduleLocal(local: '${day}T${end ? '23:59:59' : '00:00:00'}', zone: zone));
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -131,8 +121,8 @@ class JobFiltersBar extends ConsumerWidget {
                       key: const ValueKey('job-filter-from'),
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                       onPressed: () async {
-                        final picked = await _pickDate(context, ref, query.from);
-                        if (picked != null) onChanged(query.copyWith(from: boundary(picked, end: false)));
+                        final picked = await _pickDay(context, ref, query.from);
+                        if (picked != null) onChanged(query.copyWith(from: dayBounds(picked, zone).start));
                       },
                       child: Text(query.from == null ? '—' : formatDate(context, query.from!, zone: zone)),
                     ),
@@ -158,8 +148,8 @@ class JobFiltersBar extends ConsumerWidget {
                       key: const ValueKey('job-filter-to'),
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                       onPressed: () async {
-                        final picked = await _pickDate(context, ref, query.to);
-                        if (picked != null) onChanged(query.copyWith(to: boundary(picked, end: true)));
+                        final picked = await _pickDay(context, ref, query.to);
+                        if (picked != null) onChanged(query.copyWith(to: dayBounds(picked, zone).end));
                       },
                       child: Text(query.to == null ? '—' : formatDate(context, query.to!, zone: zone)),
                     ),

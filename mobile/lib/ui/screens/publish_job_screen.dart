@@ -111,7 +111,11 @@ class _PublishJobScreenState extends ConsumerState<PublishJobScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l.queue_job_title)),
       body: switch (jobAsync) {
-        AsyncError() => LoadError(state: jobAsync, onRetry: _refreshJob),
+        AsyncError(:final error) => LoadError(
+          state: jobAsync,
+          onRetry: _refreshJob,
+          message: error is ApiError && error.status == 404 ? l.queue_job_not_found : null,
+        ),
         AsyncData(:final value) => Builder(
           builder: (context) {
             final job = value.job;

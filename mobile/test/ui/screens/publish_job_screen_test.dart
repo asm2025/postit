@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,7 @@ import 'package:postit/state/accounts.dart';
 import 'package:postit/state/campaigns.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/publishing.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/publish_job_screen.dart';
@@ -234,6 +237,44 @@ void main() {
     expect(allPatches.last.data, {'at': '2026-12-29T00:30:00.000Z'});
     expect(find.text('2 held by the platform kept their old time.'), findsOneWidget);
     expect(find.text('Change when this goes out'), findsNothing);
+  });
+
+  testWidgets('reschedule keeps the ETag it opened with until the server refuses it', (tester) async {
+    final server = _JobServer(jobJson(deliveries: [deliveryJson(id: 'd1')]));
+    server.onPatchJob = (o) async => _ifMatch(o) == server.etag
+        ? ScriptedAdapter.json(200, {
+            'moved': ['d1'],
+            'failed': <String>[],
+          })
+        : ScriptedAdapter.json(412, {'code': 'version_conflict', 'status': 412});
+    final (:container, adapter: _, server: _) = await _pumpJob(tester, server);
+    await tester.tap(find.byKey(const ValueKey('job-reschedule')));
+    await tester.pumpAndSettle();
+    await _pickSchedule(tester, '11', '00');
+
+    // Another person moves the job, and a poll brings the new version in behind the open sheet.
+    final opened = server.etag;
+    server.version = 2;
+    unawaited(container.read(publishJobProvider('j1').notifier).refresh());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('reschedule-submit')));
+    await tester.pumpAndSettle();
+    Iterable<String?> sent() => server.requests.where((r) => r.method == 'PATCH').map(_ifMatch);
+    expect(sent(), [opened]);
+    expect(find.byKey(const ValueKey('reschedule-error')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('reschedule-submit')));
+    await tester.pumpAndSettle();
+    expect(sent(), [opened, server.etag]);
+    expect(find.text('Change when this goes out'), findsNothing);
+  });
+
+  testWidgets('a job that is gone says so', (tester) async {
+    final server = _JobServer(jobJson());
+    await _pumpJob(tester, server, location: '/home/publish-jobs/gone');
+    expect(find.text('That job no longer exists.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
   });
 
   testWidgets('canceling the job shows the cancel report lines', (tester) async {

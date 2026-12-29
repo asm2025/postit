@@ -36,6 +36,22 @@ DateTime wallTime(DateTime value, String? zone) {
   }
 }
 
+/// The first and last second of the calendar day [day] names in [zone], in UTC. Only the year,
+/// month, and day of [day] are read. A day whose midnight a clock change skips starts when the
+/// clocks land.
+({DateTime start, DateTime end}) dayBounds(DateTime day, String zone) {
+  ensureTimeZonesInitialized();
+  DateTime midnight(int dayOfMonth) {
+    try {
+      return tz.TZDateTime(tz.getLocation(zone), day.year, day.month, dayOfMonth).toUtc();
+    } on tz.LocationNotFoundException {
+      return DateTime(day.year, day.month, dayOfMonth).toUtc();
+    }
+  }
+
+  return (start: midnight(day.day), end: midnight(day.day + 1).subtract(const Duration(seconds: 1)));
+}
+
 /// [pattern] is an intl skeleton or pattern; the default is a medium date. Shown in [zone], or
 /// the device time zone when none is given.
 String formatDate(BuildContext context, DateTime value, {String? pattern, String? zone}) {
