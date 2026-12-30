@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/publishing.dart';
@@ -306,6 +307,8 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       (const ValueKey('home-link-brand'), LucideIcons.palette, l.brand_title, '/profile/brand'),
                       (const ValueKey('home-link-accounts'), LucideIcons.atSign, l.accounts_title, '/profile/accounts'),
+                      if (ref.watch(aiAvailableProvider) == true && canEdit)
+                        (const ValueKey('home-link-ai'), LucideIcons.sparkles, l.ai_providers_title, '/profile/ai'),
                       (
                         const ValueKey('home-link-target-groups'),
                         LucideIcons.tags,

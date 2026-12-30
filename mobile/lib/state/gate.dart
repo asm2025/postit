@@ -63,6 +63,7 @@ String? redirectFor(GateTarget target, String location, {required bool isAdmin, 
   final onGateScreen = location == '/' || GateTarget.values.any((t) => t.path == location);
   if (onGateScreen) return '/home';
   if ((location == '/profile/users' || location.startsWith('/profile/users/')) && !isAdmin) return '/home';
+  if (!ownWorkspace && location.startsWith('/profile/ai/')) return '/profile/ai';
   if (!ownWorkspace &&
       (location == '/profile/accounts/connect' ||
           location.startsWith('/profile/accounts/connect/') ||

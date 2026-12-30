@@ -6,6 +6,7 @@ import 'package:postit/state/user_preferences.dart';
 import 'package:postit/ui/i18n/agent_text.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/schema_parser.dart';
+import 'package:postit/ui/widgets/secret_text_field.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 /// Draws any agent's schema; knows no platform.
@@ -99,7 +100,6 @@ class _SchemaField extends StatefulWidget {
 
 class _SchemaFieldState extends State<_SchemaField> {
   late final TextEditingController _controller;
-  bool _secretVisible = false;
 
   String get _textValue => switch (widget.value) {
     final String s => s,
@@ -232,46 +232,41 @@ class _SchemaFieldState extends State<_SchemaField> {
         MultilineFieldKind(:final maxLength) => maxLength,
         _ => null,
       };
-      final input = TextField(
-        controller: _controller,
-        enabled: widget.enabled,
-        obscureText: isSecret && !_secretVisible,
-        // A shown secret is plain text to the keyboard, which would learn and suggest it.
-        autocorrect: !isSecret,
-        enableSuggestions: !isSecret,
-        readOnly: isDatetime,
-        onTap: isDatetime && widget.enabled ? _pickDateTime : null,
-        keyboardType: isInteger
-            ? const TextInputType.numberWithOptions(signed: true)
-            : isMultiline
-            ? TextInputType.multiline
-            : TextInputType.text,
-        maxLines: isMultiline ? 4 : 1,
-        maxLength: maxLength,
-        onChanged: isDatetime || !widget.enabled
-            ? null
-            : (value) {
-                if (isInteger) {
-                  widget.onChanged(int.tryParse(value.trim()));
-                } else {
-                  widget.onChanged(value);
-                }
-              },
-        decoration: InputDecoration(suffixIcon: isDatetime ? const Icon(LucideIcons.calendar, size: 20) : null),
-      );
-      control = isSecret
-          ? Row(
-              children: [
-                Expanded(child: _keyedInput(field.name, input)),
-                IconButton(
-                  key: ValueKey('schema-secret-toggle-${field.name}'),
-                  tooltip: _secretVisible ? l.schema_secret_hide : l.schema_secret_show,
-                  onPressed: widget.enabled ? () => setState(() => _secretVisible = !_secretVisible) : null,
-                  icon: Icon(_secretVisible ? LucideIcons.eyeOff : LucideIcons.eye, size: 20),
-                ),
-              ],
-            )
-          : _keyedInput(field.name, input);
+      if (isSecret) {
+        control = SecretTextField(
+          fieldKey: ValueKey('schema-input-${field.name}'),
+          toggleKey: ValueKey('schema-secret-toggle-${field.name}'),
+          controller: _controller,
+          maxLength: maxLength,
+          enabled: widget.enabled,
+          onChanged: widget.enabled ? widget.onChanged : null,
+        );
+      } else {
+        final input = TextField(
+          controller: _controller,
+          enabled: widget.enabled,
+          readOnly: isDatetime,
+          onTap: isDatetime && widget.enabled ? _pickDateTime : null,
+          keyboardType: isInteger
+              ? const TextInputType.numberWithOptions(signed: true)
+              : isMultiline
+              ? TextInputType.multiline
+              : TextInputType.text,
+          maxLines: isMultiline ? 4 : 1,
+          maxLength: maxLength,
+          onChanged: isDatetime || !widget.enabled
+              ? null
+              : (value) {
+                  if (isInteger) {
+                    widget.onChanged(int.tryParse(value.trim()));
+                  } else {
+                    widget.onChanged(value);
+                  }
+                },
+          decoration: InputDecoration(suffixIcon: isDatetime ? const Icon(LucideIcons.calendar, size: 20) : null),
+        );
+        control = _keyedInput(field.name, input);
+      }
     } else if (kind is EnumFieldKind) {
       final current = _textValue;
       control = _keyedInput(

@@ -33,12 +33,15 @@ void main() {
       '/profile/delegations',
       '/profile/preferences',
       '/profile/users',
+      '/profile/ai',
     ]) {
       expect(keepsOnSwitch(path), isTrue, reason: path);
     }
     for (final path in [
       '/profile/users/u1',
       '/profile/accounts/a1',
+      '/profile/ai/new',
+      '/profile/ai/p1',
       '/alerts/publish-jobs/j1',
       '/home/publish-jobs/j1',
       '/compose/p1',
@@ -56,6 +59,9 @@ void main() {
     expect(locationAfterSwitch(Uri.parse('/home/publish-jobs/j1')), '/home');
     expect(locationAfterSwitch(Uri.parse('/compose/p1')), '/home');
     expect(locationAfterSwitch(Uri.parse('/profile/accounts/a1')), '/home');
+    expect(locationAfterSwitch(Uri.parse('/profile/ai')), '/profile/ai');
+    expect(locationAfterSwitch(Uri.parse('/profile/ai/new')), '/home');
+    expect(locationAfterSwitch(Uri.parse('/profile/ai/p1')), '/home');
   });
 
   String currentPath(WidgetTester tester) => GoRouter.of(tester.element(find.byType(ShellScreen))).state.uri.path;

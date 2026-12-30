@@ -76,6 +76,8 @@ class UserPreferencesNotifier extends AsyncNotifier<PreferencesDto> {
 
   Future<void> updateCommentDigest(bool on) => _save(UpdatePreferences(commentDigest: on));
 
+  Future<void> updateStoreAiPrompts(bool on) => _save(UpdatePreferences(storeAiPrompts: on));
+
   Future<void> updateSwitch(NotificationKind kind, {bool? email, bool? push}) => _save(
     UpdatePreferences(
       switches: [KindSwitchUpdate(kind: kind, email: email, push: push)],

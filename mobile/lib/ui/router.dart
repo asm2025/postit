@@ -7,6 +7,10 @@ import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/account_detail_screen.dart';
+import 'package:postit/ui/screens/ai_add_provider_screen.dart';
+import 'package:postit/ui/screens/ai_history_screen.dart';
+import 'package:postit/ui/screens/ai_provider_detail_screen.dart';
+import 'package:postit/ui/screens/ai_providers_screen.dart';
 import 'package:postit/ui/screens/account_import_screen.dart';
 import 'package:postit/ui/screens/accounts_screen.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
@@ -174,6 +178,21 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(path: 'media', builder: (_, _) => const MediaLibraryScreen()),
                   GoRoute(path: 'brand', builder: (_, _) => const BrandProfileScreen()),
                   GoRoute(path: 'campaigns', builder: (_, _) => const CampaignsScreen()),
+                  GoRoute(
+                    path: 'ai',
+                    builder: (_, _) => const AiProvidersScreen(),
+                    routes: [
+                      GoRoute(path: 'new', builder: (_, _) => const AiAddProviderScreen()),
+                      GoRoute(path: 'history', builder: (_, _) => const AiHistoryScreen()),
+                      GoRoute(
+                        path: ':id',
+                        builder: (_, state) => AiProviderDetailScreen(
+                          id: state.pathParameters['id']!,
+                          initialTest: state.extra is AiTestResultDto ? state.extra as AiTestResultDto : null,
+                        ),
+                      ),
+                    ],
+                  ),
                   GoRoute(
                     path: 'users',
                     builder: (_, _) => const UsersScreen(),
