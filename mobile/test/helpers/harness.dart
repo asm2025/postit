@@ -2,10 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:postit/api/exports.dart' show WorkspaceDto;
+import 'package:postit/api/exports.dart' show AiPresetDto, WorkspaceDto;
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
@@ -53,6 +54,7 @@ Future<void> pumpApp(
   DateTime Function()? clock,
   String zone = 'UTC',
   PreferencesRepository? preferences,
+  Future<List<AiPresetDto>?> Function()? aiPresets,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -67,6 +69,7 @@ Future<void> pumpApp(
         zoneProvider.overrideWithValue(zone),
         serverChosenProvider.overrideWith(() => _FixedServerChosen(serverChosen)),
         workspacesProvider.overrideWith((ref) async => workspaces),
+        aiPresetsProvider.overrideWith((ref) async => await (aiPresets ?? () async => null)()),
         if (!realUnread) unreadCountProvider.overrideWith(_FixedUnread.new),
         ...overrides,
       ],

@@ -155,6 +155,42 @@ void main() {
     expect(withHeader('1.5').retryAfter, isNull);
   });
 
+  test('reads provider message, limit, and reason, dropping malformed values', () {
+    final e = ApiError.from(502, {
+      'code': 'ai_provider_failed',
+      'detail': 'rate_limited',
+      'provider_message': 'Slow down',
+      'limit': 120,
+      'reason': 'too_many',
+    });
+    expect(e.providerMessage, 'Slow down');
+    expect(e.limit, 120);
+    expect(e.reason, 'too_many');
+
+    final bad = ApiError.from(422, {'code': 'limit', 'provider_message': 3, 'limit': 1.5, 'reason': false});
+    expect(bad.providerMessage, isNull);
+    expect(bad.limit, isNull);
+    expect(bad.reason, isNull);
+    expect(ApiError.from(422, {'code': 'x', 'limit': double.nan}).limit, isNull);
+    expect(ApiError.from(422, {'code': 'x', 'limit': double.infinity}).limit, isNull);
+  });
+
+  test('provider message, limit, reason, and Retry-After survive fromDio', () {
+    final response = Response(
+      requestOptions: req,
+      statusCode: 429,
+      headers: Headers.fromMap({
+        'retry-after': ['60'],
+      }),
+      data: {'code': 'rate_limited', 'provider_message': 'Wait a minute.', 'limit': 30, 'reason': 'per_user'},
+    );
+    final e = ApiError.fromDio(DioException(requestOptions: req, response: response));
+    expect(e.retryAfter, const Duration(seconds: 60));
+    expect(e.providerMessage, 'Wait a minute.');
+    expect(e.limit, 30);
+    expect(e.reason, 'per_user');
+  });
+
   test('reads the check on smaller_copies_not_confirmed', () {
     final e = ApiError.from(409, {
       'code': 'smaller_copies_not_confirmed',

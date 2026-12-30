@@ -2050,5 +2050,30 @@
       }
     }
   },
-  "reschedule_ambiguous": "Which one did you mean?"
+  "reschedule_ambiguous": "Which one did you mean?",
+  "ai_custom_preset": "Custom provider",
+  "ai_provider_said": "The provider said:",
+  "ai_failure_key_rejected": "The provider refused the key. Check that it is copied whole and still active.",
+  "ai_failure_model_not_found": "The provider does not know this model. Pick another model, or check its name.",
+  "ai_failure_rate_limited": "The provider is limiting requests. Wait a little and try again.",
+  "ai_failure_rate_limited_wait": "{count, plural, one{The provider is limiting requests. Try again in {count} second.} other{The provider is limiting requests. Try again in {count} seconds.}}",
+  "@ai_failure_rate_limited_wait": {"placeholders": {"count": {"type": "int"}}},
+  "ai_failure_no_credit": "The provider's account has no credit left. Add credit with the provider, or choose another provider.",
+  "ai_failure_bad_request": "The provider could not accept this request. Try another model, or shorten the prompt.",
+  "ai_failure_unavailable": "The provider is not available right now. Try again in a few minutes.",
+  "ai_failure_timeout": "The provider took too long to answer. Try again, or choose a faster model.",
+  "ai_failure_address_refused": "postit may not reach this address. Local servers need the deployment to allow private addresses.",
+  "ai_failure_invalid_response": "The provider sent an answer postit could not read. Check the address and the protocol.",
+  "ai_failure_invalid_output": "The model's answer could not be turned into a post. Try again, or choose another model.",
+  "ai_limit_wait": "{count, plural, one{You are using AI faster than allowed. Try again in {count} second.} other{You are using AI faster than allowed. Try again in {count} seconds.}}",
+  "@ai_limit_wait": {"placeholders": {"count": {"type": "int"}}},
+  "ai_request_timeout": "The provider took too long. Try again, or choose a faster model.",
+  "ai_mode_post": "Post",
+  "ai_mode_reply": "Reply",
+  "ai_mode_rewrite": "Rewrite",
+  "ai_mode_unknown": "Other",
+  "ai_outcome_ok": "Written",
+  "ai_outcome_invalid_output": "Unusable output",
+  "ai_outcome_failed": "Failed",
+  "ai_outcome_unknown": "Other"
 }

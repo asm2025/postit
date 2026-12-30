@@ -97,6 +97,28 @@ void main() {
     }
   });
 
+  test('every AI failure reason, mode, and outcome has a translation', () {
+    final spec = jsonDecode(File('../backend/openapi.json').readAsStringSync()) as Map<String, Object?>;
+    final schemas = (spec['components'] as Map<String, Object?>)['schemas'] as Map<String, Object?>;
+    for (final (schemaName, keyPrefix) in [
+      ('AiFailureReasonDto', 'ai_failure_'),
+      ('AiModeDto', 'ai_mode_'),
+      ('AiGenerationOutcomeDto', 'ai_outcome_'),
+    ]) {
+      final values = ((schemas[schemaName] as Map<String, Object?>)['enum'] as List<Object?>).cast<String>();
+      expect(values, isNotEmpty, reason: schemaName);
+      for (final arb in _catalogs().values) {
+        for (final value in values) {
+          expect(
+            arb['$keyPrefix$value'],
+            isA<String>().having((s) => s.trim(), 'trimmed', isNotEmpty),
+            reason: '$schemaName $value',
+          );
+        }
+      }
+    }
+  });
+
   test('every NoticeCode has a translation', () {
     final spec = jsonDecode(File('../backend/openapi.json').readAsStringSync()) as Map<String, Object?>;
     final schemas = (spec['components'] as Map<String, Object?>)['schemas'] as Map<String, Object?>;
