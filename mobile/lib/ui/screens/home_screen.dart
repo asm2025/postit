@@ -318,7 +318,7 @@ class HomeScreen extends ConsumerWidget {
                     ].indexed) ...[
                       if (i > 0) const Divider(height: 1),
                       ListTile(
-                        key: ValueKey(link.$1),
+                        key: link.$1,
                         leading: Icon(link.$2, size: 20),
                         title: Text(link.$3),
                         trailing: const Icon(LucideIcons.chevronRight, size: 20),
