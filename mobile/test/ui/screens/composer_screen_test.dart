@@ -1,15 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:postit/api/exports.dart' show AccountDto, AgentDescriptor, FormatSpec, StatusDto, WorkspaceDto;
+import 'package:postit/api/exports.dart'
+    show AccountDto, AgentDescriptor, AiPresetDto, FormatSpec, StatusDto, WorkspaceDto;
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/composer.dart';
 import 'package:postit/state/composer_state.dart';
 import 'package:postit/state/platforms.dart';
@@ -21,6 +25,7 @@ import 'package:postit/ui/theme/app_theme.dart';
 import 'package:postit/ui/widgets/text_counter.dart';
 import 'package:postit/ui/widgets/unsaved_conflict_card.dart';
 
+import '../../helpers/ai_harness.dart';
 import '../../helpers/fake_accounts.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
@@ -257,18 +262,22 @@ Future<({ProviderContainer container, _PostsServer server})> _pumpComposer(
   Size size = const Size(400, 1600),
   List<AccountDto>? accounts,
   List<AgentDescriptor>? platforms,
+  Future<List<AiPresetDto>?> Function()? aiPresets,
+  List<Override> overrides = const [],
 }) async {
   final manager = await signedInManager();
   await pumpApp(
     tester,
     size: size,
     workspaces: [ownWorkspace(), ...workspaces],
+    aiPresets: aiPresets,
     overrides: [
       sessionManagerProvider.overrideWith((ref) async => manager),
       meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
       apiDioProvider.overrideWithValue(server.dio()),
       if (accounts != null) accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository(accounts)),
       if (platforms != null) platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository(platforms)),
+      ...overrides,
     ],
   );
   final container = ProviderScope.containerOf(tester.element(find.byType(ShellScreen)));
@@ -774,5 +783,592 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('conflict-copy')));
     await tester.pump();
     expect(copied, 'mine\n\nown');
+  });
+
+  group('AI drafting and random mode', () {
+    const done = "The draft is filled in. Read each account's text before you publish.";
+    const violation = 'The text is 301 characters; this platform allows 280.';
+
+    Future<void> pickComposerTargets(WidgetTester tester, List<String> ids) async {
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-choose-targets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-choose-targets')));
+      await tester.pumpAndSettle();
+      for (final id in ids) {
+        await tester.tap(find.byKey(ValueKey('target-account-$id')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const ValueKey('target-picker-done')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickRandomTargets(WidgetTester tester, List<String> ids) async {
+      await tester.ensureVisible(find.byKey(const ValueKey('random-choose-targets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('random-choose-targets')));
+      await tester.pumpAndSettle();
+      for (final id in ids) {
+        await tester.tap(find.byKey(ValueKey('target-account-$id')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const ValueKey('target-picker-done')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openSheetAndGenerate(
+      WidgetTester tester, {
+      String prompt = 'Spring sale',
+      bool confirm = false,
+    }) async {
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-ai-draft')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-ai-draft')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('ai-sheet-prompt')), prompt);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('ai-generate')));
+      await tester.pumpAndSettle();
+      if (confirm) {
+        await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    String composerText(WidgetTester tester) => tester
+        .widget<EditableText>(
+          find.descendant(of: find.byKey(const ValueKey('composer-text')), matching: find.byType(EditableText)),
+        )
+        .controller
+        .text;
+
+    List<Override> aiOverrides(FakeAiRepository repo) => [aiRepositoryProvider.overrideWithValue(repo)];
+
+    testWidgets('generation_id is sent on create and on the first PATCH after generating, not again', (tester) async {
+      final server = _PostsServer();
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first', generationId: 'g1');
+      await _pumpComposer(
+        tester,
+        server,
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await pickComposerTargets(tester, ['a1']);
+      await openSheetAndGenerate(tester);
+      expect(find.text(done), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      final create = server.requests.singleWhere((r) => r.method == 'POST' && r.uri.path == '/api/v1/posts');
+      expect(Map<String, Object?>.from(create.data as Map)['generation_id'], 'g1');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final saved = _PostsServer()..addPost('p1', text: 'Saved', targets: const ['a1']);
+      await _pumpComposer(
+        tester,
+        saved,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await openSheetAndGenerate(tester, confirm: true);
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      var patches = saved.requests.where((r) => r.method == 'PATCH').toList();
+      expect(Map<String, Object?>.from(patches.first.data as Map)['generation_id'], 'g1');
+
+      await tester.enterText(find.byKey(const ValueKey('composer-text')), 'Second edit');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      patches = saved.requests.where((r) => r.method == 'PATCH').toList();
+      expect(patches, hasLength(2));
+      expect(Map<String, Object?>.from(patches.last.data as Map).containsKey('generation_id'), isFalse);
+    });
+
+    testWidgets('Undo restores the pre-generation state even after a save', (tester) async {
+      final server = _PostsServer();
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first');
+      await _pumpComposer(
+        tester,
+        server,
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await pickComposerTargets(tester, ['a1']);
+      await tester.enterText(find.byKey(const ValueKey('composer-text')), 'My own words');
+      await tester.pump();
+      await openSheetAndGenerate(tester, confirm: true);
+      expect(composerText(tester), 'AI first');
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      expect(server.posts['p9']!['text'], 'AI first');
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('composer-ai-undo')));
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'My own words');
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsNothing);
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsNothing);
+    });
+
+    testWidgets('Undo clears on edit and on a reload', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: 'Saved', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first');
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await openSheetAndGenerate(tester, confirm: true);
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('composer-text')), 'Edited');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final reloadServer = _PostsServer()..addPost('p1', text: 'Saved', targets: const ['a1']);
+      await _pumpComposer(
+        tester,
+        reloadServer,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await openSheetAndGenerate(tester, confirm: true);
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsOneWidget);
+      reloadServer.conflictNextPatch = true;
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsNothing);
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsNothing);
+    });
+
+    testWidgets('?mode=ai survives the first save', (tester) async {
+      final server = _PostsServer();
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()]);
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/new?mode=ai',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      expect(find.byKey(const ValueKey('random-prompt')), findsOneWidget);
+      await pickRandomTargets(tester, ['a1']);
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      expect(_path(tester), '/compose/p9?mode=ai');
+      expect(find.byKey(const ValueKey('random-prompt')), findsOneWidget);
+      expect(server.posts['p9']!['targets'], ['a1']);
+    });
+
+    testWidgets('switching to random mode asks once, and Generate does not ask again', (tester) async {
+      final server = _PostsServer();
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first');
+      await _pumpComposer(
+        tester,
+        server,
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await tester.enterText(find.byKey(const ValueKey('composer-text')), 'my own words');
+      await tester.pump();
+      await tester.tap(find.text('Let AI write it'));
+      await tester.pumpAndSettle();
+      expect(find.text('Let AI write it?'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('dialog-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('composer-text')), findsOneWidget);
+      expect(find.byKey(const ValueKey('random-prompt')), findsNothing);
+
+      await tester.tap(find.text('Let AI write it'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('random-prompt')), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-text')), findsNothing);
+
+      await pickRandomTargets(tester, ['a1']);
+      await tester.enterText(find.byKey(const ValueKey('random-prompt')), 'Spring sale');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('random-generate')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byKey(const ValueKey('composer-text')), findsOneWidget);
+      expect(composerText(tester), 'AI first');
+      expect(find.text(done), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-ai-draft')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-ai-draft')));
+      await tester.pumpAndSettle();
+      final prompt = tester.widget<EditableText>(
+        find.descendant(of: find.byKey(const ValueKey('ai-sheet-prompt')), matching: find.byType(EditableText)),
+      );
+      expect(prompt.controller.text, 'Spring sale');
+      await tester.tap(find.byKey(const ValueKey('ai-sheet-close')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('switching asks about saved text, account overrides, and email documents, but not empty picks', (
+      tester,
+    ) async {
+      final server = _PostsServer()
+        ..addPost('p1', text: 'saved words', targets: const ['a1'])
+        ..addPost(
+          'p2',
+          text: '',
+          targets: const ['a1'],
+          overrides: const [
+            {
+              'account_id': 'a1',
+              'patch': {'text': 'Own words'},
+              'options': <String, Object?>{},
+              'updated_at': '2026-12-01T10:00:00Z',
+            },
+          ],
+        )
+        ..addPost(
+          'p3',
+          text: '',
+          targets: const ['a1'],
+          overrides: const [
+            {
+              'account_id': 'a1',
+              'patch': {
+                'email': {'subject': 'Hello', 'preheader': '', 'language': 'en-US', 'blocks': <Object?>[]},
+              },
+              'options': <String, Object?>{},
+              'updated_at': '2026-12-01T10:00:00Z',
+            },
+          ],
+        )
+        ..addPost(
+          'p4',
+          text: '',
+          targets: const ['a1'],
+          media: const [
+            {'media_id': 'm1', 'position': 0, 'alt_text': null},
+          ],
+        );
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()]);
+      for (final location in ['/compose/p1', '/compose/p2', '/compose/p3']) {
+        await _pumpComposer(
+          tester,
+          server,
+          location: location,
+          size: const Size(400, 2400),
+          accounts: [fakeAccount('a1', name: 'Shop')],
+          platforms: [fakePlatform()],
+          aiPresets: () async => [aiPreset()],
+          overrides: aiOverrides(repo),
+        );
+        await tester.tap(find.text('Let AI write it'));
+        await tester.pumpAndSettle();
+        expect(find.text('Let AI write it?'), findsOneWidget, reason: location);
+        await tester.tap(find.byKey(const ValueKey('dialog-cancel')));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p4',
+        size: const Size(400, 2400),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await tester.tap(find.text('Let AI write it'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byKey(const ValueKey('random-prompt')), findsOneWidget);
+    });
+
+    testWidgets('the switch is hidden without providers or AI, and mode=ai is ignored without AI', (tester) async {
+      final server = _PostsServer();
+      final repo = FakeAiRepository();
+      await _pumpComposer(
+        tester,
+        server,
+        size: const Size(400, 3000),
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      expect(find.byKey(const ValueKey('composer-ai-draft')), findsOneWidget);
+      expect(find.text('Let AI write it'), findsNothing);
+      expect(find.byKey(const ValueKey('random-prompt')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final noAiRepo = FakeAiRepository();
+      await _pumpComposer(
+        tester,
+        _PostsServer(),
+        location: '/compose/new?mode=ai',
+        size: const Size(400, 3000),
+        aiPresets: () async => null,
+        overrides: aiOverrides(noAiRepo),
+      );
+      expect(find.byKey(const ValueKey('composer-text')), findsOneWidget);
+      expect(find.byKey(const ValueKey('random-prompt')), findsNothing);
+      expect(find.byKey(const ValueKey('composer-ai-draft')), findsNothing);
+      expect(find.text('Let AI write it'), findsNothing);
+      expect(noAiRepo.listProvidersCalls, isEmpty);
+    });
+
+    testWidgets('mode=ai without providers says so and Back keeps the draft', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: 'Keep me', targets: const ['a1']);
+      final repo = FakeAiRepository();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1?mode=ai',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      expect(find.text('No AI provider is set up yet.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('random-back')), findsOneWidget);
+      expect(find.text('Write it myself'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('random-back')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('composer-text')), findsOneWidget);
+      expect(composerText(tester), 'Keep me');
+      expect(find.byKey(const ValueKey('random-prompt')), findsNothing);
+    });
+
+    testWidgets('mode=ai with a failed providers request keeps the switch and offers retry', (tester) async {
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..listProvidersError = const ApiError(500, 'internal');
+      await _pumpComposer(
+        tester,
+        _PostsServer(),
+        location: '/compose/new?mode=ai',
+        size: const Size(400, 3000),
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
+      expect(find.text('Write it myself'), findsOneWidget);
+      expect(find.text('Let AI write it'), findsOneWidget);
+      repo.listProvidersError = null;
+      await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('random-prompt')), findsOneWidget);
+      await tester.tap(find.text('Write it myself'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('composer-text')), findsOneWidget);
+    });
+
+    testWidgets('mode=ai enters once presets that were still loading answer', (tester) async {
+      final completer = Completer<List<AiPresetDto>?>();
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()]);
+      await _pumpComposer(
+        tester,
+        _PostsServer(),
+        location: '/compose/new?mode=ai',
+        size: const Size(400, 3000),
+        aiPresets: () => completer.future,
+        overrides: aiOverrides(repo),
+      );
+      expect(find.byKey(const ValueKey('composer-text')), findsOneWidget);
+      expect(find.byKey(const ValueKey('random-prompt')), findsNothing);
+      completer.complete([aiPreset()]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('random-prompt')), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-text')), findsNothing);
+      expect(repo.listProvidersCalls, isNotEmpty);
+    });
+
+    testWidgets('the result card shows violations, fixes, notes, and usage, and Hide keeps the rest', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: 'Saved', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(
+          text: 'AI first',
+          violations: {
+            'a1': [
+              {
+                'code': 'text_too_long',
+                'path': 'text',
+                'params': {'actual': 301, 'max': 280},
+                'fix': {'type': 'shorten_text', 'max': 280},
+              },
+            ],
+          },
+          notes: [
+            {'key': 'ai.repaired_text', 'en': 'One text was shortened to fit.'},
+          ],
+          inputTokens: 120,
+          outputTokens: 80,
+        );
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await openSheetAndGenerate(tester, confirm: true);
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsOneWidget);
+      expect(find.text(done), findsOneWidget);
+      expect(find.text('Fix these before you publish'), findsOneWidget);
+      expect(find.textContaining(violation), findsOneWidget);
+      expect(find.text('Shorten the text to 280'), findsOneWidget);
+      expect(find.text('One text was shortened to fit.'), findsOneWidget);
+      expect(find.text('120 in, 80 out tokens'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-ai-hide-violations')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-ai-hide-violations')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(violation), findsNothing);
+      expect(find.text('Shorten the text to 280'), findsNothing);
+      expect(find.byKey(const ValueKey('composer-ai-hide-violations')), findsNothing);
+      expect(find.text(done), findsOneWidget);
+      expect(find.text('One text was shortened to fit.'), findsOneWidget);
+      expect(find.text('120 in, 80 out tokens'), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-ai-undo')), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Let AI write it'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Let AI write it'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('random-prompt')), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsNothing);
+
+      await tester.tap(find.text('Write it myself'));
+      await tester.pumpAndSettle();
+      expect(find.text(done), findsNothing);
+      expect(find.text('One text was shortened to fit.'), findsNothing);
+      expect(find.text('120 in, 80 out tokens'), findsNothing);
+    });
+
+    testWidgets('the result card goes away on a reload', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: 'Saved', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first');
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await openSheetAndGenerate(tester, confirm: true);
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsOneWidget);
+      server.conflictNextPatch = true;
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsNothing);
+    });
+
+    testWidgets('a view delegate gets no AI controls and no providers request', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: 'Saved', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()]);
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1?mode=ai',
+        workspaces: [delegatedWorkspace('ownerA', name: 'Ada Owner', level: 'view')],
+        activeOwner: 'ownerA',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('composer-text'))).enabled, isFalse);
+      expect(find.byKey(const ValueKey('composer-ai-draft')), findsNothing);
+      expect(find.byKey(const ValueKey('random-prompt')), findsNothing);
+      expect(find.text('Let AI write it'), findsNothing);
+      expect(repo.listProvidersCalls, isEmpty);
+    });
+
+    testWidgets('a generation that answers after a conflict is dropped and the server version stays', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: '', targets: const []);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first')
+        ..generateGate = Completer<void>();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1?mode=ai',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await pickRandomTargets(tester, ['a1']);
+      await tester.enterText(find.byKey(const ValueKey('random-prompt')), 'Spring sale');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('random-generate')));
+      await tester.pump();
+      server.conflictNextPatch = true;
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      expect(server.posts['p1']!['text'], 'Theirs');
+      repo.generateGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsNothing);
+      await tester.tap(find.text('Write it myself'));
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'Theirs');
+    });
   });
 }

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/composer.dart';
 import 'package:postit/state/composer_state.dart';
 import 'package:postit/state/media.dart';
@@ -19,9 +20,13 @@ import 'package:postit/ui/compose/fixes.dart';
 import 'package:postit/ui/compose/formats.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/compose/text_measure.dart';
+import 'package:postit/ui/ai/ai_generate_helpers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
+import 'package:postit/ui/i18n/agent_text.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/widgets/ai_draft_sheet.dart';
+import 'package:postit/ui/widgets/ai_random_mode.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/campaign_selector.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
@@ -82,10 +87,13 @@ List<({int count, int max})> _countersFor(
 /// The post editor: the shared post on the left of the screen's column, save steps, conflict
 /// recovery, and the leave guard.
 class ComposerScreen extends ConsumerStatefulWidget {
-  const ComposerScreen({super.key, this.postId});
+  const ComposerScreen({super.key, this.postId, this.initialMode});
 
   /// The post being edited; null for a post not saved yet.
   final String? postId;
+
+  /// The session's mode from the route (`?mode=ai`), until the user picks one.
+  final String? initialMode;
 
   @override
   ConsumerState<ComposerScreen> createState() => _ComposerScreenState();
@@ -94,6 +102,11 @@ class ComposerScreen extends ConsumerStatefulWidget {
 class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   late Object _token;
   bool _openingPublish = false;
+  bool? _randomChoice;
+  AiDraftChoices _aiChoices = AiDraftChoices();
+  GenerationDto? _aiResult;
+  bool _hideAiViolations = false;
+  int _aiResultLoads = 0;
 
   @override
   void initState() {
@@ -111,7 +124,9 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       controller.onCreated = (id) {
         if (!mounted) return;
         final router = GoRouter.of(context);
-        if (router.state.uri.path != '/compose/$id') router.go('/compose/$id');
+        final random = _randomActive();
+        final target = Uri(path: '/compose/$id', queryParameters: random ? {'mode': 'ai'} : null).toString();
+        if (router.state.uri.toString() != target) router.go(target);
       };
       controller.load(postId);
     });
@@ -120,14 +135,203 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   @override
   void didUpdateWidget(covariant ComposerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    var firstSaveMove = false;
+    var tokenChanged = false;
     if (widget.postId != oldWidget.postId) {
       final sessionPostId = ref.read(composerSessionProvider(_token)).state.postId;
       // The first save moving /compose/new to /compose/<id> is the same session.
+      firstSaveMove = oldWidget.postId == null && widget.postId == sessionPostId;
       if (widget.postId != sessionPostId) {
         _token = Object();
         _start();
+        tokenChanged = true;
       }
     }
+    if (widget.initialMode != oldWidget.initialMode || (widget.postId != oldWidget.postId && !firstSaveMove)) {
+      _randomChoice = null;
+    }
+    if (tokenChanged || (widget.postId != oldWidget.postId && !firstSaveMove)) {
+      _aiChoices = AiDraftChoices();
+      _aiResult = null;
+      _hideAiViolations = false;
+    }
+  }
+
+  bool _randomActive() {
+    final aiAvailable = ref.read(aiAvailableProvider) == true;
+    final canEdit = ref.read(workspaceAccessProvider).atLeast(DelegatedLevel.edit);
+    return aiAvailable && canEdit && (_randomChoice ?? widget.initialMode == 'ai');
+  }
+
+  Future<void> _toggleRandom(bool on) async {
+    if (!on) {
+      setState(() => _randomChoice = false);
+      return;
+    }
+    final state = ref.read(composerSessionProvider(_token)).state;
+    final hasText = state.base.text.trim().isNotEmpty || wouldReplaceDraft(state, state.targets);
+    if (hasText) {
+      final l = AppLocalizations.of(context);
+      final ok = await confirmAction(
+        context,
+        title: l.composer_mode_switch_title,
+        body: l.composer_mode_switch_body,
+        confirmText: l.composer_mode_switch_confirm,
+        destructive: false,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() {
+      _randomChoice = true;
+      _aiResult = null;
+      _hideAiViolations = false;
+    });
+  }
+
+  Future<void> _openAiSheet(ComposerSessionController controller) async {
+    await showAiDraftSheet(
+      context,
+      composerToken: _token,
+      choices: _aiChoices,
+      onGenerateStart: () {
+        if (!mounted) return;
+        setState(() {
+          _aiResult = null;
+          _hideAiViolations = false;
+        });
+      },
+      onApplied: (result) {
+        if (!mounted) return;
+        final loads = ref.read(composerSessionProvider(_token)).loadCount;
+        setState(() {
+          _aiResult = result;
+          _hideAiViolations = false;
+          _aiResultLoads = loads;
+        });
+      },
+    );
+  }
+
+  void _onRandomGenerated(GenerationDto result) {
+    if (!mounted) return;
+    final loads = ref.read(composerSessionProvider(_token)).loadCount;
+    setState(() {
+      _randomChoice = false;
+      _aiResult = result;
+      _hideAiViolations = false;
+      _aiResultLoads = loads;
+    });
+  }
+
+  void _undoAiDraft(ComposerSessionController controller) {
+    controller.dispatch(const UndoDraft());
+    setState(() {
+      _aiResult = null;
+      _hideAiViolations = false;
+    });
+  }
+
+  Widget _modeSwitch(AppLocalizations l, bool randomActive) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(value: false, label: Text(l.composer_mode_manual)),
+          ButtonSegment(value: true, label: Text(l.composer_mode_ai)),
+        ],
+        selected: {randomActive},
+        onSelectionChanged: (selection) => _toggleRandom(selection.first),
+      ),
+    ),
+  );
+
+  Widget _aiResultCard(
+    BuildContext context,
+    AppLocalizations l,
+    ComposerSession session,
+    ComposerSessionController controller,
+    List<AccountDto> accounts,
+    List<AgentDescriptor> platforms,
+    GenerationDto? result,
+  ) {
+    final text = Theme.of(context).textTheme;
+    final reports = <TargetReportDto>[];
+    if (result != null) {
+      for (final entry in result.violations.entries) {
+        if (entry.value.isNotEmpty) {
+          reports.add(TargetReportDto(accountId: entry.key, violations: entry.value));
+        }
+      }
+    }
+    final usage = result?.usage;
+    return Card(
+      key: const ValueKey('composer-ai-result'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (result != null) Text(l.ai_panel_done, style: text.bodyMedium),
+            if (result != null && reports.isNotEmpty && !_hideAiViolations) ...[
+              const SizedBox(height: 8),
+              Text(l.ai_panel_problems, style: text.titleSmall),
+              const SizedBox(height: 4),
+              ViolationList(
+                violations: const [],
+                targets: reports,
+                accounts: accounts,
+                platforms: platforms,
+                onFix: (accountId, violation) {
+                  final outcome = applyViolationFix(session.state, accountId, violation);
+                  final action = outcome.action;
+                  if (action != null) controller.dispatch(action);
+                },
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const ValueKey('composer-ai-hide-violations'),
+                  onPressed: () => setState(() => _hideAiViolations = true),
+                  child: Text(l.ai_panel_hide_problems),
+                ),
+              ),
+            ],
+            if (result != null && result.notes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(l.ai_panel_notes, style: text.titleSmall),
+              for (final note in result.notes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(agentText(note), style: text.bodySmall),
+                ),
+            ],
+            if (usage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  l.ai_panel_usage(formatNumber(context, usage.inputTokens), formatNumber(context, usage.outputTokens)),
+                  style: text.bodySmall,
+                ),
+              ),
+            if (session.state.beforeDraft != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton(
+                    key: const ValueKey('composer-ai-undo'),
+                    onPressed: () => _undoAiDraft(controller),
+                    child: Text(l.ai_panel_undo),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _delete(ComposerSessionController controller, String postId) async {
@@ -218,6 +422,13 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     final counters = _countersFor(session.state, accounts, platforms, mediaKinds);
     final dirty = isComposerDirty(session.state);
     final postId = session.state.postId;
+    final aiAvailable = ref.watch(aiAvailableProvider) == true;
+    final canUseAi = aiAvailable && canEdit;
+    final providers = canUseAi ? ref.watch(aiProvidersProvider) : null;
+    final providerList = providers?.value ?? const <AiProviderDto>[];
+    final randomActive = canUseAi && (_randomChoice ?? widget.initialMode == 'ai');
+    final showModeSwitch = canUseAi && (providerList.isNotEmpty || (randomActive && providers?.hasError == true));
+    final GenerationDto? aiResult = (_aiResult != null && _aiResultLoads == session.loadCount) ? _aiResult : null;
     final canDelete =
         postId != null &&
         (session.state.hasLiveHistory ? access.atLeast(DelegatedLevel.publish) : access.atLeast(DelegatedLevel.edit));
@@ -295,113 +506,139 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                       ),
                     ),
                   ),
-                _SharedPostEditor(
-                  state: session.state,
-                  canEdit: canEdit,
-                  counters: counters,
-                  dispatch: controller.dispatch,
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(child: Text(l.composer_targets_label, style: text.titleMedium)),
-                    if (canEdit)
-                      TextButton(
-                        key: const ValueKey('composer-choose-targets'),
-                        onPressed: () => _chooseTargets(session, controller),
-                        child: Text(l.composer_choose_targets),
+                if (showModeSwitch) _modeSwitch(l, randomActive),
+                if (randomActive)
+                  AiRandomModeView(
+                    composerToken: _token,
+                    choices: _aiChoices,
+                    onGenerated: _onRandomGenerated,
+                    onBack: () => setState(() => _randomChoice = false),
+                  )
+                else ...[
+                  if (aiAvailable && canEdit) ...[
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('composer-ai-draft'),
+                        onPressed: () => _openAiSheet(controller),
+                        icon: const Icon(LucideIcons.sparkles, size: 20),
+                        label: Text(l.ai_panel_open),
                       ),
-                  ],
-                ),
-                if (session.state.targets.isEmpty)
-                  Text(l.composer_no_targets, style: text.bodySmall)
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final targetId in session.state.targets)
-                        InputChip(
-                          key: ValueKey('composer-target-$targetId'),
-                          label: AutoDirectionText(
-                            accounts.where((account) => account.id == targetId).firstOrNull?.displayName ?? targetId,
-                          ),
-                          deleteIcon: canEdit ? const Icon(LucideIcons.x, size: 16) : null,
-                          onDeleted: canEdit
-                              ? () => controller.dispatch(
-                                  SetTargets([
-                                    for (final id in session.state.targets)
-                                      if (id != targetId) id,
-                                  ]),
-                                )
-                              : null,
-                        ),
-                    ],
-                  ),
-                for (final targetId in session.state.targets)
-                  if (accounts.where((account) => account.id == targetId).firstOrNull case final account?)
-                    if (platforms.where((platform) => platform.platform.toJson() == account.platform).firstOrNull
-                        case final platform?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: TargetOverrideSection(
-                          key: ValueKey('target-override-$targetId'),
-                          account: account,
-                          platform: platform,
-                          state: session.state,
-                          onChanged: (override) => controller.dispatch(SetOverride(targetId, override)),
-                        ),
-                      ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      key: const ValueKey('composer-check'),
-                      onPressed: validation.checking
-                          ? null
-                          : () async {
-                              await validationController.check();
-                            },
-                      icon: const Icon(LucideIcons.shieldCheck, size: 20),
-                      label: Text(l.composer_check),
                     ),
-                    if (validation.pausedSeconds > 0) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          l.composer_paused(validation.pausedSeconds),
-                          key: const ValueKey('composer-validation-paused'),
-                          style: text.bodySmall?.copyWith(color: tokens.warning),
-                        ),
-                      ),
+                    if (aiResult != null || session.state.beforeDraft != null) ...[
+                      const SizedBox(height: 8),
+                      _aiResultCard(context, l, session, controller, accounts, platforms, aiResult),
                     ],
+                    const SizedBox(height: 12),
                   ],
-                ),
-                if (validation.error case final error?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(messageFor(context, error), style: text.bodySmall?.copyWith(color: tokens.danger)),
+                  _SharedPostEditor(
+                    state: session.state,
+                    canEdit: canEdit,
+                    counters: counters,
+                    dispatch: controller.dispatch,
                   ),
-                if (validation.result case final result?) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(child: Text(l.composer_targets_label, style: text.titleMedium)),
+                      if (canEdit)
+                        TextButton(
+                          key: const ValueKey('composer-choose-targets'),
+                          onPressed: () => _chooseTargets(session, controller),
+                          child: Text(l.composer_choose_targets),
+                        ),
+                    ],
+                  ),
+                  if (session.state.targets.isEmpty)
+                    Text(l.composer_no_targets, style: text.bodySmall)
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final targetId in session.state.targets)
+                          InputChip(
+                            key: ValueKey('composer-target-$targetId'),
+                            label: AutoDirectionText(
+                              accounts.where((account) => account.id == targetId).firstOrNull?.displayName ?? targetId,
+                            ),
+                            deleteIcon: canEdit ? const Icon(LucideIcons.x, size: 16) : null,
+                            onDeleted: canEdit
+                                ? () => controller.dispatch(
+                                    SetTargets([
+                                      for (final id in session.state.targets)
+                                        if (id != targetId) id,
+                                    ]),
+                                  )
+                                : null,
+                          ),
+                      ],
+                    ),
+                  for (final targetId in session.state.targets)
+                    if (accounts.where((account) => account.id == targetId).firstOrNull case final account?)
+                      if (platforms.where((platform) => platform.platform.toJson() == account.platform).firstOrNull
+                          case final platform?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: TargetOverrideSection(
+                            key: ValueKey('target-override-$targetId'),
+                            account: account,
+                            platform: platform,
+                            state: session.state,
+                            onChanged: (override) => controller.dispatch(SetOverride(targetId, override)),
+                          ),
+                        ),
                   const SizedBox(height: 8),
-                  if (result.valid &&
-                      result.violations.isEmpty &&
-                      result.targets.every((target) => target.violations.isEmpty))
-                    Text(l.composer_valid, key: const ValueKey('composer-valid'), style: text.bodySmall),
-                  ViolationList(
-                    violations: result.violations,
-                    targets: result.targets,
-                    accounts: accounts,
-                    platforms: platforms,
-                    onFix: canEdit
-                        ? (accountId, violation) {
-                            final outcome = applyViolationFix(session.state, accountId, violation);
-                            final action = outcome.action;
-                            if (action != null) controller.dispatch(action);
-                          }
-                        : null,
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        key: const ValueKey('composer-check'),
+                        onPressed: validation.checking
+                            ? null
+                            : () async {
+                                await validationController.check();
+                              },
+                        icon: const Icon(LucideIcons.shieldCheck, size: 20),
+                        label: Text(l.composer_check),
+                      ),
+                      if (validation.pausedSeconds > 0) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            l.composer_paused(validation.pausedSeconds),
+                            key: const ValueKey('composer-validation-paused'),
+                            style: text.bodySmall?.copyWith(color: tokens.warning),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  NoticeList(targets: result.targets, accounts: accounts, platforms: platforms),
+                  if (validation.error case final error?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(messageFor(context, error), style: text.bodySmall?.copyWith(color: tokens.danger)),
+                    ),
+                  if (validation.result case final result?) ...[
+                    const SizedBox(height: 8),
+                    if (result.valid &&
+                        result.violations.isEmpty &&
+                        result.targets.every((target) => target.violations.isEmpty))
+                      Text(l.composer_valid, key: const ValueKey('composer-valid'), style: text.bodySmall),
+                    ViolationList(
+                      violations: result.violations,
+                      targets: result.targets,
+                      accounts: accounts,
+                      platforms: platforms,
+                      onFix: canEdit
+                          ? (accountId, violation) {
+                              final outcome = applyViolationFix(session.state, accountId, violation);
+                              final action = outcome.action;
+                              if (action != null) controller.dispatch(action);
+                            }
+                          : null,
+                    ),
+                    NoticeList(targets: result.targets, accounts: accounts, platforms: platforms),
+                  ],
                 ],
                 if (session.saveError case final error?)
                   Padding(

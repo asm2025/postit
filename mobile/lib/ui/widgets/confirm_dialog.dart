@@ -8,6 +8,7 @@ Future<bool> confirmAction(
   required String title,
   required String body,
   required String confirmText,
+  bool destructive = true,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -22,7 +23,7 @@ Future<bool> confirmAction(
         ),
         FilledButton(
           key: const ValueKey('dialog-confirm'),
-          style: FilledButton.styleFrom(backgroundColor: ctx.tokens.danger),
+          style: destructive ? FilledButton.styleFrom(backgroundColor: ctx.tokens.danger) : null,
           onPressed: () => Navigator.of(ctx).pop(true),
           child: Text(confirmText),
         ),

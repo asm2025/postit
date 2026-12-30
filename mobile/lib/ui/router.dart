@@ -117,6 +117,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: ':postId',
                     builder: (_, state) => ComposerScreen(
                       postId: state.pathParameters['postId'] == 'new' ? null : state.pathParameters['postId'],
+                      initialMode: state.uri.queryParameters['mode'],
                     ),
                   ),
                 ],

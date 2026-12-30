@@ -143,17 +143,24 @@ GenerationDto aiGenerationResult({
   String text = 'Hello from AI',
   String model = 'writer-1',
   String providerId = 'p1',
+  String? link,
+  List<String> tags = const [],
+  Map<String, Map<String, Object?>> overrides = const {},
   Map<String, List<Map<String, Object?>>> violations = const {},
   List<Map<String, String>> notes = const [],
+  int? inputTokens,
+  int? outputTokens,
 }) => GenerationDto.fromJson({
   'generation_id': generationId,
   'model': model,
   'provider_id': providerId,
   'notes': notes,
   'violations': violations,
+  if (inputTokens != null && outputTokens != null)
+    'usage': {'input_tokens': inputTokens, 'output_tokens': outputTokens},
   'draft': {
-    'post': {'kind': 'post', 'text': text, 'disclose_ai_generated': true},
-    'overrides': <String, Object?>{},
+    'post': {'kind': 'post', 'text': text, 'tags': tags, 'link': ?link, 'disclose_ai_generated': true},
+    'overrides': overrides,
   },
 });
 
@@ -234,8 +241,10 @@ class FakeAiRepository implements AiRepository {
   Object? generateError;
 
   Completer<void>? createGate;
+  Completer<void>? providersGate;
   Completer<void>? testGate;
   Completer<void>? modelsGate;
+  Completer<void>? generateGate;
 
   final List<String> listProvidersCalls = [];
   final List<String> getCalls = [];
@@ -260,6 +269,7 @@ class FakeAiRepository implements AiRepository {
   @override
   Future<List<AiProviderDto>> listProviders() async {
     listProvidersCalls.add('list');
+    await providersGate?.future;
     final error = listProvidersError;
     if (error != null) throw error;
     return providers;
@@ -418,6 +428,7 @@ class FakeAiRepository implements AiRepository {
   @override
   Future<GenerationDto> generate(GenerateRequestDto request) async {
     generateCalls.add(request);
+    await generateGate?.future;
     final error = generateError;
     if (error != null) throw error;
     return generationResult ?? aiGenerationResult();
