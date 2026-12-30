@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:go_router/go_router.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart';
@@ -413,6 +416,55 @@ void main() {
     await pumpRouted(tester, initialLocation: '/profile/ai/p1', overrides: _overrides(delegate));
     expect(find.text('This provider does not exist.'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai-not-found-back')), findsOneWidget);
+  });
+
+  testWidgets('a stale refresh snapshot does not overwrite a saved address', (tester) async {
+    final original = aiOwnerProvider(baseUrl: 'https://old.test/v1');
+    final repo = FakeAiRepository(providers: [original])..getProviderOverride = original;
+    await pumpRouted(tester, initialLocation: '/profile/ai/p1', overrides: _overrides(repo));
+    await _enterAndTap(tester, const ValueKey('ai-address'), 'https://new.test/v1', const ValueKey('ai-save-address'));
+    expect(_fieldText(tester, const ValueKey('ai-address')), 'https://new.test/v1');
+    expect(repo.updateCalls.single.body(), {'base_url': 'https://new.test/v1'});
+    expect(find.text('https://new.test/v1'), findsWidgets);
+  });
+
+  testWidgets('saving the address supersedes an in-flight manual test and tests the new one once', (tester) async {
+    final manualGate = Completer<void>();
+    final repo = FakeAiRepository(providers: [aiOwnerProvider(baseUrl: 'https://old.test/v1')])
+      ..testResult = aiTestResult(modelsFound: 1)
+      ..testGate = manualGate;
+    await pumpRouted(tester, initialLocation: '/profile/ai/p1', overrides: _overrides(repo));
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-test')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-test')));
+    await tester.pump();
+    expect(repo.testCalls, ['p1']);
+
+    repo
+      ..testResult = aiTestResult(modelsFound: 2)
+      ..testGate = null;
+    await _enterAndTap(tester, const ValueKey('ai-address'), 'https://new.test/v1', const ValueKey('ai-save-address'));
+    expect(repo.testCalls, hasLength(2));
+    expect(find.text('The provider answered and lists 2 models.'), findsOneWidget);
+
+    manualGate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('The provider answered and lists 2 models.'), findsOneWidget);
+    expect(find.text('The provider answered and lists 1 model.'), findsNothing);
+  });
+
+  testWidgets('leaving while a key replacement runs does not touch a disposed controller', (tester) async {
+    final repo = FakeAiRepository(providers: [aiOwnerProvider()])..updateGate = Completer<void>();
+    await pumpRouted(tester, initialLocation: '/profile/ai/p1', overrides: _overrides(repo));
+    await _enterAndTap(tester, const ValueKey('ai-replace-key'), 'sk-new', const ValueKey('ai-save-key'));
+    expect(repo.updateCalls, hasLength(1));
+    // _enterAndTap waited for the pending future via pumpAndSettle? No: pumpAndSettle does not wait on futures.
+    // The screen is still mounted and waiting on updateGate.
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/profile/ai');
+    await tester.pumpAndSettle();
+    repo.updateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   for (final direction in [TextDirection.ltr, TextDirection.rtl]) {

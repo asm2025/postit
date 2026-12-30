@@ -189,7 +189,7 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
       ];
       final body = kept.isEmpty
           ? l.ai_panel_replace_body
-          : '${l.ai_panel_replace_body} ${l.ai_panel_replace_kept(kept.map(nameOf).join(', '))}';
+          : '${l.ai_panel_replace_body} ${l.ai_panel_replace_kept(kept.map((id) => isolate(nameOf(id))).join(', '))}';
       final ok = await confirmAction(
         context,
         title: l.ai_panel_replace_title(still.length),
@@ -242,7 +242,7 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 0),
           child: Row(
             children: [
               Expanded(child: Text(l.ai_panel_title, style: text.headlineSmall)),
@@ -302,8 +302,13 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
       return id;
     }
 
-    final sent = [
+    final visibleIds = {for (final account in accounts) account.id};
+    final visibleTargets = [
       for (final id in state.targets)
+        if (visibleIds.contains(id)) id,
+    ];
+    final sent = [
+      for (final id in visibleTargets)
         if (widget.choices.isTargetSelected(id)) id,
     ];
     final mediaIds = <String>[];
@@ -369,7 +374,7 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
     final nothingToPick = models.isEmpty && !(live?.isLoading ?? false);
     final String? problemLine;
     if (problem is AiNoModel && nothingToPick && provider != null) {
-      problemLine = l.ai_panel_problem_no_default_model(provider.name);
+      problemLine = l.ai_panel_problem_no_default_model(isolate(provider.name));
     } else if (problem != null) {
       problemLine = aiRequestProblemText(context, problem);
     } else {
@@ -411,7 +416,7 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
           onChanged: (value) {
             setState(() => widget.choices.prompt = value);
           },
-          decoration: InputDecoration(hintText: l.ai_panel_prompt_help),
+          decoration: const InputDecoration(),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -430,10 +435,10 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
         ),
         const SizedBox(height: 12),
         Text(l.ai_panel_targets, style: text.titleSmall),
-        if (state.targets.isEmpty)
+        if (visibleTargets.isEmpty)
           Text(l.ai_panel_no_targets, style: text.bodySmall)
         else
-          for (final id in state.targets)
+          for (final id in visibleTargets)
             CheckboxListTile(
               key: ValueKey('ai-target-$id'),
               value: widget.choices.isTargetSelected(id),

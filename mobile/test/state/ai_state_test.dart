@@ -11,6 +11,7 @@ import 'package:postit/state/ai.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
 
+import '../helpers/ai_harness.dart';
 import '../helpers/fake_workspaces.dart';
 import '../helpers/scripted_adapter.dart';
 
@@ -93,6 +94,34 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     await c.read(aiPresetsProvider.future);
     expect(adapter.requests, hasLength(1));
+  });
+
+  test('loadMore does not append a stale page after a refresh', () async {
+    final repo = FakeAiRepository(generations: [for (var i = 1; i <= 25; i++) aiGeneration(id: 'g$i')])
+      ..generationsPage2Gate = Completer<void>();
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        aiRepositoryProvider.overrideWithValue(repo),
+        workspacesProvider.overrideWith((ref) async => [ownWorkspace()]),
+      ],
+    );
+    addTearDown(c.dispose);
+    final sub = c.listen(aiGenerationsProvider, (_, _) {});
+    addTearDown(sub.close);
+    final first = await c.read(aiGenerationsProvider.future);
+    expect(first.items, hasLength(20));
+
+    final more = c.read(aiGenerationsProvider.notifier).loadMore();
+    await Future<void>.delayed(Duration.zero);
+    repo.generations = [aiGeneration(id: 'fresh')];
+    await c.read(aiGenerationsProvider.notifier).refresh();
+    expect(c.read(aiGenerationsProvider).value!.items.map((g) => g.id), ['fresh']);
+
+    repo.generationsPage2Gate!.complete();
+    await more;
+    await Future<void>.delayed(Duration.zero);
+    expect(c.read(aiGenerationsProvider).value!.items.map((g) => g.id), ['fresh']);
   });
 
   test('aiProvidersProvider reloads on a workspace switch', () async {

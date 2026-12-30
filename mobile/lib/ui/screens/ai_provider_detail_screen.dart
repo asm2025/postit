@@ -7,6 +7,7 @@ import 'package:postit/data/http/etag.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/ui/ai/ai_failures.dart';
+import 'package:postit/ui/ai/ai_generate_helpers.dart';
 import 'package:postit/ui/ai/ai_problems.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/ai_gate.dart';
@@ -30,13 +31,6 @@ String? _dockerAddress(String? baseUrl) {
 }
 
 String _cleanKey(String raw) => raw.replaceAll(RegExp(r'\s+'), '');
-
-List<AiModelDto> _orderedModels(List<AiModelDto> models) => [
-  for (final model in models)
-    if (model.kind == AiModelKindDto.text) model,
-  for (final model in models)
-    if (model.kind != AiModelKindDto.text) model,
-];
 
 class AiProviderDetailScreen extends ConsumerWidget {
   const AiProviderDetailScreen({super.key, required this.id, this.initialTest});
@@ -147,6 +141,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   Object? _deleteError;
 
   bool _testing = false;
+  int _testSeq = 0;
   bool _renaming = false;
   bool _savingAddress = false;
   bool _savingKey = false;
@@ -169,9 +164,11 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   @override
   void didUpdateWidget(covariant _DetailBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final previous = _provider;
+    // While the provider reloads, the parent keeps handing back the same previous snapshot.
+    // Ignore it so optimistic local updates survive until genuinely new data arrives.
+    if (identical(oldWidget.provider, widget.provider)) return;
+    final previous = oldWidget.provider;
     final next = widget.provider;
-    if (identical(previous, next)) return;
     _provider = next;
     if (_nameController.text.trim() == previous.name.trim() && next.name != previous.name) {
       _nameController.text = next.name;
@@ -192,7 +189,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   }
 
   Future<void> _runTest({bool clearResult = true}) async {
-    if (_testing) return;
+    final seq = ++_testSeq;
     setState(() {
       _testing = true;
       _testRequestError = null;
@@ -200,11 +197,11 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     });
     try {
       final result = await ref.read(aiRepositoryProvider).testProvider(_provider.id);
-      if (mounted) setState(() => _result = result);
+      if (mounted && seq == _testSeq) setState(() => _result = result);
     } on Object catch (e) {
-      if (mounted) setState(() => _testRequestError = e);
+      if (mounted && seq == _testSeq) setState(() => _testRequestError = e);
     } finally {
-      if (mounted) setState(() => _testing = false);
+      if (mounted && seq == _testSeq) setState(() => _testing = false);
     }
   }
 
@@ -251,6 +248,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   Future<void> _replaceKey() async {
     final key = _cleanKey(_keyController.text);
     if (key.isEmpty) return;
+    final id = _provider.id;
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _savingKey = true;
@@ -258,7 +256,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     });
     final AiOwnerProviderDto updated;
     try {
-      updated = (await ref.read(aiRepositoryProvider).updateProvider(_provider.id, apiKey: key)) as AiOwnerProviderDto;
+      updated = (await ref.read(aiRepositoryProvider).updateProvider(id, apiKey: key)) as AiOwnerProviderDto;
     } on Object catch (e) {
       if (mounted) {
         setState(() {
@@ -268,10 +266,14 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       }
       return;
     }
+    if (!mounted) {
+      // The field is gone, and so is the controller that held the key.
+      container.invalidate(aiProvidersProvider);
+      container.invalidate(aiProviderDetailProvider(id));
+      return;
+    }
     // The key leaves the field before anything else happens.
     _keyController.clear();
-    if (!mounted) return;
-    final id = _provider.id;
     setState(() {
       _provider = updated;
       _keyReplaced = true;
@@ -287,6 +289,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   Future<void> _saveAddress(String raw) async {
     final url = raw.trim();
     if (url.isEmpty) return;
+    final id = _provider.id;
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _savingAddress = true;
@@ -294,7 +297,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     });
     final AiOwnerProviderDto updated;
     try {
-      updated = (await ref.read(aiRepositoryProvider).updateProvider(_provider.id, baseUrl: url)) as AiOwnerProviderDto;
+      updated = (await ref.read(aiRepositoryProvider).updateProvider(id, baseUrl: url)) as AiOwnerProviderDto;
     } on Object catch (e) {
       if (mounted) {
         setState(() {
@@ -304,12 +307,17 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       }
       return;
     }
-    if (!mounted) return;
-    final id = _provider.id;
+    if (!mounted) {
+      container.invalidate(aiProvidersProvider);
+      container.invalidate(aiProviderDetailProvider(id));
+      return;
+    }
     final nextAddress = updated.baseUrl ?? url;
     _addressController.text = nextAddress;
     setState(() {
       _provider = updated;
+      _testSeq++;
+      _testing = true;
       _result = null;
       _testRequestError = null;
       _showAll = false;
@@ -319,6 +327,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     ref.invalidate(aiProviderDetailProvider(id));
     await WidgetsBinding.instance.endOfFrame;
     container.invalidate(aiModelsProvider(id));
+    // A test started for the old address no longer applies; test the new one once.
     await _runTest();
   }
 
@@ -410,7 +419,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     final models = liveList?.models ?? _provider.models;
     final chosen = _provider.defaultModel ?? '';
     final known = models.isNotEmpty;
-    final ordered = _orderedModels(models);
+    final ordered = orderedModels(models);
     final chosenInList = ordered.any((model) => model.id == chosen);
     bool localPreset = false;
     for (final preset in presets) {

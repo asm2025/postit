@@ -22,6 +22,7 @@ import '../../helpers/ai_harness.dart';
 import '../../helpers/fake_accounts.dart';
 import '../../helpers/fake_media.dart';
 import '../../helpers/fake_workspaces.dart';
+import '../../helpers/isolates.dart';
 
 class _Harness {
   _Harness({AiDraftChoices? choices}) : choices = choices ?? AiDraftChoices();
@@ -141,7 +142,12 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('random-generate')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Local Box has no default model.'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Text && stripIsolates(w.data ?? '').contains('Local Box has no default model.'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('random-generate'))).onPressed, isNull);
     expect(repo.modelsCalls, isEmpty);
   });
@@ -175,6 +181,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('media-picker-done')));
     await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate((w) => w is Text && stripIsolates(w.data ?? '') == 'Remove photo.jpg'),
+      findsOneWidget,
+    );
 
     final before = container.read(composerSessionProvider(harness.token)).state;
     expect(before.targets, ['a1', 'a2']);
@@ -275,6 +285,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No AI provider is set up yet.'), findsOneWidget);
     expect(find.byKey(const ValueKey('random-back')), findsOneWidget);
+  });
+
+  testWidgets('a limited delegate sends only accounts inside their account limit', (tester) async {
+    final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+      ..generationResult = aiGenerationResult(text: 'AI first');
+    final (:container, :harness, repo: _) = await _pump(
+      tester,
+      repo: repo,
+      access: Access.delegated(DelegatedLevel.edit, allAccounts: false, accountIds: ['a1']),
+    );
+    container.read(composerSessionProvider(harness.token).notifier).dispatch(const SetTargets(['a1', 'a2']));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('random-target-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('random-target-a2')), findsNothing);
+    await _prompt(tester, 'Spring sale');
+    await tester.tap(find.byKey(const ValueKey('random-generate')));
+    await tester.pumpAndSettle();
+    expect(repo.generateCalls.single.targets, ['a1']);
   });
 
   for (final direction in [TextDirection.ltr, TextDirection.rtl]) {

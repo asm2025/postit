@@ -141,4 +141,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('You'), findsOneWidget);
   });
+
+  testWidgets('scrolling to the end loads the next page', (tester) async {
+    final repo = FakeAiRepository(
+      generations: [for (var i = 1; i <= 25; i++) aiGeneration(id: 'g$i', model: 'model-$i')],
+    );
+    await pumpRouted(
+      tester,
+      initialLocation: '/profile/ai/history',
+      overrides: _overrides(repo),
+      size: const Size(400, 800),
+    );
+    expect(repo.generationCalls, [(page: 1, pageSize: 20)]);
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await tester.pumpAndSettle();
+    expect(repo.generationCalls, [(page: 1, pageSize: 20), (page: 2, pageSize: 20)]);
+  });
+
+  for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+    testWidgets('renders in ${direction.name}', (tester) async {
+      final repo = FakeAiRepository(generations: [aiGeneration(id: 'g1')]);
+      await pumpRouted(
+        tester,
+        initialLocation: '/profile/ai/history',
+        overrides: _overrides(repo),
+        direction: direction,
+      );
+      expect(find.text('Written'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

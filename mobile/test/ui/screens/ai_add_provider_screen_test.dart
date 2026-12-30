@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:go_router/go_router.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import 'package:postit/state/ai.dart';
 import 'package:postit/state/providers.dart';
 
 import '../../helpers/ai_harness.dart';
+import '../../helpers/isolates.dart';
 
 final _presets = [
   aiPreset(key: 'host-a', name: 'Alpha AI', subscriptionNote: true),
@@ -31,7 +33,7 @@ String _fieldText(WidgetTester tester, Key key) => tester
     .text;
 
 Future<void> _choose(WidgetTester tester, String label) async {
-  await tester.tap(find.text(label));
+  await tester.tap(findIsolatedText(label));
   await tester.pumpAndSettle();
 }
 
@@ -48,10 +50,10 @@ void main() {
     expect(find.text('Needs a paid plan with this provider; a free account may not work.'), findsOneWidget);
     expect(find.text('Get your key'), findsNWidgets(3));
 
-    final alpha = tester.getTopLeft(find.text('Choose Alpha AI')).dy;
-    final beta = tester.getTopLeft(find.text('Choose Beta AI')).dy;
-    final local = tester.getTopLeft(find.text('Choose Llama Local')).dy;
-    final custom = tester.getTopLeft(find.text('Choose Custom provider')).dy;
+    final alpha = tester.getTopLeft(findIsolatedText('Choose Alpha AI')).dy;
+    final beta = tester.getTopLeft(findIsolatedText('Choose Beta AI')).dy;
+    final local = tester.getTopLeft(findIsolatedText('Choose Llama Local')).dy;
+    final custom = tester.getTopLeft(findIsolatedText('Choose Custom provider')).dy;
     expect(alpha < beta && beta < local && local < custom, isTrue);
   });
 
@@ -221,12 +223,30 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('ai-choose-another')));
     await tester.pumpAndSettle();
-    expect(find.text('Choose Beta AI'), findsOneWidget);
+    expect(findIsolatedText('Choose Beta AI'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai-key')), findsNothing);
     expect(find.text('Something went wrong on the server.'), findsNothing);
 
     await _choose(tester, 'Choose Alpha AI');
     expect(_fieldText(tester, const ValueKey('ai-key')), isEmpty);
+  });
+
+  testWidgets('leaving while create is in flight keeps the disposed form and runs no test', (tester) async {
+    final repo = FakeAiRepository()..createGate = Completer<void>();
+    await pumpRouted(tester, initialLocation: '/profile/ai/new', overrides: _overrides(repo));
+    await _choose(tester, 'Choose Alpha AI');
+    await tester.enterText(find.byKey(const ValueKey('ai-key')), 'sk-secret-123');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('ai-add-submit')));
+    await tester.pump();
+    expect(repo.createPresetCalls, hasLength(1));
+
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/profile/ai');
+    await tester.pumpAndSettle();
+    repo.createGate!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(repo.testCalls, isEmpty);
   });
 
   for (final direction in [TextDirection.ltr, TextDirection.rtl]) {

@@ -223,7 +223,7 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
                           ],
                         }),
                       ),
-                child: Text(l.action_delete),
+                child: Text(l.composer_mode_remove_media(isolate(name))),
               ),
             ],
           ),
@@ -231,7 +231,11 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
       );
     }
 
-    final sent = state.targets;
+    final visibleIds = {for (final account in accounts) account.id};
+    final sent = [
+      for (final id in state.targets)
+        if (visibleIds.contains(id)) id,
+    ];
     final model = provider?.defaultModel ?? '';
     final problem = checkGenerateRequest(
       prompt: widget.choices.prompt,
@@ -243,7 +247,7 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
     );
     final String? problemLine;
     if (problem is AiNoModel && provider != null) {
-      problemLine = l.ai_panel_problem_no_default_model(provider.name);
+      problemLine = l.ai_panel_problem_no_default_model(isolate(provider.name));
     } else if (problem != null) {
       problemLine = aiRequestProblemText(context, problem);
     } else {
@@ -271,7 +275,7 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
           maxLines: 8,
           textDirection: contentDirection(_prompt.text),
           onChanged: (value) => setState(() => widget.choices.prompt = value),
-          decoration: InputDecoration(hintText: l.ai_panel_prompt_help),
+          decoration: const InputDecoration(),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -289,15 +293,14 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
         ),
         const SizedBox(height: 12),
         Text(l.ai_panel_targets, style: text.titleSmall),
-        if (state.targets.isEmpty)
+        if (sent.isEmpty)
           Text(l.composer_no_targets, style: text.bodySmall)
         else
           Wrap(
             spacing: 8,
             runSpacing: 4,
             children: [
-              for (final id in state.targets)
-                Chip(key: ValueKey('random-target-$id'), label: AutoDirectionText(nameOf(id))),
+              for (final id in sent) Chip(key: ValueKey('random-target-$id'), label: AutoDirectionText(nameOf(id))),
             ],
           ),
         const SizedBox(height: 8),
@@ -305,7 +308,7 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton(
             key: const ValueKey('random-choose-targets'),
-            onPressed: _pending ? null : () => _chooseTargets(controller, state.targets),
+            onPressed: _pending ? null : () => _chooseTargets(controller, sent),
             child: Text(l.composer_choose_targets),
           ),
         ),

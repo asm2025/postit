@@ -147,4 +147,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('My AI'), findsOneWidget);
   });
+
+  for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+    testWidgets('renders in ${direction.name}', (tester) async {
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()]);
+      await pumpRouted(tester, initialLocation: '/profile/ai', overrides: _overrides(repo), direction: direction);
+      expect(find.text('My AI'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai-add-provider')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

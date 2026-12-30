@@ -61,10 +61,12 @@ class AiGenerationsNotifier extends AsyncNotifier<AiGenerations> {
   static const _pageSize = 20;
   int _page = 1;
   bool _loadingMore = false;
+  int _epoch = 0;
 
   @override
   Future<AiGenerations> build() async {
     ref.watch(activeWorkspaceOwnerIdProvider);
+    _epoch++;
     final first = await ref.watch(aiRepositoryProvider).listGenerations(page: 1, pageSize: _pageSize);
     _page = 1;
     _loadingMore = false;
@@ -81,9 +83,10 @@ class AiGenerationsNotifier extends AsyncNotifier<AiGenerations> {
     final current = state.value;
     if (current == null || current.items.length >= current.total) return;
     _loadingMore = true;
+    final epoch = _epoch;
     try {
       final next = await ref.read(aiRepositoryProvider).listGenerations(page: _page + 1, pageSize: _pageSize);
-      if (!ref.mounted) return;
+      if (!ref.mounted || epoch != _epoch) return;
       _page++;
       state = AsyncData(AiGenerations(items: [...current.items, ...next.data], total: next.total));
     } on Object {

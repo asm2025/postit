@@ -100,6 +100,12 @@ class _AiAddProviderScreenState extends ConsumerState<AiAddProviderScreen> {
       }
       return;
     }
+    if (!mounted) {
+      // The form is gone, and with it the controller that held the key. Do not charge the AI
+      // bucket with a connection test nobody asked for anymore.
+      container.invalidate(aiProvidersProvider);
+      return;
+    }
     // The key leaves the form before anything else happens.
     _keyController.clear();
     _opencodeController.clear();
@@ -267,7 +273,7 @@ class _AiAddProviderScreenState extends ConsumerState<AiAddProviderScreen> {
                 FilledButton(
                   key: ValueKey('ai-choose-${preset.key}'),
                   onPressed: () => _choosePreset(preset),
-                  child: Text(l.ai_add_choose(preset.name)),
+                  child: Text(l.ai_add_choose(isolate(preset.name))),
                 ),
               ],
             ),

@@ -588,4 +588,38 @@ void main() {
     expect(basePatchBody(edited), {'text': 'AI text, edited'});
     expect(snapshotOf(saved).generationId, isNull);
   });
+
+  test('applyDraft keeps an email target options such as lists, tags, and open tracking', () {
+    var state = emptyComposerState();
+    state = reduceComposer(state, const SetTargets(['a1']));
+    state = reduceComposer(
+      state,
+      const SetOverride(
+        'a1',
+        TargetOverride(
+          patch: {},
+          options: {
+            'lists': ['l1'],
+            'tags': ['t1'],
+            'open_tracking': true,
+          },
+        ),
+      ),
+    );
+    final draft = AiDraftDto.fromJson({
+      'post': {'kind': 'post', 'text': 'Hello', 'tags': <String>[]},
+      'overrides': {
+        'a1': {
+          'email': {'subject': 'Hello', 'preheader': '', 'language': 'en-US', 'blocks': <Object?>[]},
+        },
+      },
+    });
+    state = reduceComposer(state, ApplyDraft(draft, 'g1', const ['a1']));
+    expect(state.overrides['a1']!.options, {
+      'lists': ['l1'],
+      'tags': ['t1'],
+      'open_tracking': true,
+    });
+    expect(state.overrides['a1']!.patch['email'], isNotNull);
+  });
 }

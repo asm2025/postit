@@ -216,6 +216,13 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('AiErrorBanner renders nothing when the wait is zero', (tester) async {
+    const error = ApiError(429, 'rate_limited', null, null, [], null, Duration.zero);
+    await tester.pumpWidget(_app(AiErrorBanner(error: error)));
+    expect(find.textContaining('Try again'), findsNothing);
+    expect(find.textContaining('faster than allowed'), findsNothing);
+  });
+
   testWidgets('AiErrorBanner cancels its timer when disposed', (tester) async {
     const error = ApiError(429, 'rate_limited', null, null, [], null, Duration(seconds: 30));
     await tester.pumpWidget(_app(AiErrorBanner(error: error)));

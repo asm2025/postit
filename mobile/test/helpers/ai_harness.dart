@@ -242,9 +242,12 @@ class FakeAiRepository implements AiRepository {
 
   Completer<void>? createGate;
   Completer<void>? providersGate;
+  Completer<void>? updateGate;
   Completer<void>? testGate;
   Completer<void>? modelsGate;
   Completer<void>? generateGate;
+  Completer<void>? generationsPage2Gate;
+  AiProviderDto? getProviderOverride;
 
   final List<String> listProvidersCalls = [];
   final List<String> getCalls = [];
@@ -280,7 +283,7 @@ class FakeAiRepository implements AiRepository {
     getCalls.add(id);
     final error = getError;
     if (error != null) throw error;
-    final provider = providerById[id];
+    final provider = getProviderOverride ?? providerById[id];
     if (provider == null) throw const ApiError(404, 'not_found');
     return provider;
   }
@@ -351,6 +354,7 @@ class FakeAiRepository implements AiRepository {
       defaultModel: defaultModel,
     );
     updateCalls.add(call);
+    await updateGate?.future;
     final error = updateError;
     if (error != null) throw error;
     final current = providerById[id];
@@ -395,10 +399,11 @@ class FakeAiRepository implements AiRepository {
   @override
   Future<AiTestResultDto> testProvider(String id) async {
     testCalls.add(id);
+    final result = testResult;
     await testGate?.future;
     final error = testError;
     if (error != null) throw error;
-    return testResult;
+    return result;
   }
 
   @override
@@ -413,10 +418,11 @@ class FakeAiRepository implements AiRepository {
   @override
   Future<PageAiGenerationDto> listGenerations({int page = 1, int pageSize = 20}) async {
     generationCalls.add((page: page, pageSize: pageSize));
-    final error = generationsError;
-    if (error != null) throw error;
     final start = (page - 1) * pageSize;
     final slice = generations.skip(start).take(pageSize).toList();
+    if (page == 2) await generationsPage2Gate?.future;
+    final error = generationsError;
+    if (error != null) throw error;
     return PageAiGenerationDto.fromJson({
       'data': [for (final g in slice) g.toJson()],
       'page': page,

@@ -16,6 +16,7 @@ import 'package:postit/state/accounts.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/composer.dart';
 import 'package:postit/state/composer_state.dart';
+import 'package:postit/state/media.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
@@ -27,6 +28,7 @@ import 'package:postit/ui/widgets/unsaved_conflict_card.dart';
 
 import '../../helpers/ai_harness.dart';
 import '../../helpers/fake_accounts.dart';
+import '../../helpers/fake_media.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
@@ -1369,6 +1371,64 @@ void main() {
       await tester.tap(find.text('Write it myself'));
       await tester.pumpAndSettle();
       expect(composerText(tester), 'Theirs');
+    });
+
+    testWidgets('random mode picks targets and media into the first save, and Undo keeps them', (tester) async {
+      final server = _PostsServer();
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first', generationId: 'g1');
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/new?mode=ai',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: [
+          ...aiOverrides(repo),
+          mediaRepositoryProvider.overrideWithValue(
+            FakeMediaRepository(items: [fakeMedia('m1', filename: 'photo.jpg')]),
+          ),
+        ],
+      );
+      await pickRandomTargets(tester, ['a1']);
+      await tester.ensureVisible(find.byKey(const ValueKey('random-add-media')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('random-add-media')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-pick-m1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-picker-done')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('random-media-m1')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('random-prompt')), 'Spring sale');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('random-generate')));
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'AI first');
+
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      final create = server.requests.singleWhere((r) => r.method == 'POST' && r.uri.path == '/api/v1/posts');
+      final body = Map<String, Object?>.from(create.data as Map);
+      expect(body['targets'], ['a1']);
+      expect(body['text'], 'AI first');
+      expect(body['generation_id'], 'g1');
+      final media = (body['media'] as List).cast<Map<String, Object?>>();
+      expect(media.single['media_id'], 'm1');
+      expect(server.posts['p9']!['text'], 'AI first');
+
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-ai-undo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('composer-ai-undo')));
+      await tester.pumpAndSettle();
+      expect(composerText(tester), isEmpty);
+      expect(find.byKey(const ValueKey('composer-media-row-m1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-target-a1')), findsOneWidget);
     });
   });
 }

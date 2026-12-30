@@ -188,7 +188,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     });
   }
 
-  Future<void> _openAiSheet(ComposerSessionController controller) async {
+  Future<void> _openAiSheet() async {
     await showAiDraftSheet(
       context,
       composerToken: _token,
@@ -520,7 +520,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: OutlinedButton.icon(
                         key: const ValueKey('composer-ai-draft'),
-                        onPressed: () => _openAiSheet(controller),
+                        onPressed: _openAiSheet,
                         icon: const Icon(LucideIcons.sparkles, size: 20),
                         label: Text(l.ai_panel_open),
                       ),

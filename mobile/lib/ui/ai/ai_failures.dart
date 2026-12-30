@@ -133,8 +133,12 @@ class _AiErrorBannerState extends State<AiErrorBanner> {
     _timer?.cancel();
     _timer = null;
     final wait = waitSecondsOf(widget.error);
-    if (wait == null || wait <= 0) {
+    if (wait == null) {
       _left = null;
+      return;
+    }
+    if (wait <= 0) {
+      _left = 0;
       return;
     }
     _left = wait;
