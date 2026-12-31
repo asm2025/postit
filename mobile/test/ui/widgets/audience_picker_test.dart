@@ -9,6 +9,7 @@ import 'package:postit/state/contacts.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/theme/app_theme.dart';
 import 'package:postit/ui/widgets/audience_picker.dart';
+import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
 
 import '../../helpers/fake_contacts.dart';
@@ -167,7 +168,7 @@ void main() {
     });
     expect(find.text('vip'), findsOneWidget);
     expect(find.text('#vip'), findsNothing);
-    expect(find.byTooltip('Remove vip'), findsOneWidget);
+    expect(find.byTooltip('Remove ${isolate('vip')}'), findsOneWidget);
 
     // Removing the tag drops the key, and unticking the list drops its key too.
     await tester.tap(

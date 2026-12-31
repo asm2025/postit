@@ -359,6 +359,68 @@ void main() {
     expect(error.violations.single.path, 'email.blocks[1].text');
   });
 
+  test('a 429 after a 422 keeps the previous preview stale with its violations', () async {
+    var now = DateTime.utc(2026, 12, 31, 12);
+    var calls = 0;
+    final (:container, :controller, :key, :scheduler, :adapter) = _setup((o) async {
+      calls++;
+      if (calls == 2) {
+        return _failure(422, {
+          'code': 'validation_failed',
+          'status': 422,
+          'violations': [
+            {'code': 'email_merge_tag_invalid', 'path': 'email.blocks[1].text'},
+          ],
+        });
+      }
+      if (calls == 3) {
+        return ResponseBody.fromString(
+          jsonEncode({'code': 'rate_limited', 'status': 429}),
+          429,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+            'retry-after': ['10'],
+          },
+        );
+      }
+      return _preview(_subjectOf(o)!);
+    }, clock: () => now);
+
+    controller.refreshNow(_doc('A'), const {});
+    await _settle();
+    controller.schedulePreview(_doc('B'), const {});
+    scheduler.runLast();
+    await _settle();
+    var state = container.read(emailPreviewProvider(key));
+    expect(state.preview!.subject, 'A');
+    expect(state.stale, isTrue);
+    expect((state.error! as ApiError).status, 422);
+
+    // The next document is rate-limited: the older preview stays dimmed with the 422 violations.
+    controller.schedulePreview(_doc('C'), const {});
+    scheduler.runLast();
+    await _settle();
+    state = container.read(emailPreviewProvider(key));
+    expect(state.preview!.subject, 'A');
+    expect(state.stale, isTrue);
+    expect(state.loading, isFalse);
+    expect(state.pausedSeconds, 10);
+    expect(state.error, isA<ApiError>());
+    final error = state.error! as ApiError;
+    expect(error.status, 422);
+    expect(error.violations.single.path, 'email.blocks[1].text');
+
+    // After the pause, the latest document previews and clears the refusal.
+    now = now.add(const Duration(seconds: 10));
+    scheduler.runLast();
+    await _settle();
+    state = container.read(emailPreviewProvider(key));
+    expect(state.preview!.subject, 'C');
+    expect(state.stale, isFalse);
+    expect(state.error, isNull);
+    expect(state.pausedSeconds, 0);
+  });
+
   test('other errors keep the previous preview undimmed: 422 disconnected, 422 bare, 503', () async {
     final bodies = <Map<String, Object?>>[
       {'code': 'validation_failed', 'status': 422, 'reason': 'account_disconnected'},

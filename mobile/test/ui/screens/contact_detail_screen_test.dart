@@ -536,6 +536,45 @@ void main() {
     expect(sent['plan'], 'gold');
   });
 
+  testWidgets('a long list name wraps without overflow and Remove stays tappable in LTR and RTL', (tester) async {
+    final longName = 'L' * 100;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final direction in TextDirection.values) {
+      final repo = FakeContactsRepository(
+        contacts: [fakeContact('c1')],
+        lists: [fakeContactList('l1', name: longName, members: 1)],
+        members: {
+          'l1': ['c1'],
+        },
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [contactsRepositoryProvider.overrideWithValue(repo), zoneProvider.overrideWithValue('UTC')],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: buildTheme(Brightness.light),
+            builder: (context, child) => Directionality(textDirection: direction, child: child!),
+            home: const ContactDetailScreen(id: 'c1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: direction.name);
+      final remove = find.byKey(const ValueKey('contact-remove-list-l1'));
+      expect(remove, findsOneWidget, reason: direction.name);
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(repo.removedMembers, ['l1:c1'], reason: direction.name);
+      expect(tester.takeException(), isNull, reason: direction.name);
+    }
+  });
+
   for (final direction in TextDirection.values) {
     testWidgets('contact detail renders in ${direction.name} with content in its own direction', (tester) async {
       final repo = FakeContactsRepository(

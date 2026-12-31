@@ -186,7 +186,7 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
                     key: ValueKey('audience-tag-${widget.tags[i]}'),
                     label: AutoDirectionText(widget.tags[i]),
                     deleteIcon: widget.editable ? const Icon(LucideIcons.x, size: 16) : null,
-                    deleteButtonTooltipMessage: l.audience_remove_tag(widget.tags[i]),
+                    deleteButtonTooltipMessage: l.audience_remove_tag(isolate(widget.tags[i])),
                     onDeleted: widget.editable ? () => _removeTag(i) : null,
                   ),
               ],

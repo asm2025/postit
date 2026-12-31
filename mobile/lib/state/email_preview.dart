@@ -90,6 +90,7 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
   String? _shownStamp;
   String? _inFlightStamp;
   String? _wantedStamp;
+  ApiError? _refused;
   EmailDocument? _wantedDoc;
   Map<String, Object?> _wantedOptions = const {};
 
@@ -106,6 +107,7 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
     _shownStamp = null;
     _inFlightStamp = null;
     _wantedStamp = null;
+    _refused = null;
     _wantedDoc = null;
     _wantedOptions = const {};
     ref.onDispose(() {
@@ -184,6 +186,7 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
       // Nothing new to ask for: an in-flight answer for an older document is dropped.
       _latest++;
       _inFlightStamp = null;
+      _refused = null;
       state = state.copyWith(loading: false, error: null, stale: false, pausedSeconds: 0);
       return;
     }
@@ -197,6 +200,7 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
       if (!ref.mounted || mine != _latest) return;
       _inFlightStamp = null;
       _shownStamp = stamp;
+      _refused = null;
       state = state.copyWith(preview: data, loading: false, error: null, pausedSeconds: 0, stale: false);
     } on ApiError catch (e) {
       if (!ref.mounted || mine != _latest) return;
@@ -204,13 +208,16 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
       if (e.status == 429) {
         _onRateLimited(e);
       } else if (e.status == 422 && e.code == 'validation_failed' && e.violations.isNotEmpty) {
+        _refused = e;
         state = state.copyWith(loading: false, error: e, stale: true);
       } else {
+        _refused = null;
         state = state.copyWith(loading: false, error: e, stale: false);
       }
     } on Object catch (e) {
       if (!ref.mounted || mine != _latest) return;
       _inFlightStamp = null;
+      _refused = null;
       state = state.copyWith(loading: false, error: e, stale: false);
     }
   }
@@ -220,7 +227,8 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
     final now = ref.read(clockProvider)();
     _pausedUntil = now.add(retryAfter);
     final seconds = (retryAfter.inMilliseconds / 1000).ceil();
-    state = state.copyWith(loading: false, error: null, pausedSeconds: seconds, stale: false);
+    final refused = _refused;
+    state = state.copyWith(loading: false, error: refused, pausedSeconds: seconds, stale: refused != null);
     _schedulePauseEnd(retryAfter);
   }
 

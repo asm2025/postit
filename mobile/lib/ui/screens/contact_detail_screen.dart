@@ -314,7 +314,7 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        AutoDirectionText(list.name),
+                        Flexible(child: AutoDirectionText(list.name)),
                         if (canEdit)
                           IconButton(
                             key: ValueKey('contact-remove-list-${list.id}'),
@@ -352,30 +352,37 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
                 child: Align(alignment: AlignmentDirectional.centerStart, child: CircularProgressIndicator()),
               )
             else if (available.isNotEmpty)
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: DropdownButton<String>(
-                      key: const ValueKey('contact-add-list-picker'),
-                      value: picked.isEmpty ? null : picked,
-                      isExpanded: true,
-                      hint: Text(l.contacts_detail_choose_list),
-                      items: [
-                        for (final list in available)
-                          DropdownMenuItem(value: list.id, child: AutoDirectionText(list.name)),
-                      ],
-                      onChanged: _busy
-                          ? null
-                          : (value) {
-                              if (value != null) setState(() => _pickedListId = value);
-                            },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    key: const ValueKey('contact-add-list'),
-                    onPressed: _busy || picked.isEmpty ? null : () => _membership(picked, c, add: true),
-                    child: Text(l.contacts_detail_add),
+                  Text(l.contacts_detail_add_to_list, style: text.labelSmall),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButton<String>(
+                          key: const ValueKey('contact-add-list-picker'),
+                          value: picked.isEmpty ? null : picked,
+                          isExpanded: true,
+                          hint: Text(l.contacts_detail_choose_list),
+                          items: [
+                            for (final list in available)
+                              DropdownMenuItem(value: list.id, child: AutoDirectionText(list.name)),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (value) {
+                                  if (value != null) setState(() => _pickedListId = value);
+                                },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        key: const ValueKey('contact-add-list'),
+                        onPressed: _busy || picked.isEmpty ? null : () => _membership(picked, c, add: true),
+                        child: Text(l.contacts_detail_add),
+                      ),
+                    ],
                   ),
                 ],
               )

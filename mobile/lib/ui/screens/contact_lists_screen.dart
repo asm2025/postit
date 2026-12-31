@@ -145,7 +145,7 @@ class _ContactListsScreenState extends ConsumerState<ContactListsScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Semantics(
-                          label: l.contacts_lists_rename_label(list.name),
+                          label: l.contacts_lists_rename_label(isolate(list.name)),
                           button: true,
                           child: TextButton(
                             key: ValueKey('contact-list-rename-${list.id}'),
@@ -155,7 +155,7 @@ class _ContactListsScreenState extends ConsumerState<ContactListsScreen> {
                         ),
                         const SizedBox(width: 4),
                         Semantics(
-                          label: l.contacts_lists_delete_label(list.name),
+                          label: l.contacts_lists_delete_label(isolate(list.name)),
                           button: true,
                           child: TextButton(
                             key: ValueKey('contact-list-delete-${list.id}'),

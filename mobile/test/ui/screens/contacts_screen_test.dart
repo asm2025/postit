@@ -31,7 +31,7 @@ class _Delay {
   _Delay(this.duration, this.callback);
   final Duration duration;
   final void Function() callback;
-  bool cancelled = false;
+  bool canceled = false;
 }
 
 class _Scheduler {
@@ -41,7 +41,7 @@ class _Scheduler {
     final job = _Delay(duration, callback);
     jobs.add(job);
     return () {
-      job.cancelled = true;
+      job.canceled = true;
       jobs.remove(job);
     };
   }
@@ -50,7 +50,7 @@ class _Scheduler {
     final run = [...jobs];
     jobs.clear();
     for (final job in run) {
-      if (!job.cancelled) job.callback();
+      if (!job.canceled) job.callback();
     }
   }
 }
@@ -221,6 +221,53 @@ void main() {
     expect(findIsolatedText('Members of Newsletter'), findsOneWidget);
   });
 
+  testWidgets('a lists error with a list filter shows unavailable, surfaces retry, and keeps clear reachable', (
+    tester,
+  ) async {
+    final server = ContactsServer(
+      contacts: [contactJson(id: 'c1')],
+      lists: [contactListJson(id: 'l1', name: 'Newsletter', members: 3)],
+      members: {
+        'l1': ['c1'],
+      },
+    );
+    var fail = true;
+    server.override = (o) async => fail && o.method == 'GET' && o.uri.path == '/api/v1/contact-lists'
+        ? ScriptedAdapter.json(500, {'code': 'internal'})
+        : null;
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts?list=l1');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Any list'), findsNothing);
+    expect(find.text('List unavailable'), findsWidgets);
+    expect(find.byKey(const ValueKey('contacts-list-header')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contacts-clear-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contacts-lists-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contacts-lists-retry')), findsOneWidget);
+    expect(server.contactQueries.last['list_id'], 'l1');
+
+    await tester.ensureVisible(find.byKey(const ValueKey('contacts-clear-list')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-clear-list')));
+    await tester.pumpAndSettle();
+    expect(_location(tester), '/profile/contacts');
+    expect(server.contactQueries.last.containsKey('list_id'), isFalse);
+    expect(find.byKey(const ValueKey('contacts-list-header')), findsNothing);
+
+    _go(tester, '/profile/contacts?list=l1');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-list-header')), findsOneWidget);
+    fail = false;
+    await tester.ensureVisible(find.byKey(const ValueKey('contacts-lists-retry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-lists-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-lists-error')), findsNothing);
+    expect(findIsolatedText('Members of Newsletter'), findsOneWidget);
+    expect(server.contactQueries.last['list_id'], 'l1');
+  });
+
   testWidgets('list dropdown and status chips filter, and Any status clears', (tester) async {
     final server = ContactsServer(
       contacts: [
@@ -381,6 +428,86 @@ void main() {
     expect(_location(tester), '/profile/contacts/new');
     expect(find.byType(ContactDetailScreen), findsOneWidget);
     expect(find.text('new@example.com'), findsOneWidget);
+  });
+
+  testWidgets('a typed tag not added with the plus commits on Save', (tester) async {
+    final server = ContactsServer();
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('contacts-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('contact-email')), 'new@example.com');
+    await tester.enterText(find.byKey(const ValueKey('contact-consent-source')), 'signup form');
+    await tester.enterText(find.byKey(const ValueKey('contact-tag-input')), 'typed');
+    await tester.pump();
+    final save = find.byKey(const ValueKey('contact-save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(server.contactCreates, [
+      {
+        'email': 'new@example.com',
+        'consent_source': 'signup form',
+        'tags': ['typed'],
+      },
+    ]);
+  });
+
+  testWidgets('contact tags split on comma, commit on blur, cap at 100 code points, and dedupe case-insensitively', (
+    tester,
+  ) async {
+    final server = ContactsServer();
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-add')));
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const ValueKey('contact-tag-input'));
+    final field = tester.widget<TextField>(input);
+    expect(field.maxLength, isNull);
+    expect(
+      field.inputFormatters!.whereType<CodePointLimitFormatter>().any((f) => f.max == contactSearchMaxChars),
+      isTrue,
+    );
+
+    await tester.enterText(input, 'one, two, three');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('contact-tag-one')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contact-tag-two')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contact-tag-three')), findsNothing);
+    expect(tester.widget<TextField>(input).controller!.text, ' three');
+    await tester.tap(find.byKey(const ValueKey('contact-add-tag')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contact-tag-three')), findsOneWidget);
+
+    await tester.enterText(input, 'VIP');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('contact-add-tag')));
+    await tester.pumpAndSettle();
+    await tester.enterText(input, 'vip');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('contact-add-tag')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contact-tag-VIP')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contact-tag-vip')), findsNothing);
+
+    await tester.enterText(input, 'blurred');
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contact-tag-blurred')), findsOneWidget);
+
+    await tester.enterText(input, 'a' * 120);
+    await tester.pump();
+    expect(tester.widget<TextField>(input).controller!.text.runes.length, contactSearchMaxChars);
+    await tester.tap(find.byKey(const ValueKey('contact-add-tag')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('contact-tag-${'a' * 100}')), findsOneWidget);
   });
 
   testWidgets('409 contact_limit_exceeded displays the limit when set', (tester) async {

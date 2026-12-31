@@ -37,20 +37,24 @@ class ContactsNav extends StatelessWidget {
         '/profile/contacts/suppressions',
       ),
     ];
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        for (final (id, key, label, path) in items)
-          ChoiceChip(
-            key: key,
-            label: Text(label),
-            selected: current == id,
-            onSelected: (_) {
-              if (current != id) context.go(path);
-            },
-          ),
-      ],
+    return Semantics(
+      label: l.contacts_nav_label,
+      container: true,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final (id, key, label, path) in items)
+            ChoiceChip(
+              key: key,
+              label: Text(label),
+              selected: current == id,
+              onSelected: (_) {
+                if (current != id) context.go(path);
+              },
+            ),
+        ],
+      ),
     );
   }
 }
@@ -164,12 +168,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final access = ref.watch(workspaceAccessProvider);
     final canEdit = access.atLeast(DelegatedLevel.edit);
 
     final listsState = ref.watch(allContactListsProvider);
     final allLists = listsState.value ?? const <ContactListDto>[];
     final listsLoaded = listsState is AsyncData<List<ContactListDto>>;
+    final listsError = listsState is AsyncError<List<ContactListDto>>;
     final missingList = _listId != null && listsLoaded && !allLists.any((item) => item.id == _listId);
     if (missingList) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -182,12 +188,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final contacts = ref.watch(contactsListProvider(query));
     final activeList = listId == null ? null : allLists.where((item) => item.id == listId).firstOrNull;
     final filtered = _q != null || listId != null || _tag != null || _status != null;
-    final pendingList = _listId != null && !listsLoaded && activeList == null && listsState is! AsyncError;
-    final dropdownValue = pendingList
-        ? _pendingListValue
-        : listsLoaded && activeList != null
-        ? activeList.id
-        : '';
+    final pendingList = listId != null && activeList == null;
+    final dropdownValue = pendingList ? _pendingListValue : activeList?.id ?? '';
 
     final header = <Widget>[
       const ContactsNav(current: 'contacts'),
@@ -213,7 +215,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         isExpanded: true,
         items: [
           if (pendingList)
-            DropdownMenuItem(value: _pendingListValue, child: Text(l.contacts_list_loading))
+            DropdownMenuItem(
+              value: _pendingListValue,
+              child: Text(listsError ? l.contacts_list_unavailable : l.contacts_list_loading),
+            )
           else ...[
             DropdownMenuItem(value: '', child: Text(l.contacts_filter_list_any)),
             for (final item in allLists) DropdownMenuItem(value: item.id, child: AutoDirectionText(item.name)),
@@ -229,6 +234,22 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               }
             : null,
       ),
+      if (listsError) ...[
+        const SizedBox(height: 4),
+        Text(
+          messageFor(context, listsState.error),
+          key: const ValueKey('contacts-lists-error'),
+          style: text.bodySmall?.copyWith(color: tokens.danger),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            key: const ValueKey('contacts-lists-retry'),
+            onPressed: () => ref.invalidate(allContactListsProvider),
+            child: Text(l.action_retry),
+          ),
+        ),
+      ],
       const SizedBox(height: 8),
       Text(l.contacts_filter_status, style: text.labelSmall),
       const SizedBox(height: 4),
@@ -269,23 +290,29 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         ),
         onChanged: _onTagChanged,
       ),
-      if (activeList != null)
+      if (listId != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Column(
             key: const ValueKey('contacts-list-header'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(l.contacts_members_of(isolate(activeList.name)), style: text.titleMedium),
-              const SizedBox(height: 4),
+              if (activeList != null) ...[
+                Text(l.contacts_members_of(isolate(activeList.name)), style: text.titleMedium),
+                const SizedBox(height: 4),
+              ] else if (listsError) ...[
+                Text(l.contacts_list_unavailable, style: text.titleMedium),
+                const SizedBox(height: 4),
+              ],
               Wrap(
                 spacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    l.contacts_members_count(activeList.members, formatNumber(context, activeList.members)),
-                    style: text.bodySmall,
-                  ),
+                  if (activeList != null)
+                    Text(
+                      l.contacts_members_count(activeList.members, formatNumber(context, activeList.members)),
+                      style: text.bodySmall,
+                    ),
                   OutlinedButton(
                     key: const ValueKey('contacts-clear-list'),
                     onPressed: _clearListFilter,

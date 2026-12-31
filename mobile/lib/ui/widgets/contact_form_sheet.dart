@@ -111,6 +111,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
   late final TextEditingController _locale;
   late final TextEditingController _source;
   final _tagInput = TextEditingController();
+  final _tagFocus = FocusNode();
   late final List<String> _tags;
   late final List<_FieldRow> _rows;
   DateTime? _consentDay;
@@ -139,6 +140,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
     _locale = TextEditingController(text: existing?.locale ?? '');
     _source = TextEditingController(text: existing?.consentSource ?? '');
     _tags = [...?existing?.tags];
+    _tagFocus.addListener(_onTagFocusChanged);
     _rows = [
       if (existing != null)
         for (final entry in existing.fields.additionalProperties.entries)
@@ -161,6 +163,8 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
     _lastName.dispose();
     _locale.dispose();
     _source.dispose();
+    _tagFocus.removeListener(_onTagFocusChanged);
+    _tagFocus.dispose();
     _tagInput.dispose();
     for (final row in _rows) {
       row.dispose();
@@ -168,13 +172,42 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
     super.dispose();
   }
 
-  void _addTag() {
-    final tag = _tagInput.text.trim();
-    if (tag.isEmpty) return;
-    setState(() {
-      if (!_tags.contains(tag)) _tags.add(tag);
-      _tagInput.clear();
-    });
+  void _commitTags(Iterable<String> rawTags) {
+    final lowered = _tags.map((tag) => tag.toLowerCase()).toSet();
+    var added = false;
+    for (final raw in rawTags) {
+      final tag = raw.trim();
+      if (tag.isEmpty) continue;
+      if (lowered.add(tag.toLowerCase())) {
+        _tags.add(tag);
+        added = true;
+      }
+    }
+    if (added && mounted) setState(() {});
+  }
+
+  void _commitDraft() {
+    final text = _tagInput.text;
+    if (text.trim().isNotEmpty) _commitTags([text]);
+    if (text.isNotEmpty) _tagInput.clear();
+    if (text.isNotEmpty && mounted) setState(() {});
+  }
+
+  void _onTagChanged(String value) {
+    final parts = value.split(',');
+    if (parts.length > 1) {
+      final rest = parts.removeLast();
+      _commitTags(parts);
+      _tagInput.value = TextEditingValue(
+        text: rest,
+        selection: TextSelection.collapsed(offset: rest.length),
+      );
+    }
+    setState(() {});
+  }
+
+  void _onTagFocusChanged() {
+    if (!_tagFocus.hasFocus) _commitDraft();
   }
 
   void _removeTag(int index) => setState(() => _tags.removeAt(index));
@@ -309,6 +342,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
 
   Future<void> _submit() async {
     if (_busy) return;
+    _commitDraft();
     setState(() {
       _busy = true;
       _error = null;
@@ -449,17 +483,19 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
                 child: TextField(
                   key: const ValueKey('contact-tag-input'),
                   controller: _tagInput,
+                  focusNode: _tagFocus,
                   textDirection: contentDirection(_tagInput.text),
+                  inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars)],
                   decoration: InputDecoration(labelText: l.contacts_dialog_tags, errorText: sectionError(_Input.tags)),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: _busy ? null : (_) => _addTag(),
+                  onChanged: _busy ? null : _onTagChanged,
+                  onSubmitted: _busy ? null : (_) => _commitDraft(),
                 ),
               ),
               IconButton(
                 key: const ValueKey('contact-add-tag'),
                 tooltip: l.contacts_dialog_tags,
                 icon: const Icon(LucideIcons.plus, size: 20),
-                onPressed: _busy ? null : _addTag,
+                onPressed: _busy ? null : _commitDraft,
               ),
             ],
           ),
@@ -493,7 +529,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
                   ),
                   IconButton(
                     key: ValueKey('contact-remove-field-$i'),
-                    tooltip: l.contacts_dialog_remove_field(_rows[i].keyController.text),
+                    tooltip: l.contacts_dialog_remove_field(isolate(_rows[i].keyController.text)),
                     icon: const Icon(LucideIcons.x, size: 20),
                     onPressed: _busy ? null : () => _removeRow(i),
                   ),

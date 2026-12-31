@@ -210,7 +210,9 @@ class _SuppressionsScreenState extends ConsumerState<SuppressionsScreen> {
                 padding: const EdgeInsets.only(top: 8),
                 child: access.own
                     ? Semantics(
-                        label: l.contacts_suppressions_remove_label(email ?? l.contacts_suppressions_not_kept),
+                        label: email == null
+                            ? l.contacts_suppressions_remove_label(l.contacts_suppressions_not_kept)
+                            : l.contacts_suppressions_remove_label(isolate(email)),
                         button: true,
                         child: OutlinedButton(
                           key: ValueKey('suppression-remove-${entry.id}'),

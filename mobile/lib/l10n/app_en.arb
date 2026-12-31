@@ -2262,6 +2262,7 @@
   "contacts_filter_list": "List",
   "contacts_filter_list_any": "Any list",
   "contacts_list_loading": "Loading list…",
+  "contacts_list_unavailable": "List unavailable",
   "contacts_filter_status": "Status",
   "contacts_filter_status_any": "Any status",
   "contacts_filter_tag": "Tag",
@@ -2360,7 +2361,6 @@
       }
     }
   },
-  "contacts_detail_remove": "Remove",
   "contacts_detail_delete_body": "Deleting a contact removes their details and their place in every list. An address that unsubscribed or bounced stays on the do-not-email list.",
   "contacts_detail_delete_button": "Delete contact",
   "contacts_detail_delete_title": "Delete this contact?",

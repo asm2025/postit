@@ -44,20 +44,30 @@ SuppressionDto fakeSuppression(String id, {String reason = 'bounced'}) => Suppre
 });
 
 class FakeContactsRepository implements ContactsRepository {
-  FakeContactsRepository({List<ContactDto>? contacts, List<ContactListDto>? lists, List<SuppressionDto>? suppressions})
-    : contacts = [...?contacts],
-      lists = [...?lists],
-      suppressions = [...?suppressions];
+  FakeContactsRepository({
+    List<ContactDto>? contacts,
+    List<ContactListDto>? lists,
+    List<SuppressionDto>? suppressions,
+    Map<String, List<String>>? members,
+  }) : contacts = [...?contacts],
+       lists = [...?lists],
+       suppressions = [...?suppressions],
+       members = {
+         for (final entry in (members ?? const <String, List<String>>{}).entries) entry.key: [...entry.value],
+       };
 
   final List<ContactDto> contacts;
   final List<ContactListDto> lists;
   final List<SuppressionDto> suppressions;
+  final Map<String, List<String>> members;
 
   final listCalls = <({String? q, String? listId, String? tag, ContactStatusDto? status, int page, int pageSize})>[];
   final getCalls = <String>[];
   final listsOfCalls = <String>[];
   final listContactListsCalls = <({int page, int pageSize})>[];
   final listSuppressionsCalls = <({int page, int pageSize})>[];
+  final addedMembers = <String>[];
+  final removedMembers = <String>[];
 
   @override
   Future<PageContactDto> list({
@@ -87,7 +97,10 @@ class FakeContactsRepository implements ContactsRepository {
   @override
   Future<List<ContactListDto>> listsOf(String id) async {
     listsOfCalls.add(id);
-    return const [];
+    return [
+      for (final list in lists)
+        if ((members[list.id] ?? const []).contains(id)) list,
+    ];
   }
 
   @override
@@ -153,10 +166,16 @@ class FakeContactsRepository implements ContactsRepository {
   }
 
   @override
-  Future<void> addMember(String listId, String contactId) async {}
+  Future<void> addMember(String listId, String contactId) async {
+    addedMembers.add('$listId:$contactId');
+    (members[listId] ??= []).add(contactId);
+  }
 
   @override
-  Future<void> removeMember(String listId, String contactId) async {}
+  Future<void> removeMember(String listId, String contactId) async {
+    removedMembers.add('$listId:$contactId');
+    members[listId]?.remove(contactId);
+  }
 
   @override
   Future<PageSuppressionDto> listSuppressions({int page = 1, int pageSize = 20}) async {
