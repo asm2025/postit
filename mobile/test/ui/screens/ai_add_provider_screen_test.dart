@@ -108,6 +108,45 @@ void main() {
     }
   });
 
+  testWidgets('someone who opened another tab stays there, and finds the provider on coming back', (tester) async {
+    final repo = FakeAiRepository()..testGate = Completer<void>();
+    late StatefulNavigationShell shell;
+    await pumpRouted(
+      tester,
+      initialLocation: '/profile/ai/new',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, navigationShell) => shell = navigationShell,
+          branches: [
+            StatefulShellBranch(routes: aiRoutes()),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/other',
+                  builder: (_, _) => const Scaffold(body: Text('other tab')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+      overrides: _overrides(repo),
+    );
+    await _choose(tester, 'Choose Llama Local');
+    await tester.tap(find.byKey(const ValueKey('ai-add-submit')));
+    await tester.pump();
+    shell.goBranch(1);
+    await tester.pumpAndSettle();
+    repo.testGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('other tab'), findsOneWidget);
+
+    shell.goBranch(0);
+    await tester.pumpAndSettle();
+    expect(find.text('The provider answered and lists 3 models.'), findsOneWidget);
+    expect(repo.testCalls, ['new-1']);
+  });
+
   testWidgets('invalid JSON and JSON that is not an object are refused before sending', (tester) async {
     final repo = FakeAiRepository();
     await pumpRouted(tester, initialLocation: '/profile/ai/new', overrides: _overrides(repo));

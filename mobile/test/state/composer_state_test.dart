@@ -236,12 +236,32 @@ void main() {
       'link': 'https://x.example/',
     });
     expect(state.overrides['a2']!.options, isEmpty);
-    expect(state.overrides['a3']!.patch, {'text': 'mine'});
+    expect(state.overrides['a3']!.patch, {
+      'text': 'mine',
+      'tags': ['t'],
+      'link': 'https://x.example/',
+    });
     expect(state.overrides.containsKey('a1'), isFalse);
     expect(state.base.text, 'AI text');
     expect(state.base.discloseAiGenerated, isTrue);
     expect(state.generationId, 'g1');
     expect(isComposerDirty(state), isTrue);
+  });
+
+  test('applyDraft pins an unsent target whose override holds only options', () {
+    final state = _run(_loaded(text: 'Sale on Friday', targets: const ['a1', 'a2']), const [
+      SetOverride('a2', TargetOverride(patch: {}, options: {'board': 'b'})),
+      ApplyDraft(
+        AiDraftDto(
+          post: Post(kind: PostKind.post, text: 'AI text', tags: []),
+          overrides: {},
+        ),
+        'g1',
+        ['a1'],
+      ),
+    ]);
+    expect(state.overrides['a2']!.patch['text'], 'Sale on Friday');
+    expect(state.overrides['a2']!.options, {'board': 'b'});
   });
 
   test('applyDraft keeps options and strips redundant overrides', () {

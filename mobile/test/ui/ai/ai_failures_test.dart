@@ -197,7 +197,9 @@ void main() {
     const error = ApiError(429, 'rate_limited', null, null, [], null, Duration(seconds: 30));
     await tester.pumpWidget(_app(AiErrorBanner(error: error)));
     expect(find.textContaining('30 seconds'), findsOneWidget);
-    expect(find.bySemanticsLabel('You are using AI faster than allowed. Try again in 30 seconds.'), findsOneWidget);
+    final spoken = find.bySemanticsLabel('You are using AI faster than allowed. Try again in 30 seconds.');
+    expect(spoken, findsOneWidget);
+    expect(tester.getSemantics(spoken).flagsCollection.isLiveRegion, isTrue);
 
     await tester.pump(const Duration(seconds: 12));
     expect(find.textContaining('18 seconds'), findsOneWidget);

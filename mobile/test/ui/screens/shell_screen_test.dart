@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/api/exports.dart';
+import 'package:postit/data/http/api_error.dart';
+import 'package:postit/state/accounts.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/theme/tokens.dart';
 
+import '../../helpers/ai_harness.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
@@ -159,4 +164,50 @@ void main() {
     expect(find.byType(DropdownButton<String>), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('a failed preset request is sent again on resume and on Home refresh, a good one is not', (tester) async {
+    final manager = await signedInManager();
+    var calls = 0;
+    var failing = true;
+    await pumpApp(
+      tester,
+      workspaces: [ownWorkspace()],
+      aiPresets: () async {
+        calls++;
+        if (failing) throw const ApiError(500, 'internal');
+        return [aiPreset()];
+      },
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        accountsProvider.overrideWith(_NoAccounts.new),
+      ],
+    );
+    final link = find.byKey(const ValueKey('home-link-ai'), skipOffstage: false);
+    expect(calls, 1);
+    expect(link, findsNothing);
+
+    Future<void> resume() async {
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await resume();
+    expect(calls, 2);
+
+    failing = false;
+    unawaited(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh());
+    await tester.pumpAndSettle();
+    expect(calls, 3);
+    await resume();
+    expect(calls, 3);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+class _NoAccounts extends AccountsNotifier {
+  @override
+  Future<AccountsState> build() async => const AccountsState(items: [], includeDisconnected: false);
 }

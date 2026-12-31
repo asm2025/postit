@@ -281,10 +281,60 @@ void main() {
     container.read(composerSessionProvider(harness.token).notifier).dispatch(const SetTargets(['a1']));
     await tester.pump();
     await _prompt(tester, 'Spring sale');
+    repo.providers = [];
     await tester.tap(find.byKey(const ValueKey('random-generate')));
     await tester.pumpAndSettle();
     expect(find.text('No AI provider is set up yet.'), findsOneWidget);
     expect(find.byKey(const ValueKey('random-back')), findsOneWidget);
+
+    // The form comes back, without the old error, once a provider was added in another tab.
+    repo.providers = [aiOwnerProvider(id: 'p9')];
+    container.invalidate(aiProvidersProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('No AI provider is set up yet.'), findsNothing);
+    expect(find.text('Connect an AI provider first, or choose one of yours.'), findsNothing);
+    repo.generateError = null;
+    await tester.tap(find.byKey(const ValueKey('random-generate')));
+    await tester.pumpAndSettle();
+    expect(repo.generateCalls.last.providerId, 'p9');
+  });
+
+  testWidgets('a provider deleted elsewhere is replaced by the ones that are left', (tester) async {
+    final repo = FakeAiRepository(
+      providers: [
+        aiOwnerProvider(id: 'p1'),
+        aiOwnerProvider(id: 'p2', isDefault: false),
+      ],
+    )..generateError = const ApiError(409, 'ai_provider_required');
+    final (:container, :harness, repo: _) = await _pump(tester, repo: repo);
+    container.read(composerSessionProvider(harness.token).notifier).dispatch(const SetTargets(['a1']));
+    await tester.pump();
+    await _prompt(tester, 'Spring sale');
+    repo.providers = [aiOwnerProvider(id: 'p2')];
+    await tester.tap(find.byKey(const ValueKey('random-generate')));
+    await tester.pumpAndSettle();
+    expect(find.text('Connect an AI provider first, or choose one of yours.'), findsOneWidget);
+    repo.generateError = null;
+    await tester.tap(find.byKey(const ValueKey('random-generate')));
+    await tester.pumpAndSettle();
+    expect(repo.generateCalls.map((r) => r.providerId), ['p1', 'p2']);
+  });
+
+  testWidgets('choosing accounts keeps targets the picker does not list, with their own text', (tester) async {
+    final (:container, :harness, repo: _) = await _pump(tester);
+    container.read(composerSessionProvider(harness.token).notifier)
+      ..dispatch(const SetTargets(['a1', 'gone']))
+      ..dispatch(const SetOverride('gone', TargetOverride(patch: {'text': 'own words'}, options: {})));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('random-choose-targets')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('target-account-a2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('target-picker-done')));
+    await tester.pumpAndSettle();
+    final state = container.read(composerSessionProvider(harness.token)).state;
+    expect(state.targets, ['a1', 'gone', 'a2']);
+    expect(state.overrides['gone']!.patch, {'text': 'own words'});
   });
 
   testWidgets('a limited delegate sends only accounts inside their account limit', (tester) async {

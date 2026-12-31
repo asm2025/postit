@@ -20,6 +20,7 @@ import 'package:postit/state/media.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/ai/ai_failures.dart';
 import 'package:postit/ui/screens/composer_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/theme/app_theme.dart';
@@ -1371,6 +1372,67 @@ void main() {
       await tester.tap(find.text('Write it myself'));
       await tester.pumpAndSettle();
       expect(composerText(tester), 'Theirs');
+    });
+
+    testWidgets('a sheet left open closes when another post opens, and its draft is dropped', (tester) async {
+      final server = _PostsServer()
+        ..addPost('p1', text: '', targets: const ['a1'])
+        ..addPost('p2', text: 'Second', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first')
+        ..generateGate = Completer<void>();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await openSheetAndGenerate(tester);
+      expect(repo.generateCalls, hasLength(1));
+      GoRouter.of(tester.element(find.byKey(const ValueKey('composer-text')))).go('/compose/p2');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ai-sheet-prompt')), findsNothing);
+      expect(composerText(tester), 'Second');
+
+      repo.generateGate!.complete();
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'Second');
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsNothing);
+      expect(find.byKey(const ValueKey('dialog-confirm')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a generation that fails after its sheet closed says why, and holds Publish meanwhile', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: 'Saved', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generateError = const ApiError(408, 'request_timeout')
+        ..generateGate = Completer<void>();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await openSheetAndGenerate(tester);
+      await tester.tap(find.byKey(const ValueKey('ai-sheet-close')));
+      await tester.pumpAndSettle();
+      OutlinedButton publish() => tester.widget<OutlinedButton>(find.byKey(const ValueKey('composer-publish')));
+      expect(publish().onPressed, isNull);
+      expect(find.byType(AiErrorBanner), findsNothing);
+
+      repo.generateGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AiErrorBanner), findsOneWidget);
+      expect(publish().onPressed, isNotNull);
+      expect(composerText(tester), 'Saved');
     });
 
     testWidgets('random mode picks targets and media into the first save, and Undo keeps them', (tester) async {

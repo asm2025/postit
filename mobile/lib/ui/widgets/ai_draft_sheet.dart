@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +21,7 @@ import 'package:postit/ui/compose/fixes.dart';
 import 'package:postit/ui/compose/text_measure.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/until_shown.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
 import 'package:postit/ui/widgets/load_error.dart';
@@ -53,39 +56,132 @@ class AiProviderRequired extends StatelessWidget {
   }
 }
 
-/// Drafts variants for several targets from one prompt, over the open composer session.
+/// Drafts variants for several targets from one prompt, over the open composer session. Closing the
+/// sheet does not stop a generation: its draft still lands in the composer behind it, and a failure
+/// stays on [AiDraftChoices.run] for the composer to show.
 Future<void> showAiDraftSheet(
   BuildContext context, {
   required Object composerToken,
   required AiDraftChoices choices,
   required void Function(GenerationDto) onApplied,
   VoidCallback? onGenerateStart,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  builder: (sheetContext) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
-    child: SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.9),
-        child: _AiDraftSheet(
-          composerToken: composerToken,
-          choices: choices,
-          onApplied: onApplied,
-          onGenerateStart: onGenerateStart,
-          onAddProvider: () {
-            Navigator.of(sheetContext).pop();
-            if (context.mounted) context.go('/profile/ai/new');
-          },
+}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.9),
+            child: _AiDraftSheet(
+              host: context,
+              composerToken: composerToken,
+              choices: choices,
+              onApplied: onApplied,
+              onGenerateStart: onGenerateStart,
+              onAddProvider: () {
+                Navigator.of(sheetContext).pop();
+                if (context.mounted) context.go('/profile/ai/new');
+              },
+            ),
+          ),
         ),
       ),
-    ),
-  ),
-);
+    ).whenComplete(() {
+      // Whoever closed the sheet has read its error.
+      if (choices.run.value.error != null) choices.run.value = const AiDraftRun();
+    });
+
+/// Generates, asks before replacing, and applies. It belongs to the composer ([host]), not to the
+/// sheet. The result is dropped when that composer, or the draft it was asked for, is gone.
+Future<void> _runDraft(
+  BuildContext host, {
+  required Object composerToken,
+  required ValueNotifier<AiDraftRun> run,
+  required GenerateRequestDto request,
+  required void Function(GenerationDto) onApplied,
+}) async {
+  final container = ProviderScope.containerOf(host, listen: false);
+  final composer = composerSessionProvider(composerToken);
+  final startLoads = container.read(composer).loadCount;
+  var applied = run.value.applied;
+  Object? error;
+  // Only asked while the composer is mounted and still on this post, so the session is alive.
+  bool stale() => run.value.retired || container.read(composer).loadCount != startLoads;
+  List<String> stillTargeted() {
+    final targets = container.read(composer).state.targets;
+    return [
+      for (final id in request.targets)
+        if (targets.contains(id)) id,
+    ];
+  }
+
+  run.value = AiDraftRun(pending: true, applied: applied);
+  try {
+    final GenerationDto result;
+    try {
+      result = await container.read(aiRepositoryProvider).generate(request);
+    } on Object catch (e) {
+      error = e;
+      // The provider was deleted elsewhere: show the ones there are now.
+      if (isProviderRequired(e)) container.invalidate(aiProvidersProvider);
+      return;
+    } finally {
+      // Every attempt that reached the provider is a history row, failed ones included.
+      container.invalidate(aiGenerationsProvider);
+    }
+    if (!host.mounted || stale()) return;
+    if (wouldReplaceDraft(container.read(composer).state, stillTargeted())) {
+      // Never ask over another tab.
+      await untilShown(host);
+      if (!host.mounted || stale()) return;
+      if (!await _confirmReplace(host, container, container.read(composer).state, stillTargeted())) return;
+      if (!host.mounted || stale()) return;
+    }
+    container.read(composer.notifier).dispatch(ApplyDraft(result.draft, result.generationId, stillTargeted()));
+    onApplied(result);
+    applied++;
+  } finally {
+    if (!run.value.retired) run.value = AiDraftRun(error: error, applied: applied);
+  }
+}
+
+Future<bool> _confirmReplace(
+  BuildContext context,
+  ProviderContainer container,
+  ComposerState state,
+  List<String> replaced,
+) {
+  final l = AppLocalizations.of(context);
+  final accounts = container.read(accountsProvider).value?.items ?? const <AccountDto>[];
+  String nameOf(String id) {
+    for (final account in accounts) {
+      if (account.id == id) return account.displayName;
+    }
+    return id;
+  }
+
+  final kept = [
+    for (final id in state.targets)
+      if (!replaced.contains(id)) id,
+  ];
+  final body = kept.isEmpty
+      ? l.ai_panel_replace_body
+      : '${l.ai_panel_replace_body} ${l.ai_panel_replace_kept(kept.map((id) => isolate(nameOf(id))).join(', '))}';
+  return confirmAction(
+    context,
+    title: l.ai_panel_replace_title(replaced.length),
+    body: body,
+    confirmText: l.ai_panel_replace_confirm,
+    destructive: false,
+  );
+}
 
 class _AiDraftSheet extends ConsumerStatefulWidget {
   const _AiDraftSheet({
+    required this.host,
     required this.composerToken,
     required this.choices,
     required this.onApplied,
@@ -93,6 +189,8 @@ class _AiDraftSheet extends ConsumerStatefulWidget {
     this.onGenerateStart,
   });
 
+  /// The composer's own context, which outlives the sheet.
+  final BuildContext host;
   final Object composerToken;
   final AiDraftChoices choices;
   final void Function(GenerationDto) onApplied;
@@ -106,105 +204,72 @@ class _AiDraftSheet extends ConsumerStatefulWidget {
 class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
   late final TextEditingController _prompt;
   String? _showAllFor;
-  bool _pending = false;
-  Object? _error;
+  late int _applied;
+
+  bool get _pending => widget.choices.run.value.pending;
+  Object? get _error => widget.choices.run.value.error;
 
   @override
   void initState() {
     super.initState();
     _prompt = TextEditingController(text: widget.choices.prompt);
+    _applied = widget.choices.run.value.applied;
+    widget.choices.run.addListener(_onRun);
+  }
+
+  void _onRun() {
+    if (!mounted) return;
+    setState(() {});
+    final AiDraftRun(:applied, :retired) = widget.choices.run.value;
+    if (applied <= _applied && !retired) return;
+    _applied = applied;
+    // A sheet the user is already closing must not close the page under it too.
+    if (ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
+    widget.choices.run.removeListener(_onRun);
     _prompt.dispose();
     super.dispose();
   }
 
-  Future<void> _generate({
+  void _generate({
     required AiProviderDto provider,
     required List<String> sent,
     required List<String> mediaIds,
     required String model,
-  }) async {
+  }) {
     if (_pending) return;
-    final sessionBefore = ref.read(composerSessionProvider(widget.composerToken));
+    final link = ref.read(composerSessionProvider(widget.composerToken)).state.base.link;
     final problem = checkGenerateRequest(
       prompt: widget.choices.prompt,
       targets: sent,
       mediaIds: mediaIds,
-      link: sessionBefore.state.base.link,
+      link: link,
       providerId: provider.id,
       model: model,
     );
     if (problem != null) return;
-    final startLoads = sessionBefore.loadCount;
-    final container = ProviderScope.containerOf(context, listen: false);
     final request = buildGenerateRequest(
       prompt: widget.choices.prompt,
       targets: sent,
       language: widget.choices.language,
       mediaIds: mediaIds,
-      link: sessionBefore.state.base.link,
+      link: link,
       providerId: provider.id,
       model: model,
     );
     widget.onGenerateStart?.call();
-    setState(() {
-      _pending = true;
-      _error = null;
-    });
-    GenerationDto? result;
-    try {
-      result = await ref.read(aiRepositoryProvider).generate(request);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      // Every attempt that reached the provider is a history row, failed ones included.
-      container.invalidate(aiGenerationsProvider);
-    }
-    if (!mounted) return;
-    setState(() => _pending = false);
-    if (result == null) return;
-
-    final now = ref.read(composerSessionProvider(widget.composerToken));
-    if (now.loadCount != startLoads) return;
-    final still = [
-      for (final id in sent)
-        if (now.state.targets.contains(id)) id,
-    ];
-    if (wouldReplaceDraft(now.state, still)) {
-      final l = AppLocalizations.of(context);
-      final accounts = ref.read(accountsProvider).value?.items ?? const <AccountDto>[];
-      String nameOf(String id) {
-        for (final account in accounts) {
-          if (account.id == id) return account.displayName;
-        }
-        return id;
-      }
-
-      final kept = [
-        for (final id in now.state.targets)
-          if (!still.contains(id)) id,
-      ];
-      final body = kept.isEmpty
-          ? l.ai_panel_replace_body
-          : '${l.ai_panel_replace_body} ${l.ai_panel_replace_kept(kept.map((id) => isolate(nameOf(id))).join(', '))}';
-      final ok = await confirmAction(
-        context,
-        title: l.ai_panel_replace_title(still.length),
-        body: body,
-        confirmText: l.ai_panel_replace_confirm,
-        destructive: false,
-      );
-      if (!ok || !mounted) return;
-      if (ref.read(composerSessionProvider(widget.composerToken)).loadCount != startLoads) return;
-    }
-    ref
-        .read(composerSessionProvider(widget.composerToken).notifier)
-        .dispatch(ApplyDraft(result.draft, result.generationId, still));
-    widget.onApplied(result);
-    if (mounted) Navigator.of(context).pop();
+    unawaited(
+      _runDraft(
+        widget.host,
+        composerToken: widget.composerToken,
+        run: widget.choices.run,
+        request: request,
+        onApplied: widget.onApplied,
+      ),
+    );
   }
 
   @override
@@ -215,10 +280,11 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
     final providers = ref.watch(aiProvidersProvider);
     final providersError = providers.hasError ? providers.error : null;
     final list = providers.value ?? const <AiProviderDto>[];
-    final requiredByError =
-        (providersError is ApiError && providersError.code == 'ai_provider_required') ||
-        (_error is ApiError && (_error! as ApiError).code == 'ai_provider_required');
-    final required = requiredByError || (providers.value != null && list.isEmpty);
+    final required = (providers.value != null && list.isEmpty) || isProviderRequired(providersError);
+    ref.listen(aiProvidersProvider, (previous, next) {
+      final added = previous?.value?.isEmpty == true && next.value?.isNotEmpty == true;
+      if (added && isProviderRequired(_error)) widget.choices.run.value = AiDraftRun(applied: _applied);
+    });
 
     final Widget body;
     if (providers.isLoading && providers.value == null) {
@@ -226,7 +292,7 @@ class _AiDraftSheetState extends ConsumerState<_AiDraftSheet> {
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
       );
-    } else if (providersError != null && !requiredByError) {
+    } else if (providersError != null && !required) {
       body = LoadError(state: providers, onRetry: () => ref.invalidate(aiProvidersProvider));
     } else if (required) {
       body = Padding(

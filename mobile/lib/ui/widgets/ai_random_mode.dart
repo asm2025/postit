@@ -120,6 +120,8 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
     try {
       result = await ref.read(aiRepositoryProvider).generate(request);
     } on Object catch (e) {
+      // The provider was deleted elsewhere: show the ones there are now.
+      if (isProviderRequired(e)) container.invalidate(aiProvidersProvider);
       if (mounted) setState(() => _error = e);
     } finally {
       container.invalidate(aiGenerationsProvider);
@@ -150,11 +152,11 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
     final access = ref.watch(workspaceAccessProvider);
     final providersError = providers.hasError ? providers.error : null;
     final list = providers.value ?? const <AiProviderDto>[];
-    final requiredByError = _error is ApiError && (_error! as ApiError).code == 'ai_provider_required';
-    final required =
-        requiredByError ||
-        (providers.value != null && list.isEmpty) ||
-        (providersError is ApiError && providersError.code == 'ai_provider_required');
+    final required = (providers.value != null && list.isEmpty) || isProviderRequired(providersError);
+    ref.listen(aiProvidersProvider, (previous, next) {
+      final added = previous?.value?.isEmpty == true && next.value?.isNotEmpty == true;
+      if (added && isProviderRequired(_error)) setState(() => _error = null);
+    });
 
     if (providers.isLoading && providers.value == null) {
       return const Padding(
@@ -308,7 +310,8 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton(
             key: const ValueKey('random-choose-targets'),
-            onPressed: _pending ? null : () => _chooseTargets(controller, sent),
+            // All targets, not only the ones shown: the picker keeps what it does not list.
+            onPressed: _pending ? null : () => _chooseTargets(controller, state.targets),
             child: Text(l.composer_choose_targets),
           ),
         ),

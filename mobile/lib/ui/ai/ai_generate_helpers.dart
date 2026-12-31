@@ -13,9 +13,25 @@ const _emailPatchKey = 'email';
 /// The picker value for "the provider's default model"; a real model ID never starts with a space.
 const aiProviderDefaultModel = ' provider-default';
 
+/// Where the sheet's generation stands. It outlives the sheet, which can be closed meanwhile.
+class AiDraftRun {
+  const AiDraftRun({this.pending = false, this.error, this.applied = 0, this.retired = false});
+
+  final bool pending;
+  final Object? error;
+
+  /// How many drafts were applied, so an open sheet knows when to close.
+  final int applied;
+
+  /// Whether the composer moved on to another post: the sheet closes and no draft is applied.
+  final bool retired;
+}
+
 /// What the sheet and random mode share between openings: a modal bottom sheet loses its own
-/// state when it closes, so the prompt and picks live here instead.
+/// state when it closes, so the prompt, the picks, and a running generation live here instead.
 class AiDraftChoices {
+  final ValueNotifier<AiDraftRun> run = ValueNotifier(const AiDraftRun());
+
   String prompt = '';
 
   /// Targets the user unticked in the sheet.

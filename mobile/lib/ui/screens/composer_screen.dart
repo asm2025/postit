@@ -20,6 +20,7 @@ import 'package:postit/ui/compose/fixes.dart';
 import 'package:postit/ui/compose/formats.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/compose/text_measure.dart';
+import 'package:postit/ui/ai/ai_failures.dart';
 import 'package:postit/ui/ai/ai_generate_helpers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
@@ -103,7 +104,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   late Object _token;
   bool _openingPublish = false;
   bool? _randomChoice;
-  AiDraftChoices _aiChoices = AiDraftChoices();
+  late AiDraftChoices _aiChoices;
+  bool _aiSheetOpen = false;
   GenerationDto? _aiResult;
   bool _hideAiViolations = false;
   int _aiResultLoads = 0;
@@ -112,7 +114,20 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   void initState() {
     super.initState();
     _token = Object();
+    _aiChoices = _newAiChoices();
     _start();
+  }
+
+  @override
+  void dispose() {
+    _aiChoices.run.removeListener(_onAiRun);
+    super.dispose();
+  }
+
+  AiDraftChoices _newAiChoices() => AiDraftChoices()..run.addListener(_onAiRun);
+
+  void _onAiRun() {
+    if (mounted) setState(() {});
   }
 
   void _start() {
@@ -151,7 +166,10 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       _randomChoice = null;
     }
     if (tokenChanged || (widget.postId != oldWidget.postId && !firstSaveMove)) {
-      _aiChoices = AiDraftChoices();
+      final old = _aiChoices.run..removeListener(_onAiRun);
+      // A sheet still open on the old post closes, after this frame's build.
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.value = const AiDraftRun(retired: true));
+      _aiChoices = _newAiChoices();
       _aiResult = null;
       _hideAiViolations = false;
     }
@@ -189,6 +207,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   }
 
   Future<void> _openAiSheet() async {
+    _aiSheetOpen = true;
     await showAiDraftSheet(
       context,
       composerToken: _token,
@@ -210,6 +229,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
         });
       },
     );
+    if (mounted) setState(() => _aiSheetOpen = false);
   }
 
   void _onRandomGenerated(GenerationDto result) {
@@ -242,7 +262,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
           ButtonSegment(value: true, label: Text(l.composer_mode_ai)),
         ],
         selected: {randomActive},
-        onSelectionChanged: (selection) => _toggleRandom(selection.first),
+        onSelectionChanged: _aiChoices.run.value.pending ? null : (selection) => _toggleRandom(selection.first),
       ),
     ),
   );
@@ -429,6 +449,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     final randomActive = canUseAi && (_randomChoice ?? widget.initialMode == 'ai');
     final showModeSwitch = canUseAi && (providerList.isNotEmpty || (randomActive && providers?.hasError == true));
     final GenerationDto? aiResult = (_aiResult != null && _aiResultLoads == session.loadCount) ? _aiResult : null;
+    final aiRun = _aiChoices.run.value;
     final canDelete =
         postId != null &&
         (session.state.hasLiveHistory ? access.atLeast(DelegatedLevel.publish) : access.atLeast(DelegatedLevel.edit));
@@ -522,9 +543,14 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                         key: const ValueKey('composer-ai-draft'),
                         onPressed: _openAiSheet,
                         icon: const Icon(LucideIcons.sparkles, size: 20),
-                        label: Text(l.ai_panel_open),
+                        label: Text(aiRun.pending ? l.ai_panel_generating : l.ai_panel_open),
                       ),
                     ),
+                    // A generation that failed after its sheet was closed.
+                    if (aiRun.error != null && !_aiSheetOpen) ...[
+                      const SizedBox(height: 8),
+                      AiErrorBanner(error: aiRun.error),
+                    ],
                     if (aiResult != null || session.state.beforeDraft != null) ...[
                       const SizedBox(height: 8),
                       _aiResultCard(context, l, session, controller, accounts, platforms, aiResult),
@@ -663,7 +689,10 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                     if (canEdit && session.state.targets.isNotEmpty)
                       OutlinedButton(
                         key: const ValueKey('composer-publish'),
-                        onPressed: session.saving || session.loading ? null : () => _publish(controller),
+                        // A draft still being written would land under the open publish sheet.
+                        onPressed: session.saving || session.loading || aiRun.pending
+                            ? null
+                            : () => _publish(controller),
                         child: Text(
                           session.state.postId == null || dirty ? l.publish_save_and_publish : l.publish_button,
                         ),

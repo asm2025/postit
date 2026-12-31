@@ -22,6 +22,12 @@ final aiPresetsProvider = FutureProvider<List<AiPresetDto>?>((ref) async {
   return AiRepository(ref.watch(apiDioProvider)).listPresets();
 });
 
+/// Asks for the preset catalog again after a failed request. AI links stay hidden while it is
+/// failed, so the user has no Retry to tap.
+void retryFailedAiPresets(WidgetRef ref) {
+  if (ref.read(aiPresetsProvider).hasError) ref.invalidate(aiPresetsProvider);
+}
+
 /// Whether this server has AI at all: false on `404`, true once the catalog loads, and null
 /// while it loads or after any other error. Every piece of AI UI waits for true.
 final aiAvailableProvider = Provider<bool?>((ref) {
@@ -52,14 +58,14 @@ final aiModelsProvider = FutureProvider.autoDispose.family<AiModelListDto, Strin
 });
 
 class AiGenerations {
-  const AiGenerations({required this.items, required this.total});
+  const AiGenerations({required this.items, required this.total, required this.page});
   final List<AiGenerationDto> items;
   final int total;
+  final int page;
 }
 
 class AiGenerationsNotifier extends AsyncNotifier<AiGenerations> {
   static const _pageSize = 20;
-  int _page = 1;
   bool _loadingMore = false;
   int _epoch = 0;
 
@@ -68,9 +74,8 @@ class AiGenerationsNotifier extends AsyncNotifier<AiGenerations> {
     ref.watch(activeWorkspaceOwnerIdProvider);
     _epoch++;
     final first = await ref.watch(aiRepositoryProvider).listGenerations(page: 1, pageSize: _pageSize);
-    _page = 1;
     _loadingMore = false;
-    return AiGenerations(items: first.data, total: first.total);
+    return AiGenerations(items: first.data, total: first.total, page: 1);
   }
 
   Future<void> refresh() async {
@@ -79,20 +84,21 @@ class AiGenerationsNotifier extends AsyncNotifier<AiGenerations> {
   }
 
   Future<void> loadMore() async {
-    if (_loadingMore) return;
+    // While a refresh runs, the rows shown are about to be replaced.
+    if (_loadingMore || state.isLoading) return;
     final current = state.value;
     if (current == null || current.items.length >= current.total) return;
     _loadingMore = true;
     final epoch = _epoch;
+    final page = current.page + 1;
     try {
-      final next = await ref.read(aiRepositoryProvider).listGenerations(page: _page + 1, pageSize: _pageSize);
+      final next = await ref.read(aiRepositoryProvider).listGenerations(page: page, pageSize: _pageSize);
       if (!ref.mounted || epoch != _epoch) return;
-      _page++;
-      state = AsyncData(AiGenerations(items: [...current.items, ...next.data], total: next.total));
+      state = AsyncData(AiGenerations(items: [...current.items, ...next.data], total: next.total, page: page));
     } on Object {
       // Keep the current page; the next scroll tries again.
     } finally {
-      _loadingMore = false;
+      if (epoch == _epoch) _loadingMore = false;
     }
   }
 }

@@ -453,6 +453,38 @@ void main() {
     expect(find.text('The provider answered and lists 1 model.'), findsNothing);
   });
 
+  testWidgets('a change that finishes after leaving still refreshes the list', (tester) async {
+    final repo = FakeAiRepository(
+      providers: [
+        aiOwnerProvider(name: 'Old name'),
+        aiOwnerProvider(id: 'p2', name: 'Other', isDefault: false),
+      ],
+    )..updateGate = Completer<void>();
+    await pumpRouted(tester, initialLocation: '/profile/ai/p1', overrides: _overrides(repo));
+    await _enterAndTap(tester, const ValueKey('ai-name'), 'New name', const ValueKey('ai-rename'));
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/profile/ai');
+    await tester.pumpAndSettle();
+    expect(find.text('Old name'), findsOneWidget);
+    repo.updateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('New name'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closing the page right after an address is saved neither throws nor tests', (tester) async {
+    final repo = FakeAiRepository(providers: [aiOwnerProvider(baseUrl: 'https://old.test/v1')])
+      ..updateGate = Completer<void>();
+    await pumpRouted(tester, initialLocation: '/profile/ai/p1', overrides: _overrides(repo));
+    await _enterAndTap(tester, const ValueKey('ai-address'), 'https://new.test/v1', const ValueKey('ai-save-address'));
+    repo.updateGate!.complete();
+    // The save's answer is handled, but no frame has run yet when the page goes away.
+    await tester.idle();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(repo.testCalls, isEmpty);
+  });
+
   testWidgets('leaving while a key replacement runs does not touch a disposed controller', (tester) async {
     final repo = FakeAiRepository(providers: [aiOwnerProvider()])..updateGate = Completer<void>();
     await pumpRouted(tester, initialLocation: '/profile/ai/p1', overrides: _overrides(repo));

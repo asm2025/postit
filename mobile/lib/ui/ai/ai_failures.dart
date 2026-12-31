@@ -53,6 +53,9 @@ String failureText(BuildContext context, AiFailureReasonDto reason, {int? retryA
   };
 }
 
+/// Whether a call was refused because its provider is gone or none is set up.
+bool isProviderRequired(Object? error) => error is ApiError && error.code == 'ai_provider_required';
+
 /// The sentence for any error an AI call can end with: a provider failure by its reason, our own
 /// rate limit with the wait, a request timeout, and the generic message for the rest.
 String aiErrorText(BuildContext context, Object error, {int? leftSeconds}) {
@@ -197,7 +200,9 @@ class _AiErrorBannerState extends State<AiErrorBanner> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          // The label never changes while the seconds do, so a live region speaks it once.
           Semantics(
+            liveRegion: true,
             label: full,
             child: ExcludeSemantics(
               child: Text(aiErrorText(context, error, leftSeconds: left), style: style),

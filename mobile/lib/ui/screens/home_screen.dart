@@ -108,6 +108,7 @@ class HomeScreen extends ConsumerWidget {
               ..invalidate(pendingCountProvider)
               ..invalidate(activeAdminCountProvider)
               ..invalidate(accountsProvider);
+            retryFailedAiPresets(ref);
             for (final query in [upNextQuery, failedQuery, partialQuery]) {
               ref.invalidate(publishJobsProvider(query));
             }

@@ -10,6 +10,7 @@ import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/ui/ai/ai_problems.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/until_shown.dart';
 import 'package:postit/ui/widgets/ai_gate.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/secret_text_field.dart';
@@ -116,6 +117,10 @@ class _AiAddProviderScreenState extends ConsumerState<AiAddProviderScreen> {
     } on Object {
       result = null;
     }
+    if (!mounted) return;
+    // Someone who opened another tab while the test ran stays there, and finds the provider on
+    // coming back.
+    await untilShown(context);
     if (!mounted) return;
     context.go('/profile/ai/${created.id}', extra: result);
   }

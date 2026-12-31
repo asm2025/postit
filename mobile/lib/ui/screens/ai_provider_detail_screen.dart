@@ -10,6 +10,7 @@ import 'package:postit/ui/ai/ai_failures.dart';
 import 'package:postit/ui/ai/ai_generate_helpers.dart';
 import 'package:postit/ui/ai/ai_problems.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/until_shown.dart';
 import 'package:postit/ui/widgets/ai_gate.dart';
 import 'package:postit/ui/widgets/ai_model_list.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
@@ -205,21 +206,25 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     }
   }
 
-  void _applyUpdate(AiOwnerProviderDto updated) {
-    setState(() => _provider = updated);
-    ref.invalidate(aiProvidersProvider);
-    ref.invalidate(aiProviderDetailProvider(updated.id));
+  /// Drops what a change made stale. It takes a container because the page may be closed by then,
+  /// while the list under it stays.
+  void _refresh(ProviderContainer container, String id, {bool models = false}) {
+    container.invalidate(aiProvidersProvider);
+    container.invalidate(aiProviderDetailProvider(id));
+    if (models) container.invalidate(aiModelsProvider(id));
   }
 
   Future<void> _makeDefault() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _makingDefault = true;
       _makeDefaultError = null;
     });
     try {
-      final updated = await ref.read(aiRepositoryProvider).updateProvider(_provider.id, makeDefault: true);
-      if (!mounted) return;
-      _applyUpdate(updated as AiOwnerProviderDto);
+      final updated =
+          (await ref.read(aiRepositoryProvider).updateProvider(_provider.id, makeDefault: true)) as AiOwnerProviderDto;
+      if (mounted) setState(() => _provider = updated);
+      _refresh(container, updated.id);
     } on Object catch (e) {
       if (mounted) setState(() => _makeDefaultError = e);
     } finally {
@@ -230,14 +235,16 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   Future<void> _rename() async {
     final next = _nameController.text.trim();
     if (next.isEmpty || next == _provider.name) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _renaming = true;
       _renameError = null;
     });
     try {
-      final updated = await ref.read(aiRepositoryProvider).updateProvider(_provider.id, name: next);
-      if (!mounted) return;
-      _applyUpdate(updated as AiOwnerProviderDto);
+      final updated =
+          (await ref.read(aiRepositoryProvider).updateProvider(_provider.id, name: next)) as AiOwnerProviderDto;
+      if (mounted) setState(() => _provider = updated);
+      _refresh(container, updated.id);
     } on Object catch (e) {
       if (mounted) setState(() => _renameError = e);
     } finally {
@@ -268,8 +275,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     }
     if (!mounted) {
       // The field is gone, and so is the controller that held the key.
-      container.invalidate(aiProvidersProvider);
-      container.invalidate(aiProviderDetailProvider(id));
+      _refresh(container, id, models: true);
       return;
     }
     // The key leaves the field before anything else happens.
@@ -308,8 +314,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       return;
     }
     if (!mounted) {
-      container.invalidate(aiProvidersProvider);
-      container.invalidate(aiProviderDetailProvider(id));
+      _refresh(container, id, models: true);
       return;
     }
     final nextAddress = updated.baseUrl ?? url;
@@ -327,11 +332,13 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     ref.invalidate(aiProviderDetailProvider(id));
     await WidgetsBinding.instance.endOfFrame;
     container.invalidate(aiModelsProvider(id));
+    if (!mounted) return;
     // A test started for the old address no longer applies; test the new one once.
     await _runTest();
   }
 
   Future<void> _saveDefault(PatchField<String> field, {bool clearTyped = false}) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _savingModel = true;
       _modelError = null;
@@ -340,18 +347,14 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       final updated =
           (await ref.read(aiRepositoryProvider).updateProvider(_provider.id, defaultModel: field))
               as AiOwnerProviderDto;
-      if (!mounted) return;
-      if (clearTyped) {
-        _typedModelController.clear();
+      if (mounted) {
+        if (clearTyped) _typedModelController.clear();
         setState(() {
-          _typing = false;
+          if (clearTyped) _typing = false;
           _provider = updated;
         });
-      } else {
-        setState(() => _provider = updated);
       }
-      ref.invalidate(aiProvidersProvider);
-      ref.invalidate(aiProviderDetailProvider(updated.id));
+      _refresh(container, updated.id);
     } on Object catch (e) {
       if (mounted) setState(() => _modelError = e);
     } finally {
@@ -385,13 +388,16 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       }
       return;
     }
-    if (!mounted) return;
-    widget.onClosing();
-    context.go('/profile/ai');
-    await WidgetsBinding.instance.endOfFrame;
+    container.invalidate(aiProvidersProvider);
+    // Someone who opened another tab meanwhile stays there.
+    if (mounted) await untilShown(context);
+    if (mounted) {
+      widget.onClosing();
+      context.go('/profile/ai');
+      await WidgetsBinding.instance.endOfFrame;
+    }
     container.invalidate(aiProviderDetailProvider(id));
     container.invalidate(aiModelsProvider(id));
-    container.invalidate(aiProvidersProvider);
   }
 
   Widget _fact(BuildContext context, String label, Widget value) {

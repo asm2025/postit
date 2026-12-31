@@ -124,6 +124,35 @@ void main() {
     expect(c.read(aiGenerationsProvider).value!.items.map((g) => g.id), ['fresh']);
   });
 
+  test('loadMore does nothing while a refresh runs', () async {
+    final repo = FakeAiRepository(generations: [for (var i = 1; i <= 45; i++) aiGeneration(id: 'g$i')]);
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        aiRepositoryProvider.overrideWithValue(repo),
+        workspacesProvider.overrideWith((ref) async => [ownWorkspace()]),
+      ],
+    );
+    addTearDown(c.dispose);
+    final sub = c.listen(aiGenerationsProvider, (_, _) {});
+    addTearDown(sub.close);
+    await c.read(aiGenerationsProvider.future);
+    final notifier = c.read(aiGenerationsProvider.notifier);
+    await notifier.loadMore();
+    expect(repo.generationCalls.map((call) => call.page), [1, 2]);
+
+    final refreshing = notifier.refresh();
+    c.read(aiGenerationsProvider);
+    await notifier.loadMore();
+    await refreshing;
+    expect(repo.generationCalls.map((call) => call.page), [1, 2, 1]);
+    expect(c.read(aiGenerationsProvider).value!.items, hasLength(20));
+
+    await notifier.loadMore();
+    expect(repo.generationCalls.last.page, 2);
+    expect(c.read(aiGenerationsProvider).value!.items.map((g) => g.id).toSet(), hasLength(40));
+  });
+
   test('aiProvidersProvider reloads on a workspace switch', () async {
     final adapter = ScriptedAdapter((_) async => ScriptedAdapter.json(200, [_ownerProviderJson()]));
     final c = _container(

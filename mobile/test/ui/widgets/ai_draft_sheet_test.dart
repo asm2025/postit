@@ -395,10 +395,62 @@ void main() {
     await tester.pump();
     await _open(tester);
     await _prompt(tester, 'Spring sale');
+    repo.providers = [];
     await tester.tap(find.byKey(const ValueKey('ai-generate')));
     await tester.pumpAndSettle();
     expect(find.text('No AI provider is set up yet.'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai-required-add-provider')), findsOneWidget);
+  });
+
+  testWidgets('closing the sheet mid-request still delivers the draft', (tester) async {
+    final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+      ..generationResult = aiGenerationResult(text: 'AI first')
+      ..generateGate = Completer<void>();
+    final (:container, :harness, repo: _) = await _pump(tester, repo: repo);
+    container.read(composerSessionProvider(harness.token).notifier).dispatch(const SetTargets(['a1']));
+    await tester.pump();
+    await _open(tester);
+    await _prompt(tester, 'Spring sale');
+    await tester.tap(find.byKey(const ValueKey('ai-generate')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('ai-sheet-close')));
+    await tester.pumpAndSettle();
+
+    // Opened again, it is still writing, so a second request cannot start.
+    await _open(tester);
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('ai-generate'))).onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('ai-sheet-close')));
+    await tester.pumpAndSettle();
+
+    repo.generateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(repo.generateCalls, hasLength(1));
+    expect(harness.applied, hasLength(1));
+    expect(container.read(composerSessionProvider(harness.token)).state.base.text, 'AI first');
+    expect(find.byKey(const ValueKey('open-ai-sheet')), findsOneWidget);
+  });
+
+  testWidgets('a draft that arrives after closing still asks before replacing text', (tester) async {
+    final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+      ..generationResult = aiGenerationResult(text: 'AI first')
+      ..generateGate = Completer<void>();
+    final (:container, :harness, repo: _) = await _pump(tester, repo: repo);
+    container.read(composerSessionProvider(harness.token).notifier)
+      ..dispatch(const SetTargets(['a1']))
+      ..dispatch(const SetBase({'text': 'typed'}));
+    await tester.pump();
+    await _open(tester);
+    await _prompt(tester, 'Spring sale');
+    await tester.tap(find.byKey(const ValueKey('ai-generate')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('ai-sheet-close')));
+    await tester.pumpAndSettle();
+    repo.generateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(container.read(composerSessionProvider(harness.token)).state.base.text, 'typed');
+    await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+    await tester.pumpAndSettle();
+    expect(container.read(composerSessionProvider(harness.token)).state.base.text, 'AI first');
   });
 
   testWidgets('failed providers offer retry', (tester) async {
