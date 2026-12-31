@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/user_preferences.dart';
@@ -31,8 +32,13 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
   @override
   void initState() {
     super.initState();
-    // Access may have been given, changed, or taken away while the app was in the background.
-    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(workspacesProvider));
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        // Access may have been given, changed, or taken away while the app was in the background.
+        ref.invalidate(workspacesProvider);
+        retryFailedAiPresets(ref);
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_adopted || !mounted) return;
       _adopted = true;

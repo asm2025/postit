@@ -474,9 +474,14 @@ ComposerState reduceComposer(ComposerState state, ComposerAction action) {
     case ApplyDraft(:final draft, :final generationId, :final sent):
       final overrides = _copyOverrides(state.overrides);
       for (final account in state.targets) {
-        if (!sent.contains(account) && !overrides.containsKey(account)) {
-          overrides[account] = _pinnedTo(state.base);
-        }
+        if (sent.contains(account)) continue;
+        // An override that leaves the text, tags, or link to the shared post would take the new ones.
+        final pinned = _pinnedTo(state.base);
+        final own = overrides[account];
+        overrides[account] = TargetOverride(
+          patch: {...pinned.patch, ...?own?.patch},
+          options: own?.options ?? pinned.options,
+        );
       }
       final shared = <String, Object?>{
         'text': draft.post.text,

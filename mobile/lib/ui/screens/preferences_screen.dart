@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/calendar_week.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/user_preferences.dart';
@@ -245,6 +246,15 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
             value: prefs.commentDigest,
             onChanged: (on) => _run(() => ref.read(userPreferencesProvider.notifier).updateCommentDigest(on)),
           ),
+          if (ref.watch(aiAvailableProvider) == true)
+            SwitchListTile(
+              key: const ValueKey('store-ai-prompts'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l.ai_store_prompts_label),
+              subtitle: Text(l.ai_store_prompts_hint),
+              value: prefs.storeAiPrompts,
+              onChanged: (on) => _run(() => ref.read(userPreferencesProvider.notifier).updateStoreAiPrompts(on)),
+            ),
           const SizedBox(height: 16),
           Text(l.preferences_kinds_heading, style: text.labelSmall),
           const SizedBox(height: 8),

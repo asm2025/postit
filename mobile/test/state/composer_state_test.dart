@@ -236,12 +236,32 @@ void main() {
       'link': 'https://x.example/',
     });
     expect(state.overrides['a2']!.options, isEmpty);
-    expect(state.overrides['a3']!.patch, {'text': 'mine'});
+    expect(state.overrides['a3']!.patch, {
+      'text': 'mine',
+      'tags': ['t'],
+      'link': 'https://x.example/',
+    });
     expect(state.overrides.containsKey('a1'), isFalse);
     expect(state.base.text, 'AI text');
     expect(state.base.discloseAiGenerated, isTrue);
     expect(state.generationId, 'g1');
     expect(isComposerDirty(state), isTrue);
+  });
+
+  test('applyDraft pins an unsent target whose override holds only options', () {
+    final state = _run(_loaded(text: 'Sale on Friday', targets: const ['a1', 'a2']), const [
+      SetOverride('a2', TargetOverride(patch: {}, options: {'board': 'b'})),
+      ApplyDraft(
+        AiDraftDto(
+          post: Post(kind: PostKind.post, text: 'AI text', tags: []),
+          overrides: {},
+        ),
+        'g1',
+        ['a1'],
+      ),
+    ]);
+    expect(state.overrides['a2']!.patch['text'], 'Sale on Friday');
+    expect(state.overrides['a2']!.options, {'board': 'b'});
   });
 
   test('applyDraft keeps options and strips redundant overrides', () {
@@ -587,5 +607,39 @@ void main() {
     final edited = reduceComposer(saved, const SetBase({'text': 'AI text, edited'}));
     expect(basePatchBody(edited), {'text': 'AI text, edited'});
     expect(snapshotOf(saved).generationId, isNull);
+  });
+
+  test('applyDraft keeps an email target options such as lists, tags, and open tracking', () {
+    var state = emptyComposerState();
+    state = reduceComposer(state, const SetTargets(['a1']));
+    state = reduceComposer(
+      state,
+      const SetOverride(
+        'a1',
+        TargetOverride(
+          patch: {},
+          options: {
+            'lists': ['l1'],
+            'tags': ['t1'],
+            'open_tracking': true,
+          },
+        ),
+      ),
+    );
+    final draft = AiDraftDto.fromJson({
+      'post': {'kind': 'post', 'text': 'Hello', 'tags': <String>[]},
+      'overrides': {
+        'a1': {
+          'email': {'subject': 'Hello', 'preheader': '', 'language': 'en-US', 'blocks': <Object?>[]},
+        },
+      },
+    });
+    state = reduceComposer(state, ApplyDraft(draft, 'g1', const ['a1']));
+    expect(state.overrides['a1']!.options, {
+      'lists': ['l1'],
+      'tags': ['t1'],
+      'open_tracking': true,
+    });
+    expect(state.overrides['a1']!.patch['email'], isNotNull);
   });
 }

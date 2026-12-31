@@ -4,7 +4,9 @@ import 'package:postit/api/exports.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/format.dart';
@@ -59,6 +61,8 @@ class ProfileScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final accountUrl = me.accountUrl;
     final isAdmin = me.role == RoleDto.admin;
+    final access = ref.watch(workspaceAccessProvider);
+    final showAi = ref.watch(aiAvailableProvider) == true && access.atLeast(DelegatedLevel.edit);
     return Scaffold(
       body: SafeArea(
         // The danger zone stays pinned under the scrolling settings, set apart from them.
@@ -98,6 +102,16 @@ class ProfileScreen extends ConsumerWidget {
                           trailing: const Icon(LucideIcons.chevronRight, size: 20),
                           onTap: () => context.go('/profile/accounts'),
                         ),
+                        if (showAi) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            key: const ValueKey('profile-ai'),
+                            leading: const Icon(LucideIcons.sparkles, size: 20),
+                            title: Text(l.ai_providers_title),
+                            trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                            onTap: () => context.go('/profile/ai'),
+                          ),
+                        ],
                         const Divider(height: 1),
                         ListTile(
                           leading: const Icon(LucideIcons.tags, size: 20),

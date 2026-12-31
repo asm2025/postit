@@ -10,6 +10,7 @@ import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/me_repository.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/ai.dart';
 import 'package:postit/state/calendar_week.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/user_preferences.dart';
@@ -17,6 +18,7 @@ import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/theme/app_theme.dart';
 import 'package:postit/ui/widgets/theme_control.dart';
 
+import '../../helpers/ai_harness.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/harness.dart';
 
@@ -58,7 +60,7 @@ class _FakeMe implements MeRepository {
       emailNotifications: body.emailNotifications ?? p.emailNotifications,
       locale: body.locale ?? p.locale,
       setupCompletedAt: p.setupCompletedAt,
-      storeAiPrompts: p.storeAiPrompts,
+      storeAiPrompts: body.storeAiPrompts ?? p.storeAiPrompts,
       switches: switches,
       timezone: body.timezone ?? p.timezone,
       weekStartsOn: p.weekStartsOn,
@@ -105,6 +107,7 @@ Future<ProviderContainer> _pumpPreferences(
   _FakeMe me, {
   Locale weekLocale = const Locale('en', 'US'),
   String? deviceZone = 'America/Chicago',
+  Future<List<AiPresetDto>?> Function()? aiPresets,
 }) async {
   final container = ProviderContainer(
     retry: (retryCount, error) => null,
@@ -114,6 +117,7 @@ Future<ProviderContainer> _pumpPreferences(
       preferencesProvider.overrideWithValue(PreferencesRepository(null)),
       deviceZoneProvider.overrideWith((ref) async => deviceZone),
       deviceWeekLocaleProvider.overrideWithValue(weekLocale),
+      aiPresetsProvider.overrideWith((ref) async => await (aiPresets ?? () async => null)()),
     ],
   );
   addTearDown(container.dispose);
@@ -336,6 +340,34 @@ void main() {
     expect(me.calendars.last['work_days'], [
       'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', //
     ]);
+  });
+
+  testWidgets('store_ai_prompts is shown and saved only when AI is available', (tester) async {
+    final me = _FakeMe(fakePreferences('en-US', storeAiPrompts: false));
+    await _pumpPreferences(tester, me, aiPresets: () async => [aiPreset()]);
+
+    final tile = find.byKey(const ValueKey('store-ai-prompts'));
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    expect(tile, findsOneWidget);
+    expect(find.text('Keep AI prompts'), findsOneWidget);
+    expect(find.textContaining('This applies to your own workspace only.'), findsOneWidget);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(me.updates.last.toJson(), {'store_ai_prompts': true});
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+  });
+
+  testWidgets('store_ai_prompts stays hidden when AI is unavailable or fails', (tester) async {
+    for (final presets in <Future<List<AiPresetDto>?> Function()>[
+      () async => null,
+      () async => throw const ApiError(500, 'internal'),
+    ]) {
+      final me = _FakeMe(fakePreferences('en-US'));
+      await _pumpPreferences(tester, me, aiPresets: presets);
+      expect(find.byKey(const ValueKey('store-ai-prompts')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('preferences that failed to load can be retried', (tester) async {

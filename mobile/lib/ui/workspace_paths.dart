@@ -16,6 +16,7 @@ const _keepOnSwitch = {
   '/profile/delegations',
   '/profile/preferences',
   '/profile/users',
+  '/profile/ai',
 };
 
 bool keepsOnSwitch(String path) => _keepOnSwitch.contains(path);

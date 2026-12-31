@@ -7,6 +7,8 @@ on 2026-12-28. Neither check blocks merging.
 
 Only an Android emulator was available.
 
+- **Regression run 2026-12-31.** All 15 fixed-data cases in `e2e/d5.spec.ts` passed against the development stack in Chromium, including sideways swipes, edge scrolling and drops in both directions, landscape layout, and the existing Month and Week screenshots. No snapshots were updated. The test that schedules a post was excluded. Physical touch and NVDA checks remain open.
+
 - **Item:** on a real phone or tablet (Android and iOS browsers), open the calendar with scheduled posts. A
   sideways swipe in Month, Week, and Work week scrolls the grid in both directions, moves and opens nothing, and
   the page does not scroll sideways. Press and hold a post for about half a second, then drag it, including to a

@@ -14,6 +14,9 @@ class ApiError implements Exception {
     this.agentMessage,
     this.retryAfter,
     this.check,
+    this.providerMessage,
+    this.limit,
+    this.reason,
   ]);
 
   final int status;
@@ -26,6 +29,15 @@ class ApiError implements Exception {
 
   /// The validation answer carried by a `409 smaller_copies_not_confirmed`, when present.
   final ValidationDto? check;
+
+  /// The AI provider's own explanation on `ai_provider_failed`, when it gave one.
+  final String? providerMessage;
+
+  /// A numeric limit on a rate-limit refusal, when the server gives one.
+  final int? limit;
+
+  /// A machine-readable reason on a refusal, when the server gives one.
+  final String? reason;
 
   factory ApiError.from(int status, Object? body) {
     if (body is! Map) return ApiError(status, 'unknown');
@@ -62,6 +74,9 @@ class ApiError implements Exception {
         check = null;
       }
     }
+    final rawProviderMessage = body['provider_message'];
+    final rawLimit = body['limit'];
+    final rawReason = body['reason'];
     return ApiError(
       status,
       code is String ? code : 'unknown',
@@ -71,6 +86,9 @@ class ApiError implements Exception {
       agentMessage,
       null,
       check,
+      rawProviderMessage is String ? rawProviderMessage : null,
+      rawLimit is num && rawLimit.isFinite && rawLimit == rawLimit.truncateToDouble() ? rawLimit.toInt() : null,
+      rawReason is String ? rawReason : null,
     );
   }
 
@@ -95,6 +113,9 @@ class ApiError implements Exception {
       base.agentMessage,
       retryAfter,
       base.check,
+      base.providerMessage,
+      base.limit,
+      base.reason,
     );
   }
 

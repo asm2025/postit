@@ -96,6 +96,7 @@ class ComposerSession {
     this.statusNotice,
     this.loadError,
     this.saveError,
+    this.loadCount = 0,
   });
 
   final ComposerState state;
@@ -107,6 +108,10 @@ class ComposerSession {
   final Object? loadError;
   final Object? saveError;
 
+  /// How many times a loaded post replaced the draft (a reload or a conflict). A generation started
+  /// at one count and answered at another belongs to a draft that is gone.
+  final int loadCount;
+
   ComposerSession copyWith({
     ComposerState? state,
     bool? loading,
@@ -116,6 +121,7 @@ class ComposerSession {
     Object? statusNotice = _unset,
     Object? loadError = _unset,
     Object? saveError = _unset,
+    int? loadCount,
   }) => ComposerSession(
     state: state ?? this.state,
     loading: loading ?? this.loading,
@@ -125,6 +131,7 @@ class ComposerSession {
     statusNotice: identical(statusNotice, _unset) ? this.statusNotice : statusNotice as ({String text, String? jobId})?,
     loadError: identical(loadError, _unset) ? this.loadError : loadError,
     saveError: identical(saveError, _unset) ? this.saveError : saveError,
+    loadCount: loadCount ?? this.loadCount,
   );
 }
 
@@ -167,7 +174,13 @@ class ComposerSessionController extends Notifier<ComposerSession> {
           );
         }
       }
-      state = state.copyWith(state: fresh, loading: false, conflict: conflict, loadError: null);
+      state = state.copyWith(
+        state: fresh,
+        loading: false,
+        conflict: conflict,
+        loadError: null,
+        loadCount: state.loadCount + 1,
+      );
       return;
     }
     try {
@@ -189,7 +202,13 @@ class ComposerSessionController extends Notifier<ComposerSession> {
           );
         }
       }
-      state = state.copyWith(state: loaded, loading: false, conflict: conflict, loadError: null);
+      state = state.copyWith(
+        state: loaded,
+        loading: false,
+        conflict: conflict,
+        loadError: null,
+        loadCount: state.loadCount + 1,
+      );
     } on Object catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(loading: false, loadError: e);
@@ -207,6 +226,7 @@ class ComposerSessionController extends Notifier<ComposerSession> {
         state: reduceComposer(state.state, LoadPost(fresh.data, fresh.etag)),
         saveError: null,
         loadError: null,
+        loadCount: state.loadCount + 1,
       );
     } on Object catch (e) {
       if (!ref.mounted) return;
@@ -295,6 +315,7 @@ class ComposerSessionController extends Notifier<ComposerSession> {
             state: reduceComposer(state.state, LoadPost(fresh.data, fresh.etag)),
             conflict: snapshot,
             saveError: null,
+            loadCount: state.loadCount + 1,
           );
         } on Object catch (reloadError) {
           if (!ref.mounted) return false;
