@@ -74,13 +74,14 @@ jobs:
           done
       - name: deny
         run: cargo deny check
+      - name: install ffmpeg
+        # The media, mock agent, and Bluesky tests run the ffmpeg and ffprobe tools.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: test
         run: cargo test --workspace --no-fail-fast
       - name: test the API without the ai feature
         # A build without `ai` has no drafter and no `/ai` routes.
         run: cargo test -p postit-api --no-default-features --features testkit --test ai
-      - name: install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: test media with ffprobe
         # The ffprobe feature probes videos and cuts video thumbnails through the ffmpeg tools.
         run: cargo test -p postit-media --features ffprobe
