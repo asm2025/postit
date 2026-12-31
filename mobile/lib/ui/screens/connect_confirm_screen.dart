@@ -9,6 +9,7 @@ import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/setup.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
@@ -101,7 +102,7 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
       }
       if (!mounted || !_shows(holder)) return;
       _drop(holder);
-      context.go('/profile/accounts');
+      context.go(ref.read(setupReturnPathProvider).take() ?? '/profile/accounts');
     } on Object catch (e) {
       if (!_shows(holder)) return;
       if (_isGone(e)) {
@@ -153,7 +154,7 @@ class _ConnectConfirmScreenState extends ConsumerState<ConnectConfirmScreen> {
                     alignment: AlignmentDirectional.centerStart,
                     child: FilledButton(
                       key: const ValueKey('connect-done'),
-                      onPressed: () => context.go('/profile/accounts'),
+                      onPressed: () => context.go(ref.read(setupReturnPathProvider).take() ?? '/profile/accounts'),
                       child: Text(l.checklist_done),
                     ),
                   ),

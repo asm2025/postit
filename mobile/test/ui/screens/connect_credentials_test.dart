@@ -5,12 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/state/accounts.dart';
+import 'package:postit/state/brand_profile.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/setup.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 
 import '../../helpers/fake_accounts.dart';
+import '../../helpers/fake_brand_campaigns.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/harness.dart';
 
@@ -62,6 +65,10 @@ Future<ProviderContainer> _pumpApp(
     overrides: [
       sessionManagerProvider.overrideWith((ref) async => manager),
       meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      meRepositoryProvider.overrideWithValue(
+        FakeMeRepository(fakePreferences('en-US', timezone: 'UTC', setupPending: true)),
+      ),
+      brandProfileRepositoryProvider.overrideWithValue(FakeBrandProfileRepository()),
       accountsRepositoryProvider.overrideWithValue(accounts),
       platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository(platforms)),
     ],
@@ -338,6 +345,85 @@ void main() {
 
     expect(container.read(pendingConnectionProvider), isNull);
     expect(find.text('This connection expired. Start again.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a confirm started from setup returns to setup after Done', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialResponse = CredentialCheckResponse(
+        connectId: 'cid1',
+        pendingId: 'pid1',
+        expiresAt: DateTime.utc(2026, 12, 1),
+        discovered: [
+          DiscoveredAccountDto.fromJson({'remote_id': 'r1', 'display_name': 'One'}),
+        ],
+      )
+      ..confirmResponse = ConfirmResponse(connected: const [], skippedElsewhere: 0, unknown: const []);
+    final container = await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+    container.read(setupReturnPathProvider).setForSetup();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/profile/accounts/connect/confirm');
+    await tester.tap(find.byKey(const ValueKey('connect-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-done')));
+    await tester.pumpAndSettle();
+
+    expect(_path(tester), '/setup');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a cancel started from setup returns to setup', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialResponse = CredentialCheckResponse(
+        connectId: 'cid1',
+        pendingId: 'pid1',
+        expiresAt: DateTime.utc(2026, 12, 1),
+        discovered: [
+          DiscoveredAccountDto.fromJson({'remote_id': 'r1', 'display_name': 'One'}),
+        ],
+      );
+    final container = await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+    container.read(setupReturnPathProvider).setForSetup();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(repo.cancelPendingCalls, ['pid1']);
+    expect(_path(tester), '/setup');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a confirm outside setup ends on accounts after Done', (tester) async {
+    final repo = FakeAccountsRepository([])
+      ..credentialResponse = CredentialCheckResponse(
+        connectId: 'cid1',
+        pendingId: 'pid1',
+        expiresAt: DateTime.utc(2026, 12, 1),
+        discovered: [
+          DiscoveredAccountDto.fromJson({'remote_id': 'r1', 'display_name': 'One'}),
+        ],
+      )
+      ..confirmResponse = ConfirmResponse(connected: const [], skippedElsewhere: 0, unknown: const []);
+    await _pumpApp(tester, accounts: repo, platforms: [_platform()]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-check')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-done')));
+    await tester.pumpAndSettle();
+
+    expect(_path(tester), '/profile/accounts');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

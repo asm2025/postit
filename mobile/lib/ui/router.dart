@@ -5,6 +5,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/state/gate.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
+import 'package:postit/state/setup.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/account_detail_screen.dart';
 import 'package:postit/ui/screens/ai_add_provider_screen.dart';
@@ -34,6 +35,7 @@ import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
 import 'package:postit/ui/screens/server_screen.dart';
+import 'package:postit/ui/screens/setup_wizard_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/screens/target_groups_screen.dart';
 import 'package:postit/ui/screens/sign_in_screen.dart';
@@ -89,6 +91,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/pending', builder: (_, _) => const PendingScreen()),
       GoRoute(path: '/unavailable', builder: (_, _) => const UnavailableScreen()),
+      GoRoute(path: '/setup', builder: (_, _) => const SetupWizardScreen()),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => ShellScreen(shell: shell),
         branches: [
@@ -229,7 +232,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
   void track() {
-    memory.location = router.routerDelegate.currentConfiguration.uri.toString();
+    final uri = router.routerDelegate.currentConfiguration.uri;
+    memory.location = uri.toString();
+    // Reading the provider here rather than watching it in routerProvider keeps a navigation from
+    // rebuilding the router. Any page outside the setup flows leaves a stale return path behind.
+    if (!isSetupFlowPath(uri.path)) ref.read(setupReturnPathProvider).clear();
   }
 
   router.routerDelegate.addListener(track);

@@ -8,6 +8,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/data/repositories/ai_repository.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/ai.dart';
+import 'package:postit/state/setup.dart';
 import 'package:postit/ui/ai/ai_problems.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/until_shown.dart';
@@ -122,7 +123,12 @@ class _AiAddProviderScreenState extends ConsumerState<AiAddProviderScreen> {
     // coming back.
     await untilShown(context);
     if (!mounted) return;
-    context.go('/profile/ai/${created.id}', extra: result);
+    final back = ref.read(setupReturnPathProvider).take();
+    if (back != null) {
+      context.go(back);
+    } else {
+      context.go('/profile/ai/${created.id}', extra: result);
+    }
   }
 
   void _submitPreset() {
