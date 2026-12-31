@@ -6,6 +6,8 @@ due. The trigger is the D4 batched verification run, so these join it.
 
 ## 1. Run the D5 end-to-end spec and accept its screenshots
 
+- **Regression check 2027-01-01.** All 15 fixed-data cases in `web/e2e/d5.spec.ts` passed in bundled Chromium against the development stack. Month and Week matched the existing snapshots with updates disabled. Excluded the case that schedules a post. The real platform check in entry 4 remains open.
+
 - **Superseded in part 2026-12-28:** the old snapshot names `calendar-month-{ltr,rtl}.png` and the D5 spec described
   here were replaced by the calendar redesign. See entry 1 of
   `docs/plans/2026-12-28-calendar-redesign-verification-done.md` for the current screenshots and checks.

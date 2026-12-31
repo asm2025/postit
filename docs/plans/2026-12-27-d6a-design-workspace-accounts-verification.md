@@ -63,6 +63,8 @@ person to judge the screens. Each entry says why an agent cannot do it and when 
   - **Forced RTL (`debug.force_rtl 1`):** Flutter's English-only `MaterialApp` stayed LTR on `Home`, as expected because only `en` is shipped. Reset `debug.force_rtl`, density, size, and night mode afterwards.
   - **Minor visual notes observed (not fixed here):** status bar icons on light **Home** were white-on-light right after returning from Login V2 (and on reload), though dark on **Accounts**, **Connect**, and **Pending**; `"https://"` wrapped onto its own line on **Profile**'s Server card.
 
+- **Device recheck 2026-12-31.** On the rebuilt development APK at about 411 dp in light mode, Target groups and Delegations → Granted loaded their empty states without a connection error. Home had dark status icons. The Profile server card still wrapped the address after `https://`, with the full host and port visible on the second line.
+
 ## 4. iOS sign-in and OAuth return
 
 **Deferred 2026-12-31** at the maintainer's request, because no Mac is available. The
