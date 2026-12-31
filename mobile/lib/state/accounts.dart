@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/all_pages.dart';
@@ -40,6 +41,15 @@ class AccountsNotifier extends AsyncNotifier<AccountsState> {
 }
 
 final accountsProvider = AsyncNotifierProvider.autoDispose<AccountsNotifier, AccountsState>(AccountsNotifier.new);
+
+/// Loads the accounts again after this frame, keeping the loaded ones meanwhile. Home stays mounted
+/// and keeps the accounts for the whole session, so a page that offers them asks again when it
+/// opens: one may have been connected elsewhere since, such as on the web.
+void refreshAccountsOnOpen(WidgetRef ref) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (ref.context.mounted && ref.read(accountsProvider).hasValue) ref.invalidate(accountsProvider);
+  });
+}
 
 final accountProvider = FutureProvider.autoDispose.family<AccountDto, String>((ref, id) async {
   final access = ref.watch(workspaceAccessProvider);

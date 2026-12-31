@@ -124,7 +124,9 @@ class _JobListScreenState extends ConsumerState<JobListScreen> {
       appBar: AppBar(title: Text(_isOpen ? l.queue_title : l.history_title)),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(publishJobsProvider(_query));
+          ref
+            ..invalidate(jobAccountsProvider)
+            ..invalidate(publishJobsProvider(_query));
           await ref.read(publishJobsProvider(_query).future);
         },
         child: ListView(

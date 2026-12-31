@@ -740,6 +740,63 @@ void main() {
       expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
     });
 
+    group('an account connected elsewhere after the accounts were loaded', () {
+      Future<FakeAccountsRepository> openDraft(
+        WidgetTester tester,
+        void Function(FakeAccountsRepository) before,
+      ) async {
+        final server = _PostsServer()..addPost('p1', targets: ['a1', 'a3']);
+        final (:container, server: _) = await _pumpComposer(
+          tester,
+          server,
+          location: '/compose',
+          size: const Size(400, 2400),
+          accounts: [fakeAccount('a1', name: 'Shop')],
+          platforms: [fakePlatform(), _mailerPlatform()],
+        );
+        final repo = container.read(accountsRepositoryProvider) as FakeAccountsRepository;
+        before(repo);
+        repo.calls.clear();
+        GoRouter.of(tester.element(find.byType(ShellScreen))).go('/compose/p1');
+        await tester.pumpAndSettle();
+        return repo;
+      }
+
+      testWidgets('shows its name and email editor in a draft that targets it', (tester) async {
+        final repo = await openDraft(
+          tester,
+          (repo) => repo.accounts.add(fakeAccount('a3', name: 'Newsletter', platform: 'p3')),
+        );
+
+        expect(find.widgetWithText(InputChip, 'Newsletter'), findsOneWidget);
+        expect(find.byType(EmailTargetSection), findsOneWidget);
+        expect(repo.calls.where((call) => call == 'list'), hasLength(1));
+      });
+
+      testWidgets('is asked about once when it is really gone', (tester) async {
+        final repo = await openDraft(tester, (_) {});
+
+        expect(find.widgetWithText(InputChip, 'a3'), findsOneWidget);
+        expect(repo.calls.where((call) => call == 'list'), hasLength(1));
+      });
+
+      testWidgets('can be loaded with Retry when the second look fails', (tester) async {
+        final repo = await openDraft(tester, (repo) {
+          repo.accounts.add(fakeAccount('a3', name: 'Newsletter', platform: 'p3'));
+          repo.failWith = const ApiError(500, 'internal');
+        });
+        expect(find.widgetWithText(InputChip, 'Shop'), findsOneWidget);
+        expect(find.byType(EmailTargetSection), findsNothing);
+        expect(repo.calls.where((call) => call == 'list'), hasLength(1));
+
+        repo.failWith = null;
+        await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+        await tester.pumpAndSettle();
+        expect(find.byType(EmailTargetSection), findsOneWidget);
+        expect(find.byKey(const ValueKey('load-error-retry')), findsNothing);
+      });
+    });
+
     testWidgets('a direct email target renders EmailTargetSection through directContentBuilder', (tester) async {
       final server = _PostsServer();
       server.addPost('p1', text: 'Saved', targets: ['a3']);

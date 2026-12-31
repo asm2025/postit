@@ -111,6 +111,9 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   bool _hideAiViolations = false;
   int _aiResultLoads = 0;
 
+  /// Unknown targets the accounts were already loaded again for, in this session.
+  final _checkedTargets = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -159,6 +162,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       firstSaveMove = oldWidget.postId == null && widget.postId == sessionPostId;
       if (widget.postId != sessionPostId) {
         _token = Object();
+        _checkedTargets.clear();
         _start();
         tokenChanged = true;
       }
@@ -174,6 +178,16 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       _aiResult = null;
       _hideAiViolations = false;
     }
+  }
+
+  /// Loads the accounts once more for targets they lack: an account connected elsewhere, such as on
+  /// the web, is newer than the accounts loaded here, and without it the target has no editor.
+  void _checkTargets(Set<String> unknown) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _checkedTargets.containsAll(unknown)) return;
+      _checkedTargets.addAll(unknown);
+      ref.invalidate(accountsProvider);
+    });
   }
 
   bool _randomActive() {
@@ -436,7 +450,12 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     final validationController = ref.read(validationProvider(_token).notifier);
     final access = ref.watch(workspaceAccessProvider);
     final canEdit = access.atLeast(DelegatedLevel.edit);
-    final accounts = ref.watch(accountsProvider).value?.items ?? const <AccountDto>[];
+    final accountsState = ref.watch(accountsProvider);
+    final accounts = accountsState.value?.items ?? const <AccountDto>[];
+    final unknownTargets = session.state.targets.toSet().difference({for (final account in accounts) account.id});
+    if (!accountsState.isLoading && !accountsState.hasError && !_checkedTargets.containsAll(unknownTargets)) {
+      _checkTargets(unknownTargets);
+    }
     final platforms = ref.watch(platformsProvider).value ?? const <AgentDescriptor>[];
     final mediaKinds = <MediaKind>[];
     for (final media in session.state.base.media) {
@@ -602,6 +621,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                           ),
                       ],
                     ),
+                  if (accountsState.hasError && unknownTargets.isNotEmpty)
+                    LoadError(state: accountsState, onRetry: () => ref.invalidate(accountsProvider)),
                   for (final targetId in session.state.targets)
                     if (accounts.where((account) => account.id == targetId).firstOrNull case final account?)
                       if (platforms.where((platform) => platform.platform.toJson() == account.platform).firstOrNull

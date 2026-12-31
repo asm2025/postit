@@ -21,6 +21,12 @@ class TargetGroupsScreen extends ConsumerStatefulWidget {
 class _TargetGroupsScreenState extends ConsumerState<TargetGroupsScreen> {
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    refreshAccountsOnOpen(ref);
+  }
+
   Future<void> _openSheet(TargetGroupDto? group, List<AccountDto> accounts) async {
     final changed = await showModalBottomSheet<bool>(
       context: context,
@@ -70,7 +76,9 @@ class _TargetGroupsScreenState extends ConsumerState<TargetGroupsScreen> {
       body: switch (groups) {
         AsyncData(:final value) => RefreshIndicator(
           onRefresh: () async {
-            ref.invalidate(targetGroupsProvider);
+            ref
+              ..invalidate(accountsProvider)
+              ..invalidate(targetGroupsProvider);
             await ref.read(targetGroupsProvider.future);
           },
           child: SingleChildScrollView(
