@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { ErrorText } from '@/components/kit/ErrorText'
 import { FormField } from '@/components/kit/FormField'
 import { OptionSelect } from '@/components/kit/OptionSelect'
 import { PageHeader } from '@/components/kit/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import type { JustAdded } from '@/features/ai/providerForm'
+import { TestResultLine } from '@/features/ai/TestResultLine'
 import { useSaveBrandProfile, type BrandProfile } from '@/features/brand/queries'
 import { effectiveZone, zoneOptions } from '@/features/me/timeZones'
 import { useUpdatePreferences, type Preferences } from '@/features/me/usePreferences'
@@ -41,9 +43,14 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
   const navigate = useNavigate()
   const update = useUpdatePreferences()
   const saveBrand = useSaveBrandProfile()
-  // Resumes at the first step not done; mounted once the data is in, so a save never moves it.
+  // The provider just added from the AI step, when its connection test did not pass.
+  const added = useLocation().state as JustAdded | null
+  const broken = added && !added.test?.ok ? added : null
+  // Resumes at the first step not done, or at the AI step to say what is wrong with the provider just added; mounted
+  // once the data is in, so a save never moves it.
   const [index, setIndex] = useState(() => {
-    const first = items.findIndex((i) => !i.done)
+    const ai = broken ? items.findIndex((i) => i.id === 'ai') : -1
+    const first = ai !== -1 ? ai : items.findIndex((i) => !i.done)
     return first === -1 ? items.length - 1 : first
   })
   useEffect(() => {
@@ -162,9 +169,16 @@ function Steps({ prefs, brand, items }: { prefs: Preferences; brand: BrandProfil
           }}
         />
       )}
+      {step.id === 'ai' && broken && (
+        <div className="flex flex-col gap-2">
+          {broken.test && <TestResultLine result={broken.test} />}
+          <p className="text-sm">{t(broken.test ? 'ai.failed' : 'ai.untested')}</p>
+          <p className="text-sm text-muted-foreground">{hint}</p>
+        </div>
+      )}
       {step.id === 'ai' && (
         <StepAction
-          done={step.done}
+          done={step.done && !broken}
           doneText={t('ai.done')}
           hint={hint}
           action={t('ai.action')}
