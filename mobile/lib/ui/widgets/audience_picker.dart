@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/composer.dart';
 import 'package:postit/state/contacts.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
@@ -18,12 +19,16 @@ import 'package:postit/ui/widgets/violation_list.dart';
 class AudiencePicker extends ConsumerStatefulWidget {
   const AudiencePicker({
     super.key,
+    this.composerToken,
     required this.selectedListIds,
     required this.tags,
     required this.editable,
     this.violations = const [],
     required this.onChanged,
   });
+
+  /// The composer session whose save also commits a tag still in the input.
+  final Object? composerToken;
 
   final List<String> selectedListIds;
   final List<String> tags;
@@ -38,15 +43,32 @@ class AudiencePicker extends ConsumerStatefulWidget {
 class _AudiencePickerState extends ConsumerState<AudiencePicker> {
   final _tagInput = TextEditingController();
   final _tagFocus = FocusNode();
+  void Function()? _untrackDraft;
 
   @override
   void initState() {
     super.initState();
     _tagFocus.addListener(_onTagFocusChanged);
+    _trackDraft();
+  }
+
+  @override
+  void didUpdateWidget(covariant AudiencePicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.composerToken != oldWidget.composerToken) _trackDraft();
+  }
+
+  void _trackDraft() {
+    _untrackDraft?.call();
+    final token = widget.composerToken;
+    _untrackDraft = token == null
+        ? null
+        : ref.read(composerSessionProvider(token).notifier).trackPendingInput(_commitDraft);
   }
 
   @override
   void dispose() {
+    _untrackDraft?.call();
     _tagFocus.removeListener(_onTagFocusChanged);
     _tagFocus.dispose();
     _tagInput.dispose();
@@ -115,6 +137,14 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
     final lists = ref.watch(allContactListsProvider);
+    final known = {for (final list in lists.value ?? const <ContactListDto>[]) list.id};
+    // Only a settled answer can say a list is gone.
+    final deleted = lists.isLoading || lists.hasError
+        ? const <String>{}
+        : {
+            for (final id in widget.selectedListIds)
+              if (!known.contains(id)) id,
+          };
     final problems = [
       for (final violation in widget.violations)
         if (violation.path == 'options.lists' || violation.path == 'options.tags') violation,
@@ -140,9 +170,27 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
         const SizedBox(height: 2),
         Text(l.audience_lists_help, style: text.bodySmall),
         const SizedBox(height: 4),
-        if (lists.hasError && lists.value == null)
-          Text(messageFor(context, lists.error!), style: text.bodySmall?.copyWith(color: tokens.danger))
-        else if (lists.value case final items?)
+        for (final id in deleted)
+          CheckboxListTile(
+            key: ValueKey('audience-list-$id'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: true,
+            onChanged: widget.editable ? (_) => _toggleList(id, false) : null,
+            title: Text(l.audience_deleted_list),
+            subtitle: Text(l.audience_deleted_list_help, style: text.bodySmall?.copyWith(color: tokens.danger)),
+          ),
+        if (lists.hasError && lists.value == null) ...[
+          Text(messageFor(context, lists.error!), style: text.bodySmall?.copyWith(color: tokens.danger)),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const ValueKey('audience-lists-retry'),
+              onPressed: lists.isLoading ? null : () => ref.invalidate(allContactListsProvider),
+              child: Text(l.action_retry),
+            ),
+          ),
+        ] else if (lists.value case final items?)
           if (items.isEmpty)
             Align(
               alignment: AlignmentDirectional.centerStart,

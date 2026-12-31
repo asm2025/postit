@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart';
+import 'package:postit/data/http/api_error.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/contacts.dart';
 import 'package:postit/state/workspace.dart';
@@ -86,12 +87,18 @@ Future<_Setup> _pump(
   TextDirection direction = TextDirection.ltr,
   bool popBlocked = false,
   VoidCallback? onPopBlocked,
+  FakeContactsRepository? repository,
 }) async {
-  final contacts = FakeContactsRepository(
-    lists:
-        contactLists ??
-        [fakeContactList('l1', name: 'Newsletter', members: 3), fakeContactList('l2', name: 'Customers', members: 12)],
-  );
+  final contacts =
+      repository ??
+      FakeContactsRepository(
+        lists:
+            contactLists ??
+            [
+              fakeContactList('l1', name: 'Newsletter', members: 3),
+              fakeContactList('l2', name: 'Customers', members: 12),
+            ],
+      );
   final hostKey = GlobalKey<_HostState>();
   final router = GoRouter(
     initialLocation: '/compose',
@@ -142,6 +149,17 @@ Future<_Setup> _pump(
   );
   await tester.pumpAndSettle();
   return _Setup(hostKey: hostKey, router: router, contacts: contacts);
+}
+
+class _FlakyContactsRepository extends FakeContactsRepository {
+  _FlakyContactsRepository({super.lists});
+  bool failing = true;
+
+  @override
+  Future<List<ContactListDto>> allContactLists() async {
+    if (failing) throw const ApiError(500, 'internal');
+    return super.allContactLists();
+  }
 }
 
 void main() {
@@ -294,5 +312,46 @@ void main() {
       await tester.pumpAndSettle();
       expect(setup.hostKey.currentState!.options['tags'], ['vip', 'new']);
     }
+  });
+
+  testWidgets('lists that failed to load offer Retry', (tester) async {
+    final contacts = _FlakyContactsRepository(lists: [fakeContactList('l1', name: 'Newsletter', members: 3)]);
+    await _pump(tester, repository: contacts, selected: const ['l1']);
+    expect(find.byKey(const ValueKey('audience-list-l1')), findsNothing);
+    expect(find.text('Deleted list'), findsNothing);
+
+    contacts.failing = false;
+    await tester.tap(find.byKey(const ValueKey('audience-lists-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('audience-list-l1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('audience-lists-retry')), findsNothing);
+  });
+
+  testWidgets('a selected list that was deleted is shown and can be taken off', (tester) async {
+    final setup = await _pump(tester, selected: const ['gone', 'l1']);
+    final row = find.byKey(const ValueKey('audience-list-gone'));
+    expect(tester.widget<CheckboxListTile>(row).value, isTrue);
+    expect(find.descendant(of: row, matching: find.text('Deleted list')), findsOneWidget);
+    expect(find.textContaining('nobody gets the email through it'), findsOneWidget);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options['lists'], ['l1']);
+    expect(row, findsNothing);
+  });
+
+  testWidgets('a deleted list shows even when no contact lists are left', (tester) async {
+    final setup = await _pump(tester, contactLists: const [], selected: const ['gone']);
+    expect(find.byKey(const ValueKey('audience-create-list')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('audience-list-gone')));
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options.containsKey('lists'), isFalse);
+  });
+
+  testWidgets('a deleted list is read-only at view access', (tester) async {
+    await _pump(tester, selected: const ['gone'], editable: false);
+    final row = tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-gone')));
+    expect(row.value, isTrue);
+    expect(row.onChanged, isNull);
   });
 }

@@ -753,6 +753,40 @@ void main() {
       expect(find.text('Write the email to see its preview.'), findsOneWidget);
       expect(find.text('Customize for this account'), findsNothing);
     });
+
+    for (final (button, label) in [('composer-publish', 'Publish'), ('composer-save', 'Save')]) {
+      testWidgets('an audience tag still in its field is saved by $label', (tester) async {
+        final server = _PostsServer();
+        server.addPost(
+          'p1',
+          text: 'Saved',
+          targets: ['a3'],
+          overrides: [
+            _overrideJson('a3', const {}, {
+              'lists': ['l1'],
+            }),
+          ],
+        );
+        await _pumpComposer(
+          tester,
+          server,
+          location: '/compose/p1',
+          size: const Size(400, 3000),
+          accounts: [fakeAccount('a3', name: 'Newsletter', platform: 'p3')],
+          platforms: [_mailerPlatform()],
+        );
+        await tester.enterText(find.byKey(const ValueKey('composer-text')), 'Changed');
+        await tester.pump();
+        await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), 'vip');
+        await tester.pump();
+        await tester.tap(find.byKey(ValueKey(button)));
+        await tester.pumpAndSettle();
+
+        final puts = server.requests.where((r) => r.method == 'PUT').toList();
+        expect(puts, hasLength(1));
+        expect(((puts.single.data as Map)['options'] as Map)['tags'], ['vip']);
+      });
+    }
   });
 
   testWidgets('UnsavedConflictCard names the shared post and changed override accounts', (tester) async {
@@ -1586,6 +1620,107 @@ void main() {
       expect(composerText(tester), isEmpty);
       expect(find.byKey(const ValueKey('composer-media-row-m1')), findsOneWidget);
       expect(find.byKey(const ValueKey('composer-target-a1')), findsOneWidget);
+    });
+
+    testWidgets('random mode holds Publish and the mode switch while it generates', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: '', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first')
+        ..generateGate = Completer<void>();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1?mode=ai',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      OutlinedButton publish() => tester.widget<OutlinedButton>(find.byKey(const ValueKey('composer-publish')));
+      SegmentedButton<bool> modes() => tester.widget<SegmentedButton<bool>>(
+        find.ancestor(of: find.text('Write it myself'), matching: find.byType(SegmentedButton<bool>)),
+      );
+      expect(publish().onPressed, isNotNull);
+
+      await tester.enterText(find.byKey(const ValueKey('random-prompt')), 'Spring sale');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('random-generate')));
+      await tester.pump();
+      expect(publish().onPressed, isNull);
+      expect(modes().onSelectionChanged, isNull);
+
+      repo.generateGate!.complete();
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'AI first');
+      expect(publish().onPressed, isNotNull);
+      expect(modes().onSelectionChanged, isNotNull);
+    });
+
+    testWidgets('a failed random generation frees Publish and shows its error once', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: '', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generateError = const ApiError(408, 'request_timeout')
+        ..generateGate = Completer<void>();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1?mode=ai',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await tester.enterText(find.byKey(const ValueKey('random-prompt')), 'Spring sale');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('random-generate')));
+      await tester.pump();
+      OutlinedButton publish() => tester.widget<OutlinedButton>(find.byKey(const ValueKey('composer-publish')));
+      expect(publish().onPressed, isNull);
+
+      repo.generateGate!.complete();
+      await tester.pumpAndSettle();
+      expect(publish().onPressed, isNotNull);
+      expect(find.byType(AiErrorBanner), findsOneWidget);
+    });
+
+    testWidgets('a random draft for one post never lands on the post opened meanwhile', (tester) async {
+      final server = _PostsServer()
+        ..addPost('p1', text: '', targets: const ['a1'])
+        ..addPost('p2', text: 'Second', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first')
+        ..generateGate = Completer<void>();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1?mode=ai',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await tester.enterText(find.byKey(const ValueKey('random-prompt')), 'Spring sale');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('random-generate')));
+      await tester.pump();
+      GoRouter.of(tester.element(find.byKey(const ValueKey('random-prompt')))).go('/compose/p2?mode=ai');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<OutlinedButton>(find.byKey(const ValueKey('composer-publish'))).onPressed,
+        isNotNull,
+        reason: 'the other post has no generation running',
+      );
+
+      repo.generateGate!.complete();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Write it myself'));
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'Second');
+      expect(find.byKey(const ValueKey('composer-ai-result')), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 }

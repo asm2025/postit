@@ -342,6 +342,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
 
   Future<void> _submit() async {
     if (_busy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     _commitDraft();
     setState(() {
       _busy = true;
@@ -352,8 +353,9 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
       final repo = ref.read(contactsRepositoryProvider);
       final saved = _existing == null ? await _create(repo) : await _update(repo);
       if (saved == null) return;
-      refreshContacts(ref);
-      if (mounted) Navigator.of(context).pop(saved);
+      refreshContacts(container);
+      // A form the user is already closing must not close the page under it too.
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop(saved);
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {

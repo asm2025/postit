@@ -166,13 +166,16 @@ final suppressionsProvider = AsyncNotifierProvider.autoDispose<SuppressionsNotif
 /// Reloads every contacts provider after a change. Tab branches stay alive, so a mutation
 /// elsewhere must refresh what they show. After a contact delete, its detail and its lists are
 /// left alone: that page is closing, and reloading it would answer 404 on screen first.
-void refreshContacts(WidgetRef ref, {bool contactDeleted = false}) {
-  ref.invalidate(contactsListProvider);
-  ref.invalidate(contactListsProvider);
-  ref.invalidate(allContactListsProvider);
-  ref.invalidate(suppressionsProvider);
+///
+/// Takes the container, read before the request is sent: the page or form that made the change can
+/// be closed by the time it finishes, and its own ref is dead then.
+void refreshContacts(ProviderContainer container, {bool contactDeleted = false}) {
+  container.invalidate(contactsListProvider);
+  container.invalidate(contactListsProvider);
+  container.invalidate(allContactListsProvider);
+  container.invalidate(suppressionsProvider);
   if (!contactDeleted) {
-    ref.invalidate(contactDetailProvider);
-    ref.invalidate(contactListsOfProvider);
+    container.invalidate(contactDetailProvider);
+    container.invalidate(contactListsOfProvider);
   }
 }

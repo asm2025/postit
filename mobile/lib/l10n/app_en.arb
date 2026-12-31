@@ -2446,6 +2446,8 @@
       }
     }
   },
+  "audience_deleted_list": "Deleted list",
+  "audience_deleted_list_help": "This list no longer exists, so nobody gets the email through it. Uncheck it and pick another list.",
   "audience_no_lists": "Create a contact list first",
   "audience_no_lists_read_only": "There are no contact lists yet.",
   "email_subject_label": "Subject",

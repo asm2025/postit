@@ -108,7 +108,7 @@ void main() {
 
   testWidgets('refreshContacts reloads every watched provider; a deleted contact leaves its own alone', (tester) async {
     final repo = _repo();
-    late WidgetRef ref;
+    late ProviderContainer container;
     await tester.pumpWidget(
       ProviderScope(
         retry: (_, _) => null,
@@ -118,7 +118,7 @@ void main() {
         ],
         child: Consumer(
           builder: (context, r, _) {
-            ref = r;
+            container = ProviderScope.containerOf(context, listen: false);
             r.watch(contactsListProvider(const ContactsQuery()));
             r.watch(contactDetailProvider('c1'));
             r.watch(contactListsOfProvider('c1'));
@@ -138,7 +138,7 @@ void main() {
     expect(repo.listContactListsCalls, hasLength(2));
     expect(repo.listSuppressionsCalls, hasLength(1));
 
-    refreshContacts(ref);
+    refreshContacts(container);
     await tester.pumpAndSettle();
 
     expect(repo.listCalls, hasLength(2));
@@ -147,7 +147,7 @@ void main() {
     expect(repo.listContactListsCalls, hasLength(4));
     expect(repo.listSuppressionsCalls, hasLength(2));
 
-    refreshContacts(ref, contactDeleted: true);
+    refreshContacts(container, contactDeleted: true);
     await tester.pumpAndSettle();
 
     expect(repo.listCalls, hasLength(3));

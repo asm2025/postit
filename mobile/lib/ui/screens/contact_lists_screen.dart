@@ -61,9 +61,10 @@ class _ContactListsScreenState extends ConsumerState<ContactListsScreen> {
       confirmText: l.contacts_lists_delete_button,
     );
     if (!ok || !mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await ref.read(contactsRepositoryProvider).deleteList(list.id);
-      refreshContacts(ref);
+      refreshContacts(container);
       if (mounted) setState(() => _error = null);
     } on Object catch (e) {
       if (mounted) setState(() => _error = messageFor(context, e));
@@ -257,6 +258,7 @@ class _ListNameDialogState extends ConsumerState<_ListNameDialog> {
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty || _busy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
@@ -264,8 +266,9 @@ class _ListNameDialogState extends ConsumerState<_ListNameDialog> {
     try {
       final repo = ref.read(contactsRepositoryProvider);
       final saved = widget.list == null ? await repo.createList(name) : await repo.renameList(widget.list!.id, name);
-      refreshContacts(ref);
-      if (mounted) Navigator.of(context).pop(saved);
+      refreshContacts(container);
+      // A dialog the user is already closing must not close the page under it too.
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop(saved);
     } on Object catch (e) {
       if (mounted) {
         setState(() {

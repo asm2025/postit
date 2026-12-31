@@ -141,6 +141,21 @@ class ComposerSessionController extends Notifier<ComposerSession> {
   final Object token;
   void Function(String id)? onCreated;
 
+  final _pendingInputs = <void Function()>{};
+
+  /// Registers [commit], which puts text still sitting in a field into the draft. [save] runs it
+  /// first, so nothing the user typed is left out. Returns the call that unregisters it.
+  void Function() trackPendingInput(void Function() commit) {
+    _pendingInputs.add(commit);
+    return () => _pendingInputs.remove(commit);
+  }
+
+  void commitPendingInputs() {
+    for (final commit in [..._pendingInputs]) {
+      commit();
+    }
+  }
+
   @override
   ComposerSession build() {
     final open = ref.read(openComposerProvider);
@@ -256,6 +271,7 @@ class ComposerSessionController extends Notifier<ComposerSession> {
   /// failure keeps every finished step recorded, so the next save sends only what remains.
   Future<bool> save() async {
     if (state.saving) return false;
+    commitPendingInputs();
     final first = state.state;
     state = state.copyWith(saving: true, saveError: null, lockedPostId: null);
     var ok = false;

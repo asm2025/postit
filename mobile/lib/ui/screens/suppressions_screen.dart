@@ -62,10 +62,11 @@ class _SuppressionsScreenState extends ConsumerState<SuppressionsScreen> {
       confirmText: l.contacts_suppressions_remove_button,
     );
     if (!ok || !mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _error = null);
     try {
       await ref.read(contactsRepositoryProvider).deleteSuppression(entry.id);
-      refreshContacts(ref);
+      refreshContacts(container);
     } on Object catch (e) {
       if (mounted) setState(() => _error = messageFor(context, e));
     }

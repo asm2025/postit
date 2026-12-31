@@ -481,4 +481,50 @@ void main() {
     expect(state.stale, isFalse);
     expect(state.error, isNull);
   });
+
+  test('going back to the shown document during a pause clears the refusal without a new request', () async {
+    var now = DateTime.utc(2030);
+    var calls = 0;
+    final (:container, :controller, :key, :scheduler, :adapter) = _setup((o) async {
+      calls++;
+      if (calls == 1) return _preview('A');
+      if (calls == 2) {
+        return _failure(422, {
+          'code': 'validation_failed',
+          'status': 422,
+          'violations': [
+            {'code': 'email_merge_tag_invalid', 'path': 'email.blocks[1].text'},
+          ],
+        });
+      }
+      return ResponseBody.fromString(
+        '{"code":"rate_limited"}',
+        429,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+          'retry-after': ['5'],
+        },
+      );
+    }, clock: () => now);
+
+    controller.refreshNow(_doc('A'), const {});
+    await _settle();
+    controller.refreshNow(_doc('B'), const {});
+    await _settle();
+    controller.refreshNow(_doc('C'), const {});
+    await _settle();
+    expect(container.read(emailPreviewProvider(key)).stale, isTrue);
+    expect(container.read(emailPreviewProvider(key)).pausedSeconds, 5);
+
+    controller.schedulePreview(_doc('A'), const {});
+    now = now.add(const Duration(seconds: 5));
+    scheduler.runLast();
+    await _settle();
+    final state = container.read(emailPreviewProvider(key));
+    expect(adapter.requests, hasLength(3));
+    expect(state.preview!.subject, 'A');
+    expect(state.stale, isFalse);
+    expect(state.error, isNull);
+    expect(state.pausedSeconds, 0);
+  });
 }

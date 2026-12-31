@@ -243,7 +243,6 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
       _pausedUntil = null;
       if (state.pausedSeconds != 0) state = state.copyWith(pausedSeconds: 0);
       if (_wantedStamp == null) return;
-      if (_wantedStamp == _shownStamp && state.preview != null) return;
       unawaited(_send());
     });
   }

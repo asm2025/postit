@@ -176,7 +176,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final allLists = listsState.value ?? const <ContactListDto>[];
     final listsLoaded = listsState is AsyncData<List<ContactListDto>>;
     final listsError = listsState is AsyncError<List<ContactListDto>>;
-    final missingList = _listId != null && listsLoaded && !allLists.any((item) => item.id == _listId);
+    // While the lists reload, the old ones cannot say a list is gone: it may have just been created.
+    final missingList =
+        _listId != null && listsLoaded && !listsState.isLoading && !allLists.any((item) => item.id == _listId);
     if (missingList) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _listId != null) setState(() => _listId = null);

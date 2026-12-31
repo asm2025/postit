@@ -45,8 +45,10 @@ class AiRandomModeView extends ConsumerStatefulWidget {
 
 class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
   late final TextEditingController _prompt;
-  bool _pending = false;
   Object? _error;
+
+  /// Kept on the shared run, so the composer holds Publish and the mode switch meanwhile.
+  bool get _pending => widget.choices.run.value.pending;
 
   @override
   void initState() {
@@ -112,10 +114,9 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
       providerId: provider.id,
       model: model,
     );
-    setState(() {
-      _pending = true;
-      _error = null;
-    });
+    final run = widget.choices.run;
+    run.value = AiDraftRun(pending: true, applied: run.value.applied);
+    setState(() => _error = null);
     GenerationDto? result;
     try {
       result = await ref.read(aiRepositoryProvider).generate(request);
@@ -125,9 +126,11 @@ class _AiRandomModeViewState extends ConsumerState<AiRandomModeView> {
       if (mounted) setState(() => _error = e);
     } finally {
       container.invalidate(aiGenerationsProvider);
+      // Released even when this view is gone, or Publish would stay off.
+      if (!run.value.retired) run.value = AiDraftRun(applied: run.value.applied);
     }
     if (!mounted) return;
-    setState(() => _pending = false);
+    setState(() {});
     if (result == null) return;
     final now = ref.read(composerSessionProvider(widget.composerToken));
     if (now.loadCount != startLoads) return;

@@ -345,6 +345,7 @@ class _EmailTargetSectionState extends ConsumerState<EmailTargetSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AudiencePicker(
+          composerToken: widget.composerToken,
           selectedListIds: selectedLists,
           tags: tags,
           editable: editable,

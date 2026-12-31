@@ -52,6 +52,7 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
   }
 
   Future<void> _membership(String listId, ContactDto contact, {required bool add}) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
@@ -63,7 +64,7 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
       } else {
         await repo.removeMember(listId, contact.id);
       }
-      refreshContacts(ref);
+      refreshContacts(container);
       if (mounted) {
         setState(() {
           _busy = false;
@@ -89,13 +90,14 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
       confirmText: l.contacts_detail_delete_button,
     );
     if (!ok || !mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await ref.read(contactsRepositoryProvider).delete(contact.id);
-      refreshContacts(ref, contactDeleted: true);
+      refreshContacts(container, contactDeleted: true);
       if (mounted) context.go('/profile/contacts');
     } on Object catch (e) {
       if (mounted) {

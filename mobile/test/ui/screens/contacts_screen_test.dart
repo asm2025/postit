@@ -660,4 +660,194 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ContactsScreen), findsOneWidget);
   });
+
+  testWidgets('tapping a list that was just created filters the contacts by it', (tester) async {
+    final server = ContactsServer(
+      contacts: [contactJson()],
+      lists: [contactListJson(id: 'l1')],
+    );
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-nav-lists')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contact-lists-create')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('contact-list-name')), 'Fresh');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('contact-list-save')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('contact-list-row-created1')));
+    await tester.pumpAndSettle();
+    expect(_location(tester), '/profile/contacts?list=created1');
+    expect(findIsolatedText('Members of Fresh'), findsOneWidget);
+    expect(server.contactQueries.last['list_id'], 'created1');
+  });
+
+  group('a change that finishes after its page or form closed', () {
+    /// Holds every request with [method] until the returned gate completes.
+    Completer<void> hold(ContactsServer server, String method) {
+      final gate = Completer<void>();
+      server.override = (o) async {
+        if (o.method == method) await gate.future;
+        return null;
+      };
+      return gate;
+    }
+
+    Future<void> startCreate(WidgetTester tester) async {
+      _go(tester, '/profile/contacts');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('contacts-add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('contact-email')), 'new@example.com');
+      await tester.enterText(find.byKey(const ValueKey('contact-consent-source')), 'form');
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const ValueKey('contact-save')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('contact-save')));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    testWidgets('a created contact shows on the list', (tester) async {
+      final server = ContactsServer();
+      await _pumpContactsApp(tester, server);
+      final gate = hold(server, 'POST');
+      await startCreate(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('contact-email')), findsNothing);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(server.contactCreates, hasLength(1));
+      expect(find.text('new@example.com'), findsOneWidget);
+    });
+
+    testWidgets('a form still sliding away does not close the page under it', (tester) async {
+      final server = ContactsServer();
+      await _pumpContactsApp(tester, server);
+      final gate = hold(server, 'POST');
+      await startCreate(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.byKey(const ValueKey('contact-email')), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(_location(tester), '/profile/contacts');
+      expect(find.text('new@example.com'), findsOneWidget);
+    });
+
+    testWidgets('a created list shows on the lists page', (tester) async {
+      final server = ContactsServer();
+      await _pumpContactsApp(tester, server);
+      final gate = hold(server, 'POST');
+      _go(tester, '/profile/contacts/lists');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('contact-lists-create')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('contact-list-name')), 'Fresh');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('contact-list-save')));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('contact-list-name')), findsNothing);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Fresh'), findsOneWidget);
+    });
+
+    testWidgets('a name dialog still fading away does not close the page under it', (tester) async {
+      final server = ContactsServer();
+      await _pumpContactsApp(tester, server);
+      final gate = hold(server, 'POST');
+      _go(tester, '/profile/contacts/lists');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('contact-lists-create')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('contact-list-name')), 'Fresh');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('contact-list-save')));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.byKey(const ValueKey('contact-list-name')), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(_location(tester), '/profile/contacts/lists');
+      expect(find.text('Fresh'), findsOneWidget);
+    });
+
+    for (final (name, path, start) in [
+      (
+        'a deleted list',
+        '/profile/contacts/lists',
+        (WidgetTester tester) async {
+          await tester.tap(find.byKey(const ValueKey('contact-list-delete-l1')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+        },
+      ),
+      (
+        'a removed membership',
+        '/profile/contacts/c1',
+        (WidgetTester tester) => tester.tap(find.byKey(const ValueKey('contact-remove-list-l1'))),
+      ),
+      (
+        'a deleted contact',
+        '/profile/contacts/c1',
+        (WidgetTester tester) async {
+          await tester.tap(find.byKey(const ValueKey('contact-delete')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+        },
+      ),
+      (
+        'a removed bounce',
+        '/profile/contacts/suppressions',
+        (WidgetTester tester) async {
+          await tester.tap(find.byKey(const ValueKey('suppression-remove-s1')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+        },
+      ),
+    ]) {
+      testWidgets('$name reloads the contacts and their lists', (tester) async {
+        final server = ContactsServer(
+          contacts: [contactJson(id: 'c1')],
+          lists: [contactListJson(id: 'l1')],
+          members: {
+            'l1': ['c1'],
+          },
+          suppressions: [suppressionJson(id: 's1')],
+        );
+        await _pumpContactsApp(tester, server);
+        final gate = hold(server, 'DELETE');
+        _go(tester, path);
+        await tester.pumpAndSettle();
+        await start(tester);
+        await tester.pump(const Duration(milliseconds: 500));
+        _go(tester, '/profile/contacts');
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(_location(tester), '/profile/contacts');
+        final contactsBefore = server.contactQueries.length;
+        final listsBefore = server.allListQueries;
+
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(server.contactQueries.length, greaterThan(contactsBefore));
+        expect(server.allListQueries, greaterThan(listsBefore));
+      });
+    }
+  });
 }

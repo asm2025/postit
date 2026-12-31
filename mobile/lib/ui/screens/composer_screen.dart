@@ -381,6 +381,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     if (_openingPublish) return;
     _openingPublish = true;
     try {
+      controller.commitPendingInputs();
       final current = ref.read(composerSessionProvider(_token)).state;
       if (current.postId == null || isComposerDirty(current)) {
         final saved = await controller.save();
@@ -531,6 +532,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                 if (showModeSwitch) _modeSwitch(l, randomActive),
                 if (randomActive)
                   AiRandomModeView(
+                    // Another post starts afresh: its prompt, error, and running draft are its own.
+                    key: ObjectKey(_aiChoices),
                     composerToken: _token,
                     choices: _aiChoices,
                     onGenerated: _onRandomGenerated,
