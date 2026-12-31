@@ -36,6 +36,7 @@ import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/media_picker_sheet.dart';
 import 'package:postit/ui/widgets/media_thumb.dart';
 import 'package:postit/ui/widgets/notice_list.dart';
+import 'package:postit/ui/widgets/schedule_input.dart';
 import 'package:postit/ui/widgets/target_override_section.dart';
 import 'package:postit/ui/widgets/target_picker_sheet.dart';
 import 'package:postit/ui/widgets/text_counter.dart';
@@ -89,13 +90,16 @@ List<({int count, int max})> _countersFor(
 /// The post editor: the shared post on the left of the screen's column, save steps, conflict
 /// recovery, and the leave guard.
 class ComposerScreen extends ConsumerStatefulWidget {
-  const ComposerScreen({super.key, this.postId, this.initialMode});
+  const ComposerScreen({super.key, this.postId, this.initialMode, this.initialSchedule});
 
   /// The post being edited; null for a post not saved yet.
   final String? postId;
 
   /// The session's mode from the route (`?mode=ai`), until the user picks one.
   final String? initialMode;
+
+  /// The local slot time from the route (`?at=YYYY-MM-DDTHH:MM`) for the publish sheet.
+  final String? initialSchedule;
 
   @override
   ConsumerState<ComposerScreen> createState() => _ComposerScreenState();
@@ -110,6 +114,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   GenerationDto? _aiResult;
   bool _hideAiViolations = false;
   int _aiResultLoads = 0;
+  String? _initialSchedule;
 
   /// Unknown targets the accounts were already loaded again for, in this session.
   final _checkedTargets = <String>{};
@@ -119,6 +124,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     super.initState();
     _token = Object();
     _aiChoices = _newAiChoices();
+    _initialSchedule = widget.initialSchedule;
     refreshAiProvidersOnOpen(ref);
     _start();
   }
@@ -178,6 +184,10 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       _aiChoices = _newAiChoices();
       _aiResult = null;
       _hideAiViolations = false;
+    }
+    if (tokenChanged) _initialSchedule = null;
+    if (widget.initialSchedule != null && widget.initialSchedule != oldWidget.initialSchedule) {
+      _initialSchedule = widget.initialSchedule;
     }
   }
 
@@ -406,10 +416,14 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       }
       // The user can start an AI draft while the save runs, and it would land under the open sheet.
       if (!mounted || _aiSheetOpen || _aiChoices.run.value.pending) return;
+      final slot = _initialSchedule;
+      final zone = ref.read(zoneProvider);
       await showPublishSheet(
         context,
         controller: controller,
+        initialAt: slot == null ? null : ScheduleLocal(local: slot, zone: zone),
         onPublished: (job) {
+          _initialSchedule = null;
           if (!mounted) return;
           final l = AppLocalizations.of(context);
           final zone = ref.read(zoneProvider);

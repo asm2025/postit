@@ -265,7 +265,13 @@ class _ScheduleInputWidgetState extends State<ScheduleInputWidget> {
                   child: Text(_time.isEmpty ? '—' : _time, style: timeStyle, textDirection: TextDirection.ltr),
                 ),
                 const SizedBox(width: 8),
-                Text(l.schedule_zone_label(widget.zone), key: const ValueKey('schedule-zone'), style: text.labelSmall),
+                Flexible(
+                  child: Text(
+                    l.schedule_zone_label(widget.zone),
+                    key: const ValueKey('schedule-zone'),
+                    style: text.labelSmall,
+                  ),
+                ),
               ],
             ),
           ],

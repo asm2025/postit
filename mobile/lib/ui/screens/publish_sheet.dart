@@ -16,6 +16,7 @@ import 'package:postit/state/publishing.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/validation.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/calendar/calendar_math.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/i18n/agent_text.dart';
@@ -75,16 +76,18 @@ Future<PublishJobDto?> showPublishSheet(
   BuildContext context, {
   required ComposerSessionController controller,
   required void Function(PublishJobDto) onPublished,
+  ScheduleLocal? initialAt,
 }) => showModalBottomSheet<PublishJobDto>(
   context: context,
   isScrollControlled: true,
-  builder: (_) => _PublishSheet(controller: controller, onPublished: onPublished),
+  builder: (_) => _PublishSheet(controller: controller, onPublished: onPublished, initialAt: initialAt),
 );
 
 class _PublishSheet extends ConsumerStatefulWidget {
-  const _PublishSheet({required this.controller, required this.onPublished});
+  const _PublishSheet({required this.controller, required this.onPublished, this.initialAt});
   final ComposerSessionController controller;
   final void Function(PublishJobDto) onPublished;
+  final ScheduleLocal? initialAt;
 
   @override
   ConsumerState<_PublishSheet> createState() => _PublishSheetState();
@@ -94,6 +97,17 @@ class _PublishSheetState extends ConsumerState<_PublishSheet> {
   final _unticked = <String>[];
   bool _later = false;
   ScheduleValue? _at;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialAt;
+    if (initial != null && !isPastWallTime(initial, ref.read(clockProvider)())) {
+      _later = true;
+      _at = initial;
+    }
+  }
+
   bool _native = false;
   bool? _dryRun;
   bool _confirmed = false;
