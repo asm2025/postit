@@ -151,37 +151,10 @@ ScheduleLocal dragTargetDay(DateTime scheduledAt, DateTime targetUtcDay, String 
   return ScheduleLocal(local: '${_ymd(targetUtcDay)}T${_hms(wall)}', zone: zone);
 }
 
-final _localPattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$');
-
-class _LocalParts {
-  const _LocalParts(this.year, this.month, this.day, this.hour, this.minute, this.second);
-  final int year;
-  final int month;
-  final int day;
-  final int hour;
-  final int minute;
-  final int second;
-}
-
-_LocalParts? _parseLocal(String local) {
-  final m = _localPattern.firstMatch(local);
-  if (m == null) return null;
-  final year = int.parse(m.group(1)!);
-  final month = int.parse(m.group(2)!);
-  final day = int.parse(m.group(3)!);
-  final hour = int.parse(m.group(4)!);
-  final minute = int.parse(m.group(5)!);
-  final second = int.parse(m.group(6) ?? '0');
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return null;
-  final calendar = DateTime.utc(year, month, day);
-  if (calendar.year != year || calendar.month != month || calendar.day != day) return null;
-  return _LocalParts(year, month, day, hour, minute, second);
-}
-
 /// Every instant a wall-clock time stands for in its zone; empty when the time
 /// does not exist or the zone is unknown.
 List<DateTime> _wallInstants(ScheduleLocal at) {
-  final parts = _parseLocal(at.local);
+  final parts = parseWallTime(at.local);
   if (parts == null) return const [];
   ensureTimeZonesInitialized();
   final tz.Location location;
@@ -222,7 +195,7 @@ bool isPastWallTime(ScheduleLocal at, DateTime now) {
 DateTime? dropInstant(ScheduleLocal at) {
   final direct = scheduleInstant(at);
   if (direct != null) return direct;
-  final parts = _parseLocal(at.local);
+  final parts = parseWallTime(at.local);
   if (parts == null) return null;
   ensureTimeZonesInitialized();
   final tz.Location location;

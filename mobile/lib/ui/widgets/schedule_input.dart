@@ -54,16 +54,21 @@ ScheduleValue resolveAmbiguous(String local, String offset) => ScheduleInstant('
 
 final _localPattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$');
 
-/// The moment a value stands for, in UTC, or null when it is not a complete time or its local
-/// wall-clock time does not exist in the zone.
-DateTime? scheduleInstant(ScheduleValue? value) {
-  if (value == null) return null;
-  if (value is ScheduleInstant) {
-    final parsed = DateTime.tryParse(value.rfc3339);
-    return parsed?.toUtc();
-  }
-  if (value is! ScheduleLocal) return null;
-  final m = _localPattern.firstMatch(value.local);
+/// The fields of a local wall-clock time (`YYYY-MM-DDTHH:MM[:SS]`).
+class WallTimeParts {
+  const WallTimeParts(this.year, this.month, this.day, this.hour, this.minute, this.second);
+  final int year;
+  final int month;
+  final int day;
+  final int hour;
+  final int minute;
+  final int second;
+}
+
+/// Parses `YYYY-MM-DDTHH:MM[:SS]` into its fields, or null when the text is not
+/// one or names a day that does not exist.
+WallTimeParts? parseWallTime(String local) {
+  final m = _localPattern.firstMatch(local);
   if (m == null) return null;
   final year = int.parse(m.group(1)!);
   final month = int.parse(m.group(2)!);
@@ -74,6 +79,20 @@ DateTime? scheduleInstant(ScheduleValue? value) {
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return null;
   final calendar = DateTime.utc(year, month, day);
   if (calendar.year != year || calendar.month != month || calendar.day != day) return null;
+  return WallTimeParts(year, month, day, hour, minute, second);
+}
+
+/// The moment a value stands for, in UTC, or null when it is not a complete time or its local
+/// wall-clock time does not exist in the zone.
+DateTime? scheduleInstant(ScheduleValue? value) {
+  if (value == null) return null;
+  if (value is ScheduleInstant) {
+    final parsed = DateTime.tryParse(value.rfc3339);
+    return parsed?.toUtc();
+  }
+  if (value is! ScheduleLocal) return null;
+  final parts = parseWallTime(value.local);
+  if (parts == null) return null;
   ensureTimeZonesInitialized();
   final tz.Location location;
   try {
@@ -82,14 +101,14 @@ DateTime? scheduleInstant(ScheduleValue? value) {
     return null;
   }
   try {
-    final local = tz.TZDateTime(location, year, month, day, hour, minute, second);
+    final local = tz.TZDateTime(location, parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second);
     final back = tz.TZDateTime.from(local.toUtc(), location);
-    if (back.year != year ||
-        back.month != month ||
-        back.day != day ||
-        back.hour != hour ||
-        back.minute != minute ||
-        back.second != second) {
+    if (back.year != parts.year ||
+        back.month != parts.month ||
+        back.day != parts.day ||
+        back.hour != parts.hour ||
+        back.minute != parts.minute ||
+        back.second != parts.second) {
       return null;
     }
     return local.toUtc();
