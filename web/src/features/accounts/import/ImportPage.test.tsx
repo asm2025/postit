@@ -83,7 +83,8 @@ function mock(initial: { start?: AccountImport; get?: () => AccountImport } = {}
     }),
     http.get(`${API}/api/v1/accounts/imports/:id`, () => {
       calls.get()
-      return HttpResponse.json(initial.get ? initial.get() : dto())
+      // The page refetches right after the upload, so by default it reads back what `start` answered.
+      return HttpResponse.json(initial.get?.() ?? initial.start ?? dto())
     }),
     http.post(`${API}/api/v1/accounts/imports/:id/continue`, () => {
       calls.cont()
