@@ -242,7 +242,7 @@ class _EmailTargetSectionState extends ConsumerState<EmailTargetSection> {
             onChanged: editable
                 ? (tag) {
                     if (tag == null) return;
-                    _languageChoice = EmailLanguage.fromJson(tag);
+                    setState(() => _languageChoice = EmailLanguage.fromJson(tag));
                     if (doc != null) _onEmailEdited(brand);
                   }
                 : null,
