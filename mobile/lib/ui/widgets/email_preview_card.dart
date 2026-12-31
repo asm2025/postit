@@ -188,6 +188,14 @@ class _EmailPreviewCardState extends ConsumerState<EmailPreviewCard> {
                   style: text.bodySmall,
                 ),
               ],
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const ValueKey('email-preview-retry'),
+                  onPressed: () => ref.read(emailPreviewProvider(_key).notifier).refreshNow(doc, widget.options),
+                  child: Text(l.action_retry),
+                ),
+              ),
             ],
           ],
         ),

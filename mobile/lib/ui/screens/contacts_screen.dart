@@ -11,6 +11,7 @@ import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/until_shown.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
 import 'package:postit/ui/widgets/contact_form_sheet.dart';
@@ -73,6 +74,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   final _searchController = TextEditingController();
   final _tagController = TextEditingController();
   String? _listId;
+
+  /// The unknown list the server was asked about again. Only this one can be called missing.
+  String? _checkedListId;
   String? _q;
   String? _tag;
   ContactStatusDto? _status;
@@ -138,7 +142,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Future<void> _addContact() async {
     final created = await showContactFormSheet(context);
-    if (created != null && mounted) context.go('/profile/contacts/${created.id}');
+    if (created == null || !mounted) return;
+    // The save may end after the user moved to another tab; opening the contact must not pull them back.
+    await untilShown(context);
+    if (mounted) context.go('/profile/contacts/${created.id}');
   }
 
   void _clearListFilter() {
@@ -177,8 +184,17 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final listsLoaded = listsState is AsyncData<List<ContactListDto>>;
     final listsError = listsState is AsyncError<List<ContactListDto>>;
     // While the lists reload, the old ones cannot say a list is gone: it may have just been created.
-    final missingList =
+    final unknownList =
         _listId != null && listsLoaded && !listsState.isLoading && !allLists.any((item) => item.id == _listId);
+    // Nor can lists loaded before it was made elsewhere, such as on the web: load them once more.
+    final missingList = unknownList && _checkedListId == _listId;
+    if (unknownList && !missingList) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _listId == null || _checkedListId == _listId) return;
+        _checkedListId = _listId;
+        ref.invalidate(allContactListsProvider);
+      });
+    }
     if (missingList) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _listId != null) setState(() => _listId = null);

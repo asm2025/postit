@@ -633,6 +633,35 @@ void main() {
     expect(tester.widget<Opacity>(find.byKey(const ValueKey('email-preview-content'))).opacity, 1.0);
   });
 
+  testWidgets('a failed preview of a read-only email can be tried again', (tester) async {
+    final accounts = FakeAccountsRepository([_account()])..previewError = _apiError(503, 'platform_unavailable');
+    final setup = await _pump(
+      tester,
+      accounts: accounts,
+      initial: _savedState(
+        withOverride: true,
+        patch: {
+          'email': _docJson(
+            blocks: const [
+              {'type': 'heading', 'level': 'h1', 'text': 'Hello'},
+              {'type': 'text', 'text': 'Our sale starts today.'},
+            ],
+          ),
+        },
+      ),
+    );
+    expect(find.byKey(const ValueKey('email-preview-error')), findsOneWidget);
+    final sent = setup.accounts.previewCalls.length;
+
+    accounts.previewError = null;
+    await tester.tap(find.byKey(const ValueKey('email-preview-retry')));
+    await tester.pumpAndSettle();
+    expect(setup.accounts.previewCalls.length, sent + 1);
+    expect(find.text('Text of Spring sale'), findsOneWidget);
+    expect(find.byKey(const ValueKey('email-preview-error')), findsNothing);
+    expect(find.byKey(const ValueKey('email-preview-retry')), findsNothing);
+  });
+
   testWidgets('view access makes the fields read-only and hides the preview and test send', (tester) async {
     await _pump(
       tester,

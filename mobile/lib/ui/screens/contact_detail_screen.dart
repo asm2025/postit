@@ -12,6 +12,7 @@ import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/until_shown.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
 import 'package:postit/ui/widgets/contact_form_sheet.dart';
@@ -98,6 +99,9 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
     try {
       await ref.read(contactsRepositoryProvider).delete(contact.id);
       refreshContacts(container, contactDeleted: true);
+      if (!mounted) return;
+      // Leaving the deleted contact's page must not pull the user back from another tab.
+      await untilShown(context);
       if (mounted) context.go('/profile/contacts');
     } on Object catch (e) {
       if (mounted) {

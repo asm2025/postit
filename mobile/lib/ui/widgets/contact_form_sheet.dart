@@ -10,6 +10,7 @@ import 'package:postit/data/repositories/contacts_repository.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/contacts.dart';
 import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/errors/show_error.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/theme/tokens.dart';
@@ -84,6 +85,8 @@ Future<ContactDto?> showContactFormSheet(BuildContext context, {ContactDto? exis
     showModalBottomSheet<ContactDto>(
       context: context,
       isScrollControlled: true,
+      // A swipe closes a sheet without asking its PopScope, even while it saves.
+      enableDrag: false,
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
         child: SafeArea(
@@ -343,6 +346,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
   Future<void> _submit() async {
     if (_busy) return;
     final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
     _commitDraft();
     setState(() {
       _busy = true;
@@ -357,7 +361,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
       // A form the user is already closing must not close the page under it too.
       if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop(saved);
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted) return showError(messenger, e);
       setState(() {
         _busy = false;
         _failure = e;
@@ -368,7 +372,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
         }
       });
     } on Object catch (e) {
-      if (!mounted) return;
+      if (!mounted) return showError(messenger, e);
       setState(() {
         _busy = false;
         _failure = null;
@@ -390,271 +394,278 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
     String? sectionError(_Input input) => marked == input ? validationText : null;
     final canSave = existing != null || (_email.text.trim().isNotEmpty && _source.text.trim().isNotEmpty);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            existing == null ? l.contacts_dialog_create_title : l.contacts_dialog_edit_title,
-            style: text.headlineSmall,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('contact-email'),
-            controller: _email,
-            readOnly: existing != null,
-            textDirection: TextDirection.ltr,
-            keyboardType: TextInputType.emailAddress,
-            decoration: InputDecoration(labelText: l.contacts_dialog_email, errorText: errorFor(_Input.email)),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (existing == null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(l.contacts_dialog_email_exists, style: text.bodySmall?.copyWith(color: tokens.inkMuted)),
+    return PopScope(
+      // Closed while it saves, the form would take a failure and everything typed with it.
+      canPop: !_busy,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              existing == null ? l.contacts_dialog_create_title : l.contacts_dialog_edit_title,
+              style: text.headlineSmall,
             ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('contact-first-name'),
-                  controller: _firstName,
-                  textDirection: contentDirection(_firstName.text),
-                  inputFormatters: [CodePointLimitFormatter(mergeValueMaxChars)],
-                  decoration: InputDecoration(
-                    labelText: l.contacts_dialog_first_name,
-                    errorText: marked == _Input.name ? validationText : errorFor(_Input.firstName),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('contact-last-name'),
-                  controller: _lastName,
-                  textDirection: contentDirection(_lastName.text),
-                  inputFormatters: [CodePointLimitFormatter(mergeValueMaxChars)],
-                  decoration: InputDecoration(
-                    labelText: l.contacts_dialog_last_name,
-                    errorText: marked == _Input.name ? validationText : errorFor(_Input.lastName),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('contact-locale'),
-            controller: _locale,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
-              labelText: l.contacts_dialog_locale,
-              hintText: l.contacts_dialog_locale_hint,
-              errorText: errorFor(_Input.locale),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 12),
-          Text(l.contacts_dialog_tags, style: text.labelSmall),
-          if (_tags.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (var i = 0; i < _tags.length; i++)
-                    InputChip(
-                      key: ValueKey('contact-tag-${_tags[i]}'),
-                      label: AutoDirectionText(_tags[i]),
-                      deleteIcon: const Icon(LucideIcons.x, size: 16),
-                      onDeleted: _busy ? null : () => _removeTag(i),
-                    ),
-                ],
-              ),
-            ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('contact-tag-input'),
-                  controller: _tagInput,
-                  focusNode: _tagFocus,
-                  textDirection: contentDirection(_tagInput.text),
-                  inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars)],
-                  decoration: InputDecoration(labelText: l.contacts_dialog_tags, errorText: sectionError(_Input.tags)),
-                  onChanged: _busy ? null : _onTagChanged,
-                  onSubmitted: _busy ? null : (_) => _commitDraft(),
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('contact-add-tag'),
-                tooltip: l.contacts_dialog_tags,
-                icon: const Icon(LucideIcons.plus, size: 20),
-                onPressed: _busy ? null : _commitDraft,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(l.contacts_dialog_fields, style: text.labelSmall),
-          for (var i = 0; i < _rows.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: ValueKey('contact-field-key-$i'),
-                      controller: _rows[i].keyController,
-                      textDirection: contentDirection(_rows[i].keyController.text),
-                      decoration: InputDecoration(labelText: l.contacts_dialog_field_key),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      key: ValueKey('contact-field-value-$i'),
-                      controller: _rows[i].valueController,
-                      textDirection: contentDirection(_rows[i].valueController.text),
-                      inputFormatters: [CodePointLimitFormatter(mergeValueMaxChars)],
-                      decoration: InputDecoration(labelText: l.contacts_dialog_field_value),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  IconButton(
-                    key: ValueKey('contact-remove-field-$i'),
-                    tooltip: l.contacts_dialog_remove_field(isolate(_rows[i].keyController.text)),
-                    icon: const Icon(LucideIcons.x, size: 20),
-                    onPressed: _busy ? null : () => _removeRow(i),
-                  ),
-                ],
-              ),
-            ),
-          if (sectionError(_Input.fields) case final message?)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(message, style: text.bodySmall?.copyWith(color: tokens.danger)),
-            ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton(
-              key: const ValueKey('contact-add-field'),
-              onPressed: _busy ? null : _addRow,
-              child: Text(l.contacts_dialog_add_field),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('contact-consent-source'),
-            controller: _source,
-            textDirection: contentDirection(_source.text),
-            decoration: InputDecoration(
-              labelText: l.contacts_dialog_consent_source,
-              hintText: l.contacts_dialog_consent_source_hint,
-              errorText: errorFor(_Input.consentSource),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 12),
-          Text(l.contacts_dialog_consent_at, style: text.labelSmall),
-          const SizedBox(height: 4),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton(
-              key: const ValueKey('contact-consent-date'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
-              onPressed: _busy ? null : _pickConsentDay,
-              child: Text(
-                _consentDay == null
-                    ? l.contacts_dialog_choose_date
-                    : formatDate(context, _consentDay!, pattern: 'yyyy-MM-dd', zone: 'UTC'),
-                textDirection: TextDirection.ltr,
-              ),
-            ),
-          ),
-          if (existing != null) ...[
             const SizedBox(height: 12),
-            Text(l.contacts_dialog_status, style: text.labelSmall),
-            if (_settable)
-              DropdownButton<ContactStatusDto>(
-                key: const ValueKey('contact-status-picker'),
-                value: _status,
-                isExpanded: true,
-                items: [
-                  for (final status in [ContactStatusDto.subscribed, ContactStatusDto.unsubscribed])
-                    DropdownMenuItem(value: status, child: Text(contactStatusLabel(context, status))),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (value) {
-                        if (value != null) setState(() => _status = value);
-                      },
-              )
-            else
+            TextField(
+              key: const ValueKey('contact-email'),
+              controller: _email,
+              readOnly: existing != null,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.emailAddress,
+              decoration: InputDecoration(labelText: l.contacts_dialog_email, errorText: errorFor(_Input.email)),
+              onChanged: (_) => setState(() {}),
+            ),
+            if (existing == null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    StatusBadge(
-                      tone: contactStatusTone(existing.status),
-                      label: contactStatusLabel(context, existing.status),
+                child: Text(l.contacts_dialog_email_exists, style: text.bodySmall?.copyWith(color: tokens.inkMuted)),
+              ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('contact-first-name'),
+                    controller: _firstName,
+                    textDirection: contentDirection(_firstName.text),
+                    inputFormatters: [CodePointLimitFormatter(mergeValueMaxChars)],
+                    decoration: InputDecoration(
+                      labelText: l.contacts_dialog_first_name,
+                      errorText: marked == _Input.name ? validationText : errorFor(_Input.firstName),
                     ),
-                    const SizedBox(height: 4),
-                    Text(l.contacts_dialog_status_locked, key: const ValueKey('contact-status-locked')),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('contact-last-name'),
+                    controller: _lastName,
+                    textDirection: contentDirection(_lastName.text),
+                    inputFormatters: [CodePointLimitFormatter(mergeValueMaxChars)],
+                    decoration: InputDecoration(
+                      labelText: l.contacts_dialog_last_name,
+                      errorText: marked == _Input.name ? validationText : errorFor(_Input.lastName),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('contact-locale'),
+              controller: _locale,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                labelText: l.contacts_dialog_locale,
+                hintText: l.contacts_dialog_locale_hint,
+                errorText: errorFor(_Input.locale),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            Text(l.contacts_dialog_tags, style: text.labelSmall),
+            if (_tags.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (var i = 0; i < _tags.length; i++)
+                      InputChip(
+                        key: ValueKey('contact-tag-${_tags[i]}'),
+                        label: AutoDirectionText(_tags[i]),
+                        deleteIcon: const Icon(LucideIcons.x, size: 16),
+                        onDeleted: _busy ? null : () => _removeTag(i),
+                      ),
                   ],
                 ),
               ),
-            if (_unsubscribing)
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('contact-tag-input'),
+                    controller: _tagInput,
+                    focusNode: _tagFocus,
+                    textDirection: contentDirection(_tagInput.text),
+                    inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars, perTag: true)],
+                    decoration: InputDecoration(
+                      labelText: l.contacts_dialog_tags,
+                      errorText: sectionError(_Input.tags),
+                    ),
+                    onChanged: _busy ? null : _onTagChanged,
+                    onSubmitted: _busy ? null : (_) => _commitDraft(),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('contact-add-tag'),
+                  tooltip: l.contacts_dialog_tags,
+                  icon: const Icon(LucideIcons.plus, size: 20),
+                  onPressed: _busy ? null : _commitDraft,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(l.contacts_dialog_fields, style: text.labelSmall),
+            for (var i = 0; i < _rows.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: ValueKey('contact-field-key-$i'),
+                        controller: _rows[i].keyController,
+                        textDirection: contentDirection(_rows[i].keyController.text),
+                        decoration: InputDecoration(labelText: l.contacts_dialog_field_key),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        key: ValueKey('contact-field-value-$i'),
+                        controller: _rows[i].valueController,
+                        textDirection: contentDirection(_rows[i].valueController.text),
+                        inputFormatters: [CodePointLimitFormatter(mergeValueMaxChars)],
+                        decoration: InputDecoration(labelText: l.contacts_dialog_field_value),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    IconButton(
+                      key: ValueKey('contact-remove-field-$i'),
+                      tooltip: l.contacts_dialog_remove_field(isolate(_rows[i].keyController.text)),
+                      icon: const Icon(LucideIcons.x, size: 20),
+                      onPressed: _busy ? null : () => _removeRow(i),
+                    ),
+                  ],
+                ),
+              ),
+            if (sectionError(_Input.fields) case final message?)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  l.contacts_dialog_unsubscribed_note,
-                  key: const ValueKey('contact-unsubscribed-note'),
-                  style: text.bodySmall?.copyWith(color: tokens.inkMuted),
-                ),
+                child: Text(message, style: text.bodySmall?.copyWith(color: tokens.danger)),
               ),
-          ],
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _error!,
-                key: const ValueKey('contact-form-error'),
-                style: TextStyle(color: tokens.danger),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton(
+                key: const ValueKey('contact-add-field'),
+                onPressed: _busy ? null : _addRow,
+                child: Text(l.contacts_dialog_add_field),
               ),
             ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  key: const ValueKey('contact-cancel'),
-                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                  child: Text(l.action_cancel),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('contact-consent-source'),
+              controller: _source,
+              textDirection: contentDirection(_source.text),
+              decoration: InputDecoration(
+                labelText: l.contacts_dialog_consent_source,
+                hintText: l.contacts_dialog_consent_source_hint,
+                errorText: errorFor(_Input.consentSource),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            Text(l.contacts_dialog_consent_at, style: text.labelSmall),
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton(
+                key: const ValueKey('contact-consent-date'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
+                onPressed: _busy ? null : _pickConsentDay,
+                child: Text(
+                  _consentDay == null
+                      ? l.contacts_dialog_choose_date
+                      : formatDate(context, _consentDay!, pattern: 'yyyy-MM-dd', zone: 'UTC'),
+                  textDirection: TextDirection.ltr,
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
-                  key: const ValueKey('contact-save'),
-                  onPressed: _busy || !canSave ? null : _submit,
-                  child: _busy
-                      ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(l.contacts_dialog_save),
+            ),
+            if (existing != null) ...[
+              const SizedBox(height: 12),
+              Text(l.contacts_dialog_status, style: text.labelSmall),
+              if (_settable)
+                DropdownButton<ContactStatusDto>(
+                  key: const ValueKey('contact-status-picker'),
+                  value: _status,
+                  isExpanded: true,
+                  items: [
+                    for (final status in [ContactStatusDto.subscribed, ContactStatusDto.unsubscribed])
+                      DropdownMenuItem(value: status, child: Text(contactStatusLabel(context, status))),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) {
+                          if (value != null) setState(() => _status = value);
+                        },
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      StatusBadge(
+                        tone: contactStatusTone(existing.status),
+                        label: contactStatusLabel(context, existing.status),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(l.contacts_dialog_status_locked, key: const ValueKey('contact-status-locked')),
+                    ],
+                  ),
                 ),
-              ),
+              if (_unsubscribing)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    l.contacts_dialog_unsubscribed_note,
+                    key: const ValueKey('contact-unsubscribed-note'),
+                    style: text.bodySmall?.copyWith(color: tokens.inkMuted),
+                  ),
+                ),
             ],
-          ),
-        ],
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  key: const ValueKey('contact-form-error'),
+                  style: TextStyle(color: tokens.danger),
+                ),
+              ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('contact-cancel'),
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                    child: Text(l.action_cancel),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    key: const ValueKey('contact-save'),
+                    onPressed: _busy || !canSave ? null : _submit,
+                    child: _busy
+                        ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(l.contacts_dialog_save),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -16,6 +16,7 @@ import 'package:postit/state/accounts.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/composer.dart';
 import 'package:postit/state/composer_state.dart';
+import 'package:postit/state/open_composer.dart';
 import 'package:postit/state/media.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
@@ -86,6 +87,9 @@ class _PostsServer {
   final requests = <RequestOptions>[];
   bool locked = false;
   bool conflictNextPatch = false;
+
+  /// Holds every PATCH until it completes.
+  Completer<void>? patchGate;
   final failPuts = <String, int>{};
 
   String _etag(String id) => '"v${versions[id]}-${id}h"';
@@ -144,6 +148,7 @@ class _PostsServer {
     requests.add(o);
     final path = o.uri.path;
     final method = o.method;
+    if (method == 'PATCH') await patchGate?.future;
     if (method == 'GET' && path.startsWith('/api/v1/posts/')) {
       final id = path.split('/').last;
       final post = posts[id];
@@ -787,6 +792,89 @@ void main() {
         expect(((puts.single.data as Map)['options'] as Map)['tags'], ['vip']);
       });
     }
+  });
+
+  group('a tag still in its field on a saved post', () {
+    Future<_PostsServer> open(WidgetTester tester) async {
+      final server = _PostsServer();
+      server.addPost(
+        'p1',
+        text: 'Saved',
+        targets: ['a3'],
+        overrides: [
+          _overrideJson('a3', const {}, {
+            'lists': ['l1'],
+          }),
+        ],
+      );
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a3', name: 'Newsletter', platform: 'p3')],
+        platforms: [_mailerPlatform()],
+      );
+      return server;
+    }
+
+    FilledButton save(WidgetTester tester) => tester.widget(find.byKey(const ValueKey('composer-save')));
+
+    testWidgets('an audience tag alone can be saved', (tester) async {
+      final server = await open(tester);
+      expect(save(tester).onPressed, isNull);
+      await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), 'vip');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      final put = server.requests.singleWhere((r) => r.method == 'PUT');
+      expect(((put.data as Map)['options'] as Map)['tags'], ['vip']);
+      expect(save(tester).onPressed, isNull);
+    });
+
+    testWidgets('a post tag alone can be saved', (tester) async {
+      final server = await open(tester);
+      await tester.enterText(find.byKey(const ValueKey('composer-tag-input')), 'spring');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('composer-save')));
+      await tester.pumpAndSettle();
+      final patch = server.requests.singleWhere((r) => r.method == 'PATCH');
+      expect((patch.data as Map)['tags'], ['spring']);
+      expect(save(tester).onPressed, isNull);
+    });
+
+    for (final field in ['audience-tag-input', 'composer-tag-input']) {
+      testWidgets('text in $field counts as a change until it is cleared, and leaving with it asks', (tester) async {
+        await open(tester);
+        await tester.enterText(find.byKey(ValueKey(field)), 'vip');
+        await tester.pump();
+        expect(save(tester).onPressed, isNotNull);
+        await tester.enterText(find.byKey(ValueKey(field)), '');
+        await tester.pump();
+        expect(save(tester).onPressed, isNull);
+
+        await tester.enterText(find.byKey(ValueKey(field)), 'vip');
+        await tester.pump();
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard unsaved changes?'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('dialog-cancel')));
+        await tester.pumpAndSettle();
+        expect(_path(tester), '/compose/p1');
+      });
+    }
+
+    testWidgets('it no longer counts once the composer closed', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), 'vip');
+      await tester.pump();
+      final container = ProviderScope.containerOf(tester.element(find.byType(ShellScreen)));
+      expect(container.read(openComposerProvider).isDirty, isTrue);
+      GoRouter.of(tester.element(find.byType(ShellScreen))).go('/compose');
+      await tester.pumpAndSettle();
+      expect(container.read(openComposerProvider).isDirty, isFalse);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('UnsavedConflictCard names the shared post and changed override accounts', (tester) async {
@@ -1655,6 +1743,44 @@ void main() {
       expect(composerText(tester), 'AI first');
       expect(publish().onPressed, isNotNull);
       expect(modes().onSelectionChanged, isNotNull);
+    });
+
+    testWidgets('a generation started while Publish saves keeps the publish sheet closed', (tester) async {
+      final server = _PostsServer()..addPost('p1', text: '', targets: const ['a1']);
+      final repo = FakeAiRepository(providers: [aiOwnerProvider()])
+        ..generationResult = aiGenerationResult(text: 'AI first')
+        ..generateGate = Completer<void>();
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 3000),
+        accounts: [fakeAccount('a1', name: 'Shop')],
+        platforms: [fakePlatform()],
+        aiPresets: () async => [aiPreset()],
+        overrides: aiOverrides(repo),
+      );
+      await tester.enterText(find.byKey(const ValueKey('composer-link')), 'https://example.com');
+      await tester.pump();
+      await tester.tap(find.text('Let AI write it'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('random-prompt')), 'Spring sale');
+      await tester.pump();
+      server.patchGate = Completer<void>();
+      await tester.tap(find.byKey(const ValueKey('composer-publish')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('random-generate')));
+      await tester.pump();
+
+      server.patchGate!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(server.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+      expect(find.byType(BottomSheet), findsNothing);
+
+      repo.generateGate!.complete();
+      await tester.pumpAndSettle();
+      expect(composerText(tester), 'AI first');
     });
 
     testWidgets('a failed random generation frees Publish and shows its error once', (tester) async {

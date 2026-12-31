@@ -45,6 +45,9 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
   final _tagFocus = FocusNode();
   void Function()? _untrackDraft;
 
+  /// Unknown lists the server was asked about again. Only these can be called deleted.
+  final _checkedLists = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -63,7 +66,25 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
     final token = widget.composerToken;
     _untrackDraft = token == null
         ? null
-        : ref.read(composerSessionProvider(token).notifier).trackPendingInput(_commitDraft);
+        : ref
+              .read(composerSessionProvider(token).notifier)
+              .trackPendingInput(hasText: () => _tagInput.text.trim().isNotEmpty, commit: _commitDraft);
+  }
+
+  void _draftChanged() {
+    final token = widget.composerToken;
+    if (token != null) ref.read(composerSessionProvider(token).notifier).pendingInputChanged();
+    if (mounted) setState(() {});
+  }
+
+  /// Loads the lists once more for selected ones they lack: a list made elsewhere, such as on the
+  /// web, is newer than the lists loaded here.
+  void _checkLists(Set<String> ids) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _checkedLists.containsAll(ids)) return;
+      _checkedLists.addAll(ids);
+      ref.invalidate(allContactListsProvider);
+    });
   }
 
   @override
@@ -106,7 +127,7 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
     final text = _tagInput.text;
     if (text.trim().isNotEmpty) _commitTags([text]);
     _tagInput.clear();
-    if (mounted) setState(() {});
+    _draftChanged();
   }
 
   void _onTagChanged(String value) {
@@ -119,7 +140,7 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
         selection: TextSelection.collapsed(offset: rest.length),
       );
     }
-    setState(() {});
+    _draftChanged();
   }
 
   void _onTagFocusChanged() {
@@ -138,13 +159,14 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
     final tokens = context.tokens;
     final lists = ref.watch(allContactListsProvider);
     final known = {for (final list in lists.value ?? const <ContactListDto>[]) list.id};
-    // Only a settled answer can say a list is gone.
-    final deleted = lists.isLoading || lists.hasError
-        ? const <String>{}
-        : {
-            for (final id in widget.selectedListIds)
-              if (!known.contains(id)) id,
-          };
+    final unknown = {
+      for (final id in widget.selectedListIds)
+        if (!known.contains(id)) id,
+    };
+    // Only a settled answer to a second look can say a list is gone.
+    final settled = !lists.isLoading && !lists.hasError;
+    if (settled && !_checkedLists.containsAll(unknown)) _checkLists(unknown);
+    final deleted = settled ? unknown.intersection(_checkedLists) : const <String>{};
     final problems = [
       for (final violation in widget.violations)
         if (violation.path == 'options.lists' || violation.path == 'options.tags') violation,
@@ -180,7 +202,7 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
             title: Text(l.audience_deleted_list),
             subtitle: Text(l.audience_deleted_list_help, style: text.bodySmall?.copyWith(color: tokens.danger)),
           ),
-        if (lists.hasError && lists.value == null) ...[
+        if (lists.hasError && (lists.value == null || unknown.isNotEmpty)) ...[
           Text(messageFor(context, lists.error!), style: text.bodySmall?.copyWith(color: tokens.danger)),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -190,7 +212,8 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
               child: Text(l.action_retry),
             ),
           ),
-        ] else if (lists.value case final items?)
+        ],
+        if (lists.value case final items?)
           if (items.isEmpty)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -249,7 +272,7 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
                 focusNode: _tagFocus,
                 enabled: widget.editable,
                 textDirection: contentDirection(_tagInput.text),
-                inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars)],
+                inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars, perTag: true)],
                 decoration: InputDecoration(hintText: l.audience_add_tag),
                 onChanged: widget.editable ? _onTagChanged : null,
                 onSubmitted: widget.editable ? (_) => _commitDraft() : null,

@@ -354,4 +354,57 @@ void main() {
     expect(row.value, isTrue);
     expect(row.onChanged, isNull);
   });
+
+  testWidgets('a list created elsewhere after the lists loaded is fetched, not called deleted', (tester) async {
+    final setup = await _pump(tester);
+    setup.contacts.lists.add(fakeContactList('l3', name: 'Launch', members: 5));
+    final host = setup.hostKey.currentState!;
+    // ignore: invalid_use_of_protected_member
+    host.setState(
+      () => host.options = {
+        'lists': ['l3'],
+      },
+    );
+    await tester.pump();
+    expect(find.text('Deleted list'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Deleted list'), findsNothing);
+    expect(find.text('Launch'), findsOneWidget);
+    expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-l3'))).value, isTrue);
+  });
+
+  testWidgets('an unknown list whose check failed offers Retry instead of saying it was deleted', (tester) async {
+    final contacts = _FlakyContactsRepository(lists: [fakeContactList('l1', name: 'Newsletter', members: 3)])
+      ..failing = false;
+    final setup = await _pump(tester, repository: contacts);
+    contacts
+      ..failing = true
+      ..lists.add(fakeContactList('l3', name: 'Launch', members: 5));
+    final host = setup.hostKey.currentState!;
+    // ignore: invalid_use_of_protected_member
+    host.setState(
+      () => host.options = {
+        'lists': ['l3'],
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Deleted list'), findsNothing);
+    expect(find.text('Newsletter'), findsOneWidget);
+
+    contacts.failing = false;
+    await tester.tap(find.byKey(const ValueKey('audience-lists-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('Launch'), findsOneWidget);
+    expect(find.byKey(const ValueKey('audience-lists-retry')), findsNothing);
+  });
+
+  testWidgets('a long paste of tags keeps every tag', (tester) async {
+    final setup = await _pump(tester);
+    final tags = [for (var i = 0; i < 12; i++) 'summer-sale-$i'];
+    await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), tags.join(','));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('audience-add-tag')));
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options['tags'], tags);
+  });
 }

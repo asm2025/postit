@@ -57,4 +57,49 @@ void main() {
     expect(result.text.length, 100);
     expect(result.selection.baseOffset, 100);
   });
+
+  group('at the limit', () {
+    TextEditingValue at(String text, int start, [int? end]) => TextEditingValue(
+      text: text,
+      selection: TextSelection(baseOffset: start, extentOffset: end ?? start),
+    );
+
+    test('typing in the middle of a full field changes nothing', () {
+      final old = at('abcde', 1);
+      expect(CodePointLimitFormatter(5).formatEditUpdate(old, at('aXbcde', 2)), old);
+    });
+
+    test('a paste in the middle is cut, never the text after it', () {
+      final result = CodePointLimitFormatter(5).formatEditUpdate(at('abc', 1), at('aWXYZbc', 5));
+      expect(result.text, 'aWXbc');
+      expect(result.selection, const TextSelection.collapsed(offset: 3));
+    });
+
+    test('a paste that repeats the text around it goes in at the caret', () {
+      expect(CodePointLimitFormatter(3).formatEditUpdate(at('ab', 1), at('abab', 3)).text, 'abb');
+    });
+
+    test('replacing a selection keeps the rest', () {
+      expect(CodePointLimitFormatter(5).formatEditUpdate(at('abcde', 1, 3), at('aXYZde', 4)).text, 'aXYde');
+    });
+
+    test('emoji are never split and the caret lands after what was kept', () {
+      final result = CodePointLimitFormatter(4).formatEditUpdate(at('ab', 1), at('a😀😀😀b', 7));
+      expect(result.text, 'a😀😀b');
+      expect(result.selection.baseOffset, 5);
+    });
+
+    test('a stored value already over the limit can still be shortened', () {
+      expect(CodePointLimitFormatter(3).formatEditUpdate(at('abcdef', 6), at('abcde', 5)).text, 'abcde');
+    });
+  });
+
+  test('a tag limit counts each comma-separated tag by itself', () {
+    final formatter = CodePointLimitFormatter(5, perTag: true);
+    expect(_apply(formatter, 'one,two,three,four'), 'one,two,three,four');
+    expect(_apply(formatter, 'one,toolong,six'), 'one,toolo,six');
+    expect(_apply(formatter, 'toolong'), 'toolo');
+    // The comma that ends a full tag still gets through.
+    expect(formatter.formatEditUpdate(_value('three'), _value('three,')).text, 'three,');
+  });
 }

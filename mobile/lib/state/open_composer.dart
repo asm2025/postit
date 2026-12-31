@@ -10,24 +10,27 @@ typedef KeptDraft = ({String? ownerId, String? postId, BaseFields base});
 class OpenComposer {
   Object? _token;
   ComposerState Function()? _read;
+  bool Function()? _hasPendingInput;
   KeptDraft? _kept;
 
-  void attach(Object token, ComposerState Function() read) {
+  void attach(Object token, ComposerState Function() read, {bool Function()? hasPendingInput}) {
     _token = token;
     _read = read;
+    _hasPendingInput = hasPendingInput;
   }
 
   void detach(Object token) {
     if (identical(_token, token)) {
       _token = null;
       _read = null;
+      _hasPendingInput = null;
     }
   }
 
   bool get isDirty {
     final read = _read;
     if (read == null) return false;
-    return isComposerDirty(read());
+    return isComposerDirty(read()) || (_hasPendingInput?.call() ?? false);
   }
 
   /// Whether the attached composer is editing [postId] (`null` for a post not saved yet).
@@ -60,6 +63,7 @@ class OpenComposer {
   void forget() {
     _token = null;
     _read = null;
+    _hasPendingInput = null;
     _kept = null;
   }
 }

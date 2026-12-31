@@ -270,12 +270,11 @@ class _ListNameDialogState extends ConsumerState<_ListNameDialog> {
       // A dialog the user is already closing must not close the page under it too.
       if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop(saved);
     } on Object catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = messageFor(context, e);
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = messageFor(context, e);
+      });
     }
   }
 
@@ -283,43 +282,47 @@ class _ListNameDialogState extends ConsumerState<_ListNameDialog> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
-    return AlertDialog(
-      title: Text(widget.list == null ? l.contacts_lists_dialog_create_title : l.contacts_lists_dialog_rename_title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('contact-list-name'),
-            controller: _name,
-            autofocus: true,
-            textDirection: contentDirection(_name.text),
-            inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars)],
-            decoration: InputDecoration(labelText: l.contacts_lists_dialog_name),
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => _save(),
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_error!, style: TextStyle(color: tokens.danger)),
+    return PopScope(
+      // Closed while it saves, the dialog would take a failure and the typed name with it.
+      canPop: !_busy,
+      child: AlertDialog(
+        title: Text(widget.list == null ? l.contacts_lists_dialog_create_title : l.contacts_lists_dialog_rename_title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('contact-list-name'),
+              controller: _name,
+              autofocus: true,
+              textDirection: contentDirection(_name.text),
+              inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars)],
+              decoration: InputDecoration(labelText: l.contacts_lists_dialog_name),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _save(),
             ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_error!, style: TextStyle(color: tokens.danger)),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('contact-list-cancel'),
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: Text(l.action_cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('contact-list-save'),
+            onPressed: _busy || _name.text.trim().isEmpty ? null : _save,
+            child: _busy
+                ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(l.contacts_lists_dialog_save),
+          ),
         ],
       ),
-      actions: [
-        TextButton(
-          key: const ValueKey('contact-list-cancel'),
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l.action_cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('contact-list-save'),
-          onPressed: _busy || _name.text.trim().isEmpty ? null : _save,
-          child: _busy
-              ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(l.contacts_lists_dialog_save),
-        ),
-      ],
     );
   }
 }

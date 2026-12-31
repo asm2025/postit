@@ -97,6 +97,7 @@ class ComposerSession {
     this.loadError,
     this.saveError,
     this.loadCount = 0,
+    this.pendingInput = false,
   });
 
   final ComposerState state;
@@ -112,6 +113,9 @@ class ComposerSession {
   /// at one count and answered at another belongs to a draft that is gone.
   final int loadCount;
 
+  /// Whether a field holds text that is not in the draft yet. It counts as an unsaved change.
+  final bool pendingInput;
+
   ComposerSession copyWith({
     ComposerState? state,
     bool? loading,
@@ -122,6 +126,7 @@ class ComposerSession {
     Object? loadError = _unset,
     Object? saveError = _unset,
     int? loadCount,
+    bool? pendingInput,
   }) => ComposerSession(
     state: state ?? this.state,
     loading: loading ?? this.loading,
@@ -132,6 +137,7 @@ class ComposerSession {
     loadError: identical(loadError, _unset) ? this.loadError : loadError,
     saveError: identical(saveError, _unset) ? this.saveError : saveError,
     loadCount: loadCount ?? this.loadCount,
+    pendingInput: pendingInput ?? this.pendingInput,
   );
 }
 
@@ -141,25 +147,39 @@ class ComposerSessionController extends Notifier<ComposerSession> {
   final Object token;
   void Function(String id)? onCreated;
 
-  final _pendingInputs = <void Function()>{};
+  final _pendingInputs = <({bool Function() hasText, void Function() commit})>{};
 
-  /// Registers [commit], which puts text still sitting in a field into the draft. [save] runs it
-  /// first, so nothing the user typed is left out. Returns the call that unregisters it.
-  void Function() trackPendingInput(void Function() commit) {
-    _pendingInputs.add(commit);
-    return () => _pendingInputs.remove(commit);
+  /// Registers a field whose text enters the draft only when it is committed, such as a tag input:
+  /// [hasText] says whether something is waiting in it, and [commit] puts that into the draft.
+  /// [save] commits first, so nothing the user typed is left out. The field calls
+  /// [pendingInputChanged] whenever its text changes. Returns the call that unregisters it.
+  void Function() trackPendingInput({required bool Function() hasText, required void Function() commit}) {
+    final input = (hasText: hasText, commit: commit);
+    _pendingInputs.add(input);
+    return () {
+      _pendingInputs.remove(input);
+      // A field unregisters while widgets are being built or removed, when state must not change.
+      Future.microtask(pendingInputChanged);
+    };
+  }
+
+  void pendingInputChanged() {
+    if (!ref.mounted) return;
+    final pending = _pendingInputs.any((input) => input.hasText());
+    if (pending != state.pendingInput) state = state.copyWith(pendingInput: pending);
   }
 
   void commitPendingInputs() {
-    for (final commit in [..._pendingInputs]) {
-      commit();
+    for (final input in [..._pendingInputs]) {
+      if (input.hasText()) input.commit();
     }
+    pendingInputChanged();
   }
 
   @override
   ComposerSession build() {
     final open = ref.read(openComposerProvider);
-    open.attach(token, () => state.state);
+    open.attach(token, () => state.state, hasPendingInput: () => state.pendingInput);
     ref.onDispose(() => open.detach(token));
     return ComposerSession(state: emptyComposerState());
   }
