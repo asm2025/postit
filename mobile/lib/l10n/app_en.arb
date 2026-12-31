@@ -2551,6 +2551,8 @@
   "setup_ai_body": "Add your own key from an AI provider and the drafter can write posts for you. You review every draft before it goes anywhere.",
   "setup_ai_action": "Add an AI provider",
   "setup_ai_done": "You have an AI provider added.",
+  "setup_ai_failed": "The provider was added, but its connection test failed. You can fix or remove it later on the AI providers page.",
+  "setup_ai_untested": "The provider was added, but its connection could not be tested. You can test it later on the AI providers page.",
   "setup_checklist_title": "Finish setting up",
   "setup_checklist_dismiss": "Dismiss",
   "setup_checklist_language": "Choose your time zone",

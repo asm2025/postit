@@ -6,6 +6,7 @@ import 'package:postit/state/brand_profile.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/setup.dart';
 import 'package:postit/state/user_preferences.dart';
+import 'package:postit/ui/ai/ai_failures.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
@@ -28,9 +29,13 @@ String _stepBody(AppLocalizations l, SetupStepId id) => switch (id) {
 };
 
 /// First-run setup: time zone, brand, first account, and AI provider. Opens on the first step
-/// not done; leaving by any path marks this run handled so the redirect does not come back.
+/// not done, or on the AI step when the provider just added there does not work. Leaving by any
+/// path marks this run handled so the redirect does not come back.
 class SetupWizardScreen extends ConsumerStatefulWidget {
-  const SetupWizardScreen({super.key});
+  const SetupWizardScreen({super.key, this.added});
+
+  /// The provider just added from the AI step, when that is what the user came back from.
+  final AddedAiProvider? added;
 
   @override
   ConsumerState<SetupWizardScreen> createState() => _SetupWizardScreenState();
@@ -72,7 +77,9 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
   void _seed(SetupData data) {
     if (_seeded) return;
     _seeded = true;
-    final first = data.items.indexWhere((item) => !item.done);
+    final broken = widget.added?.works == false;
+    final ai = broken ? data.items.indexWhere((item) => item.id == SetupStepId.ai) : -1;
+    final first = ai != -1 ? ai : data.items.indexWhere((item) => !item.done);
     _index = first == -1 ? data.items.length - 1 : first;
     _description.text = data.brand.description;
     _audience.text = data.brand.audience;
@@ -365,8 +372,20 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
           ),
         ];
       case SetupStepId.ai:
+        final added = widget.added;
+        final test = added?.test;
         return [
-          if (step.done) ...[
+          if (added != null && !added.works) ...[
+            if (test != null) ...[AiTestResultText(result: test), const SizedBox(height: 4)],
+            Text(
+              test != null ? l.setup_ai_failed : l.setup_ai_untested,
+              key: const ValueKey('setup-ai-problem'),
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(hint, style: text.bodySmall),
+            const SizedBox(height: 8),
+          ] else if (step.done) ...[
             Text(l.setup_ai_done, key: const ValueKey('setup-step-done'), style: text.titleSmall),
             const SizedBox(height: 4),
             Text(hint, style: text.bodySmall),

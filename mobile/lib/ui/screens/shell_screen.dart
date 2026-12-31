@@ -9,6 +9,7 @@ import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/notifications.dart';
+import 'package:postit/state/open_composer.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/setup.dart';
 import 'package:postit/state/user_preferences.dart';
@@ -80,8 +81,10 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
   }
 
   /// Sends a first-run user to `/setup` once in this app run: in the own workspace, for an active
-  /// account, and not from a setup flow page. Scheduled after the frame so no provider changes
-  /// while the tree builds, and every condition is checked again before moving.
+  /// account, and only from Home. `/setup` replaces every tab, so preferences that load late must
+  /// not close the page the user went to meanwhile, nor an unsaved post waiting in its tab; the
+  /// next visit to Home asks again. Scheduled after the frame so no provider changes while the
+  /// tree builds, and every condition is checked again before moving.
   void _scheduleSetupRedirect() {
     if (_setupRedirectQueued) return;
     final access = ref.watch(workspaceAccessProvider);
@@ -91,7 +94,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
     final path = GoRouterState.of(context).uri.path;
     if (handled || !access.own || me?.status != StatusDto.active) return;
     if (prefs is! AsyncData<PreferencesDto> || prefs.value.setupCompletedAt != null) return;
-    if (isSetupFlowPath(path)) return;
+    if (path != '/home') return;
     _setupRedirectQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _setupRedirectQueued = false;
@@ -103,7 +106,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
       final path = GoRouterState.of(context).uri.path;
       if (handled || !access.own || me?.status != StatusDto.active) return;
       if (prefs is! AsyncData<PreferencesDto> || prefs.value.setupCompletedAt != null) return;
-      if (isSetupFlowPath(path)) return;
+      if (path != '/home' || ref.read(openComposerProvider).isDirty) return;
       ref.read(setupSessionHandledProvider.notifier).markHandled();
       context.go('/setup');
     });

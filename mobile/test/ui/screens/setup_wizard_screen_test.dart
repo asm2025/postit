@@ -27,6 +27,7 @@ import '../../helpers/fake_brand_campaigns.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
+import '../../helpers/isolates.dart';
 
 class _Pumped {
   const _Pumped({
@@ -538,6 +539,121 @@ void main() {
       expect(find.byKey(const ValueKey('setup-step-title')), findsNothing);
     });
   }
+
+  testWidgets('preferences that arrive late never take the user out of an unsaved post', (tester) async {
+    final gate = Completer<PreferencesDto>();
+    final prefs = _pendingPrefs()..loadGate = gate;
+    await _pump(tester, prefs: prefs, aiPresets: () async => null, settle: false);
+    await pumpSettle(tester);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/compose/new');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byKey(const ValueKey('composer-text')), 'My unsaved post');
+    await tester.pump();
+
+    gate.complete(prefs.prefs);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(_path(tester), '/compose/new');
+    expect(find.text('My unsaved post'), findsOneWidget);
+
+    // Home is where setup opens, but the post still waits in its tab.
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Home')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(_path(tester), '/home');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('preferences that arrive late leave the open page, and setup opens on Home', (tester) async {
+    final gate = Completer<PreferencesDto>();
+    final prefs = _pendingPrefs()..loadGate = gate;
+    await _pump(tester, prefs: prefs, aiPresets: () async => null, settle: false);
+    await pumpSettle(tester);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/profile/delegations');
+    await tester.pump();
+    gate.complete(prefs.prefs);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(_path(tester), '/profile/delegations');
+
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Home')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/setup');
+  });
+
+  /// Adds a provider from the wizard's AI step, with [ai] deciding how its one test ends.
+  Future<void> addProvider(WidgetTester tester, FakeAiRepository ai) async {
+    await _pump(
+      tester,
+      prefs: _pendingPrefs(timezone: 'Europe/Paris'),
+      brand: _doneBrand(),
+      accounts: FakeAccountsRepository([fakeAccount('a1')]),
+      ai: ai,
+      aiPresets: () async => [aiPreset(name: 'Llama Local', local: true)],
+    );
+    await tester.tap(find.byKey(const ValueKey('setup-add-ai')));
+    await tester.pumpAndSettle();
+    await tester.tap(findIsolatedText('Choose Llama Local'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-add-submit')));
+    await tester.tap(find.byKey(const ValueKey('ai-add-submit')));
+    await tester.pumpAndSettle();
+    expect(ai.testCalls, hasLength(1));
+    expect(_path(tester), '/setup');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('setup-step-title'))).data, 'Add an AI provider');
+  }
+
+  testWidgets('a provider added from setup whose test fails says why, not that all is done', (tester) async {
+    await addProvider(
+      tester,
+      FakeAiRepository(
+        testResult: aiTestResult(ok: false, reason: 'key_rejected', providerMessage: 'Invalid API key'),
+      ),
+    );
+
+    expect(find.textContaining('The provider refused the key.'), findsOneWidget);
+    expect(find.textContaining('Invalid API key'), findsOneWidget);
+    expect(find.textContaining('its connection test failed'), findsOneWidget);
+    expect(find.text('You have an AI provider added.'), findsNothing);
+  });
+
+  testWidgets('a provider added from setup that could not be tested says so', (tester) async {
+    await addProvider(tester, FakeAiRepository()..testError = const ApiError(429, 'rate_limited'));
+
+    expect(find.textContaining('could not be tested'), findsOneWidget);
+    expect(find.text('You have an AI provider added.'), findsNothing);
+  });
+
+  testWidgets('a provider added from setup that answers its test is done', (tester) async {
+    await addProvider(tester, FakeAiRepository());
+
+    expect(find.text('You have an AI provider added.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-ai-problem')), findsNothing);
+  });
+
+  testWidgets('a failed provider test opens the AI step even with an earlier step skipped', (tester) async {
+    final ai = FakeAiRepository(testResult: aiTestResult(ok: false, reason: 'key_rejected'));
+    await _pump(
+      tester,
+      prefs: _pendingPrefs(timezone: 'Europe/Paris'),
+      brand: _doneBrand(),
+      ai: ai,
+      aiPresets: () async => [aiPreset(name: 'Llama Local', local: true)],
+    );
+    await tester.tap(find.byKey(const ValueKey('setup-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setup-add-ai')));
+    await tester.pumpAndSettle();
+    await tester.tap(findIsolatedText('Choose Llama Local'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-add-submit')));
+    await tester.tap(find.byKey(const ValueKey('ai-add-submit')));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<Text>(find.byKey(const ValueKey('setup-step-title'))).data, 'Add an AI provider');
+    expect(find.textContaining('The provider refused the key.'), findsOneWidget);
+  });
 
   testWidgets('connecting from the account step returns to setup after Done', (tester) async {
     final accounts = FakeAccountsRepository([])

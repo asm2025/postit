@@ -256,6 +256,63 @@ void main() {
     expect(find.byKey(const ValueKey('setup-checklist-account')), findsOneWidget);
   });
 
+  testWidgets('the Brand screen shows a brand changed elsewhere, not the one Home keeps', (tester) async {
+    final brand = CountedBrandProfileRepository(fakeBrandProfile(description: 'Old brand', id: 'b1'));
+    await _pump(tester, brand: brand);
+    expect(find.byKey(const ValueKey('setup-checklist')), findsOneWidget);
+
+    brand.profile = fakeBrandProfile(description: 'Edited on the web', id: 'b1');
+    final gate = Completer<void>();
+    brand.getGate = gate;
+    _go(tester, '/profile/brand');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Old brand'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(brand.gets, 2);
+    await tester.enterText(find.byKey(const ValueKey('brand-audience')), 'Locals');
+    await tester.tap(find.byKey(const ValueKey('brand-save')));
+    await tester.pumpAndSettle();
+    expect(brand.puts.single, containsPair('description', 'Edited on the web'));
+    expect(brand.puts.single, containsPair('audience', 'Locals'));
+  });
+
+  testWidgets('a failed load on opening the Brand screen offers retry, never the brand Home keeps', (tester) async {
+    final brand = CountedBrandProfileRepository(fakeBrandProfile(description: 'Old brand', id: 'b1'));
+    await _pump(tester, brand: brand);
+
+    brand
+      ..profile = fakeBrandProfile(description: 'Edited on the web', id: 'b1')
+      ..getError = const ApiError(500, 'internal');
+    _go(tester, '/profile/brand');
+    await tester.pumpAndSettle();
+    expect(find.text('Old brand'), findsNothing);
+
+    brand.getError = null;
+    await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edited on the web'), findsOneWidget);
+  });
+
+  testWidgets('AI providers and the composer load the providers again, not the ones Home keeps', (tester) async {
+    final ai = FakeAiRepository();
+    await _pump(tester, ai: ai, aiPresets: () async => [aiPreset()]);
+    expect(ai.listProvidersCalls, hasLength(1));
+
+    ai.providers = [aiOwnerProvider(id: 'p1', name: 'Added on the web')];
+    _go(tester, '/profile/ai');
+    await tester.pumpAndSettle();
+    expect(find.text('Added on the web'), findsOneWidget);
+    expect(ai.listProvidersCalls, hasLength(2));
+
+    _go(tester, '/compose/new');
+    await tester.pumpAndSettle();
+    expect(ai.listProvidersCalls, hasLength(3));
+  });
+
   testWidgets('no AI item on a presets 404', (tester) async {
     final ai = FakeAiRepository();
     await _pump(tester, ai: ai, aiPresets: () async => throw const ApiError(404, 'not_found'));

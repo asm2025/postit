@@ -20,16 +20,28 @@ class BrandProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _BrandProfileScreenState extends ConsumerState<BrandProfileScreen> {
-  /// The workspace and profile of the last `AsyncData`: a failed reload keeps the form while a
+  /// The workspace and profile of the last finished load: a failed reload keeps the form while a
   /// switch to another workspace never shows the workspace before it.
   String? _lastOwner;
   BrandProfileDto? _lastProfile;
 
+  /// Home's checklist keeps a loaded profile for the whole session, and it may have changed
+  /// elsewhere since. The form fills once and a save replaces the whole profile, so the kept one
+  /// must never fill it: it is loaded again first.
+  late bool _kept = ref.read(brandProfileProvider.exists) && !ref.read(brandProfileProvider).isLoading;
+
   @override
   void initState() {
     super.initState();
+    if (_kept) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _kept = false;
+        ref.invalidate(brandProfileProvider);
+      });
+    }
     ref.listenManual<AsyncValue<BrandProfileDto>>(brandProfileProvider, (_, next) {
-      if (next is AsyncData<BrandProfileDto>) {
+      if (!_kept && next is AsyncData<BrandProfileDto> && !next.isLoading) {
         _lastOwner = ref.read(activeWorkspaceOwnerIdProvider);
         _lastProfile = next.value;
       }
@@ -43,11 +55,7 @@ class _BrandProfileScreenState extends ConsumerState<BrandProfileScreen> {
     final canEdit = access.atLeast(DelegatedLevel.edit);
     final profile = ref.watch(brandProfileProvider);
     final owner = ref.watch(activeWorkspaceOwnerIdProvider);
-    final shown = switch (profile) {
-      AsyncData(:final value) => value,
-      AsyncError() when _lastOwner == owner => _lastProfile,
-      _ => null,
-    };
+    final shown = profile is! AsyncLoading && _lastOwner == owner ? _lastProfile : null;
     return Scaffold(
       appBar: AppBar(title: Text(l.brand_title)),
       body: shown != null

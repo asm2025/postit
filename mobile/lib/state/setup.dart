@@ -39,8 +39,7 @@ List<SetupChecklistItem> deriveChecklistItems({
 ];
 
 /// The pages a first-run user is in the middle of something on, or that are the setup itself:
-/// the wizard and the connect and add-provider flows. The first-run redirect never fires on
-/// them, and a return path never outlives them.
+/// the wizard and the connect and add-provider flows. A return path never outlives them.
 bool isSetupFlowPath(String path) =>
     path == '/setup' ||
     path == '/profile/ai/new' ||
@@ -63,6 +62,16 @@ class SetupReturnPath {
   }
 
   void clear() => _path = null;
+}
+
+/// What `/setup` receives when an AI provider was just added from it: its one connection test, or
+/// null when the test itself could not run.
+class AddedAiProvider {
+  const AddedAiProvider(this.test);
+
+  final AiTestResultDto? test;
+
+  bool get works => test?.ok ?? false;
 }
 
 /// Rebuilt when the session, server, or workspace changes, so an old return path never carries

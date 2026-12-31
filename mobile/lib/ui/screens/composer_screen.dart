@@ -119,6 +119,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     super.initState();
     _token = Object();
     _aiChoices = _newAiChoices();
+    refreshAiProvidersOnOpen(ref);
     _start();
   }
 

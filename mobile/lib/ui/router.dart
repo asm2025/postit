@@ -91,7 +91,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/pending', builder: (_, _) => const PendingScreen()),
       GoRoute(path: '/unavailable', builder: (_, _) => const UnavailableScreen()),
-      GoRoute(path: '/setup', builder: (_, _) => const SetupWizardScreen()),
+      GoRoute(
+        path: '/setup',
+        builder: (_, state) =>
+            SetupWizardScreen(added: state.extra is AddedAiProvider ? state.extra as AddedAiProvider : null),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => ShellScreen(shell: shell),
         branches: [

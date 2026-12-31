@@ -125,7 +125,7 @@ class _AiAddProviderScreenState extends ConsumerState<AiAddProviderScreen> {
     if (!mounted) return;
     final back = ref.read(setupReturnPathProvider).take();
     if (back != null) {
-      context.go(back);
+      context.go(back, extra: AddedAiProvider(result));
     } else {
       context.go('/profile/ai/${created.id}', extra: result);
     }
