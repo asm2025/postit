@@ -102,6 +102,14 @@ class ProfileScreen extends ConsumerWidget {
                           trailing: const Icon(LucideIcons.chevronRight, size: 20),
                           onTap: () => context.go('/profile/accounts'),
                         ),
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('profile-contacts'),
+                          leading: const Icon(LucideIcons.contactRound, size: 20),
+                          title: Text(l.contacts_title),
+                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          onTap: () => context.go('/profile/contacts'),
+                        ),
                         if (showAi) ...[
                           const Divider(height: 1),
                           ListTile(

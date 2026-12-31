@@ -1,0 +1,425 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:postit/api/exports.dart';
+import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/contacts.dart';
+import 'package:postit/state/providers.dart';
+import 'package:postit/state/validation.dart';
+import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/screens/contact_detail_screen.dart';
+import 'package:postit/ui/screens/contact_lists_screen.dart';
+import 'package:postit/ui/screens/contacts_screen.dart';
+import 'package:postit/ui/screens/shell_screen.dart';
+import 'package:postit/ui/theme/app_theme.dart';
+import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
+
+import '../../helpers/contacts_server.dart';
+import '../../helpers/fake_contacts.dart';
+import '../../helpers/fake_users.dart';
+import '../../helpers/fake_workspaces.dart';
+import '../../helpers/harness.dart';
+import '../../helpers/isolates.dart';
+import '../../helpers/scripted_adapter.dart';
+
+class _Delay {
+  _Delay(this.duration, this.callback);
+  final Duration duration;
+  final void Function() callback;
+  bool cancelled = false;
+}
+
+class _Scheduler {
+  final jobs = <_Delay>[];
+
+  ScheduleCancel schedule(Duration duration, void Function() callback) {
+    final job = _Delay(duration, callback);
+    jobs.add(job);
+    return () {
+      job.cancelled = true;
+      jobs.remove(job);
+    };
+  }
+
+  void fireAll() {
+    final run = [...jobs];
+    jobs.clear();
+    for (final job in run) {
+      if (!job.cancelled) job.callback();
+    }
+  }
+}
+
+Future<void> _pumpContactsApp(
+  WidgetTester tester,
+  ContactsServer server, {
+  List<WorkspaceDto>? workspaces,
+  String? activeOwner,
+  _Scheduler? scheduler,
+  Size size = const Size(400, 1600),
+}) async {
+  final adapter = ScriptedAdapter(server.handle);
+  final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+  final manager = await signedInManager();
+  await pumpApp(
+    tester,
+    size: size,
+    workspaces: workspaces ?? [ownWorkspace()],
+    overrides: [
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      apiDioProvider.overrideWithValue(dio),
+      if (scheduler != null) validationSchedulerProvider.overrideWithValue(scheduler.schedule),
+    ],
+  );
+  if (activeOwner != null) {
+    final container = ProviderScope.containerOf(tester.element(find.byType(ShellScreen)));
+    container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo(activeOwner);
+    await tester.pumpAndSettle();
+  }
+}
+
+void _go(WidgetTester tester, String path) => GoRouter.of(tester.element(find.byType(ShellScreen))).go(path);
+
+String _location(WidgetTester tester) => GoRouter.of(tester.element(find.byType(ShellScreen))).state.uri.toString();
+
+void main() {
+  testWidgets('search is debounced 300ms, trimmed, and capped at 100 code points', (tester) async {
+    final scheduler = _Scheduler();
+    final server = ContactsServer(contacts: [contactJson()]);
+    await _pumpContactsApp(tester, server, scheduler: scheduler);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+
+    final search = find.byKey(const ValueKey('contacts-search'));
+    final field = tester.widget<TextField>(search);
+    expect(field.maxLength, isNull);
+    expect(field.inputFormatters!, contains(isA<CodePointLimitFormatter>()));
+
+    await tester.enterText(search, ' ada ');
+    await tester.pump();
+    expect(server.contactQueries.where((q) => q.containsKey('q')), isEmpty);
+    expect(scheduler.jobs, hasLength(1));
+    expect(scheduler.jobs.single.duration, const Duration(milliseconds: 300));
+    scheduler.fireAll();
+    await tester.pumpAndSettle();
+    expect(server.contactQueries.last['q'], 'ada');
+
+    await tester.enterText(search, 'a' * 120);
+    await tester.pump();
+    expect(tester.widget<TextField>(search).controller!.text.runes.length, 100);
+    expect(server.contactQueries.length, 2);
+    scheduler.fireAll();
+    await tester.pumpAndSettle();
+    expect(server.contactQueries.last['q'], 'a' * 100);
+  });
+
+  testWidgets('typing a tag sends one request after 300ms', (tester) async {
+    final scheduler = _Scheduler();
+    final server = ContactsServer(contacts: [contactJson()]);
+    await _pumpContactsApp(tester, server, scheduler: scheduler);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+    final before = server.contactQueries.length;
+
+    final tag = find.byKey(const ValueKey('contacts-tag-filter'));
+    await tester.enterText(tag, 'v');
+    await tester.pump();
+    await tester.enterText(tag, ' vip ');
+    await tester.pump();
+    expect(scheduler.jobs, hasLength(1));
+    expect(server.contactQueries.length, before);
+    scheduler.fireAll();
+    await tester.pumpAndSettle();
+    expect(server.contactQueries.length, before + 1);
+    expect(server.contactQueries.last['tag'], 'vip');
+  });
+
+  testWidgets('initialListId filters on open; list header shows name and count and clears', (tester) async {
+    final server = ContactsServer(
+      contacts: [contactJson(id: 'c1', email: 'ada@example.com')],
+      lists: [
+        contactListJson(id: 'l1', name: 'Newsletter', members: 3),
+        contactListJson(id: 'l2', name: 'Customers'),
+      ],
+      members: {
+        'l1': ['c1'],
+      },
+    );
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts?list=l1');
+    await tester.pumpAndSettle();
+
+    expect(server.contactQueries.first['list_id'], 'l1');
+    expect(findIsolatedText('Members of Newsletter'), findsOneWidget);
+    expect(find.text('3 contacts'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('contacts-clear-list')));
+    await tester.pumpAndSettle();
+    expect(findIsolatedText('Members of Newsletter'), findsNothing);
+    expect(server.contactQueries.last.containsKey('list_id'), isFalse);
+  });
+
+  testWidgets('list dropdown and status chips filter, and Any status clears', (tester) async {
+    final server = ContactsServer(
+      contacts: [
+        contactJson(id: 'c1', email: 'ada@example.com', status: 'subscribed'),
+        contactJson(id: 'c2', email: 'bob@example.com', status: 'bounced'),
+      ],
+      lists: [
+        contactListJson(id: 'l1', name: 'Newsletter'),
+        contactListJson(id: 'l2', name: 'Customers'),
+      ],
+    );
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('contacts-list-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Newsletter').last);
+    await tester.pumpAndSettle();
+    expect(server.contactQueries.last['list_id'], 'l1');
+
+    await tester.ensureVisible(find.byKey(const ValueKey('contacts-status-bounced')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-status-bounced')));
+    await tester.pumpAndSettle();
+    expect(server.contactQueries.last['status'], 'bounced');
+    expect(server.contactQueries.last['list_id'], 'l1');
+
+    await tester.ensureVisible(find.byKey(const ValueKey('contacts-status-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-status-all')));
+    await tester.pumpAndSettle();
+    expect(server.contactQueries.last.containsKey('status'), isFalse);
+  });
+
+  testWidgets('a filter on a list that was just deleted clears without an exception', (tester) async {
+    final server = ContactsServer(
+      contacts: [contactJson(id: 'c1')],
+      lists: [
+        contactListJson(id: 'l1', name: 'Newsletter'),
+        contactListJson(id: 'l2', name: 'Customers'),
+      ],
+      members: {
+        'l1': ['c1'],
+      },
+    );
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts?list=l1');
+    await tester.pumpAndSettle();
+    expect(findIsolatedText('Members of Newsletter'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('contacts-nav-lists')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ContactListsScreen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('contact-list-delete-l1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+    await tester.pumpAndSettle();
+    expect(server.listDeletes, ['l1']);
+    expect(tester.takeException(), isNull);
+
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+    expect(findIsolatedText('Members of Newsletter'), findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(server.contactQueries.last.containsKey('list_id'), isFalse);
+  });
+
+  testWidgets('tapping lists filters the mounted contacts, a second list, and the same list after clearing', (
+    tester,
+  ) async {
+    final server = ContactsServer(
+      contacts: [
+        contactJson(id: 'c1', email: 'ada@example.com'),
+        contactJson(id: 'c2', email: 'bob@example.com'),
+      ],
+      lists: [
+        contactListJson(id: 'l1', name: 'Newsletter'),
+        contactListJson(id: 'l2', name: 'Customers'),
+      ],
+      members: {
+        'l1': ['c1'],
+        'l2': ['c2'],
+      },
+    );
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+
+    Future<void> tapList(String id, String name) async {
+      await tester.tap(find.byKey(const ValueKey('contacts-nav-lists')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ContactListsScreen), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('contact-list-row-$id')));
+      await tester.pumpAndSettle();
+      expect(_location(tester), '/profile/contacts?list=$id');
+      expect(findIsolatedText('Members of $name'), findsOneWidget);
+      expect(server.contactQueries.last['list_id'], id);
+    }
+
+    await tapList('l1', 'Newsletter');
+    await tapList('l2', 'Customers');
+
+    await tester.ensureVisible(find.byKey(const ValueKey('contacts-clear-list')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-clear-list')));
+    await tester.pumpAndSettle();
+    expect(findIsolatedText('Members of Customers'), findsNothing);
+
+    await tapList('l1', 'Newsletter');
+  });
+
+  testWidgets('create contact requires consent source, says addresses update, and opens the created contact', (
+    tester,
+  ) async {
+    final server = ContactsServer();
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('contacts-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('If this address is already a contact, its details are updated'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('contact-email')), 'new@example.com');
+    await tester.pump();
+    final save = find.byKey(const ValueKey('contact-save'));
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('contact-consent-source')), 'signup form');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+
+    await tester.enterText(find.byKey(const ValueKey('contact-first-name')), 'Nia');
+    await tester.enterText(find.byKey(const ValueKey('contact-tag-input')), 'vip');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('contact-add-tag')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contact-add-field')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('contact-field-key-0')), 'plan');
+    await tester.enterText(find.byKey(const ValueKey('contact-field-value-0')), 'pro');
+    await tester.pump();
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(server.contactCreates, [
+      {
+        'email': 'new@example.com',
+        'consent_source': 'signup form',
+        'first_name': 'Nia',
+        'tags': ['vip'],
+        'fields': {'plan': 'pro'},
+      },
+    ]);
+    expect(_location(tester), '/profile/contacts/new');
+    expect(find.byType(ContactDetailScreen), findsOneWidget);
+    expect(find.text('new@example.com'), findsOneWidget);
+  });
+
+  testWidgets('409 contact_limit_exceeded displays the limit when set', (tester) async {
+    final server = ContactsServer()
+      ..override = (o) async => o.method == 'POST' && o.uri.path == '/api/v1/contacts'
+          ? ScriptedAdapter.json(409, {'code': 'contact_limit_exceeded', 'limit': 2500})
+          : null;
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('contacts-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('contact-email')), 'new@example.com');
+    await tester.enterText(find.byKey(const ValueKey('contact-consent-source')), 'signup form');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('contact-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contact-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('contacts limit of 2,500'), findsOneWidget);
+  });
+
+  testWidgets('access levels gate adding; no import or export actions exist', (tester) async {
+    final callers = [
+      ('owner', [ownWorkspace()], null, true),
+      ('view', [ownWorkspace(), delegatedWorkspace('ownerX', name: 'Owner', level: 'view')], 'ownerX', false),
+      ('edit', [ownWorkspace(), delegatedWorkspace('ownerX', name: 'Owner', level: 'edit')], 'ownerX', true),
+      ('publish', [ownWorkspace(), delegatedWorkspace('ownerX', name: 'Owner', level: 'publish')], 'ownerX', true),
+      (
+        'publish-limited',
+        [
+          ownWorkspace(),
+          delegatedWorkspace('ownerX', name: 'Owner', level: 'publish', allAccounts: false, accountIds: ['a1']),
+        ],
+        'ownerX',
+        true,
+      ),
+    ];
+    for (final (name, workspaces, owner, canEdit) in callers) {
+      final server = ContactsServer(contacts: [contactJson()]);
+      await _pumpContactsApp(tester, server, workspaces: workspaces, activeOwner: owner);
+      _go(tester, '/profile/contacts');
+      await tester.pumpAndSettle();
+      expect(find.text('ada@example.com'), findsOneWidget, reason: name);
+      expect(find.byKey(const ValueKey('contacts-add')), canEdit ? findsOneWidget : findsNothing, reason: '$name add');
+      expect(find.text('Import'), findsNothing, reason: '$name import');
+      expect(find.textContaining('Export'), findsNothing, reason: '$name export');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('contacts screen renders in ${direction.name}', (tester) async {
+      final repo = FakeContactsRepository(
+        contacts: [
+          fakeContact('c1', email: 'منى@example.com', firstName: 'منى', lastName: 'علي', tags: ['عميل']),
+        ],
+        lists: [fakeContactList('l1')],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [contactsRepositoryProvider.overrideWithValue(repo)],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: buildTheme(Brightness.light),
+            home: Directionality(textDirection: direction, child: const ContactsScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('منى@example.com'), findsOneWidget);
+      expect(find.text('منى علي'), findsOneWidget);
+      expect(find.text('عميل'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('منى@example.com')).textDirection, TextDirection.rtl);
+    });
+  }
+
+  testWidgets('Profile and Home link to Contacts', (tester) async {
+    final server = ContactsServer(contacts: [contactJson()]);
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-contacts')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-contacts')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ContactsScreen), findsOneWidget);
+
+    _go(tester, '/home');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('home-link-contacts')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-link-contacts')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ContactsScreen), findsOneWidget);
+  });
+}

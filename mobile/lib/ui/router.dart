@@ -19,6 +19,9 @@ import 'package:postit/ui/screens/campaigns_screen.dart';
 import 'package:postit/ui/screens/connect_confirm_screen.dart';
 import 'package:postit/ui/screens/connect_credentials_screen.dart';
 import 'package:postit/ui/screens/composer_screen.dart';
+import 'package:postit/ui/screens/contact_detail_screen.dart';
+import 'package:postit/ui/screens/contact_lists_screen.dart';
+import 'package:postit/ui/screens/contacts_screen.dart';
 import 'package:postit/ui/screens/connect_platform_screen.dart';
 import 'package:postit/ui/screens/delegations_screen.dart';
 import 'package:postit/ui/screens/drafts_screen.dart';
@@ -35,6 +38,7 @@ import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/screens/target_groups_screen.dart';
 import 'package:postit/ui/screens/sign_in_screen.dart';
 import 'package:postit/ui/screens/status_screens.dart';
+import 'package:postit/ui/screens/suppressions_screen.dart';
 import 'package:postit/ui/screens/user_detail_screen.dart';
 import 'package:postit/ui/screens/users_screen.dart';
 import 'package:postit/ui/workspace_paths.dart';
@@ -172,6 +176,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: ':id',
                         builder: (_, state) => AccountDetailScreen(id: state.pathParameters['id']!),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'contacts',
+                    builder: (_, state) => ContactsScreen(initialListId: state.uri.queryParameters['list']),
+                    routes: [
+                      GoRoute(path: 'lists', builder: (_, _) => const ContactListsScreen()),
+                      GoRoute(path: 'suppressions', builder: (_, _) => const SuppressionsScreen()),
+                      GoRoute(
+                        path: ':id',
+                        builder: (_, state) => ContactDetailScreen(id: state.pathParameters['id']!),
                       ),
                     ],
                   ),
