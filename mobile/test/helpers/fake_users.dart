@@ -106,6 +106,9 @@ PreferencesDto fakePreferences(
   List<KindSwitchDto> switches = const [],
   WeekdayDto? weekStartsOn,
   List<WeekdayDto>? workDays,
+  DateTime? setupCompletedAt,
+  bool setupPending = false,
+  bool checklistDismissed = true,
 }) => PreferencesDto(
   locale: LocaleDto.fromJson(locale),
   timezone: timezone,
@@ -113,7 +116,8 @@ PreferencesDto fakePreferences(
   commentDigest: commentDigest,
   storeAiPrompts: storeAiPrompts,
   switches: switches,
-  checklistDismissed: false,
+  checklistDismissed: checklistDismissed,
+  setupCompletedAt: setupPending ? null : (setupCompletedAt ?? DateTime.utc(2026, 11, 1, 10)),
   weekStartsOn: weekStartsOn,
   workDays: workDays,
 );

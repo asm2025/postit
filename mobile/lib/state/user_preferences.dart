@@ -48,18 +48,19 @@ class UserPreferencesNotifier extends AsyncNotifier<PreferencesDto> {
 
   /// Saves one change at a time, in the order they were made: each answer holds every preference,
   /// so an older one arriving late would undo a newer change on screen.
-  Future<void> _inOrder(Future<PreferencesDto> Function(MeRepository me) save) {
+  Future<PreferencesDto> _inOrder(Future<PreferencesDto> Function(MeRepository me) save) {
     final previous = _lastSave;
     final mine = () async {
       await previous;
       final saved = await save(ref.read(meRepositoryProvider));
       state = AsyncData(saved);
+      return saved;
     }();
     _lastSave = mine.then((_) {}, onError: (Object _) {});
     return mine;
   }
 
-  Future<void> _save(UpdatePreferences body) => _inOrder((me) => me.updatePreferences(body));
+  Future<PreferencesDto> _save(UpdatePreferences body) => _inOrder((me) => me.updatePreferences(body));
 
   Future<void> _saveCalendar(Map<String, Object?> body) => _inOrder((me) => me.updateCalendarWeek(body));
 
@@ -84,14 +85,26 @@ class UserPreferencesNotifier extends AsyncNotifier<PreferencesDto> {
     ),
   );
 
-  /// Saves the device zone once while none is saved. A saved zone, UTC included, is never replaced;
-  /// a failure is silent and the next sign-in tries again.
+  /// Records that first-run setup is finished. When no zone is saved, the device zone is adopted
+  /// once right after, so a fresh user's time zone step stays undone until setup is done.
+  Future<void> completeSetup() async {
+    final saved = await _save(UpdatePreferences(setupCompleted: true));
+    if (ref.mounted && saved.timezone == null) {
+      _adoptionAttempted = false;
+      await adoptDeviceTimezone();
+    }
+  }
+
+  Future<void> dismissChecklist() => _save(UpdatePreferences(checklistDismissed: true));
+
+  /// Saves the device zone once while none is saved and setup is finished. A saved zone, UTC
+  /// included, is never replaced; a failure is silent and the next sign-in tries again.
   Future<void> adoptDeviceTimezone() async {
     if (_adoptionAttempted) return;
     _adoptionAttempted = true;
     try {
       final current = await future;
-      if (current.timezone != null) return;
+      if (current.timezone != null || current.setupCompletedAt == null) return;
       final device = await ref.read(deviceZoneProvider.future);
       if (device == null || device.isEmpty) return;
       await _save(UpdatePreferences(deviceTimezone: device));
