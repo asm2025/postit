@@ -12,27 +12,49 @@ import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/load_error.dart';
 
 /// The brand profile the owner writes for the drafter; read-only below `edit`.
-class BrandProfileScreen extends ConsumerWidget {
+class BrandProfileScreen extends ConsumerStatefulWidget {
   const BrandProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BrandProfileScreen> createState() => _BrandProfileScreenState();
+}
+
+class _BrandProfileScreenState extends ConsumerState<BrandProfileScreen> {
+  /// The workspace and profile of the last `AsyncData`: a failed reload keeps the form while a
+  /// switch to another workspace never shows the workspace before it.
+  String? _lastOwner;
+  BrandProfileDto? _lastProfile;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual<AsyncValue<BrandProfileDto>>(brandProfileProvider, (_, next) {
+      if (next is AsyncData<BrandProfileDto>) {
+        _lastOwner = ref.read(activeWorkspaceOwnerIdProvider);
+        _lastProfile = next.value;
+      }
+    }, fireImmediately: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final access = ref.watch(workspaceAccessProvider);
     final canEdit = access.atLeast(DelegatedLevel.edit);
     final profile = ref.watch(brandProfileProvider);
     final owner = ref.watch(activeWorkspaceOwnerIdProvider);
+    final shown = switch (profile) {
+      AsyncData(:final value) => value,
+      AsyncError() when _lastOwner == owner => _lastProfile,
+      _ => null,
+    };
     return Scaffold(
       appBar: AppBar(title: Text(l.brand_title)),
-      body: switch (profile) {
-        AsyncData(:final value) => _BrandForm(
-          key: ValueKey('brand-form-${owner ?? 'own'}-${value.id ?? 'new'}'),
-          profile: value,
-          canEdit: canEdit,
-        ),
-        AsyncError() => LoadError(state: profile, onRetry: () => ref.invalidate(brandProfileProvider)),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+      body: shown != null
+          ? _BrandForm(key: ValueKey('brand-form-${owner ?? 'own'}'), profile: shown, canEdit: canEdit)
+          : profile is AsyncError<BrandProfileDto>
+          ? LoadError(state: profile, onRetry: () => ref.invalidate(brandProfileProvider))
+          : const Center(child: CircularProgressIndicator()),
     );
   }
 }
@@ -124,6 +146,7 @@ class _BrandFormState extends ConsumerState<_BrandForm> {
       _error = null;
       _saved = false;
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await ref
           .read(brandProfileRepositoryProvider)
@@ -135,6 +158,10 @@ class _BrandFormState extends ConsumerState<_BrandForm> {
             defaultLanguage: _language,
             examples: [for (final example in _examples) example.text],
           );
+      // Also when the user left the screen while the save ran: the checklist and other readers
+      // must see the saved profile. The form keeps its state through the reload because its key
+      // holds only the workspace.
+      container.invalidate(brandProfileProvider);
       if (mounted) {
         setState(() {
           _saving = false;

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:postit/api/exports.dart';
+import 'package:postit/data/http/api_error.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/brand_profile.dart';
 import 'package:postit/state/providers.dart';
@@ -16,8 +19,22 @@ import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
 
+class _CountedBrandRepo extends FakeBrandProfileRepository {
+  _CountedBrandRepo([super.profile]);
+
+  int gets = 0;
+  Completer<void>? getGate;
+
+  @override
+  Future<BrandProfileDto> get() async {
+    gets++;
+    if (getGate case final gate?) await gate.future;
+    return super.get();
+  }
+}
+
 void main() {
-  Future<void> pumpBrand(
+  Future<ProviderContainer> pumpBrand(
     WidgetTester tester,
     FakeBrandProfileRepository repo, {
     List<WorkspaceDto> workspaces = const [],
@@ -41,6 +58,7 @@ void main() {
     }
     GoRouter.of(tester.element(find.byType(ShellScreen))).go('/profile/brand');
     await tester.pumpAndSettle();
+    return container;
   }
 
   testWidgets('saves every field, including words, language, and an example', (tester) async {
@@ -154,6 +172,87 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('brand-description')), 'نخبز الخبز');
     await tester.pump();
     expect(tester.widget<TextField>(find.byKey(const ValueKey('brand-description'))).textDirection, TextDirection.rtl);
+  });
+
+  testWidgets('the first save reloads the brand profile and keeps the form, Saved, and later typing', (tester) async {
+    final repo = _CountedBrandRepo();
+    await pumpBrand(tester, repo);
+    expect(repo.gets, 1);
+
+    await tester.enterText(find.byKey(const ValueKey('brand-description')), 'We bake bread');
+    await tester.tap(find.byKey(const ValueKey('brand-save')));
+    await tester.pumpAndSettle();
+
+    expect(repo.puts.single['description'], 'We bake bread');
+    expect(repo.gets, 2);
+    expect(find.text('Saved.'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('brand-description'))).controller!.text, 'We bake bread');
+
+    await tester.enterText(find.byKey(const ValueKey('brand-description')), 'We bake bread daily');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byKey(const ValueKey('brand-description'))).controller!.text,
+      'We bake bread daily',
+    );
+    expect(find.text('Saved.'), findsNothing);
+  });
+
+  testWidgets('a failed reload after a save keeps the form', (tester) async {
+    final repo = _CountedBrandRepo();
+    await pumpBrand(tester, repo);
+
+    await tester.enterText(find.byKey(const ValueKey('brand-description')), 'We bake bread');
+    repo.getError = const ApiError(500, 'internal');
+    await tester.tap(find.byKey(const ValueKey('brand-save')));
+    await tester.pumpAndSettle();
+
+    expect(repo.puts, hasLength(1));
+    expect(find.text('Saved.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('load-error-retry')), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('brand-description'))).controller!.text, 'We bake bread');
+  });
+
+  testWidgets('after a workspace switch whose load is slow, the first workspace brand is never shown', (tester) async {
+    final gate = Completer<void>();
+    final repo = _CountedBrandRepo(fakeBrandProfile(description: 'Own brand', id: 'b1'));
+    final container = await pumpBrand(
+      tester,
+      repo,
+      workspaces: [delegatedWorkspace('ownerX', name: 'Owner', level: 'view')],
+    );
+    expect(find.text('Own brand'), findsOneWidget);
+
+    repo.profile = fakeBrandProfile(description: 'Other brand', id: 'b2');
+    repo.getGate = gate;
+    container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('ownerX');
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Own brand'), findsNothing);
+    expect(find.text('Other brand'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Other brand'), findsOneWidget);
+    expect(find.text('Own brand'), findsNothing);
+  });
+
+  testWidgets('after a workspace switch whose load fails, the first workspace brand is never shown', (tester) async {
+    final repo = _CountedBrandRepo(fakeBrandProfile(description: 'Own brand', id: 'b1'));
+    final container = await pumpBrand(
+      tester,
+      repo,
+      workspaces: [delegatedWorkspace('ownerX', name: 'Owner', level: 'view')],
+    );
+    expect(find.text('Own brand'), findsOneWidget);
+
+    repo.getError = const ApiError(500, 'internal');
+    container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('ownerX');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Own brand'), findsNothing);
+    expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
   });
 
   testWidgets('renders in RTL', (tester) async {

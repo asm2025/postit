@@ -2550,5 +2550,11 @@
   "setup_ai_title": "Add an AI provider",
   "setup_ai_body": "Add your own key from an AI provider and the drafter can write posts for you. You review every draft before it goes anywhere.",
   "setup_ai_action": "Add an AI provider",
-  "setup_ai_done": "You have an AI provider added."
+  "setup_ai_done": "You have an AI provider added.",
+  "setup_checklist_title": "Finish setting up",
+  "setup_checklist_dismiss": "Dismiss",
+  "setup_checklist_language": "Choose your time zone",
+  "setup_checklist_brand": "Describe your brand",
+  "setup_checklist_account": "Connect an account",
+  "setup_checklist_ai": "Add an AI key"
 }

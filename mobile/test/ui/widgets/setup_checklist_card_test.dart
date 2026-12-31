@@ -1,0 +1,298 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:postit/api/exports.dart';
+import 'package:postit/data/auth/session_manager.dart';
+import 'package:postit/data/http/api_error.dart';
+import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/accounts.dart';
+import 'package:postit/state/ai.dart';
+import 'package:postit/state/brand_profile.dart';
+import 'package:postit/state/platforms.dart';
+import 'package:postit/state/providers.dart';
+import 'package:postit/state/setup.dart';
+import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/screens/shell_screen.dart';
+import 'package:postit/ui/theme/app_theme.dart';
+import 'package:postit/ui/widgets/setup_checklist_card.dart';
+
+import '../../helpers/ai_harness.dart';
+import '../../helpers/fake_accounts.dart';
+import '../../helpers/fake_brand_campaigns.dart';
+import '../../helpers/fake_users.dart';
+import '../../helpers/fake_workspaces.dart';
+import '../../helpers/harness.dart';
+import '../../helpers/scripted_adapter.dart';
+
+class _BrandRepo extends FakeBrandProfileRepository {
+  _BrandRepo([super.profile]);
+
+  int gets = 0;
+  Completer<void>? getGate;
+
+  @override
+  Future<BrandProfileDto> get() async {
+    gets++;
+    if (getGate case final gate?) await gate.future;
+    return super.get();
+  }
+}
+
+class _GatedMeRepository extends FakeMeRepository {
+  _GatedMeRepository(super.prefs);
+
+  Completer<void>? updateGate;
+
+  @override
+  Future<PreferencesDto> updatePreferences(UpdatePreferences body) async {
+    if (updateGate case final gate?) await gate.future;
+    return super.updatePreferences(body);
+  }
+}
+
+class _Pumped {
+  const _Pumped({
+    required this.container,
+    required this.prefs,
+    required this.brand,
+    required this.accounts,
+    required this.ai,
+  });
+
+  final ProviderContainer container;
+  final FakeMeRepository prefs;
+  final _BrandRepo brand;
+  final FakeAccountsRepository accounts;
+  final FakeAiRepository ai;
+}
+
+Future<ResponseBody> _serve(RequestOptions o) async {
+  if (o.method == 'GET' && o.uri.path == '/api/v1/publish-jobs') {
+    return ScriptedAdapter.json(200, {'data': <Object?>[], 'page': 1, 'page_size': 3, 'total': 0});
+  }
+  return ScriptedAdapter.json(404, {'code': 'not_found', 'status': 404});
+}
+
+Future<_Pumped> _pump(
+  WidgetTester tester, {
+  FakeMeRepository? prefs,
+  _BrandRepo? brand,
+  FakeAccountsRepository? accounts,
+  FakeAiRepository? ai,
+  Future<List<AiPresetDto>?> Function()? aiPresets,
+}) async {
+  final prefsRepo = prefs ?? FakeMeRepository(fakePreferences('en-US', checklistDismissed: false));
+  final brandRepo = brand ?? _BrandRepo();
+  final accountsRepo = accounts ?? FakeAccountsRepository([]);
+  final aiRepo = ai ?? FakeAiRepository();
+  final manager = await signedInManager();
+  final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = ScriptedAdapter(_serve);
+  await pumpApp(
+    tester,
+    size: const Size(400, 2400),
+    aiPresets: aiPresets,
+    overrides: [
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      meRepositoryProvider.overrideWithValue(prefsRepo),
+      brandProfileRepositoryProvider.overrideWithValue(brandRepo),
+      accountsRepositoryProvider.overrideWithValue(accountsRepo),
+      platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform()])),
+      aiRepositoryProvider.overrideWithValue(aiRepo),
+      apiDioProvider.overrideWithValue(dio),
+    ],
+  );
+  final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+  return _Pumped(container: container, prefs: prefsRepo, brand: brandRepo, accounts: accountsRepo, ai: aiRepo);
+}
+
+String _path(WidgetTester tester) => GoRouter.of(tester.element(find.byType(ShellScreen))).state.uri.path;
+
+void _go(WidgetTester tester, String path) => GoRouter.of(tester.element(find.byType(ShellScreen))).go(path);
+
+void main() {
+  testWidgets('lists the undone items above Up next and opens their routes', (tester) async {
+    final p = await _pump(tester, aiPresets: () async => [aiPreset()]);
+
+    expect(find.text('Finish setting up'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-brand')), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-account')), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-ai')), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-language')), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('setup-checklist'))).dy,
+      lessThan(tester.getTopLeft(find.text('Up next')).dy),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('setup-checklist-brand')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/profile/brand');
+    expect(p.container.read(setupReturnPathProvider).take(), isNull);
+
+    _go(tester, '/home');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setup-checklist-account')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/profile/accounts/connect');
+    expect(p.container.read(setupReturnPathProvider).take(), isNull);
+
+    _go(tester, '/home');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setup-checklist-ai')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/profile/ai/new');
+    expect(p.container.read(setupReturnPathProvider).take(), isNull);
+  });
+
+  testWidgets('Dismiss sends checklist_dismissed, disables while saving, and hides the card', (tester) async {
+    final prefs = _GatedMeRepository(fakePreferences('en-US', checklistDismissed: false));
+    final gate = Completer<void>();
+    prefs.updateGate = gate;
+    await _pump(tester, prefs: prefs);
+
+    expect(find.text('Finish setting up'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('setup-checklist-dismiss')));
+    await tester.pump();
+    expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('setup-checklist-dismiss'))).onPressed, isNull);
+    expect(find.text('Finish setting up'), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Finish setting up'), findsNothing);
+    expect(prefs.updates.single.toJson(), {'checklist_dismissed': true});
+  });
+
+  testWidgets('a failed Dismiss keeps the card and shows the error', (tester) async {
+    final prefs = FakeMeRepository(fakePreferences('en-US', checklistDismissed: false))
+      ..updateError = const ApiError(500, 'internal');
+    await _pump(tester, prefs: prefs);
+
+    await tester.tap(find.byKey(const ValueKey('setup-checklist-dismiss')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Finish setting up'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-error')), findsOneWidget);
+    expect(find.text('Something went wrong on the server.'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('setup-checklist-dismiss'))).onPressed, isNotNull);
+  });
+
+  testWidgets('hidden when all items are done and when the preferences say dismissed', (tester) async {
+    await _pump(
+      tester,
+      brand: _BrandRepo(fakeBrandProfile(id: 'b1')),
+      accounts: FakeAccountsRepository([fakeAccount('a1')]),
+    );
+    expect(find.text('Finish setting up'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(tester, prefs: FakeMeRepository(fakePreferences('en-US', checklistDismissed: true)));
+    expect(find.text('Finish setting up'), findsNothing);
+  });
+
+  testWidgets('stays hidden while loading and when a source fails; Home stays usable', (tester) async {
+    final gate = Completer<void>();
+    final brand = _BrandRepo()..getGate = gate;
+    await _pump(tester, brand: brand);
+    expect(find.text('Finish setting up'), findsNothing);
+    expect(find.text('Up next'), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Finish setting up'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final failing = _BrandRepo()..getError = const ApiError(500, 'internal');
+    await _pump(tester, brand: failing);
+    expect(find.text('Finish setting up'), findsNothing);
+    expect(find.text('Up next'), findsOneWidget);
+  });
+
+  testWidgets('a dismissed checklist sends no brand profile or AI provider request', (tester) async {
+    final brand = _BrandRepo();
+    final ai = FakeAiRepository();
+    await _pump(
+      tester,
+      prefs: FakeMeRepository(fakePreferences('en-US', checklistDismissed: true)),
+      brand: brand,
+      ai: ai,
+      aiPresets: () async => [aiPreset()],
+    );
+
+    expect(brand.gets, 0);
+    expect(ai.listProvidersCalls, isEmpty);
+  });
+
+  testWidgets('saving the brand from its link removes the brand item on Home', (tester) async {
+    final brand = _BrandRepo();
+    await _pump(tester, brand: brand);
+
+    expect(find.byKey(const ValueKey('setup-checklist-brand')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('setup-checklist-brand')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/profile/brand');
+
+    await tester.enterText(find.byKey(const ValueKey('brand-description')), 'We bake bread');
+    await tester.tap(find.byKey(const ValueKey('brand-save')));
+    await tester.pumpAndSettle();
+    expect(brand.puts, hasLength(1));
+
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Home')));
+    await tester.pumpAndSettle();
+    expect(_path(tester), '/home');
+    expect(find.byKey(const ValueKey('setup-checklist-brand')), findsNothing);
+    expect(find.byKey(const ValueKey('setup-checklist-account')), findsOneWidget);
+  });
+
+  testWidgets('no AI item on a presets 404', (tester) async {
+    final ai = FakeAiRepository();
+    await _pump(tester, ai: ai, aiPresets: () async => throw const ApiError(404, 'not_found'));
+
+    expect(find.byKey(const ValueKey('setup-checklist-brand')), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-account')), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-ai')), findsNothing);
+    expect(ai.listProvidersCalls, isEmpty);
+  });
+
+  for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+    testWidgets('renders in ${direction.name}', (tester) async {
+      final container = ProviderContainer(
+        retry: (retryCount, error) => null,
+        overrides: [
+          sessionStateProvider.overrideWithValue(const SessionState.signedIn()),
+          meRepositoryProvider.overrideWithValue(FakeMeRepository(fakePreferences('en-US', checklistDismissed: false))),
+          brandProfileRepositoryProvider.overrideWithValue(_BrandRepo()),
+          accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository([])),
+          workspacesProvider.overrideWith((ref) async => [ownWorkspace()]),
+          aiPresetsProvider.overrideWith((ref) async => null),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: buildTheme(Brightness.light),
+            home: Directionality(
+              textDirection: direction,
+              child: const Scaffold(body: SetupChecklistCard()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(Directionality.of(tester.element(find.byType(SetupChecklistCard))), direction);
+      expect(find.text('Finish setting up'), findsOneWidget);
+      expect(find.byKey(const ValueKey('setup-checklist-brand')), findsOneWidget);
+      expect(find.byKey(const ValueKey('setup-checklist-account')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
