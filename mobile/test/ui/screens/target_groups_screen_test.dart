@@ -54,6 +54,31 @@ void main() {
     return (accountsRepo, groupsRepo);
   }
 
+  testWidgets('accounts connected elsewhere show up on opening the page and on pulling to refresh', (tester) async {
+    final (accounts, groups) = await pumpGroups(
+      tester,
+      groups: [
+        _group('g1', 'Launch', ['a1']),
+      ],
+    );
+    final router = GoRouter.of(tester.element(find.byType(NavigationBar)));
+    router.go('/home');
+    await tester.pumpAndSettle();
+    router.go('/profile');
+    await tester.pumpAndSettle();
+    accounts.accounts.add(fakeAccount('a8', name: 'Newsletter'));
+    groups.groups.add(_group('g2', 'Email', ['a8']));
+    router.go('/profile/target-groups');
+    await tester.pumpAndSettle();
+    expect(find.text('Newsletter'), findsOneWidget);
+
+    accounts.accounts.add(fakeAccount('a9', name: 'Podcast'));
+    groups.groups.add(_group('g3', 'Audio', ['a9']));
+    await tester.fling(find.text('Launch'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('Podcast'), findsOneWidget);
+  });
+
   testWidgets('owner creates, edits, and deletes target groups', (tester) async {
     final (_, groups) = await pumpGroups(
       tester,

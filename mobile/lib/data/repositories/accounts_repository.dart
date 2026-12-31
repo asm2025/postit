@@ -3,6 +3,9 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/api_call.dart';
 import 'package:postit/data/http/api_error.dart';
 
+/// How long a test send may take: the server allows 120 s, and the route must wait for it.
+const testEmailTimeout = Duration(seconds: 130);
+
 /// The active workspace's connected accounts, their owner actions, and writing style.
 class AccountsRepository {
   AccountsRepository(Dio dio) : _dio = dio, _api = AccountsClient(dio), _workspace = WorkspaceClient(dio);
@@ -36,6 +39,28 @@ class AccountsRepository {
       apiCall(() => _api.dnsCheck(id: id, dkimSelector: dkimSelector));
 
   Future<OptionsSchema> publishOptions(String id) => apiCall(() => _api.getPublishOptions(id: id));
+
+  Future<EmailPreviewDto> previewEmail(
+    String id, {
+    required EmailDocument email,
+    Map<String, Object?> options = const {},
+  }) => apiCall(
+    () => _api.previewEmail(
+      id: id,
+      body: EmailPreviewRequest(
+        email: email,
+        options: EmailPreviewRequestOptions(additionalProperties: options),
+      ),
+    ),
+  );
+
+  Future<void> testEmail(String id, {required EmailDocument email}) => apiCall(
+    () => _api.testEmail(
+      id: id,
+      body: TestEmailRequest(email: email),
+      options: Options(receiveTimeout: testEmailTimeout),
+    ),
+  );
 
   Future<AccountImportDto> importCsv(String platform, String csv, {required bool commit}) =>
       apiCall(() => _api.import2(platform: platform, commit: commit, body: csv));

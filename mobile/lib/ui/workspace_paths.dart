@@ -9,6 +9,9 @@ const _keepOnSwitch = {
   '/alerts',
   '/profile',
   '/profile/accounts',
+  '/profile/contacts',
+  '/profile/contacts/lists',
+  '/profile/contacts/suppressions',
   '/profile/media',
   '/profile/brand',
   '/profile/campaigns',
@@ -21,10 +24,12 @@ const _keepOnSwitch = {
 
 bool keepsOnSwitch(String path) => _keepOnSwitch.contains(path);
 
-/// Where a workspace switch lands: the same kept page without its `post` filter, or `/home`
-/// for a detail page or form.
+/// Where a workspace switch lands: the same kept page without its `post` or `list` filter, or
+/// `/home` for a detail page or form.
 String locationAfterSwitch(Uri previous) {
   if (!keepsOnSwitch(previous.path)) return '/home';
-  final params = Map<String, String>.from(previous.queryParameters)..remove('post');
+  final params = Map<String, String>.from(previous.queryParameters)
+    ..remove('post')
+    ..remove('list');
   return Uri(path: previous.path, queryParameters: params.isEmpty ? null : params).toString();
 }

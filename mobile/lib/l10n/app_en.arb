@@ -378,6 +378,16 @@
   "account_status_revoked": "Revoked",
   "account_status_disconnected": "Disconnected",
   "account_status_unknown": "Unknown status",
+  "contact_status_subscribed": "Subscribed",
+  "contact_status_unsubscribed": "Unsubscribed",
+  "contact_status_bounced": "Bounced",
+  "contact_status_complained": "Reported as spam",
+  "contact_status_unknown": "Unknown status",
+  "suppression_reason_unsubscribed": "Unsubscribed",
+  "suppression_reason_bounced": "Bounced",
+  "suppression_reason_complained": "Reported as spam",
+  "suppression_reason_manual": "Unsubscribed by you",
+  "suppression_reason_unknown": "Unknown reason",
   "profile_title": "Profile",
   "profile_idp_note": "Your name and email come from your sign-in provider.",
   "profile_manage_account": "Manage your account",
@@ -1750,7 +1760,7 @@
       }
     }
   },
-  "target_direct_placeholder": "Email content arrives in a later version.",
+  "target_direct_placeholder": "This account's content can't be edited in the app yet.",
   "publish_button": "Publish",
   "publish_save_and_publish": "Save and publish",
   "publish_title": "Publish this post",
@@ -2241,5 +2251,263 @@
   "ai_panel_usage": "{input} in, {output} out tokens",
   "@ai_panel_usage": {"placeholders": {"input": {"type": "String"}, "output": {"type": "String"}}},
   "ai_panel_ignores_images": "Ignores images",
-  "ai_panel_hide_problems": "Hide this list"
+  "ai_panel_hide_problems": "Hide this list",
+  "contacts_title": "Contacts",
+  "contacts_intro": "The people you email. Only add people who agreed to hear from you.",
+  "contacts_nav_label": "Contacts sections",
+  "contacts_nav_contacts": "Contacts",
+  "contacts_nav_lists": "Lists",
+  "contacts_nav_suppressions": "Suppressions",
+  "contacts_search_label": "Search by email or name",
+  "contacts_filter_list": "List",
+  "contacts_filter_list_any": "Any list",
+  "contacts_list_loading": "Loading list…",
+  "contacts_list_unavailable": "List unavailable",
+  "contacts_filter_status": "Status",
+  "contacts_filter_status_any": "Any status",
+  "contacts_filter_tag": "Tag",
+  "contacts_add": "Add contact",
+  "contacts_empty": "No contacts yet.",
+  "contacts_empty_filtered": "No contacts match these filters.",
+  "contacts_no_name": "No name",
+  "contacts_members_of": "Members of {name}",
+  "@contacts_members_of": {
+    "description": "Heading for the contacts page showing one list's members.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_members_count": "{count, plural, =0{{formatted} contacts} one{{formatted} contact} other{{formatted} contacts}}",
+  "@contacts_members_count": {
+    "description": "Number of contacts in a list; formatted is the count already written in the language digits.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_show_all": "Show all contacts",
+  "contacts_load_more_failed": "Couldn't load more.",
+  "contacts_dialog_create_title": "Add contact",
+  "contacts_dialog_edit_title": "Edit contact",
+  "contacts_dialog_email": "Email",
+  "contacts_dialog_email_exists": "If this address is already a contact, its details are updated",
+  "contacts_dialog_first_name": "First name",
+  "contacts_dialog_last_name": "Last name",
+  "contacts_dialog_locale": "Language",
+  "contacts_dialog_locale_hint": "A language code such as en-US",
+  "contacts_dialog_tags": "Tags",
+  "contacts_dialog_fields": "Custom fields",
+  "contacts_dialog_field_key": "Field name",
+  "contacts_dialog_field_value": "Field value",
+  "contacts_dialog_add_field": "Add a field",
+  "contacts_dialog_remove_field": "Remove field {key}",
+  "@contacts_dialog_remove_field": {
+    "description": "Accessibility label for removing a custom field row.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_dialog_consent_source": "Where they agreed to hear from you",
+  "contacts_dialog_consent_source_hint": "For example: signup form on the website",
+  "contacts_dialog_consent_at": "When they agreed",
+  "contacts_dialog_choose_date": "Choose a date",
+  "contacts_dialog_status": "Status",
+  "contacts_dialog_status_locked": "The mail system set this status, so it can't be changed here.",
+  "contacts_dialog_unsubscribed_note": "postit will not email this address again until you set it back to subscribed",
+  "contacts_dialog_limit_reached": "You have reached your contacts limit of {limit}. Delete some contacts or ask an admin to raise it.",
+  "@contacts_dialog_limit_reached": {
+    "description": "Shown when the contacts limit is reached and the server gave its cap.",
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_dialog_owner_only_subscribe": "Only the owner can subscribe a contact the owner unsubscribed.",
+  "contacts_dialog_save": "Save",
+  "contacts_detail_title": "Contact",
+  "contacts_detail_facts_email": "Email",
+  "contacts_detail_facts_name": "Name",
+  "contacts_detail_facts_status": "Status",
+  "contacts_detail_facts_status_changed": "Status changed",
+  "contacts_detail_facts_locale": "Language",
+  "contacts_detail_facts_tags": "Tags",
+  "contacts_detail_facts_consent_source": "Consent source",
+  "contacts_detail_facts_consent_at": "Consent date",
+  "contacts_detail_facts_fields": "Custom fields",
+  "contacts_detail_facts_created": "Added",
+  "contacts_detail_facts_updated": "Updated",
+  "contacts_detail_none": "None",
+  "contacts_detail_lists": "Lists",
+  "contacts_detail_not_in_any_list": "This contact is not in any list.",
+  "contacts_detail_add_to_list": "Add to a list",
+  "contacts_detail_choose_list": "Choose a list",
+  "contacts_detail_add": "Add",
+  "contacts_detail_no_more_lists": "This contact is in every list.",
+  "contacts_detail_remove_from_list": "Remove from {name}",
+  "@contacts_detail_remove_from_list": {
+    "description": "Accessibility label for removing a contact from a list.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_detail_delete_body": "Deleting a contact removes their details and their place in every list. An address that unsubscribed or bounced stays on the do-not-email list.",
+  "contacts_detail_delete_button": "Delete contact",
+  "contacts_detail_delete_title": "Delete this contact?",
+  "contacts_detail_not_found": "This contact doesn't exist.",
+  "contacts_detail_back": "Back to contacts",
+  "contacts_lists_title": "Contact lists",
+  "contacts_lists_intro": "Lists group contacts for a campaign. A contact can be in many lists.",
+  "contacts_lists_create": "New list",
+  "contacts_lists_empty": "No lists yet.",
+  "contacts_lists_rename": "Rename",
+  "contacts_lists_rename_label": "Rename {name}",
+  "@contacts_lists_rename_label": {
+    "description": "Accessibility label for renaming a contact list.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_lists_delete": "Delete",
+  "contacts_lists_delete_label": "Delete {name}",
+  "@contacts_lists_delete_label": {
+    "description": "Accessibility label for deleting a contact list.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_lists_dialog_create_title": "New list",
+  "contacts_lists_dialog_rename_title": "Rename list",
+  "contacts_lists_dialog_name": "Name",
+  "contacts_lists_dialog_save": "Save",
+  "contacts_lists_delete_title": "Delete this list?",
+  "contacts_lists_delete_body": "Contacts stay; they just leave the list.",
+  "contacts_lists_delete_button": "Delete",
+  "contacts_suppressions_title": "Do-not-email list",
+  "contacts_suppressions_intro": "Addresses postit will never email. A bounce can be removed here; everyone else has to opt in again.",
+  "contacts_suppressions_empty": "No suppressed addresses.",
+  "contacts_suppressions_not_kept": "Address not kept",
+  "contacts_suppressions_remove": "Remove",
+  "contacts_suppressions_remove_label": "Remove {address} from the list",
+  "@contacts_suppressions_remove_label": {
+    "description": "Accessibility label for removing an address from the do-not-email list.",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "contacts_suppressions_remove_title": "Email this address again?",
+  "contacts_suppressions_remove_body": "The address bounced before. postit will try it again on the next send.",
+  "contacts_suppressions_remove_button": "Remove",
+  "contacts_suppressions_owner_only": "Only the workspace owner can remove this.",
+  "contacts_suppressions_why_unsubscribed": "Only the contact can opt back in.",
+  "contacts_suppressions_why_complained": "Complaints cannot be removed.",
+  "contacts_suppressions_why_manual": "Set the contact back to subscribed to email them again.",
+  "contacts_suppressions_why_unknown": "This entry can't be removed here.",
+  "audience_title": "Audience",
+  "audience_lists": "Contact lists",
+  "audience_required": "(required)",
+  "audience_lists_help": "The email goes to the subscribed contacts in the lists you pick.",
+  "audience_members": "{count, plural, one{{formatted} contact} other{{formatted} contacts}}",
+  "@audience_members": {
+    "description": "How many contacts a list holds; formatted is the count already written in the language digits.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "audience_tags": "Only contacts with these tags (optional)",
+  "audience_tags_help": "Leave it empty to send to everyone in the lists.",
+  "audience_add_tag": "Add tag",
+  "audience_remove_tag": "Remove {tag}",
+  "@audience_remove_tag": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "audience_deleted_list": "Deleted list",
+  "audience_deleted_list_help": "This list no longer exists, so nobody gets the email through it. Uncheck it and pick another list.",
+  "audience_no_lists": "Create a contact list first",
+  "audience_no_lists_read_only": "There are no contact lists yet.",
+  "email_subject_label": "Subject",
+  "email_preheader_label": "Preview text (optional)",
+  "email_preheader_helper": "Most inboxes show it next to the subject.",
+  "email_body_label": "Email body",
+  "email_language_label": "Language",
+  "email_rich_read_only": "This email has layout blocks, which are edited on the web. You can change the audience here, preview it, send a test, and publish it.",
+  "email_unreadable": "This email needs a newer version of the app or the web to view and edit.",
+  "email_preview_title": "Preview",
+  "email_preview_empty": "Write the email to see its preview.",
+  "email_preview_loading": "Preparing the preview…",
+  "email_preview_paused": "Preview paused for {seconds} s",
+  "@email_preview_paused": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "email_preview_stale": "This is the last preview that worked. Fix the problems below to see the new one.",
+  "email_preview_rich_layout": "Recipients get the full HTML layout. This preview shows the server's plain-text rendering.",
+  "email_preview_unavailable": "The preview could not be built.",
+  "email_preview_disconnected": "This account is disconnected. Reconnect it to see the preview.",
+  "email_test_send": "Send test email",
+  "email_test_sending": "Sending a test email…",
+  "email_test_sent": "Sent to your verified email address.",
+  "email_test_address_missing": "Verify your email address in your profile first.",
+  "email_test_live_off": "Live sending is off for this deployment.",
+  "email_test_timeout": "The mail server took too long. Try again in a moment.",
+  "email_test_credentials": "The mail server refused this account's sign-in. Check the account's settings.",
+  "email_test_refused_detail": "{message} Reason: {code}",
+  "@email_test_refused_detail": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "email_test_wait": "Too many tries. Try again in {seconds} s.",
+  "@email_test_wait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "email_test_open_account": "Open the account",
+  "field_email_subject": "Email subject",
+  "field_email_preheader": "Email preview text",
+  "field_email_blocks": "Email body",
+  "field_email_block": "Email block {n}",
+  "@field_email_block": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

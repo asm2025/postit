@@ -308,6 +308,12 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       (const ValueKey('home-link-brand'), LucideIcons.palette, l.brand_title, '/profile/brand'),
                       (const ValueKey('home-link-accounts'), LucideIcons.atSign, l.accounts_title, '/profile/accounts'),
+                      (
+                        const ValueKey('home-link-contacts'),
+                        LucideIcons.contactRound,
+                        l.contacts_title,
+                        '/profile/contacts',
+                      ),
                       if (ref.watch(aiAvailableProvider) == true && canEdit)
                         (const ValueKey('home-link-ai'), LucideIcons.sparkles, l.ai_providers_title, '/profile/ai'),
                       (

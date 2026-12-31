@@ -31,6 +31,7 @@ import 'package:postit/ui/widgets/ai_random_mode.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/campaign_selector.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
+import 'package:postit/ui/widgets/email_target_section.dart';
 import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/media_picker_sheet.dart';
 import 'package:postit/ui/widgets/media_thumb.dart';
@@ -110,6 +111,9 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
   bool _hideAiViolations = false;
   int _aiResultLoads = 0;
 
+  /// Unknown targets the accounts were already loaded again for, in this session.
+  final _checkedTargets = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -158,6 +162,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       firstSaveMove = oldWidget.postId == null && widget.postId == sessionPostId;
       if (widget.postId != sessionPostId) {
         _token = Object();
+        _checkedTargets.clear();
         _start();
         tokenChanged = true;
       }
@@ -175,6 +180,16 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     }
   }
 
+  /// Loads the accounts once more for targets they lack: an account connected elsewhere, such as on
+  /// the web, is newer than the accounts loaded here, and without it the target has no editor.
+  void _checkTargets(Set<String> unknown) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _checkedTargets.containsAll(unknown)) return;
+      _checkedTargets.addAll(unknown);
+      ref.invalidate(accountsProvider);
+    });
+  }
+
   bool _randomActive() {
     final aiAvailable = ref.read(aiAvailableProvider) == true;
     final canEdit = ref.read(workspaceAccessProvider).atLeast(DelegatedLevel.edit);
@@ -188,6 +203,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     }
     final state = ref.read(composerSessionProvider(_token)).state;
     final hasText = state.base.text.trim().isNotEmpty || wouldReplaceDraft(state, state.targets);
+    // The fields leave the screen in random mode, and their text would go with them.
+    ref.read(composerSessionProvider(_token).notifier).commitPendingInputs();
     if (hasText) {
       final l = AppLocalizations.of(context);
       final ok = await confirmAction(
@@ -380,12 +397,14 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     if (_openingPublish) return;
     _openingPublish = true;
     try {
+      controller.commitPendingInputs();
       final current = ref.read(composerSessionProvider(_token)).state;
       if (current.postId == null || isComposerDirty(current)) {
         final saved = await controller.save();
         if (!saved || isComposerDirty(ref.read(composerSessionProvider(_token)).state)) return;
       }
-      if (!mounted) return;
+      // The user can start an AI draft while the save runs, and it would land under the open sheet.
+      if (!mounted || _aiSheetOpen || _aiChoices.run.value.pending) return;
       await showPublishSheet(
         context,
         controller: controller,
@@ -431,7 +450,12 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
     final validationController = ref.read(validationProvider(_token).notifier);
     final access = ref.watch(workspaceAccessProvider);
     final canEdit = access.atLeast(DelegatedLevel.edit);
-    final accounts = ref.watch(accountsProvider).value?.items ?? const <AccountDto>[];
+    final accountsState = ref.watch(accountsProvider);
+    final accounts = accountsState.value?.items ?? const <AccountDto>[];
+    final unknownTargets = session.state.targets.toSet().difference({for (final account in accounts) account.id});
+    if (!accountsState.isLoading && !accountsState.hasError && !_checkedTargets.containsAll(unknownTargets)) {
+      _checkTargets(unknownTargets);
+    }
     final platforms = ref.watch(platformsProvider).value ?? const <AgentDescriptor>[];
     final mediaKinds = <MediaKind>[];
     for (final media in session.state.base.media) {
@@ -440,7 +464,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
       if (item?.kind == MediaKindDto.video) mediaKinds.add(MediaKind.video);
     }
     final counters = _countersFor(session.state, accounts, platforms, mediaKinds);
-    final dirty = isComposerDirty(session.state);
+    final dirty = isComposerDirty(session.state) || session.pendingInput;
     final postId = session.state.postId;
     final aiAvailable = ref.watch(aiAvailableProvider) == true;
     final canUseAi = aiAvailable && canEdit;
@@ -530,6 +554,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                 if (showModeSwitch) _modeSwitch(l, randomActive),
                 if (randomActive)
                   AiRandomModeView(
+                    // Another post starts afresh: its prompt, error, and running draft are its own.
+                    key: ObjectKey(_aiChoices),
                     composerToken: _token,
                     choices: _aiChoices,
                     onGenerated: _onRandomGenerated,
@@ -557,12 +583,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                     ],
                     const SizedBox(height: 12),
                   ],
-                  _SharedPostEditor(
-                    state: session.state,
-                    canEdit: canEdit,
-                    counters: counters,
-                    dispatch: controller.dispatch,
-                  ),
+                  _SharedPostEditor(state: session.state, canEdit: canEdit, counters: counters, controller: controller),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -600,6 +621,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                           ),
                       ],
                     ),
+                  if (accountsState.hasError && unknownTargets.isNotEmpty)
+                    LoadError(state: accountsState, onRetry: () => ref.invalidate(accountsProvider)),
                   for (final targetId in session.state.targets)
                     if (accounts.where((account) => account.id == targetId).firstOrNull case final account?)
                       if (platforms.where((platform) => platform.platform.toJson() == account.platform).firstOrNull
@@ -611,6 +634,19 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                             account: account,
                             platform: platform,
                             state: session.state,
+                            directContentBuilder: platform.kind == AgentKind.direct
+                                ? (targetAccount) => EmailTargetSection(
+                                    composerToken: _token,
+                                    account: targetAccount,
+                                    platform: platform,
+                                    state: session.state,
+                                    violations: [
+                                      for (final report in validation.result?.targets ?? const <TargetReportDto>[])
+                                        if (report.accountId == targetId) ...report.violations,
+                                    ],
+                                    onChanged: (override) => controller.dispatch(SetOverride(targetId, override)),
+                                  )
+                                : null,
                             onChanged: (override) => controller.dispatch(SetOverride(targetId, override)),
                           ),
                         ),
@@ -716,12 +752,17 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
 }
 
 class _SharedPostEditor extends StatefulWidget {
-  const _SharedPostEditor({required this.state, required this.canEdit, required this.counters, required this.dispatch});
+  const _SharedPostEditor({
+    required this.state,
+    required this.canEdit,
+    required this.counters,
+    required this.controller,
+  });
 
   final ComposerState state;
   final bool canEdit;
   final List<({int count, int max})> counters;
-  final ValueChanged<ComposerAction> dispatch;
+  final ComposerSessionController controller;
 
   @override
   State<_SharedPostEditor> createState() => _SharedPostEditorState();
@@ -731,10 +772,17 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
   late final TextEditingController _text;
   late final TextEditingController _link;
   final _tagInput = TextEditingController();
+  late void Function() _untrackTags;
+
+  void _trackTags() => _untrackTags = widget.controller.trackPendingInput(
+    hasText: () => _tagInput.text.trim().isNotEmpty,
+    commit: _addTags,
+  );
 
   @override
   void initState() {
     super.initState();
+    _trackTags();
     _text = TextEditingController(text: widget.state.base.text);
     _link = TextEditingController(text: widget.state.base.link ?? '');
   }
@@ -742,6 +790,10 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
   @override
   void didUpdateWidget(covariant _SharedPostEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _untrackTags();
+      _trackTags();
+    }
     if (widget.state.base.text != _text.text) _text.text = widget.state.base.text;
     final link = widget.state.base.link ?? '';
     if (link != _link.text) _link.text = link;
@@ -749,6 +801,7 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
 
   @override
   void dispose() {
+    _untrackTags();
     _text.dispose();
     _link.dispose();
     _tagInput.dispose();
@@ -764,30 +817,31 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
       if (lowered.add(tag.toLowerCase())) current.add(tag);
     }
     _tagInput.clear();
-    widget.dispatch(SetBase({'tags': current}));
+    widget.controller.dispatch(SetBase({'tags': current}));
+    widget.controller.pendingInputChanged();
   }
 
   void _removeTag(int index) {
     final tags = [...widget.state.base.tags]..removeAt(index);
-    widget.dispatch(SetBase({'tags': tags}));
+    widget.controller.dispatch(SetBase({'tags': tags}));
   }
 
   void _moveMedia(int from, int to) {
     final media = [...widget.state.base.media];
     final item = media.removeAt(from);
     media.insert(to, item);
-    widget.dispatch(SetBase({'media': media}));
+    widget.controller.dispatch(SetBase({'media': media}));
   }
 
   void _removeMedia(int index) {
     final media = [...widget.state.base.media]..removeAt(index);
-    widget.dispatch(SetBase({'media': media}));
+    widget.controller.dispatch(SetBase({'media': media}));
   }
 
   void _changeAlt(int index, String? altText) {
     final media = [...widget.state.base.media];
     media[index] = (mediaId: media[index].mediaId, altText: altText);
-    widget.dispatch(SetBase({'media': media}));
+    widget.controller.dispatch(SetBase({'media': media}));
   }
 
   Future<void> _addMedia() async {
@@ -797,7 +851,7 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
     );
     if (selected == null || !mounted) return;
     final existing = {for (final media in widget.state.base.media) media.mediaId: media.altText};
-    widget.dispatch(
+    widget.controller.dispatch(
       SetBase({
         'media': [for (final id in selected) (mediaId: id, altText: existing[id])],
       }),
@@ -821,7 +875,7 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
           maxLines: 10,
           textDirection: contentDirection(_text.text),
           decoration: InputDecoration(labelText: l.composer_text_label),
-          onChanged: canEdit ? (value) => widget.dispatch(SetBase({'text': value})) : null,
+          onChanged: canEdit ? (value) => widget.controller.dispatch(SetBase({'text': value})) : null,
         ),
         if (widget.counters.isNotEmpty)
           Padding(
@@ -844,7 +898,7 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(labelText: l.composer_link_label),
           onChanged: canEdit
-              ? (value) => widget.dispatch(SetBase({'link': value.trim().isEmpty ? null : value.trim()}))
+              ? (value) => widget.controller.dispatch(SetBase({'link': value.trim().isEmpty ? null : value.trim()}))
               : null,
         ),
         const SizedBox(height: 12),
@@ -876,7 +930,10 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
                 enabled: canEdit,
                 textDirection: contentDirection(_tagInput.text),
                 decoration: InputDecoration(labelText: l.composer_tags_label),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) {
+                  widget.controller.pendingInputChanged();
+                  setState(() {});
+                },
                 onSubmitted: canEdit ? (_) => _addTags() : null,
               ),
             ),
@@ -921,13 +978,13 @@ class _SharedPostEditorState extends State<_SharedPostEditor> {
           contentPadding: EdgeInsets.zero,
           title: Text(l.composer_disclose_ai),
           value: state.base.discloseAiGenerated,
-          onChanged: canEdit ? (value) => widget.dispatch(SetBase({'disclose_ai_generated': value})) : null,
+          onChanged: canEdit ? (value) => widget.controller.dispatch(SetBase({'disclose_ai_generated': value})) : null,
         ),
         const SizedBox(height: 8),
         CampaignSelector(
           value: state.base.campaignId,
           enabled: canEdit,
-          onChanged: (value) => widget.dispatch(SetBase({'campaign_id': value})),
+          onChanged: (value) => widget.controller.dispatch(SetBase({'campaign_id': value})),
         ),
       ],
     );

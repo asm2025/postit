@@ -26,6 +26,12 @@ class TargetPickerSheet extends ConsumerStatefulWidget {
 class _TargetPickerSheetState extends ConsumerState<TargetPickerSheet> {
   late final List<String> _selected = [...widget.selected];
 
+  @override
+  void initState() {
+    super.initState();
+    refreshAccountsOnOpen(ref);
+  }
+
   void _emit() => widget.onChanged(List<String>.unmodifiable(_selected));
 
   void _toggle(String id, bool on) {

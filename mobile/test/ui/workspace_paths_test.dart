@@ -34,6 +34,9 @@ void main() {
       '/profile/preferences',
       '/profile/users',
       '/profile/ai',
+      '/profile/contacts',
+      '/profile/contacts/lists',
+      '/profile/contacts/suppressions',
     ]) {
       expect(keepsOnSwitch(path), isTrue, reason: path);
     }
@@ -46,13 +49,14 @@ void main() {
       '/home/publish-jobs/j1',
       '/compose/p1',
       '/profile/usersxyz',
+      '/profile/contacts/c1',
       '/other',
     ]) {
       expect(keepsOnSwitch(path), isFalse, reason: path);
     }
   });
 
-  test('locationAfterSwitch keeps a page without its post filter, or goes home', () {
+  test('locationAfterSwitch keeps a page without its post or list filter, or goes home', () {
     expect(locationAfterSwitch(Uri.parse('/home/queue?post=p1')), '/home/queue');
     expect(locationAfterSwitch(Uri.parse('/profile/delegations?tab=received')), '/profile/delegations?tab=received');
     expect(locationAfterSwitch(Uri.parse('/profile/media')), '/profile/media');
@@ -62,6 +66,11 @@ void main() {
     expect(locationAfterSwitch(Uri.parse('/profile/ai')), '/profile/ai');
     expect(locationAfterSwitch(Uri.parse('/profile/ai/new')), '/home');
     expect(locationAfterSwitch(Uri.parse('/profile/ai/p1')), '/home');
+    expect(locationAfterSwitch(Uri.parse('/profile/contacts?list=l1')), '/profile/contacts');
+    expect(locationAfterSwitch(Uri.parse('/profile/contacts?list=l1&post=p1')), '/profile/contacts');
+    expect(locationAfterSwitch(Uri.parse('/profile/contacts/lists')), '/profile/contacts/lists');
+    expect(locationAfterSwitch(Uri.parse('/profile/contacts/suppressions')), '/profile/contacts/suppressions');
+    expect(locationAfterSwitch(Uri.parse('/profile/contacts/c1')), '/home');
   });
 
   String currentPath(WidgetTester tester) => GoRouter.of(tester.element(find.byType(ShellScreen))).state.uri.path;

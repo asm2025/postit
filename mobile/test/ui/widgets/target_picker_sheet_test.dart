@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,6 +66,28 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('target-account-a3')));
     await tester.pumpAndSettle();
     expect(selected, ['a1', 'a2']);
+  });
+
+  testWidgets('offers an account connected elsewhere since the accounts were loaded', (tester) async {
+    final repo = FakeAccountsRepository([fakeAccount('a1', name: 'Shop')]);
+    final manager = await signedInManager();
+    await pumpApp(
+      tester,
+      size: const Size(400, 1200),
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        accountsRepositoryProvider.overrideWithValue(repo),
+        targetGroupsRepositoryProvider.overrideWithValue(FakeTargetGroupsRepository()),
+        platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform()])),
+      ],
+    );
+    repo.accounts.add(fakeAccount('a2', name: 'Newsletter'));
+    unawaited(showTargetPickerSheet(tester.element(find.byType(ShellScreen)), selected: const []));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('target-account-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('target-account-a2')), findsOneWidget);
   });
 
   testWidgets('account checkboxes keep selection order and toggle off', (tester) async {

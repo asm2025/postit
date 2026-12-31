@@ -23,6 +23,11 @@ String? _fieldLabel(BuildContext context, String? path) {
   if (path == 'tags') return l.field_tags;
   final media = RegExp(r'^media\[(\d+)\]$').firstMatch(path);
   if (media != null) return l.field_media(int.parse(media.group(1)!) + 1);
+  if (path == 'email.subject') return l.field_email_subject;
+  if (path == 'email.preheader') return l.field_email_preheader;
+  if (path == 'email.blocks') return l.field_email_blocks;
+  final block = RegExp(r'^email\.blocks\[(\d+)\](?:\..+)?$').firstMatch(path);
+  if (block != null) return l.field_email_block(int.parse(block.group(1)!) + 1);
   final option = RegExp(r'^options\.(.+)$').firstMatch(path);
   if (option != null) return l.field_option(option.group(1)!);
   return null;

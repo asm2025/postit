@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:postit/api/exports.dart';
@@ -109,6 +110,39 @@ class FakeAccountsRepository implements AccountsRepository {
   final publishOptionsCalls = <String>[];
   AccountImportDto? continueResult;
   AccountImportDto? cancelResult;
+  final previewCalls = <({String id, EmailDocument email, Map<String, Object?> options})>[];
+  Object? previewError;
+  EmailPreviewDto Function(String id, EmailDocument email, Map<String, Object?> options)? previewAnswer;
+  final testCalls = <({String id, EmailDocument email})>[];
+  Object? testError;
+  Completer<void>? testGate;
+
+  @override
+  Future<EmailPreviewDto> previewEmail(
+    String id, {
+    required EmailDocument email,
+    Map<String, Object?> options = const {},
+  }) async {
+    previewCalls.add((id: id, email: email, options: Map<String, Object?>.from(options)));
+    if (previewError case final error?) throw error;
+    final answer = previewAnswer;
+    if (answer != null) return answer(id, email, options);
+    return EmailPreviewDto(
+      subject: email.subject,
+      preheader: email.preheader,
+      html: '<p>${email.subject}</p>',
+      text: 'Text of ${email.subject}',
+      violations: const [],
+    );
+  }
+
+  @override
+  Future<void> testEmail(String id, {required EmailDocument email}) async {
+    testCalls.add((id: id, email: email));
+    final gate = testGate;
+    if (gate != null) await gate.future;
+    if (testError case final error?) throw error;
+  }
 
   AccountDto _mutate(String id, AccountDto Function(AccountDto) change) {
     final i = accounts.indexWhere((a) => a.id == id);

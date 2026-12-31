@@ -119,6 +119,19 @@ void main() {
     expect(container.read(activeWorkspaceOwnerIdProvider), isNull);
   });
 
+  testWidgets('pulling to refresh also loads accounts connected elsewhere', (tester) async {
+    final summaries = [jobSummaryJson(id: 'j1', textHead: 'First job')];
+    final (:container, adapter: _) = await _pumpQueue(tester, summaries: summaries);
+    final accounts = container.read(accountsRepositoryProvider) as FakeAccountsRepository;
+    accounts.accounts.add(fakeAccount('a9', name: 'Newsletter'));
+    summaries.add(jobSummaryJson(id: 'j2', textHead: 'Second job', accountIds: ['a9']));
+
+    await tester.fling(find.text('First job'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('Second job'), findsOneWidget);
+    expect(find.byTooltip('Newsletter'), findsOneWidget);
+  });
+
   testWidgets('status, runs, and campaign filters change the request', (tester) async {
     final (:container, :adapter) = await _pumpQueue(
       tester,
