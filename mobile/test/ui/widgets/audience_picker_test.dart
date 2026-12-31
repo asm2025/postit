@@ -9,6 +9,7 @@ import 'package:postit/state/contacts.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/theme/app_theme.dart';
 import 'package:postit/ui/widgets/audience_picker.dart';
+import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
 
 import '../../helpers/fake_contacts.dart';
 
@@ -164,7 +165,9 @@ void main() {
       'lists': ['l2'],
       'tags': ['vip'],
     });
-    expect(find.text('#vip'), findsOneWidget);
+    expect(find.text('vip'), findsOneWidget);
+    expect(find.text('#vip'), findsNothing);
+    expect(find.byTooltip('Remove vip'), findsOneWidget);
 
     // Removing the tag drops the key, and unticking the list drops its key too.
     await tester.tap(
@@ -181,6 +184,44 @@ void main() {
     expect(setup.hostKey.currentState!.options, {'open_tracking': false});
   });
 
+  testWidgets('tags are plain strings: spaces and a leading # are kept; comma, Enter, and blur commit', (tester) async {
+    final setup = await _pump(tester);
+    final field = find.byKey(const ValueKey('audience-tag-input'));
+    expect(tester.widget<TextField>(field).inputFormatters, contains(isA<CodePointLimitFormatter>()));
+
+    await tester.enterText(field, 'vip night');
+    await tester.tap(find.byKey(const ValueKey('audience-add-tag')));
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options['tags'], ['vip night']);
+    expect(find.text('vip night'), findsOneWidget);
+    expect(find.text('#vip night'), findsNothing);
+
+    // Dedupe is case-insensitive, and the stored tag stays as typed.
+    await tester.enterText(field, 'VIP NIGHT');
+    await tester.tap(find.byKey(const ValueKey('audience-add-tag')));
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options['tags'], ['vip night']);
+
+    await tester.enterText(field, '#launch');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options['tags'], ['vip night', '#launch']);
+    expect(find.text('#launch'), findsOneWidget);
+
+    // A comma commits what comes before it; the rest stays in the field until Enter or blur.
+    await tester.enterText(field, 'one, two');
+    await tester.pump();
+    expect(setup.hostKey.currentState!.options['tags'], ['vip night', '#launch', 'one']);
+    expect(tester.widget<TextField>(field).controller!.text, ' two');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options['tags'], ['vip night', '#launch', 'one', 'two']);
+
+    await tester.enterText(field, 'a' * 120);
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text.runes.length, contactSearchMaxChars);
+  });
+
   testWidgets('shows the violations about the audience beside the inputs, not other violations', (tester) async {
     await _pump(
       tester,
@@ -190,11 +231,17 @@ void main() {
           'path': 'options.lists',
           'params': {'name': 'lists'},
         }),
+        Violation.fromJson({
+          'code': 'option_required',
+          'path': 'options.tags',
+          'params': {'name': 'tags'},
+        }),
         Violation.fromJson({'code': 'text_required', 'path': 'text'}),
       ],
     );
 
     expect(find.textContaining('lists is required'), findsOneWidget);
+    expect(find.textContaining('tags is required'), findsOneWidget);
     expect(find.textContaining('Write some text for this post'), findsNothing);
   });
 

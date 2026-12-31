@@ -279,6 +279,53 @@ void main() {
     expect(state.pausedSeconds, 0);
   });
 
+  test('a call after the pause elapsed clears the pause before a failed request', () async {
+    var now = DateTime.utc(2026, 12, 31, 12);
+    var calls = 0;
+    final (:container, :controller, :key, :scheduler, :adapter) = _setup((o) async {
+      calls++;
+      if (calls == 2) {
+        return ResponseBody.fromString(
+          jsonEncode({'code': 'rate_limited', 'status': 429}),
+          429,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+            'retry-after': ['10'],
+          },
+        );
+      }
+      if (calls == 3) {
+        return _failure(503, {'code': 'platform_unavailable', 'status': 503});
+      }
+      return _preview(_subjectOf(o)!);
+    }, clock: () => now);
+
+    controller.refreshNow(_doc('A'), const {});
+    await _settle();
+    controller.schedulePreview(_doc('B'), const {});
+    scheduler.runLast();
+    await _settle();
+    expect(container.read(emailPreviewProvider(key)).pausedSeconds, 10);
+    expect(scheduler.jobs, hasLength(1));
+
+    // The clock passes Retry-After before the pause timer fires.
+    now = now.add(const Duration(seconds: 10));
+    controller.schedulePreview(_doc('C'), const {});
+    await _settle();
+    expect(scheduler.jobs, hasLength(1), reason: 'the pause timer is replaced by the debounce');
+    expect(scheduler.jobs.single.wait, const Duration(milliseconds: 600));
+    expect(container.read(emailPreviewProvider(key)).pausedSeconds, 0);
+
+    scheduler.runLast();
+    await _settle();
+    final state = container.read(emailPreviewProvider(key));
+    expect(adapter.requests, hasLength(3));
+    expect(state.preview!.subject, 'A');
+    expect(state.error, isA<ApiError>());
+    expect((state.error! as ApiError).status, 503);
+    expect(state.pausedSeconds, 0, reason: 'a failed request must not leave the paused line');
+  });
+
   test('a 422 validation_failed with violations keeps the previous preview, stale', () async {
     var calls = 0;
     final (:container, :controller, :key, :scheduler, :adapter) = _setup((o) async {

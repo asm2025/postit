@@ -128,9 +128,17 @@ class _EmailTargetSectionState extends ConsumerState<EmailTargetSection> {
   void _onEmailEdited(BrandProfileDto? brand) {
     final current = parseEmailFromPatch(_patch());
     final language = _languageChoice ?? current?.language ?? defaultEmailLanguage(brand);
-    _setEmail(
-      buildPlainTextEmail(subject: _subject.text, preheader: _preheader.text, body: _body.text, language: language),
+    final doc = buildPlainTextEmail(
+      subject: _subject.text,
+      preheader: _preheader.text,
+      body: _body.text,
+      language: language,
     );
+    setState(() {
+      _sent = false;
+      _sendError = null;
+    });
+    _setEmail(doc);
   }
 
   Future<void> _sendTest(EmailDocument doc) async {
@@ -182,27 +190,37 @@ class _EmailTargetSectionState extends ConsumerState<EmailTargetSection> {
   }
 
   Widget _emailFields(AppLocalizations l, TextTheme text, bool editable, EmailDocument? doc, BrandProfileDto? brand) {
+    final tokens = context.tokens;
     final language = _languageChoice ?? doc?.language ?? defaultEmailLanguage(brand);
     final currentTag = language.toJson();
     final tags = <String>[
       for (final value in EmailLanguageValue.values) value.value,
       if (!EmailLanguageValue.values.any((value) => value.value == currentTag)) currentTag,
     ];
-    void edited() {
-      setState(() {});
-      _onEmailEdited(brand);
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Semantics(
+          label: '${l.email_subject_label} ${l.audience_required}',
+          child: ExcludeSemantics(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(l.email_subject_label, style: text.labelMedium),
+                Text(' *', style: text.labelMedium?.copyWith(color: tokens.danger)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
         TextField(
           key: const ValueKey('email-subject'),
           controller: _subject,
           enabled: editable,
           textDirection: contentDirection(_subject.text),
-          decoration: InputDecoration(labelText: l.email_subject_label),
-          onChanged: editable ? (_) => edited() : null,
+          decoration: const InputDecoration(),
+          onChanged: editable ? (_) => _onEmailEdited(brand) : null,
         ),
         const SizedBox(height: 8),
         TextField(
@@ -211,7 +229,7 @@ class _EmailTargetSectionState extends ConsumerState<EmailTargetSection> {
           enabled: editable,
           textDirection: contentDirection(_preheader.text),
           decoration: InputDecoration(labelText: l.email_preheader_label, helperText: l.email_preheader_helper),
-          onChanged: editable ? (_) => edited() : null,
+          onChanged: editable ? (_) => _onEmailEdited(brand) : null,
         ),
         if (EmailLanguageValue.values.length > 1) ...[
           const SizedBox(height: 8),
@@ -224,7 +242,7 @@ class _EmailTargetSectionState extends ConsumerState<EmailTargetSection> {
             onChanged: editable
                 ? (tag) {
                     if (tag == null) return;
-                    setState(() => _languageChoice = EmailLanguage.fromJson(tag));
+                    _languageChoice = EmailLanguage.fromJson(tag);
                     if (doc != null) _onEmailEdited(brand);
                   }
                 : null,
@@ -239,7 +257,7 @@ class _EmailTargetSectionState extends ConsumerState<EmailTargetSection> {
           maxLines: 12,
           textDirection: contentDirection(_body.text),
           decoration: InputDecoration(labelText: l.email_body_label),
-          onChanged: editable ? (_) => edited() : null,
+          onChanged: editable ? (_) => _onEmailEdited(brand) : null,
         ),
       ],
     );

@@ -124,6 +124,23 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
     return until != null && until.isAfter(ref.read(clockProvider)());
   }
 
+  /// Clears a pause whose Retry-After has passed while its timer is still pending, so the next
+  /// request cannot leave the paused line on screen when it fails.
+  void _clearExpiredPause() {
+    final until = _pausedUntil;
+    if (until == null || until.isAfter(ref.read(clockProvider)())) return;
+    _cancelPause?.call();
+    _cancelPause = null;
+    _pausedUntil = null;
+    final seconds = state.pausedSeconds;
+    if (seconds != 0) {
+      scheduleMicrotask(() {
+        if (!ref.mounted || _pausedUntil != null) return;
+        if (state.pausedSeconds == seconds) state = state.copyWith(pausedSeconds: 0);
+      });
+    }
+  }
+
   void _remember(EmailDocument doc, Map<String, Object?> options) {
     _wantedDoc = doc;
     _wantedOptions = Map<String, Object?>.from(options);
@@ -133,6 +150,7 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
   /// Previews [doc] 600 ms after the last call.
   void schedulePreview(EmailDocument doc, Map<String, Object?> options) {
     _remember(doc, options);
+    _clearExpiredPause();
     if (_isPaused()) return;
     _timerEpoch++;
     _cancelDebounce?.call();
@@ -148,6 +166,7 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
   /// Previews [doc] at once, unless it is already what is shown or a request for it is running.
   void refreshNow(EmailDocument doc, Map<String, Object?> options) {
     _remember(doc, options);
+    _clearExpiredPause();
     if (_isPaused()) return;
     _timerEpoch++;
     _cancelDebounce?.call();
@@ -159,19 +178,20 @@ class EmailPreviewController extends Notifier<EmailPreviewState> {
     final doc = _wantedDoc;
     final stamp = _wantedStamp;
     if (doc == null || stamp == null) return;
+    _clearExpiredPause();
     if (_isPaused()) return;
     if (stamp == _shownStamp && state.preview != null) {
       // Nothing new to ask for: an in-flight answer for an older document is dropped.
       _latest++;
       _inFlightStamp = null;
-      state = state.copyWith(loading: false, error: null, stale: false);
+      state = state.copyWith(loading: false, error: null, stale: false, pausedSeconds: 0);
       return;
     }
     if (stamp == _inFlightStamp) return;
     final options = _wantedOptions;
     final mine = ++_latest;
     _inFlightStamp = stamp;
-    state = state.copyWith(loading: true, error: null, stale: false);
+    state = state.copyWith(loading: true, error: null, stale: false, pausedSeconds: 0);
     try {
       final data = await ref.read(accountsRepositoryProvider).previewEmail(key.accountId, email: doc, options: options);
       if (!ref.mounted || mine != _latest) return;

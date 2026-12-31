@@ -334,6 +334,21 @@ void main() {
     expect(isComposerDirty(setup.hostKey.currentState!.state), isFalse);
   });
 
+  testWidgets('audience tags keep spaces and a leading # verbatim', (tester) async {
+    final setup = await _pump(tester, initial: _savedState(targets: ['a3']));
+    await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), 'summer sale');
+    await tester.tap(find.byKey(const ValueKey('audience-add-tag')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), '#launch');
+    await tester.tap(find.byKey(const ValueKey('audience-add-tag')));
+    await tester.pumpAndSettle();
+
+    expect(setup.hostKey.currentState!.state.overrides['a3']!.options['tags'], ['summer sale', '#launch']);
+    expect(find.text('summer sale'), findsOneWidget);
+    expect(find.text('#launch'), findsOneWidget);
+    expect(find.text('#summer sale'), findsNothing);
+  });
+
   testWidgets('audience changes preserve the document and the other options', (tester) async {
     final doc = _docJson();
     final setup = await _pump(
@@ -363,7 +378,9 @@ void main() {
   });
 
   testWidgets('editing subject, preheader, and body writes a single-block EmailDocument', (tester) async {
+    final semantics = tester.ensureSemantics();
     final setup = await _pump(tester, initial: _savedState(targets: ['a3']));
+    expect(find.bySemanticsLabel('Subject (required)'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('email-subject')), 'Hello');
     await tester.pump();
@@ -386,6 +403,7 @@ void main() {
     doc = setup.hostKey.currentState!.state.overrides['a3']!.patch['email'] as Map<String, Object?>;
     expect(doc['preheader'], 'Preview ');
     expect(isComposerDirty(setup.hostKey.currentState!.state), isTrue);
+    semantics.dispose();
   });
 
   testWidgets('typing the first characters of a new email previews once, 600 ms after the last change', (tester) async {
@@ -629,6 +647,27 @@ void main() {
     expect(find.byKey(const ValueKey('email-test-send')), findsNothing);
   });
 
+  testWidgets('a publish delegate can edit the email, see the preview, and pick the audience but cannot test send', (
+    tester,
+  ) async {
+    final setup = await _pump(
+      tester,
+      initial: _savedState(withOverride: true, patch: {'email': _docJson()}),
+      access: Access.delegated(DelegatedLevel.publish, allAccounts: false, accountIds: const ['a3']),
+    );
+
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('email-subject'))).enabled, isTrue);
+    expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-l1'))).onChanged, isNotNull);
+    expect(find.byKey(const ValueKey('email-preview-card')), findsOneWidget);
+    expect(setup.accounts.previewCalls, hasLength(1));
+    expect(find.byKey(const ValueKey('email-test-send')), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('email-subject')), 'Delegate edit');
+    await tester.pump();
+    final saved = setup.hostKey.currentState!.state.overrides['a3']!.patch['email'] as Map<String, Object?>;
+    expect(saved['subject'], 'Delegate edit');
+  });
+
   testWidgets('test send is owner-only', (tester) async {
     final setup = await _pump(
       tester,
@@ -637,6 +676,30 @@ void main() {
     );
     expect(find.byKey(const ValueKey('email-test-send')), findsNothing);
     expect(setup.accounts.testCalls, isEmpty);
+  });
+
+  testWidgets('editing the email clears a previous test send result or error', (tester) async {
+    final accounts = FakeAccountsRepository([_account()]);
+    await _pump(
+      tester,
+      initial: _savedState(withOverride: true, patch: {'email': _docJson()}),
+      accounts: accounts,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('email-test-send')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sent to your verified email address.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('email-subject')), 'Changed');
+    await tester.pump();
+    expect(find.text('Sent to your verified email address.'), findsNothing);
+
+    accounts.testError = _apiError(409, 'email_address_missing');
+    await tester.tap(find.byKey(const ValueKey('email-test-send')));
+    await tester.pumpAndSettle();
+    expect(find.text('Verify your email address in your profile first.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('email-body')), 'New body');
+    await tester.pump();
+    expect(find.text('Verify your email address in your profile first.'), findsNothing);
   });
 
   testWidgets('test send guards a double tap and sends the current document', (tester) async {

@@ -9,6 +9,7 @@ import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/format.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
+import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
 import 'package:postit/ui/widgets/violation_list.dart';
 
 /// Who a direct target sends to: one or more of the workspace's contact lists, narrowed by tags if
@@ -36,9 +37,18 @@ class AudiencePicker extends ConsumerStatefulWidget {
 
 class _AudiencePickerState extends ConsumerState<AudiencePicker> {
   final _tagInput = TextEditingController();
+  final _tagFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _tagFocus.addListener(_onTagFocusChanged);
+  }
 
   @override
   void dispose() {
+    _tagFocus.removeListener(_onTagFocusChanged);
+    _tagFocus.dispose();
     _tagInput.dispose();
     super.dispose();
   }
@@ -53,21 +63,45 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
     widget.onChanged(next, [...widget.tags]);
   }
 
-  void _addTags() {
+  /// Commits [rawTags] as contact tags: trimmed, kept verbatim (`#` and spaces included), deduped
+  /// case-insensitively.
+  void _commitTags(Iterable<String> rawTags) {
     final tags = [...widget.tags];
     final lowered = tags.map((tag) => tag.toLowerCase()).toSet();
     var added = false;
-    for (final part in _tagInput.text.split(RegExp(r'[,\s]+'))) {
-      final tag = part.replaceFirst(RegExp(r'^#+'), '').trim();
+    for (final raw in rawTags) {
+      final tag = raw.trim();
       if (tag.isEmpty) continue;
       if (lowered.add(tag.toLowerCase())) {
         tags.add(tag);
         added = true;
       }
     }
-    _tagInput.clear();
-    setState(() {});
     if (added) widget.onChanged([...widget.selectedListIds], tags);
+  }
+
+  void _commitDraft() {
+    final text = _tagInput.text;
+    if (text.trim().isNotEmpty) _commitTags([text]);
+    _tagInput.clear();
+    if (mounted) setState(() {});
+  }
+
+  void _onTagChanged(String value) {
+    final parts = value.split(',');
+    if (parts.length > 1) {
+      final rest = parts.removeLast();
+      _commitTags(parts);
+      _tagInput.value = TextEditingValue(
+        text: rest,
+        selection: TextSelection.collapsed(offset: rest.length),
+      );
+    }
+    setState(() {});
+  }
+
+  void _onTagFocusChanged() {
+    if (!_tagFocus.hasFocus) _commitDraft();
   }
 
   void _removeTag(int index) {
@@ -150,8 +184,9 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
                 for (var i = 0; i < widget.tags.length; i++)
                   InputChip(
                     key: ValueKey('audience-tag-${widget.tags[i]}'),
-                    label: AutoDirectionText('#${widget.tags[i]}'),
+                    label: AutoDirectionText(widget.tags[i]),
                     deleteIcon: widget.editable ? const Icon(LucideIcons.x, size: 16) : null,
+                    deleteButtonTooltipMessage: l.audience_remove_tag(widget.tags[i]),
                     onDeleted: widget.editable ? () => _removeTag(i) : null,
                   ),
               ],
@@ -163,11 +198,13 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
               child: TextField(
                 key: const ValueKey('audience-tag-input'),
                 controller: _tagInput,
+                focusNode: _tagFocus,
                 enabled: widget.editable,
                 textDirection: contentDirection(_tagInput.text),
+                inputFormatters: [CodePointLimitFormatter(contactSearchMaxChars)],
                 decoration: InputDecoration(hintText: l.audience_add_tag),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: widget.editable ? (_) => _addTags() : null,
+                onChanged: widget.editable ? _onTagChanged : null,
+                onSubmitted: widget.editable ? (_) => _commitDraft() : null,
               ),
             ),
             if (widget.editable)
@@ -175,7 +212,7 @@ class _AudiencePickerState extends ConsumerState<AudiencePicker> {
                 key: const ValueKey('audience-add-tag'),
                 tooltip: l.audience_add_tag,
                 icon: const Icon(LucideIcons.plus, size: 20),
-                onPressed: _addTags,
+                onPressed: _commitDraft,
               ),
           ],
         ),

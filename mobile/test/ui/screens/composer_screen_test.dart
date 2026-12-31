@@ -24,6 +24,7 @@ import 'package:postit/ui/ai/ai_failures.dart';
 import 'package:postit/ui/screens/composer_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/theme/app_theme.dart';
+import 'package:postit/ui/widgets/email_target_section.dart';
 import 'package:postit/ui/widgets/text_counter.dart';
 import 'package:postit/ui/widgets/unsaved_conflict_card.dart';
 
@@ -51,6 +52,33 @@ Map<String, Object?> _overrideJson(String account, Map<String, Object?> patch, M
   'options': options,
   'updated_at': '2026-12-01T10:00:00Z',
 };
+
+AgentDescriptor _mailerPlatform() => AgentDescriptor.fromJson({
+  'platform': 'p3',
+  'display_name': 'Mailer',
+  'brand_color': '#336699',
+  'kind': 'direct',
+  'connect': {'method': 'credentials', 'schema': <String, Object?>{}},
+  'formats': [
+    {
+      'id': 'html_email',
+      'media': {
+        'aspect_ratios': <Object?>[],
+        'kinds': <Object?>[],
+        'max_count': 0,
+        'min_count': 0,
+        'mime_types': <Object?>[],
+        'safe_zones': <Object?>[],
+      },
+      'text': {'max': 100000, 'measure': 'graphemes', 'required': false},
+    },
+  ],
+  'capabilities': <Object?>[],
+  'config_schema_version': 1,
+  'quota_buckets': <Object?>[],
+  'options_schema': {'type': 'object', 'properties': <String, Object?>{}},
+  'guide': {'steps': <Object?>[], 'url': null},
+});
 
 class _PostsServer {
   final posts = <String, Map<String, Object?>>{};
@@ -705,6 +733,25 @@ void main() {
       );
       expect(server.requests.where((r) => r.method != 'GET'), isEmpty);
       expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
+    });
+
+    testWidgets('a direct email target renders EmailTargetSection through directContentBuilder', (tester) async {
+      final server = _PostsServer();
+      server.addPost('p1', text: 'Saved', targets: ['a3']);
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        size: const Size(400, 2400),
+        accounts: [fakeAccount('a3', name: 'Newsletter', platform: 'p3')],
+        platforms: [_mailerPlatform()],
+      );
+
+      expect(find.byType(EmailTargetSection), findsOneWidget);
+      expect(find.text('Audience'), findsOneWidget);
+      expect(find.byKey(const ValueKey('email-subject')), findsOneWidget);
+      expect(find.text('Write the email to see its preview.'), findsOneWidget);
+      expect(find.text('Customize for this account'), findsNothing);
     });
   });
 
