@@ -7,6 +7,7 @@ import 'package:postit/api/exports.dart' show AgentDescriptor, StatusDto, Worksp
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/brand_profile.dart';
 import 'package:postit/state/campaigns.dart';
+import 'package:postit/state/email_preview.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
@@ -210,7 +211,10 @@ Future<ResponseBody> _serve(ContactsServer contacts, RequestOptions o) async {
   return ScriptedAdapter.json(404, {'code': 'not_found', 'status': 404});
 }
 
-Future<({FakeAccountsRepository accounts})> _pumpCaller(WidgetTester tester, _Caller caller) async {
+Future<({FakeAccountsRepository accounts, ContactsServer contacts})> _pumpCaller(
+  WidgetTester tester,
+  _Caller caller,
+) async {
   final contacts = ContactsServer(
     contacts: [
       contactJson(),
@@ -253,6 +257,7 @@ Future<({FakeAccountsRepository accounts})> _pumpCaller(WidgetTester tester, _Ca
       brandProfileRepositoryProvider.overrideWithValue(
         FakeBrandProfileRepository(fakeBrandProfile(defaultLanguage: 'en-US')),
       ),
+      emailPreviewSchedulerProvider.overrideWithValue((_, _) => () {}),
     ],
   );
   final container = ProviderScope.containerOf(tester.element(find.byType(ShellScreen)));
@@ -260,7 +265,7 @@ Future<({FakeAccountsRepository accounts})> _pumpCaller(WidgetTester tester, _Ca
     container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo(caller.activeOwner!);
     await tester.pumpAndSettle();
   }
-  return (accounts: accountsRepo);
+  return (accounts: accountsRepo, contacts: contacts);
 }
 
 void _go(WidgetTester tester, String path) {
@@ -278,6 +283,13 @@ void _expectNoCsvControls(WidgetTester tester, String where) {
     final value = tooltip.message ?? '';
     expect(_forbiddenControls.hasMatch(value), isFalse, reason: '$where tooltip "$value"');
   }
+  for (final semantics in tester.widgetList<Semantics>(find.byType(Semantics))) {
+    final properties = semantics.properties;
+    for (final value in [properties.label, properties.value, properties.hint]) {
+      if (value == null) continue;
+      expect(_forbiddenControls.hasMatch(value), isFalse, reason: '$where semantics "$value"');
+    }
+  }
   expect(
     find.byWidgetPredicate((widget) {
       final key = widget.key;
@@ -291,7 +303,7 @@ void _expectNoCsvControls(WidgetTester tester, String where) {
 void main() {
   for (final caller in _callers) {
     testWidgets('${caller.name} sees exactly the D6c-2 actions its access allows', (tester) async {
-      final (:accounts) = await _pumpCaller(tester, caller);
+      final (:accounts, :contacts) = await _pumpCaller(tester, caller);
 
       // Contacts list.
       _go(tester, '/profile/contacts');
@@ -303,8 +315,22 @@ void main() {
       expect(find.byKey(const ValueKey('contact-row-c1')), findsOneWidget);
       expect(find.byKey(const ValueKey('contacts-add')), caller.canEdit ? findsOneWidget : findsNothing);
       _expectNoCsvControls(tester, '${caller.name} contacts');
+      if (caller.canEdit) {
+        await tester.tap(find.byKey(const ValueKey('contacts-add')));
+        await tester.pumpAndSettle();
+        _expectNoCsvControls(tester, '${caller.name} contact form');
+        await tester.enterText(find.byKey(const ValueKey('contact-email')), 'grace@example.com');
+        await tester.enterText(find.byKey(const ValueKey('contact-consent-source')), 'signup form');
+        await tester.pump();
+        final save = find.byKey(const ValueKey('contact-save'));
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(contacts.contactCreates.single['email'], 'grace@example.com');
+      }
 
-      // Contact detail: edit and list membership.
+      // Contact detail: edit, list membership, and delete.
       _go(tester, '/profile/contacts/c1');
       await tester.pumpAndSettle();
       expect(find.byType(ContactDetailScreen), findsOneWidget);
@@ -315,15 +341,80 @@ void main() {
       expect(find.byKey(const ValueKey('contact-add-list')), caller.canEdit ? findsOneWidget : findsNothing);
       expect(find.byKey(const ValueKey('contact-delete')), caller.canEdit ? findsOneWidget : findsNothing);
       _expectNoCsvControls(tester, '${caller.name} contact detail');
+      if (caller.canEdit) {
+        await tester.tap(find.byKey(const ValueKey('contact-edit')));
+        await tester.pumpAndSettle();
+        _expectNoCsvControls(tester, '${caller.name} edit contact form');
+        await tester.enterText(find.byKey(const ValueKey('contact-first-name')), 'Grace');
+        await tester.pump();
+        final save = find.byKey(const ValueKey('contact-save'));
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(contacts.contactPatches.single.id, 'c1');
+        expect(contacts.contactPatches.single.body['first_name'], 'Grace');
+
+        await tester.tap(find.byKey(const ValueKey('contact-add-list-picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Customers').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('contact-add-list')));
+        await tester.pumpAndSettle();
+        expect(contacts.added, ['l2:c1']);
+        await tester.tap(find.byKey(const ValueKey('contact-remove-list-l1')));
+        await tester.pumpAndSettle();
+        expect(contacts.removed, ['l1:c1']);
+
+        final delete = find.byKey(const ValueKey('contact-delete'));
+        await tester.ensureVisible(delete);
+        await tester.pumpAndSettle();
+        await tester.tap(delete);
+        await tester.pumpAndSettle();
+        _expectNoCsvControls(tester, '${caller.name} delete contact confirm');
+        await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+        await tester.pumpAndSettle();
+        expect(contacts.deletedContacts, ['c1']);
+        expect(find.byType(ContactsScreen), findsOneWidget);
+        expect(find.byKey(const ValueKey('contact-row-c1')), findsNothing);
+      }
 
       // Contact lists.
       _go(tester, '/profile/contacts/lists');
       await tester.pumpAndSettle();
       expect(find.byType(ContactListsScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('contact-list-row-l1')), findsOneWidget);
       expect(find.byKey(const ValueKey('contact-lists-create')), caller.canEdit ? findsOneWidget : findsNothing);
       expect(find.byKey(const ValueKey('contact-list-rename-l1')), caller.canEdit ? findsOneWidget : findsNothing);
       expect(find.byKey(const ValueKey('contact-list-delete-l1')), caller.canEdit ? findsOneWidget : findsNothing);
       _expectNoCsvControls(tester, '${caller.name} lists');
+      if (caller.canEdit) {
+        await tester.tap(find.byKey(const ValueKey('contact-lists-create')));
+        await tester.pumpAndSettle();
+        _expectNoCsvControls(tester, '${caller.name} create list dialog');
+        await tester.enterText(find.byKey(const ValueKey('contact-list-name')), 'VIPs');
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('contact-list-save')));
+        await tester.pumpAndSettle();
+        expect(contacts.listCreates.single['name'], 'VIPs');
+
+        await tester.tap(find.byKey(const ValueKey('contact-list-rename-l1')));
+        await tester.pumpAndSettle();
+        _expectNoCsvControls(tester, '${caller.name} rename list dialog');
+        await tester.enterText(find.byKey(const ValueKey('contact-list-name')), 'Weekly');
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('contact-list-save')));
+        await tester.pumpAndSettle();
+        expect(contacts.listPatches.single.id, 'l1');
+        expect(contacts.listPatches.single.body['name'], 'Weekly');
+
+        await tester.tap(find.byKey(const ValueKey('contact-list-delete-created1')));
+        await tester.pumpAndSettle();
+        _expectNoCsvControls(tester, '${caller.name} delete list confirm');
+        await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+        await tester.pumpAndSettle();
+        expect(contacts.listDeletes, ['created1']);
+      }
 
       // Suppressions: only the owner can remove a bounced entry; nothing else is removable.
       _go(tester, '/profile/contacts/suppressions');
@@ -339,6 +430,15 @@ void main() {
       expect(find.text('Complaints cannot be removed.'), findsOneWidget);
       expect(find.text('Set the contact back to subscribed to email them again.'), findsOneWidget);
       _expectNoCsvControls(tester, '${caller.name} suppressions');
+      if (caller.isOwner) {
+        await tester.tap(find.byKey(const ValueKey('suppression-remove-s1')));
+        await tester.pumpAndSettle();
+        _expectNoCsvControls(tester, '${caller.name} remove suppression confirm');
+        expect(contacts.deletedSuppressions, isEmpty);
+        await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+        await tester.pumpAndSettle();
+        expect(contacts.deletedSuppressions, ['s1']);
+      }
 
       // Plain-text email target: audience, editor, preview for edit+, owner-only test send.
       _go(tester, '/compose/p1');
@@ -349,6 +449,19 @@ void main() {
       expect(find.byKey(const ValueKey('email-target-a1')), findsOneWidget);
       final listTile = tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-l1')));
       expect(listTile.onChanged != null, caller.canEdit, reason: caller.name);
+      final beforeToggle = listTile.value ?? false;
+      await tester.tap(find.byKey(const ValueKey('audience-list-l1')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-l1'))).value,
+        caller.canEdit ? !beforeToggle : beforeToggle,
+        reason: caller.name,
+      );
+      if (caller.canEdit) {
+        await tester.tap(find.byKey(const ValueKey('audience-list-l1')));
+        await tester.pumpAndSettle();
+        expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-l1'))).value, beforeToggle);
+      }
       expect(
         tester.widget<TextField>(find.byKey(const ValueKey('audience-tag-input'))).enabled,
         caller.canEdit,
@@ -382,10 +495,22 @@ void main() {
       }
       expect(find.byKey(const ValueKey('email-test-send')), caller.isOwner ? findsOneWidget : findsNothing);
       _expectNoCsvControls(tester, '${caller.name} composer');
+      if (caller.isOwner) {
+        final send = find.byKey(const ValueKey('email-test-send'));
+        await tester.ensureVisible(send);
+        await tester.pumpAndSettle();
+        await tester.tap(send);
+        await tester.pumpAndSettle();
+        expect(accounts.testCalls.single.id, 'a1');
+        expect(accounts.testCalls.single.email.subject, 'Spring sale');
+      }
 
       // Target picker offers only accounts inside the caller's limit.
       if (caller.canEdit) {
-        await tester.tap(find.byKey(const ValueKey('composer-choose-targets')));
+        final choose = find.byKey(const ValueKey('composer-choose-targets'));
+        await tester.ensureVisible(choose);
+        await tester.pumpAndSettle();
+        await tester.tap(choose);
         await tester.pumpAndSettle();
         expect(find.byType(TargetPickerSheet), findsOneWidget);
         expect(find.byKey(const ValueKey('target-account-a1')), findsOneWidget);
@@ -424,10 +549,21 @@ void main() {
         expect(tester.widget<Text>(find.byKey(const ValueKey('email-preview-text'))).data, 'Text of Rich post');
       }
       expect(find.byKey(const ValueKey('email-test-send')), caller.isOwner ? findsOneWidget : findsNothing);
+      _expectNoCsvControls(tester, '${caller.name} rich composer');
 
       // An out-of-scope email account is never offered or previewed.
       _go(tester, '/compose/p3');
       await tester.pumpAndSettle();
+      expect(find.byType(ComposerScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-target-a9')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('composer-target-a9')),
+          matching: find.text(caller.seesAllAccounts ? 'Other Mailer' : 'a9'),
+        ),
+        findsOneWidget,
+        reason: caller.name,
+      );
       expect(
         find.byKey(const ValueKey('email-target-a9')),
         caller.seesAllAccounts ? findsOneWidget : findsNothing,
@@ -443,6 +579,21 @@ void main() {
         find.byKey(const ValueKey('email-test-send')),
         caller.seesAllAccounts && caller.isOwner ? findsOneWidget : findsNothing,
       );
+      _expectNoCsvControls(tester, '${caller.name} out-of-scope composer');
+
+      // view attempted no mutation, and only the owner sent a test email.
+      if (!caller.canEdit) {
+        expect(contacts.contactCreates, isEmpty, reason: caller.name);
+        expect(contacts.contactPatches, isEmpty, reason: caller.name);
+        expect(contacts.deletedContacts, isEmpty, reason: caller.name);
+        expect(contacts.listCreates, isEmpty, reason: caller.name);
+        expect(contacts.listPatches, isEmpty, reason: caller.name);
+        expect(contacts.listDeletes, isEmpty, reason: caller.name);
+        expect(contacts.added, isEmpty, reason: caller.name);
+        expect(contacts.removed, isEmpty, reason: caller.name);
+        expect(contacts.deletedSuppressions, isEmpty, reason: caller.name);
+      }
+      expect(accounts.testCalls, caller.isOwner ? hasLength(1) : isEmpty, reason: caller.name);
     });
   }
 }
