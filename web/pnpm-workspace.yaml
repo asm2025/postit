@@ -8,4 +8,4 @@ minimumReleaseAgeExclude:
   - playwright@1.64.0
 overrides:
   # eslint, typescript-eslint and ts-morph still ask for minimatch 10, which has no patched release.
-  minimatch@10: 11.0.20
+  minimatch@10: 11.0.31
