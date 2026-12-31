@@ -83,3 +83,33 @@ PostitStatusTone postStatusTone(PostStatusDto status) => switch (status) {
   PostStatusDto.failed => PostitStatusTone.danger,
   _ => PostitStatusTone.muted,
 };
+
+String contactStatusLabel(BuildContext context, ContactStatusDto status) {
+  final l = AppLocalizations.of(context);
+  return switch (status) {
+    ContactStatusDto.subscribed => l.contact_status_subscribed,
+    ContactStatusDto.unsubscribed => l.contact_status_unsubscribed,
+    ContactStatusDto.bounced => l.contact_status_bounced,
+    ContactStatusDto.complained => l.contact_status_complained,
+    _ => l.contact_status_unknown,
+  };
+}
+
+PostitStatusTone contactStatusTone(ContactStatusDto status) => switch (status) {
+  ContactStatusDto.subscribed => PostitStatusTone.success,
+  ContactStatusDto.unsubscribed => PostitStatusTone.muted,
+  ContactStatusDto.bounced => PostitStatusTone.warning,
+  ContactStatusDto.complained => PostitStatusTone.danger,
+  _ => PostitStatusTone.muted,
+};
+
+String suppressionReasonLabel(BuildContext context, SuppressionReasonDto reason) {
+  final l = AppLocalizations.of(context);
+  return switch (reason) {
+    SuppressionReasonDto.unsubscribed => l.suppression_reason_unsubscribed,
+    SuppressionReasonDto.bounced => l.suppression_reason_bounced,
+    SuppressionReasonDto.complained => l.suppression_reason_complained,
+    SuppressionReasonDto.manual => l.suppression_reason_manual,
+    _ => l.suppression_reason_unknown,
+  };
+}

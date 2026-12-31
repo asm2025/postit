@@ -119,6 +119,32 @@ void main() {
     }
   });
 
+  test('every ContactStatusDto and SuppressionReasonDto has a translation', () {
+    final spec = jsonDecode(File('../backend/openapi.json').readAsStringSync()) as Map<String, Object?>;
+    final schemas = (spec['components'] as Map<String, Object?>)['schemas'] as Map<String, Object?>;
+    for (final (schemaName, keyPrefix) in [
+      ('ContactStatusDto', 'contact_status_'),
+      ('SuppressionReasonDto', 'suppression_reason_'),
+    ]) {
+      final values = ((schemas[schemaName] as Map<String, Object?>)['enum'] as List<Object?>).cast<String>();
+      expect(values, isNotEmpty, reason: schemaName);
+      for (final arb in _catalogs().values) {
+        for (final value in values) {
+          expect(
+            arb['$keyPrefix$value'],
+            isA<String>().having((s) => s.trim(), 'trimmed', isNotEmpty),
+            reason: '$schemaName $value',
+          );
+        }
+        expect(
+          arb['${keyPrefix}unknown'],
+          isA<String>().having((s) => s.trim(), 'trimmed', isNotEmpty),
+          reason: '$schemaName unknown',
+        );
+      }
+    }
+  });
+
   test('every NoticeCode has a translation', () {
     final spec = jsonDecode(File('../backend/openapi.json').readAsStringSync()) as Map<String, Object?>;
     final schemas = (spec['components'] as Map<String, Object?>)['schemas'] as Map<String, Object?>;
