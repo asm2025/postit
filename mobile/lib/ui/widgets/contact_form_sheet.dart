@@ -210,7 +210,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
       final key = row.keyController.text.trim();
       if (key.isEmpty) continue;
       final valueText = row.valueController.text;
-      if (preserveOriginal && row.originalKey == row.keyController.text && row.initialDisplay == valueText) {
+      if (preserveOriginal && row.originalKey == key && row.initialDisplay == valueText) {
         out[key] = row.originalValue;
       } else {
         out[key] = valueText;

@@ -2261,6 +2261,7 @@
   "contacts_search_label": "Search by email or name",
   "contacts_filter_list": "List",
   "contacts_filter_list_any": "Any list",
+  "contacts_list_loading": "Loading list…",
   "contacts_filter_status": "Status",
   "contacts_filter_status_any": "Any status",
   "contacts_filter_tag": "Tag",

@@ -280,6 +280,22 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
           const SizedBox(height: 8),
           if (inListsAsync.isLoading && !inListsAsync.hasValue)
             const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())
+          else if (inListsAsync.hasError && !inListsAsync.hasValue)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  messageFor(context, inListsAsync.error!),
+                  key: const ValueKey('contact-lists-error'),
+                  style: text.bodySmall?.copyWith(color: tokens.danger),
+                ),
+                TextButton(
+                  key: const ValueKey('contact-lists-retry'),
+                  onPressed: () => ref.invalidate(contactListsOfProvider(c.id)),
+                  child: Text(l.action_retry),
+                ),
+              ],
+            )
           else if (inLists.isEmpty)
             Text(l.contacts_detail_not_in_any_list, style: text.bodySmall?.copyWith(color: tokens.inkMuted))
           else
@@ -314,7 +330,28 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
             ),
           if (canEdit) ...[
             const SizedBox(height: 8),
-            if (available.isNotEmpty)
+            if (allListsAsync.hasError && !allListsAsync.hasValue)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    messageFor(context, allListsAsync.error!),
+                    key: const ValueKey('contact-all-lists-error'),
+                    style: text.bodySmall?.copyWith(color: tokens.danger),
+                  ),
+                  TextButton(
+                    key: const ValueKey('contact-all-lists-retry'),
+                    onPressed: () => ref.invalidate(allContactListsProvider),
+                    child: Text(l.action_retry),
+                  ),
+                ],
+              )
+            else if (allListsAsync.isLoading && !allListsAsync.hasValue)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Align(alignment: AlignmentDirectional.centerStart, child: CircularProgressIndicator()),
+              )
+            else if (available.isNotEmpty)
               Row(
                 children: [
                   Expanded(

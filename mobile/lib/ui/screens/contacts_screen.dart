@@ -16,6 +16,8 @@ import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
 import 'package:postit/ui/widgets/contact_form_sheet.dart';
 import 'package:postit/ui/widgets/status_badge.dart';
 
+const _pendingListValue = '\u0000pending-list';
+
 /// Sub-navigation shared by the contacts, lists, and suppressions screens.
 class ContactsNav extends StatelessWidget {
   const ContactsNav({super.key, required this.current});
@@ -135,6 +137,13 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     if (created != null && mounted) context.go('/profile/contacts/${created.id}');
   }
 
+  void _clearListFilter() {
+    setState(() => _listId = null);
+    if (GoRouter.of(context).state.uri.queryParameters.containsKey('list')) {
+      context.go('/profile/contacts');
+    }
+  }
+
   Future<void> _refresh(ContactsQuery query) async {
     ref.invalidate(allContactListsProvider);
     await ref.read(contactsListProvider(query).notifier).refresh();
@@ -173,7 +182,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final contacts = ref.watch(contactsListProvider(query));
     final activeList = listId == null ? null : allLists.where((item) => item.id == listId).firstOrNull;
     final filtered = _q != null || listId != null || _tag != null || _status != null;
-    final dropdownValue = listsLoaded && activeList != null ? activeList.id : '';
+    final pendingList = _listId != null && !listsLoaded && activeList == null && listsState is! AsyncError;
+    final dropdownValue = pendingList
+        ? _pendingListValue
+        : listsLoaded && activeList != null
+        ? activeList.id
+        : '';
 
     final header = <Widget>[
       const ContactsNav(current: 'contacts'),
@@ -198,11 +212,21 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         value: dropdownValue,
         isExpanded: true,
         items: [
-          DropdownMenuItem(value: '', child: Text(l.contacts_filter_list_any)),
-          for (final item in allLists) DropdownMenuItem(value: item.id, child: AutoDirectionText(item.name)),
+          if (pendingList)
+            DropdownMenuItem(value: _pendingListValue, child: Text(l.contacts_list_loading))
+          else ...[
+            DropdownMenuItem(value: '', child: Text(l.contacts_filter_list_any)),
+            for (final item in allLists) DropdownMenuItem(value: item.id, child: AutoDirectionText(item.name)),
+          ],
         ],
         onChanged: listsLoaded
-            ? (value) => setState(() => _listId = value == null || value.isEmpty ? null : value)
+            ? (value) {
+                if (value == null || value.isEmpty) {
+                  _clearListFilter();
+                } else {
+                  setState(() => _listId = value);
+                }
+              }
             : null,
       ),
       const SizedBox(height: 8),
@@ -264,7 +288,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   ),
                   OutlinedButton(
                     key: const ValueKey('contacts-clear-list'),
-                    onPressed: () => setState(() => _listId = null),
+                    onPressed: _clearListFilter,
                     child: Text(l.contacts_show_all),
                   ),
                 ],

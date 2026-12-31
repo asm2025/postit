@@ -4,13 +4,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart';
+import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/contacts.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/screens/contact_detail_screen.dart';
 import 'package:postit/ui/screens/contacts_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
+import 'package:postit/ui/theme/app_theme.dart';
 import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
 
 import '../../helpers/contacts_server.dart';
+import '../../helpers/fake_contacts.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
@@ -463,4 +469,100 @@ void main() {
     expect(find.byKey(const ValueKey('contact-add-list-picker')), findsNothing);
     expect(find.byKey(const ValueKey('contact-add-list')), findsNothing);
   });
+
+  testWidgets('lists errors show retry and recover', (tester) async {
+    final server = ContactsServer(
+      contacts: [contactJson(id: 'c1')],
+      lists: [contactListJson(id: 'l1', name: 'Newsletter')],
+      members: {
+        'l1': ['c1'],
+      },
+    );
+    var fail = true;
+    server.override = (o) async => fail && o.method == 'GET' && o.uri.path == '/api/v1/contacts/c1/lists'
+        ? ScriptedAdapter.json(500, {'code': 'internal'})
+        : null;
+    await _pumpDetail(tester, server);
+    expect(find.byKey(const ValueKey('contact-lists-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contact-remove-list-l1')), findsNothing);
+
+    fail = false;
+    await tester.tap(find.byKey(const ValueKey('contact-lists-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contact-remove-list-l1')), findsOneWidget);
+  });
+
+  testWidgets('an all-lists error shows retry for the picker and recovers', (tester) async {
+    final server = ContactsServer(
+      contacts: [contactJson(id: 'c1')],
+      lists: [
+        contactListJson(id: 'l1', name: 'Newsletter'),
+        contactListJson(id: 'l2', name: 'Customers'),
+      ],
+      members: {
+        'l1': ['c1'],
+      },
+    );
+    var fail = true;
+    server.override = (o) async => fail && o.method == 'GET' && o.uri.path == '/api/v1/contact-lists'
+        ? ScriptedAdapter.json(500, {'code': 'internal'})
+        : null;
+    await _pumpDetail(tester, server);
+    expect(find.byKey(const ValueKey('contact-all-lists-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contact-add-list-picker')), findsNothing);
+
+    fail = false;
+    await tester.tap(find.byKey(const ValueKey('contact-all-lists-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contact-add-list-picker')), findsOneWidget);
+  });
+
+  testWidgets('whitespace around an untouched custom field key keeps its original JSON type', (tester) async {
+    final server = ContactsServer(
+      contacts: [
+        contactJson(id: 'c1', fields: {'tier': 2, 'plan': 'pro'}),
+      ],
+    );
+    await _pumpDetail(tester, server);
+    await _openEdit(tester);
+    await tester.enterText(find.byKey(const ValueKey('contact-field-key-0')), ' tier ');
+    await tester.enterText(find.byKey(const ValueKey('contact-field-value-1')), 'gold');
+    await tester.pump();
+    await _save(tester);
+
+    final sent = server.contactPatches.single.body['fields'] as Map<String, Object?>;
+    expect(sent['tier'], 2);
+    expect(sent['tier'], isA<int>());
+    expect(sent['plan'], 'gold');
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('contact detail renders in ${direction.name} with content in its own direction', (tester) async {
+      final repo = FakeContactsRepository(
+        contacts: [
+          fakeContact('c1', email: 'منى@example.com', firstName: 'منى', lastName: 'علي', tags: ['عميل']),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [contactsRepositoryProvider.overrideWithValue(repo), zoneProvider.overrideWithValue('UTC')],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: buildTheme(Brightness.light),
+            builder: (context, child) => Directionality(textDirection: direction, child: child!),
+            home: const ContactDetailScreen(id: 'c1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('منى@example.com'), findsOneWidget);
+      expect(find.text('منى علي'), findsOneWidget);
+      expect(find.text('عميل'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('منى@example.com')).textDirection, TextDirection.rtl);
+      expect(tester.widget<Text>(find.text('منى علي')).textDirection, TextDirection.rtl);
+      expect(tester.widget<Text>(find.text('عميل')).textDirection, TextDirection.rtl);
+    });
+  }
 }

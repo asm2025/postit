@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +17,7 @@ import 'package:postit/ui/screens/contacts_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/theme/app_theme.dart';
 import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
+import 'package:postit/ui/widgets/contact_form_sheet.dart';
 
 import '../../helpers/contacts_server.dart';
 import '../../helpers/fake_contacts.dart';
@@ -160,6 +163,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(findIsolatedText('Members of Newsletter'), findsNothing);
     expect(server.contactQueries.last.containsKey('list_id'), isFalse);
+    expect(_location(tester), '/profile/contacts');
+  });
+
+  testWidgets('choosing Any list from the dropdown clears the list query parameter', (tester) async {
+    final server = ContactsServer(
+      contacts: [contactJson(id: 'c1')],
+      lists: [contactListJson(id: 'l1', name: 'Newsletter')],
+      members: {
+        'l1': ['c1'],
+      },
+    );
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts?list=l1');
+    await tester.pumpAndSettle();
+    expect(_location(tester), '/profile/contacts?list=l1');
+
+    await tester.tap(find.byKey(const ValueKey('contacts-list-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Any list').last);
+    await tester.pumpAndSettle();
+    expect(_location(tester), '/profile/contacts');
+    expect(findIsolatedText('Members of Newsletter'), findsNothing);
+    expect(server.contactQueries.last.containsKey('list_id'), isFalse);
+  });
+
+  testWidgets('a pending list filter shows a loading state instead of Any list', (tester) async {
+    final gate = Completer<ResponseBody>();
+    final server = ContactsServer(
+      contacts: [contactJson()],
+      lists: [contactListJson(id: 'l1', name: 'Newsletter', members: 3)],
+      members: {
+        'l1': ['c1'],
+      },
+    );
+    server.override = (o) async {
+      if (o.method == 'GET' && o.uri.path == '/api/v1/contact-lists') return await gate.future;
+      return null;
+    };
+    await _pumpContactsApp(tester, server);
+    _go(tester, '/profile/contacts?list=l1');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Loading list…'), findsOneWidget);
+    expect(find.text('Any list'), findsNothing);
+
+    gate.complete(
+      ScriptedAdapter.json(200, {
+        'data': [contactListJson(id: 'l1', name: 'Newsletter', members: 3)],
+        'page': 1,
+        'page_size': 100,
+        'total': 1,
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Loading list…'), findsNothing);
+    expect(findIsolatedText('Members of Newsletter'), findsOneWidget);
   });
 
   testWidgets('list dropdown and status chips filter, and Any status clears', (tester) async {
@@ -400,6 +459,58 @@ void main() {
       expect(find.text('منى علي'), findsOneWidget);
       expect(find.text('عميل'), findsOneWidget);
       expect(tester.widget<Text>(find.text('منى@example.com')).textDirection, TextDirection.rtl);
+    });
+  }
+
+  for (final direction in TextDirection.values) {
+    testWidgets('contact form sheet renders in ${direction.name} with content in its own direction', (tester) async {
+      final repo = FakeContactsRepository(
+        contacts: [
+          fakeContact('c1', email: 'منى@example.com', firstName: 'منى', lastName: 'علي', tags: ['عميل']),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [contactsRepositoryProvider.overrideWithValue(repo)],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: buildTheme(Brightness.light),
+            builder: (context, child) => Directionality(textDirection: direction, child: child!),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    key: const ValueKey('open-contact-form'),
+                    onPressed: () => showContactFormSheet(
+                      context,
+                      existing: fakeContact(
+                        'c1',
+                        email: 'منى@example.com',
+                        firstName: 'منى',
+                        lastName: 'علي',
+                        tags: ['عميل'],
+                      ),
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('open-contact-form')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byKey(const ValueKey('contact-first-name'))).textDirection,
+        TextDirection.rtl,
+      );
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('contact-email'))).textDirection, TextDirection.ltr);
+      expect(find.text('عميل'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('عميل')).textDirection, TextDirection.rtl);
     });
   }
 

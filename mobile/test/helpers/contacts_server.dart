@@ -248,5 +248,3 @@ class ContactsServer {
     return ScriptedAdapter.json(404, {'code': 'not_found'});
   }
 }
-
-/// Whether a patch or create request carried a field by name.
