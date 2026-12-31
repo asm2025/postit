@@ -512,7 +512,10 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
             ],
           ),
           if (_result case final result?)
-            Padding(padding: const EdgeInsets.only(top: 8), child: _testResult(context, l, result)),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: AiTestResultText(result: result),
+            ),
           if (_testRequestError case final error?)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -765,38 +768,6 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _testResult(BuildContext context, AppLocalizations l, AiTestResultDto result) {
-    final text = Theme.of(context).textTheme;
-    final tokens = context.tokens;
-    if (result.ok) {
-      final found = result.modelsFound;
-      return Text(found != null ? l.ai_provider_test_ok_models(found) : l.ai_provider_test_ok, style: text.bodyMedium);
-    }
-    final reason = result.reason;
-    final message = result.providerMessage;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          reason != null ? failureText(context, reason) : l.ai_provider_test_failed,
-          style: text.bodyMedium?.copyWith(color: tokens.danger),
-        ),
-        if (message != null && message.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Wrap(
-              spacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(l.ai_provider_said, style: text.bodySmall?.copyWith(color: tokens.inkMuted)),
-                AutoDirectionText('“$message”', style: text.bodySmall?.copyWith(color: tokens.inkMuted)),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

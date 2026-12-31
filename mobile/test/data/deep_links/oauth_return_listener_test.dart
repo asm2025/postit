@@ -12,13 +12,16 @@ import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/data/deep_links/oauth_return_listener.dart';
 import 'package:postit/state/accounts.dart';
+import 'package:postit/state/brand_profile.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/setup.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/fake_accounts.dart';
+import '../../helpers/fake_brand_campaigns.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/fakes.dart';
@@ -59,6 +62,10 @@ void main() {
         oauthLinksProvider.overrideWithValue(links.stream),
         sessionManagerProvider.overrideWith((ref) async => manager),
         meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        meRepositoryProvider.overrideWithValue(
+          FakeMeRepository(fakePreferences('en-US', timezone: 'UTC', setupPending: true)),
+        ),
+        brandProfileRepositoryProvider.overrideWithValue(FakeBrandProfileRepository()),
         accountsRepositoryProvider.overrideWithValue(repo),
         platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform()])),
       ],
@@ -358,6 +365,24 @@ void main() {
     links.add(Uri.parse('postit-dev://oauth-done?result=ok&connect_id=three'));
     await tester.pumpAndSettle();
     expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('discovered-r3'))).value, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('an OAuth return started from setup ends on setup after Done', (tester) async {
+    final repo = FakeAccountsRepository([])..connectInfoResult = _connectInfo();
+    final container = await pumpReady(tester, repo);
+    container.read(setupReturnPathProvider).setForSetup();
+
+    links.add(Uri.parse('postit-dev://oauth-done?result=ok&connect_id=abc'));
+    await tester.pumpAndSettle();
+    expect(path(tester), '/profile/accounts/connect/confirm');
+
+    await tester.tap(find.byKey(const ValueKey('connect-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('connect-done')));
+    await tester.pumpAndSettle();
+
+    expect(path(tester), '/setup');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

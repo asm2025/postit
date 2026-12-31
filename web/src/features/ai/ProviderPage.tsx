@@ -14,11 +14,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { isolate } from '@/i18n/bidi'
-import { failureText } from './failures'
 import { ModelList } from './ModelList'
 import { isOtherModel, modelOptions } from './models'
 import { ProblemList } from './ProblemList'
-import { AiErrorText, ProviderSaid } from './ProviderSaid'
+import { AiErrorText } from './ProviderSaid'
 import { cleanKey, type JustAdded } from './providerForm'
 import {
   presetName,
@@ -29,8 +28,8 @@ import {
   useTestProvider,
   useUpdateProvider,
   type AiOwnerProvider,
-  type AiTestResult,
 } from './queries'
+import { TestResultLine } from './TestResultLine'
 
 /** One provider, for its owner: its facts, a connection test, and everything that can change. */
 export function ProviderPage() {
@@ -45,27 +44,6 @@ export function ProviderPage() {
     )
   }
   return <Detail provider={provider.data} />
-}
-
-function TestResultLine({ result }: { result: AiTestResult }) {
-  const { t } = useTranslation('ai')
-  if (result.ok) {
-    return (
-      <p role="status" className="text-sm">
-        {result.models_found != null
-          ? t('provider.testOkModels', { count: result.models_found })
-          : t('provider.testOk')}
-      </p>
-    )
-  }
-  return (
-    <div className="flex flex-col gap-1">
-      <p role="status" className="text-sm text-destructive">
-        {result.reason ? failureText(result.reason, {}) : t('provider.testFailed')}
-      </p>
-      <ProviderSaid message={result.provider_message} />
-    </div>
-  )
 }
 
 /** The picker's value for "type a model ID"; a real model ID never starts with a space. */

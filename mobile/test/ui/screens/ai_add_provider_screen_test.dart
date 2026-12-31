@@ -10,6 +10,7 @@ import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/setup.dart';
 
 import '../../helpers/ai_harness.dart';
 import '../../helpers/isolates.dart';
@@ -21,9 +22,15 @@ final _presets = [
   aiPreset(key: 'local-off', name: 'Hidden Local', local: true, available: false),
 ];
 
-List<Override> _overrides(FakeAiRepository repo, {List<AiPresetDto>? presets, PreferencesRepository? preferences}) => [
+List<Override> _overrides(
+  FakeAiRepository repo, {
+  List<AiPresetDto>? presets,
+  PreferencesRepository? preferences,
+  SetupReturnPath? returnPath,
+}) => [
   aiPresetsProvider.overrideWith((ref) async => presets ?? _presets),
   aiRepositoryProvider.overrideWithValue(repo),
+  setupReturnPathProvider.overrideWith((ref) => returnPath ?? SetupReturnPath()),
   if (preferences != null) preferencesProvider.overrideWithValue(preferences),
 ];
 
@@ -300,4 +307,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('with the return path set a create returns to setup after its one test', (tester) async {
+    final repo = FakeAiRepository();
+    final returnPath = SetupReturnPath()..setForSetup();
+    await pumpRouted(
+      tester,
+      initialLocation: '/profile/ai/new',
+      routes: [
+        ...aiRoutes(),
+        GoRoute(
+          path: '/setup',
+          builder: (_, _) => const Scaffold(body: Text('setup')),
+        ),
+      ],
+      overrides: _overrides(repo, returnPath: returnPath),
+    );
+    await _choose(tester, 'Choose Llama Local');
+    await tester.tap(find.byKey(const ValueKey('ai-add-submit')));
+    await tester.pumpAndSettle();
+
+    expect(repo.createPresetCalls, hasLength(1));
+    expect(repo.testCalls, ['new-1']);
+    expect(currentPath(tester), '/setup');
+  });
 }

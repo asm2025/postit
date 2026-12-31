@@ -6,6 +6,7 @@ import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/ai.dart';
+import 'package:postit/state/brand_profile.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/publishing.dart';
@@ -19,6 +20,7 @@ import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/label_text.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
+import 'package:postit/ui/widgets/setup_checklist_card.dart';
 import 'package:postit/ui/widgets/status_badge.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 
@@ -107,7 +109,9 @@ class HomeScreen extends ConsumerWidget {
               ..invalidate(workspacesProvider)
               ..invalidate(pendingCountProvider)
               ..invalidate(activeAdminCountProvider)
-              ..invalidate(accountsProvider);
+              ..invalidate(accountsProvider)
+              ..invalidate(brandProfileProvider)
+              ..invalidate(aiProvidersProvider);
             retryFailedAiPresets(ref);
             for (final query in [upNextQuery, failedQuery, partialQuery]) {
               ref.invalidate(publishJobsProvider(query));
@@ -167,6 +171,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ],
               const SizedBox(height: 16),
+              const SetupChecklistCard(),
               Row(
                 children: [
                   Expanded(child: Text(l.home_up_next, style: text.titleMedium)),

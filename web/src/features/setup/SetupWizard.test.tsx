@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { Outlet, useLocation } from 'react-router'
 import { ConnectPage } from '@/features/accounts/connect/ConnectPage'
 import { OAuthDonePage } from '@/features/accounts/connect/OAuthDonePage'
+import { AddProviderPage } from '@/features/ai/AddProviderPage'
 import { HomePage } from '@/features/home/HomePage'
 import { useMe } from '@/features/me/useMe'
 import { usePreferences } from '@/features/me/usePreferences'
@@ -386,6 +387,69 @@ describe('the wizard', () => {
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     await wizardTitle()
     expect(router.state.location.pathname).toBe('/setup')
+  })
+})
+
+describe('a provider added from the wizard', () => {
+  /** Adds a provider from the AI step; `test` is how its one connection test ends. */
+  async function add(test: () => Response, setup: Setup = {}) {
+    mock({ prefs: { timezone: 'Europe/Paris' }, brand: true, accounts: 1, ...setup })
+    let added = 0
+    server.use(
+      http.get(`${API}/api/v1/ai/presets`, () =>
+        HttpResponse.json([aiPresetFixture({ name: 'Llama Local', local: true })]),
+      ),
+      http.get(`${API}/api/v1/ai/providers`, () =>
+        HttpResponse.json(Array.from({ length: added }, () => aiOwnerProviderFixture())),
+      ),
+      http.post(`${API}/api/v1/ai/providers`, () => {
+        added += 1
+        return HttpResponse.json(aiOwnerProviderFixture({ id: 'new-1' }), { status: 201 })
+      }),
+      http.post(`${API}/api/v1/ai/providers/new-1/test`, test),
+    )
+    const user = userEvent.setup()
+    const { router } = renderRouted(
+      [
+        { path: '/setup', element: <SetupWizard /> },
+        { path: '/ai/new', element: <AddProviderPage /> },
+      ],
+      { route: '/setup' },
+    )
+    if (setup.accounts === 0) await user.click(await screen.findByRole('button', { name: 'Skip' }))
+    await user.click(await screen.findByRole('button', { name: 'Add an AI key' }))
+    await user.click(await screen.findByRole('button', { name: 'Choose Llama Local' }))
+    await user.click(await screen.findByRole('button', { name: 'Add provider' }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/setup')
+    })
+    expect(await stepTitle('Add an AI key')).toBeInTheDocument()
+  }
+
+  const refused = () => HttpResponse.json({ ok: false, reason: 'key_rejected', provider_message: 'Invalid API key' })
+
+  it('says why its test failed, not that all is done', async () => {
+    await add(refused)
+    expect(await screen.findByText(/its connection test failed/)).toBeInTheDocument()
+    expect(screen.getByText(/refused the key/)).toBeInTheDocument()
+    expect(screen.getByText('Invalid API key')).toBeInTheDocument()
+    expect(screen.queryByText('You have an AI provider added.')).toBeNull()
+  })
+
+  it('says when it could not be tested', async () => {
+    await add(() => HttpResponse.json({ code: 'rate_limited' }, { status: 429 }))
+    expect(await screen.findByText(/could not be tested/)).toBeInTheDocument()
+    expect(screen.queryByText('You have an AI provider added.')).toBeNull()
+  })
+
+  it('is done when it answers', async () => {
+    await add(() => HttpResponse.json({ ok: true, models_found: 3 }))
+    expect(await screen.findByText('You have an AI provider added.')).toBeInTheDocument()
+  })
+
+  it('opens the AI step after a failed test even with an earlier step skipped', async () => {
+    await add(refused, { accounts: 0 })
+    expect(await screen.findByText(/refused the key/)).toBeInTheDocument()
   })
 })
 

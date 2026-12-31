@@ -4,10 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:postit/api/exports.dart' show PreferencesDto, StatusDto;
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/notifications.dart';
+import 'package:postit/state/open_composer.dart';
+import 'package:postit/state/providers.dart';
+import 'package:postit/state/setup.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
@@ -27,6 +31,7 @@ class ShellScreen extends ConsumerStatefulWidget {
 class _ShellScreenState extends ConsumerState<ShellScreen> {
   static const _wide = 600.0;
   bool _adopted = false;
+  bool _setupRedirectQueued = false;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -75,8 +80,41 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
     );
   }
 
+  /// Sends a first-run user to `/setup` once in this app run: in the own workspace, for an active
+  /// account, and only from Home. `/setup` replaces every tab, so preferences that load late must
+  /// not close the page the user went to meanwhile, nor an unsaved post waiting in its tab; the
+  /// next visit to Home asks again. Scheduled after the frame so no provider changes while the
+  /// tree builds, and every condition is checked again before moving.
+  void _scheduleSetupRedirect() {
+    if (_setupRedirectQueued) return;
+    final access = ref.watch(workspaceAccessProvider);
+    final me = ref.watch(meProvider).value;
+    final handled = ref.watch(setupSessionHandledProvider);
+    final prefs = ref.watch(userPreferencesProvider);
+    final path = GoRouterState.of(context).uri.path;
+    if (handled || !access.own || me?.status != StatusDto.active) return;
+    if (prefs is! AsyncData<PreferencesDto> || prefs.value.setupCompletedAt != null) return;
+    if (path != '/home') return;
+    _setupRedirectQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _setupRedirectQueued = false;
+      if (!mounted) return;
+      final access = ref.read(workspaceAccessProvider);
+      final me = ref.read(meProvider).value;
+      final handled = ref.read(setupSessionHandledProvider);
+      final prefs = ref.read(userPreferencesProvider);
+      final path = GoRouterState.of(context).uri.path;
+      if (handled || !access.own || me?.status != StatusDto.active) return;
+      if (prefs is! AsyncData<PreferencesDto> || prefs.value.setupCompletedAt != null) return;
+      if (path != '/home' || ref.read(openComposerProvider).isDirty) return;
+      ref.read(setupSessionHandledProvider.notifier).markHandled();
+      context.go('/setup');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _scheduleSetupRedirect();
     final shell = widget.shell;
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;

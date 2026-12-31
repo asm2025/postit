@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/session_manager.dart';
@@ -41,6 +42,16 @@ final aiProvidersProvider = FutureProvider.autoDispose<List<AiProviderDto>>((ref
   ref.watch(activeWorkspaceOwnerIdProvider);
   return ref.watch(aiRepositoryProvider).listProviders();
 });
+
+/// Loads the AI providers again after this frame, keeping the loaded ones meanwhile. Home's setup
+/// checklist keeps them for the whole session, so a page that offers them asks again when it
+/// opens: one may have been added or removed elsewhere since, such as on the web.
+void refreshAiProvidersOnOpen(WidgetRef ref) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!ref.context.mounted || !ref.read(aiProvidersProvider.exists)) return;
+    if (ref.read(aiProvidersProvider).hasValue) ref.invalidate(aiProvidersProvider);
+  });
+}
 
 final aiProviderDetailProvider = FutureProvider.autoDispose.family<AiProviderDto, String>((ref, id) {
   ref.watch(activeWorkspaceOwnerIdProvider);

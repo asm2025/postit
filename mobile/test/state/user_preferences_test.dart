@@ -46,11 +46,13 @@ class _FakeMe implements MeRepository {
       switches = next;
     }
     prefs = PreferencesDto(
-      checklistDismissed: p.checklistDismissed,
+      checklistDismissed: body.checklistDismissed ?? p.checklistDismissed,
       commentDigest: body.commentDigest ?? p.commentDigest,
       emailNotifications: body.emailNotifications ?? p.emailNotifications,
       locale: body.locale ?? p.locale,
-      setupCompletedAt: p.setupCompletedAt,
+      setupCompletedAt: body.setupCompleted == true
+          ? (p.setupCompletedAt ?? DateTime.utc(2026, 11, 1, 10))
+          : p.setupCompletedAt,
       storeAiPrompts: p.storeAiPrompts,
       switches: switches,
       timezone: tz,
@@ -124,6 +126,64 @@ void main() {
     expect(me.updates, hasLength(1));
     expect(me.updates.single.toJson(), {'device_timezone': 'America/Chicago'});
     expect(c.read(userPreferencesProvider).value?.timezone, 'America/Chicago');
+  });
+
+  test('adoptDeviceTimezone sends nothing while setup is not completed', () async {
+    final me = _FakeMe(fakePreferences('en-US', timezone: null, setupPending: true));
+    final c = _container(me, deviceZone: 'America/Chicago');
+    await c.read(userPreferencesProvider.future);
+    await c.read(deviceZoneProvider.future);
+
+    await c.read(userPreferencesProvider.notifier).adoptDeviceTimezone();
+
+    expect(me.updates, isEmpty);
+    expect(c.read(userPreferencesProvider).value?.timezone, isNull);
+    expect(c.read(zoneProvider), 'America/Chicago');
+  });
+
+  test('completeSetup sends setup_completed and then adopts the device zone when none is saved', () async {
+    final me = _FakeMe(fakePreferences('en-US', timezone: null, setupPending: true));
+    final c = _container(me, deviceZone: 'America/Chicago');
+    await c.read(userPreferencesProvider.future);
+    await c.read(deviceZoneProvider.future);
+    final notifier = c.read(userPreferencesProvider.notifier);
+
+    // A first attempt while setup is pending marks the adoption as tried without saving.
+    await notifier.adoptDeviceTimezone();
+    expect(me.updates, isEmpty);
+
+    await notifier.completeSetup();
+
+    expect(me.updates.map((u) => u.toJson()).toList(), [
+      {'setup_completed': true},
+      {'device_timezone': 'America/Chicago'},
+    ]);
+    expect(c.read(userPreferencesProvider).value?.setupCompletedAt, isNotNull);
+    expect(c.read(userPreferencesProvider).value?.timezone, 'America/Chicago');
+  });
+
+  test('completeSetup sends only setup_completed when a zone is already saved', () async {
+    final me = _FakeMe(fakePreferences('en-US', timezone: 'UTC', setupPending: true));
+    final c = _container(me, deviceZone: 'America/Chicago');
+    await c.read(userPreferencesProvider.future);
+
+    await c.read(userPreferencesProvider.notifier).completeSetup();
+
+    expect(me.updates.map((u) => u.toJson()).toList(), [
+      {'setup_completed': true},
+    ]);
+    expect(c.read(userPreferencesProvider).value?.timezone, 'UTC');
+  });
+
+  test('dismissChecklist sends checklist_dismissed', () async {
+    final me = _FakeMe(fakePreferences('en-US', checklistDismissed: false));
+    final c = _container(me);
+    await c.read(userPreferencesProvider.future);
+
+    await c.read(userPreferencesProvider.notifier).dismissChecklist();
+
+    expect(me.updates.single.toJson(), {'checklist_dismissed': true});
+    expect(c.read(userPreferencesProvider).value?.checklistDismissed, isTrue);
   });
 
   test('adoptDeviceTimezone sends nothing for a saved zone, UTC included', () async {

@@ -34,7 +34,9 @@
     "title": "Add an AI key",
     "body": "Add your own key from an AI provider and the drafter can write posts for you. You review every draft before it goes anywhere.",
     "action": "Add an AI key",
-    "done": "You have an AI provider added."
+    "done": "You have an AI provider added.",
+    "failed": "The provider was added, but its connection test failed. You can fix or remove it later on the AI providers page.",
+    "untested": "The provider was added, but its connection could not be tested. You can test it later on the AI providers page."
   },
   "checklist": {
     "title": "Finish setting up",

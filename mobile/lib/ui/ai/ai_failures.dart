@@ -105,6 +105,48 @@ PostitStatusTone aiOutcomeTone(AiGenerationOutcomeDto outcome) => switch (outcom
   _ => PostitStatusTone.muted,
 };
 
+/// How a provider's connection test ended: that it answered, or why not and the provider's own
+/// words when it gave any.
+class AiTestResultText extends StatelessWidget {
+  const AiTestResultText({super.key, required this.result});
+
+  final AiTestResultDto result;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
+    if (result.ok) {
+      final found = result.modelsFound;
+      return Text(found != null ? l.ai_provider_test_ok_models(found) : l.ai_provider_test_ok, style: text.bodyMedium);
+    }
+    final reason = result.reason;
+    final message = result.providerMessage;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          reason != null ? failureText(context, reason) : l.ai_provider_test_failed,
+          style: text.bodyMedium?.copyWith(color: tokens.danger),
+        ),
+        if (message != null && message.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+              spacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(l.ai_provider_said, style: text.bodySmall?.copyWith(color: tokens.inkMuted)),
+                AutoDirectionText('“$message”', style: text.bodySmall?.copyWith(color: tokens.inkMuted)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// An AI call's error: our sentence, then the provider's own words when it gave any. A rate limit
 /// that names its wait counts down and goes when the wait is over.
 class AiErrorBanner extends StatefulWidget {

@@ -25,11 +25,22 @@ class AiProvidersScreen extends ConsumerWidget {
   }
 }
 
-class _ProvidersBody extends ConsumerWidget {
+class _ProvidersBody extends ConsumerStatefulWidget {
   const _ProvidersBody();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ProvidersBody> createState() => _ProvidersBodyState();
+}
+
+class _ProvidersBodyState extends ConsumerState<_ProvidersBody> {
+  @override
+  void initState() {
+    super.initState();
+    refreshAiProvidersOnOpen(ref);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final access = ref.watch(workspaceAccessProvider);
     if (!access.atLeast(DelegatedLevel.edit)) {

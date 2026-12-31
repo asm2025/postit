@@ -10,6 +10,7 @@ import 'package:postit/state/ai.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
+import 'package:postit/state/setup.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/app.dart';
@@ -43,6 +44,11 @@ class _FixedServerChosen extends ServerChosenController {
   bool build() => initial;
 }
 
+class _FixedSetupHandled extends SetupSessionHandled {
+  @override
+  bool build() => true;
+}
+
 Future<void> pumpApp(
   WidgetTester tester, {
   required List<Override> overrides,
@@ -51,8 +57,9 @@ Future<void> pumpApp(
   List<WorkspaceDto> workspaces = const [],
   bool realUnread = false,
   bool settle = true,
+  bool autoSetup = false,
   DateTime Function()? clock,
-  String zone = 'UTC',
+  String? zone = 'UTC',
   PreferencesRepository? preferences,
   Future<List<AiPresetDto>?> Function()? aiPresets,
 }) async {
@@ -66,8 +73,9 @@ Future<void> pumpApp(
         appConfigProvider.overrideWithValue(testConfig),
         preferencesProvider.overrideWithValue(preferences ?? PreferencesRepository(null)),
         clockProvider.overrideWithValue(clock ?? () => DateTime(2026, 10, 16, 9)),
-        zoneProvider.overrideWithValue(zone),
+        if (zone != null) zoneProvider.overrideWithValue(zone),
         serverChosenProvider.overrideWith(() => _FixedServerChosen(serverChosen)),
+        if (!autoSetup) setupSessionHandledProvider.overrideWith(_FixedSetupHandled.new),
         workspacesProvider.overrideWith((ref) async => workspaces),
         aiPresetsProvider.overrideWith((ref) async => await (aiPresets ?? () async => null)()),
         if (!realUnread) unreadCountProvider.overrideWith(_FixedUnread.new),
