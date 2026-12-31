@@ -65,8 +65,5 @@ person to judge the screens. Each entry says why an agent cannot do it and when 
 
 ## 4. iOS sign-in and OAuth return
 
-- **Item:** on an iOS device or simulator, sign in and return from the mock OAuth sign-in through the
-  app's `oauth-done` link; the checklist appears and sign-in still works with no chooser.
-- **Why an agent cannot do it:** it needs macOS with Xcode and an iOS device or simulator; the shared
-  Dart listener and the iOS `Info.plist` flag are covered by tests and review only.
-- **Trigger:** when a Mac is available, D6d at the latest.
+**Deferred 2026-12-31** at the maintainer's request, because no Mac is available. The
+[check](2026-12-27-d6a-design-workspace-accounts-verification-deferred.md) is in the deferred file.

@@ -57,9 +57,5 @@ stack, and a person to judge the screens. Each entry says why an agent cannot do
 
 ## 4. iOS HEIC pick and camera permissions
 
-- **Item:** on an iOS device or simulator, pick a HEIC photo from the library and confirm it uploads as
-  JPEG without `415 unsupported_media_type`, and capture a photo/video with the camera, verifying the
-  `Info.plist` prompts.
-- **Why an agent cannot do it:** it needs a Mac with Xcode and an iOS device or simulator; the widget tests
-  never exercise iOS image transcoding or permission prompts.
-- **Trigger:** when a Mac is available, D6d at the latest.
+**Deferred 2026-12-31** at the maintainer's request, because no Mac is available. The
+[check](2026-12-28-d6b-media-compose-publish-queue-verification-deferred.md) is in the deferred file.
