@@ -1,0 +1,250 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:postit/api/exports.dart';
+import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/contacts.dart';
+import 'package:postit/state/workspace.dart';
+import 'package:postit/ui/theme/app_theme.dart';
+import 'package:postit/ui/widgets/audience_picker.dart';
+
+import '../../helpers/fake_contacts.dart';
+
+class _Host extends StatefulWidget {
+  const _Host({
+    super.key,
+    this.tags = const [],
+    this.options = const {},
+    this.editable = true,
+    this.violations = const [],
+  });
+
+  final List<String> tags;
+  final Map<String, Object?> options;
+  final bool editable;
+  final List<Violation> violations;
+
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  late Map<String, Object?> options = Map<String, Object?>.from(widget.options);
+  final changes = <({List<String> lists, List<String> tags})>[];
+
+  List<String> _strings(String key) {
+    final raw = options[key];
+    if (raw is List) return raw.cast<String>().toList();
+    return const [];
+  }
+
+  @override
+  Widget build(BuildContext context) => AudiencePicker(
+    selectedListIds: _strings('lists'),
+    tags: _strings('tags'),
+    editable: widget.editable,
+    violations: widget.violations,
+    onChanged: (lists, tags) {
+      setState(() {
+        changes.add((lists: lists, tags: tags));
+        final next = Map<String, Object?>.from(options);
+        if (lists.isEmpty) {
+          next.remove('lists');
+        } else {
+          next['lists'] = lists;
+        }
+        if (tags.isEmpty) {
+          next.remove('tags');
+        } else {
+          next['tags'] = tags;
+        }
+        options = next;
+      });
+    },
+  );
+}
+
+class _Setup {
+  _Setup({required this.hostKey, required this.router, required this.contacts});
+  final GlobalKey<_HostState> hostKey;
+  final GoRouter router;
+  final FakeContactsRepository contacts;
+}
+
+Future<_Setup> _pump(
+  WidgetTester tester, {
+  List<String> selected = const [],
+  List<String> tags = const [],
+  Map<String, Object?> options = const {},
+  bool editable = true,
+  List<Violation> violations = const [],
+  List<ContactListDto>? contactLists,
+  TextDirection direction = TextDirection.ltr,
+  bool popBlocked = false,
+  VoidCallback? onPopBlocked,
+}) async {
+  final contacts = FakeContactsRepository(
+    lists:
+        contactLists ??
+        [fakeContactList('l1', name: 'Newsletter', members: 3), fakeContactList('l2', name: 'Customers', members: 12)],
+  );
+  final hostKey = GlobalKey<_HostState>();
+  final router = GoRouter(
+    initialLocation: '/compose',
+    routes: [
+      GoRoute(
+        path: '/compose',
+        builder: (_, _) => Scaffold(
+          body: PopScope(
+            canPop: !popBlocked,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) onPopBlocked?.call();
+            },
+            child: SingleChildScrollView(
+              child: _Host(
+                key: hostKey,
+                tags: tags,
+                options: {...options, if (selected.isNotEmpty) 'lists': selected, if (tags.isNotEmpty) 'tags': tags},
+                editable: editable,
+                violations: violations,
+              ),
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/profile/contacts/lists',
+        builder: (_, _) => const Scaffold(body: Text('Lists page')),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: (retryCount, error) => null,
+      overrides: [
+        contactsRepositoryProvider.overrideWithValue(contacts),
+        workspacesProvider.overrideWith((ref) async => <WorkspaceDto>[]),
+      ],
+      child: MaterialApp.router(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: buildTheme(Brightness.light),
+        routerConfig: router,
+        builder: (context, child) => Directionality(textDirection: direction, child: child ?? const SizedBox()),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return _Setup(hostKey: hostKey, router: router, contacts: contacts);
+}
+
+void main() {
+  testWidgets('lists show member counts and selecting lists and tags preserves open_tracking', (tester) async {
+    final setup = await _pump(tester, options: const {'open_tracking': false});
+
+    expect(find.text('Audience'), findsOneWidget);
+    expect(find.text('Contact lists'), findsOneWidget);
+    expect(find.text('3 contacts'), findsOneWidget);
+    expect(find.text('12 contacts'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('audience-list-l2')));
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options['lists'], ['l2']);
+
+    await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), 'vip');
+    await tester.tap(find.byKey(const ValueKey('audience-add-tag')));
+    await tester.pumpAndSettle();
+
+    expect(setup.hostKey.currentState!.options, {
+      'open_tracking': false,
+      'lists': ['l2'],
+      'tags': ['vip'],
+    });
+    expect(find.text('#vip'), findsOneWidget);
+
+    // Removing the tag drops the key, and unticking the list drops its key too.
+    await tester.tap(
+      find.descendant(of: find.byKey(const ValueKey('audience-tag-vip')), matching: find.byIcon(LucideIcons.x)),
+    );
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options, {
+      'open_tracking': false,
+      'lists': ['l2'],
+    });
+
+    await tester.tap(find.byKey(const ValueKey('audience-list-l2')));
+    await tester.pumpAndSettle();
+    expect(setup.hostKey.currentState!.options, {'open_tracking': false});
+  });
+
+  testWidgets('shows the violations about the audience beside the inputs, not other violations', (tester) async {
+    await _pump(
+      tester,
+      violations: [
+        Violation.fromJson({
+          'code': 'option_required',
+          'path': 'options.lists',
+          'params': {'name': 'lists'},
+        }),
+        Violation.fromJson({'code': 'text_required', 'path': 'text'}),
+      ],
+    );
+
+    expect(find.textContaining('lists is required'), findsOneWidget);
+    expect(find.textContaining('Write some text for this post'), findsNothing);
+  });
+
+  testWidgets('empty lists link opens the lists page without a discard prompt', (tester) async {
+    var blocked = false;
+    final setup = await _pump(tester, contactLists: const [], popBlocked: true, onPopBlocked: () => blocked = true);
+    expect(find.text('Create a contact list first'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('audience-create-list')));
+    await tester.pumpAndSettle();
+    expect(setup.router.state.uri.path, '/profile/contacts/lists');
+    expect(find.text('Lists page'), findsOneWidget);
+    expect(blocked, isFalse);
+  });
+
+  testWidgets('empty lists read-only says there are none and offers no link', (tester) async {
+    await _pump(tester, contactLists: const [], editable: false);
+    expect(find.text('There are no contact lists yet.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('audience-create-list')), findsNothing);
+  });
+
+  testWidgets('view access is read-only', (tester) async {
+    final setup = await _pump(tester, selected: const ['l1'], tags: const ['vip'], editable: false);
+
+    final l1 = tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-l1')));
+    expect(l1.value, isTrue);
+    expect(l1.onChanged, isNull);
+    final l2 = tester.widget<CheckboxListTile>(find.byKey(const ValueKey('audience-list-l2')));
+    expect(l2.onChanged, isNull);
+
+    final tagField = tester.widget<TextField>(find.byKey(const ValueKey('audience-tag-input')));
+    expect(tagField.enabled, isFalse);
+    expect(find.byKey(const ValueKey('audience-add-tag')), findsNothing);
+    expect(find.byIcon(LucideIcons.x), findsNothing);
+    expect(setup.hostKey.currentState!.changes, isEmpty);
+  });
+
+  testWidgets('renders and edits in LTR and RTL', (tester) async {
+    for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+      final setup = await _pump(tester, direction: direction, tags: const ['vip']);
+      expect(Directionality.of(tester.element(find.byType(AudiencePicker))), direction);
+      expect(find.text('Customers'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('audience-list-l1')));
+      await tester.pumpAndSettle();
+      expect(setup.hostKey.currentState!.options['lists'], ['l1']);
+
+      await tester.enterText(find.byKey(const ValueKey('audience-tag-input')), 'new');
+      await tester.tap(find.byKey(const ValueKey('audience-add-tag')));
+      await tester.pumpAndSettle();
+      expect(setup.hostKey.currentState!.options['tags'], ['vip', 'new']);
+    }
+  });
+}

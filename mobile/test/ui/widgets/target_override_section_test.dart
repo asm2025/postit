@@ -206,7 +206,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Email content arrives in a later version.'), findsOneWidget);
+    expect(find.text("This account's content can't be edited in the app yet."), findsOneWidget);
     expect(find.text('Customize for this account'), findsNothing);
 
     await tester.pumpWidget(

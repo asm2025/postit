@@ -165,4 +165,20 @@ void main() {
     await tester.tap(find.text('Shorten the text to 10').first);
     expect(tapped, 1);
   });
+
+  testWidgets('email paths get readable labels, whole document and one block with a part', (tester) async {
+    final violations = [
+      _violation({'code': 'email_document_required', 'path': 'email.blocks'}),
+      _violation({'code': 'email_merge_tag_invalid', 'path': 'email.blocks[1]'}),
+      _violation({'code': 'email_merge_tag_invalid', 'path': 'email.blocks[1].text'}),
+      _violation({'code': 'email_subject_required', 'path': 'email.subject'}),
+      _violation({'code': 'email_merge_tag_invalid', 'path': 'email.preheader'}),
+    ];
+    await tester.pumpWidget(wrap(ViolationList(violations: violations, accounts: accounts, platforms: platforms)));
+
+    expect(find.textContaining('Email body: '), findsOneWidget);
+    expect(find.textContaining('Email block 2: '), findsNWidgets(2));
+    expect(find.textContaining('Email subject: '), findsOneWidget);
+    expect(find.textContaining('Email preview text: '), findsOneWidget);
+  });
 }

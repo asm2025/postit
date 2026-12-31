@@ -1,0 +1,191 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:postit/api/exports.dart';
+import 'package:postit/l10n/gen/app_localizations.dart';
+import 'package:postit/state/contacts.dart';
+import 'package:postit/ui/errors/messages.dart';
+import 'package:postit/ui/format.dart';
+import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/widgets/auto_text.dart';
+import 'package:postit/ui/widgets/violation_list.dart';
+
+/// Who a direct target sends to: one or more of the workspace's contact lists, narrowed by tags if
+/// wanted. The audience is the `options.lists` and `options.tags` keys of the target's override;
+/// an empty audience key says nothing and is omitted.
+class AudiencePicker extends ConsumerStatefulWidget {
+  const AudiencePicker({
+    super.key,
+    required this.selectedListIds,
+    required this.tags,
+    required this.editable,
+    this.violations = const [],
+    required this.onChanged,
+  });
+
+  final List<String> selectedListIds;
+  final List<String> tags;
+  final bool editable;
+  final List<Violation> violations;
+  final void Function(List<String> lists, List<String> tags) onChanged;
+
+  @override
+  ConsumerState<AudiencePicker> createState() => _AudiencePickerState();
+}
+
+class _AudiencePickerState extends ConsumerState<AudiencePicker> {
+  final _tagInput = TextEditingController();
+
+  @override
+  void dispose() {
+    _tagInput.dispose();
+    super.dispose();
+  }
+
+  void _toggleList(String id, bool on) {
+    final next = on
+        ? (widget.selectedListIds.contains(id) ? [...widget.selectedListIds] : [...widget.selectedListIds, id])
+        : [
+            for (final list in widget.selectedListIds)
+              if (list != id) list,
+          ];
+    widget.onChanged(next, [...widget.tags]);
+  }
+
+  void _addTags() {
+    final tags = [...widget.tags];
+    final lowered = tags.map((tag) => tag.toLowerCase()).toSet();
+    var added = false;
+    for (final part in _tagInput.text.split(RegExp(r'[,\s]+'))) {
+      final tag = part.replaceFirst(RegExp(r'^#+'), '').trim();
+      if (tag.isEmpty) continue;
+      if (lowered.add(tag.toLowerCase())) {
+        tags.add(tag);
+        added = true;
+      }
+    }
+    _tagInput.clear();
+    setState(() {});
+    if (added) widget.onChanged([...widget.selectedListIds], tags);
+  }
+
+  void _removeTag(int index) {
+    final tags = [...widget.tags]..removeAt(index);
+    widget.onChanged([...widget.selectedListIds], tags);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
+    final lists = ref.watch(allContactListsProvider);
+    final problems = [
+      for (final violation in widget.violations)
+        if (violation.path == 'options.lists' || violation.path == 'options.tags') violation,
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.audience_title, style: text.titleSmall),
+        const SizedBox(height: 4),
+        Semantics(
+          label: '${l.audience_lists} ${l.audience_required}',
+          child: ExcludeSemantics(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(l.audience_lists, style: text.labelMedium),
+                Text(' *', style: text.labelMedium?.copyWith(color: tokens.danger)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(l.audience_lists_help, style: text.bodySmall),
+        const SizedBox(height: 4),
+        if (lists.hasError && lists.value == null)
+          Text(messageFor(context, lists.error!), style: text.bodySmall?.copyWith(color: tokens.danger))
+        else if (lists.value case final items?)
+          if (items.isEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: widget.editable
+                  ? OutlinedButton(
+                      key: const ValueKey('audience-create-list'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      onPressed: () => context.go('/profile/contacts/lists'),
+                      child: Text(l.audience_no_lists),
+                    )
+                  : Text(l.audience_no_lists_read_only, style: text.bodySmall),
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final list in items)
+                  CheckboxListTile(
+                    key: ValueKey('audience-list-${list.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: widget.selectedListIds.contains(list.id),
+                    onChanged: widget.editable ? (on) => _toggleList(list.id, on ?? false) : null,
+                    title: AutoDirectionText(list.name),
+                    subtitle: Text(l.audience_members(list.members, formatNumber(context, list.members))),
+                  ),
+              ],
+            ),
+        const SizedBox(height: 12),
+        Text(l.audience_tags, style: text.labelMedium),
+        const SizedBox(height: 4),
+        if (widget.tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < widget.tags.length; i++)
+                  InputChip(
+                    key: ValueKey('audience-tag-${widget.tags[i]}'),
+                    label: AutoDirectionText('#${widget.tags[i]}'),
+                    deleteIcon: widget.editable ? const Icon(LucideIcons.x, size: 16) : null,
+                    onDeleted: widget.editable ? () => _removeTag(i) : null,
+                  ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('audience-tag-input'),
+                controller: _tagInput,
+                enabled: widget.editable,
+                textDirection: contentDirection(_tagInput.text),
+                decoration: InputDecoration(hintText: l.audience_add_tag),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: widget.editable ? (_) => _addTags() : null,
+              ),
+            ),
+            if (widget.editable)
+              IconButton(
+                key: const ValueKey('audience-add-tag'),
+                tooltip: l.audience_add_tag,
+                icon: const Icon(LucideIcons.plus, size: 20),
+                onPressed: _addTags,
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(l.audience_tags_help, style: text.bodySmall),
+        if (problems.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ViolationList(violations: problems, accounts: const [], platforms: const []),
+        ],
+      ],
+    );
+  }
+}

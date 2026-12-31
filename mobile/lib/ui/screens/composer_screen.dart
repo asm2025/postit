@@ -31,6 +31,7 @@ import 'package:postit/ui/widgets/ai_random_mode.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/campaign_selector.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
+import 'package:postit/ui/widgets/email_target_section.dart';
 import 'package:postit/ui/widgets/load_error.dart';
 import 'package:postit/ui/widgets/media_picker_sheet.dart';
 import 'package:postit/ui/widgets/media_thumb.dart';
@@ -611,6 +612,19 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen> {
                             account: account,
                             platform: platform,
                             state: session.state,
+                            directContentBuilder: platform.kind == AgentKind.direct
+                                ? (targetAccount) => EmailTargetSection(
+                                    composerToken: _token,
+                                    account: targetAccount,
+                                    platform: platform,
+                                    state: session.state,
+                                    violations: [
+                                      for (final report in validation.result?.targets ?? const <TargetReportDto>[])
+                                        if (report.accountId == targetId) ...report.violations,
+                                    ],
+                                    onChanged: (override) => controller.dispatch(SetOverride(targetId, override)),
+                                  )
+                                : null,
                             onChanged: (override) => controller.dispatch(SetOverride(targetId, override)),
                           ),
                         ),

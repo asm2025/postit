@@ -658,6 +658,54 @@ void main() {
       expect(find.byKey(const ValueKey('composer-text')), findsOneWidget);
       expect(find.byKey(const ValueKey('composer-save')), findsOneWidget);
     });
+
+    testWidgets('a stored email with an unknown block type shows the load error with retry and sends no write', (
+      tester,
+    ) async {
+      final server = _PostsServer();
+      server.addPost(
+        'p1',
+        text: 'Saved',
+        targets: ['a3'],
+        overrides: [
+          {
+            'account_id': 'a3',
+            'patch': {
+              'email': {
+                'subject': 'Mystery',
+                'language': 'en-US',
+                'blocks': [
+                  {'type': 'video', 'url': 'https://example.com/v.mp4'},
+                ],
+              },
+            },
+            'options': <String, Object?>{},
+            'updated_at': '2026-12-01T10:00:00Z',
+          },
+        ],
+      );
+      await _pumpComposer(
+        tester,
+        server,
+        location: '/compose/p1',
+        accounts: [fakeAccount('a3', name: 'Newsletter', platform: 'p3')],
+        platforms: [fakePlatform(id: 'p3', name: 'Mailer')],
+      );
+
+      expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
+      expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+      expect(server.requests.where((r) => r.method != 'GET'), isEmpty);
+
+      final getsBefore = server.requests.where((r) => r.method == 'GET' && r.uri.path == '/api/v1/posts/p1').length;
+      await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+      await tester.pumpAndSettle();
+      expect(
+        server.requests.where((r) => r.method == 'GET' && r.uri.path == '/api/v1/posts/p1').length,
+        getsBefore + 1,
+      );
+      expect(server.requests.where((r) => r.method != 'GET'), isEmpty);
+      expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
+    });
   });
 
   testWidgets('UnsavedConflictCard names the shared post and changed override accounts', (tester) async {

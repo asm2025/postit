@@ -1760,7 +1760,7 @@
       }
     }
   },
-  "target_direct_placeholder": "Email content arrives in a later version.",
+  "target_direct_placeholder": "This account's content can't be edited in the app yet.",
   "publish_button": "Publish",
   "publish_save_and_publish": "Save and publish",
   "publish_title": "Publish this post",
@@ -2418,5 +2418,94 @@
   "contacts_suppressions_why_unsubscribed": "Only the contact can opt back in.",
   "contacts_suppressions_why_complained": "Complaints cannot be removed.",
   "contacts_suppressions_why_manual": "Set the contact back to subscribed to email them again.",
-  "contacts_suppressions_why_unknown": "This entry can't be removed here."
+  "contacts_suppressions_why_unknown": "This entry can't be removed here.",
+  "audience_title": "Audience",
+  "audience_lists": "Contact lists",
+  "audience_required": "(required)",
+  "audience_lists_help": "The email goes to the subscribed contacts in the lists you pick.",
+  "audience_members": "{count, plural, one{{formatted} contact} other{{formatted} contacts}}",
+  "@audience_members": {
+    "description": "How many contacts a list holds; formatted is the count already written in the language digits.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "audience_tags": "Only contacts with these tags (optional)",
+  "audience_tags_help": "Leave it empty to send to everyone in the lists.",
+  "audience_add_tag": "Add tag",
+  "audience_remove_tag": "Remove {tag}",
+  "@audience_remove_tag": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "audience_no_lists": "Create a contact list first",
+  "audience_no_lists_read_only": "There are no contact lists yet.",
+  "email_subject_label": "Subject",
+  "email_preheader_label": "Preview text (optional)",
+  "email_preheader_helper": "Most inboxes show it next to the subject.",
+  "email_body_label": "Email body",
+  "email_language_label": "Language",
+  "email_rich_read_only": "This email has layout blocks, which are edited on the web. You can change the audience here, preview it, send a test, and publish it.",
+  "email_unreadable": "This email needs a newer version of the app or the web to view and edit.",
+  "email_preview_title": "Preview",
+  "email_preview_empty": "Write the email to see its preview.",
+  "email_preview_loading": "Preparing the preview…",
+  "email_preview_paused": "Preview paused for {seconds} s",
+  "@email_preview_paused": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "email_preview_stale": "This is the last preview that worked. Fix the problems below to see the new one.",
+  "email_preview_rich_layout": "Recipients get the full HTML layout. This preview shows the server's plain-text rendering.",
+  "email_preview_unavailable": "The preview could not be built.",
+  "email_preview_disconnected": "This account is disconnected. Reconnect it to see the preview.",
+  "email_test_send": "Send test email",
+  "email_test_sending": "Sending a test email…",
+  "email_test_sent": "Sent to your verified email address.",
+  "email_test_address_missing": "Verify your email address in your profile first.",
+  "email_test_live_off": "Live sending is off for this deployment.",
+  "email_test_timeout": "The mail server took too long. Try again in a moment.",
+  "email_test_credentials": "The mail server refused this account's sign-in. Check the account's settings.",
+  "email_test_refused_detail": "{message} Reason: {code}",
+  "@email_test_refused_detail": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "email_test_wait": "Too many tries. Try again in {seconds} s.",
+  "@email_test_wait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "email_test_open_account": "Open the account",
+  "field_email_subject": "Email subject",
+  "field_email_preheader": "Email preview text",
+  "field_email_blocks": "Email body",
+  "field_email_block": "Email block {n}",
+  "@field_email_block": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }
