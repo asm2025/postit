@@ -70,7 +70,7 @@ class _CardBody extends StatelessWidget {
     final tone = jobStatusTone(item.status);
     final finished = isFinishedJob(item.status);
     final textColor = finished ? tokens.inkMuted : tokens.ink;
-    final glyphColor = finished && tone == PostitStatusTone.scheduled
+    final glyphColor = item.status == JobStatus.published || item.status == JobStatus.canceled
         ? tokens.inkMuted
         : StatusBadge.colorFor(tokens, tone);
     final tint = parseCampaignColor(item.campaignColor);

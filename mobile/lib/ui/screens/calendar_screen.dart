@@ -247,20 +247,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Future<void> _openDetails(CalendarDayItem entry) async {
     final item = entry.item;
-    final campaigns = ref.read(jobCampaignsProvider).value ?? const <CampaignDto>[];
-    String? campaignName;
-    for (final campaign in campaigns) {
-      if (campaign.id == item.campaignId) {
-        campaignName = campaign.name;
-        break;
-      }
-    }
     final canMove = ref.read(canActOnJobProvider);
     final zone = ref.read(zoneProvider);
     final action = await showModalBottomSheet<CalendarDetailsAction>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => CalendarPostDetailsSheet(item: item, zone: zone, canMove: canMove, campaignName: campaignName),
+      builder: (_) => CalendarPostDetailsSheet(item: item, zone: zone, canMove: canMove),
     );
     if (!mounted || action == null) return;
     switch (action) {

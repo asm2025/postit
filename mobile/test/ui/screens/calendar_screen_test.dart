@@ -13,6 +13,7 @@ import 'package:postit/api/exports.dart'
         CalendarItemDto,
         CampaignDto,
         MediaDto,
+        PageCampaignDto,
         PreferencesDto,
         StatusDto,
         WeekdayDto,
@@ -32,6 +33,7 @@ import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/calendar_screen.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/theme/app_theme.dart';
+import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/calendar_post_card.dart';
 import 'package:postit/ui/widgets/schedule_input.dart';
@@ -221,6 +223,18 @@ class _StubPublishingRepository extends PublishingRepository {
   Future<List<CalendarItemDto>> getCalendar({required DateTime from, required DateTime to}) async => calendarItems;
 }
 
+class _GatedCampaignsRepository extends FakeCampaignsRepository {
+  _GatedCampaignsRepository(super.campaigns);
+  Completer<void>? gate;
+
+  @override
+  Future<PageCampaignDto> list({bool includeArchived = false, int page = 1, int pageSize = 20}) async {
+    final pending = gate;
+    if (pending != null) await pending.future;
+    return super.list(includeArchived: includeArchived, page: page, pageSize: pageSize);
+  }
+}
+
 class _Rig {
   _Rig(this.server, this.container, this.scheduler, this.meRepo);
   final _CalendarServer server;
@@ -242,6 +256,7 @@ Future<_Rig> _pump(
   List<WeekdayDto>? workDays,
   List<AccountDto>? accounts,
   List<CampaignDto>? campaigns,
+  FakeCampaignsRepository? campaignsRepo,
   List<AgentDescriptor>? platforms,
   List<MediaDto>? media,
   Object? prefsError,
@@ -270,7 +285,7 @@ Future<_Rig> _pump(
         FakeAccountsRepository(accounts ?? [fakeAccount('a1', name: 'Shop')]),
       ),
       platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository(platforms ?? [fakePlatform()])),
-      campaignsRepositoryProvider.overrideWithValue(FakeCampaignsRepository(campaigns ?? [])),
+      campaignsRepositoryProvider.overrideWithValue(campaignsRepo ?? FakeCampaignsRepository(campaigns ?? [])),
       mediaRepositoryProvider.overrideWithValue(FakeMediaRepository(items: media ?? [])),
       publishSchedulerProvider.overrideWithValue(scheduler.schedule),
     ],
@@ -807,6 +822,50 @@ void main() {
       await tester.tap(_card('j1'));
       await tester.pumpAndSettle();
       expect(find.textContaining('javascript'), findsNothing);
+    });
+
+    testWidgets('details show the campaign name once campaigns load', (tester) async {
+      final server = _CalendarServer(
+        items: [
+          calendarItemJson(
+            jobId: 'j1',
+            postId: 'p1',
+            scheduledAt: '2027-01-05T12:00:00Z',
+            textHead: 'Head line',
+            campaignId: 'c1',
+          ),
+        ],
+        posts: {'p1': _postJson(text: 'Campaign post', campaignId: 'c1')},
+      );
+      final gate = Completer<void>();
+      final campaignsRepo = _GatedCampaignsRepository([fakeCampaign('c1', name: 'Launch')])..gate = gate;
+      await _pump(tester, server: server, campaignsRepo: campaignsRepo);
+      await tester.tap(_card('j1'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('calendar-open-job')), findsOneWidget);
+      expect(find.text('Launch'), findsNothing);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Launch'), findsOneWidget);
+    });
+
+    testWidgets('a published job glyph is muted by color', (tester) async {
+      final server = _CalendarServer(
+        items: [
+          calendarItemJson(
+            jobId: 'j1',
+            postId: 'p1',
+            scheduledAt: '2027-01-05T12:00:00Z',
+            textHead: 'Went out',
+            status: 'published',
+          ),
+        ],
+      );
+      await _pump(tester, server: server);
+      final glyph = find.descendant(of: _card('j1'), matching: find.text('●'));
+      expect(glyph, findsOneWidget);
+      expect(tester.widget<Text>(glyph).style?.color, PostitTokens.light.inkMuted);
     });
 
     testWidgets('Move to… sends the calendar item etag as If-Match', (tester) async {

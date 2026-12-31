@@ -24,18 +24,11 @@ enum CalendarDetailsAction { openJob, move }
 /// The enlarged calendar post: its time and status, whole text once loaded, media, link,
 /// accounts, campaign, and its actions. Pops with the chosen [CalendarDetailsAction].
 class CalendarPostDetailsSheet extends ConsumerWidget {
-  const CalendarPostDetailsSheet({
-    super.key,
-    required this.item,
-    required this.zone,
-    required this.canMove,
-    this.campaignName,
-  });
+  const CalendarPostDetailsSheet({super.key, required this.item, required this.zone, required this.canMove});
 
   final CalendarItemDto item;
   final String zone;
   final bool canMove;
-  final String? campaignName;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,6 +38,14 @@ class CalendarPostDetailsSheet extends ConsumerWidget {
     final postAsync = ref.watch(calendarPostProvider(item.postId));
     final accounts = ref.watch(jobAccountsProvider).value ?? const <AccountDto>[];
     final platforms = ref.watch(platformsProvider).value ?? const <AgentDescriptor>[];
+    final campaigns = ref.watch(jobCampaignsProvider).value ?? const <CampaignDto>[];
+    String? campaignName;
+    for (final campaign in campaigns) {
+      if (campaign.id == item.campaignId) {
+        campaignName = campaign.name;
+        break;
+      }
+    }
     final post = postAsync.value;
     final head = item.textHead.isEmpty ? l.queue_no_text : item.textHead;
     final body = post == null ? head : (post.text.isEmpty ? l.queue_no_text : post.text);
@@ -180,7 +181,7 @@ class CalendarPostDetailsSheet extends ConsumerWidget {
                               '${l.calendar_details_campaign}: ',
                               style: text.bodySmall?.copyWith(color: tokens.inkMuted),
                             ),
-                            Flexible(child: AutoDirectionText(campaignName!, style: text.bodyMedium)),
+                            Flexible(child: AutoDirectionText(campaignName, style: text.bodyMedium)),
                           ],
                         ),
                       ],
