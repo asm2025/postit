@@ -32,6 +32,16 @@ class _SetupChecklistCardState extends ConsumerState<SetupChecklistCard> {
   bool _saving = false;
   String? _error;
 
+  /// Hides the card and drops a stale Dismiss error so it never returns with the card.
+  Widget _hidden() {
+    if (_error != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _error != null) setState(() => _error = null);
+      });
+    }
+    return const SizedBox.shrink();
+  }
+
   Future<void> _dismiss() async {
     setState(() {
       _saving = true;
@@ -57,22 +67,25 @@ class _SetupChecklistCardState extends ConsumerState<SetupChecklistCard> {
   @override
   Widget build(BuildContext context) {
     final access = ref.watch(workspaceAccessProvider);
-    if (!access.own) return const SizedBox.shrink();
+    if (!access.own) return _hidden();
     final prefs = ref.watch(userPreferencesProvider);
     if (prefs is! AsyncData<PreferencesDto> || prefs.value.checklistDismissed) {
-      return const SizedBox.shrink();
+      return _hidden();
     }
     final data = ref.watch(setupDataProvider);
-    if (data is! AsyncData<SetupData>) return const SizedBox.shrink();
+    if (data is! AsyncData<SetupData>) return _hidden();
     final open = [
       for (final item in data.value.items)
         if (!item.done) item,
     ];
-    if (open.isEmpty) return const SizedBox.shrink();
+    if (open.isEmpty) return _hidden();
 
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
+    final chevron = Directionality.of(context) == TextDirection.rtl
+        ? LucideIcons.chevronLeft
+        : LucideIcons.chevronRight;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Card(
@@ -90,7 +103,7 @@ class _SetupChecklistCardState extends ConsumerState<SetupChecklistCard> {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(LucideIcons.circle, size: 20, color: tokens.inkMuted),
                   title: Text(_itemLabel(l, item.id)),
-                  trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                  trailing: Icon(chevron, size: 20),
                   onTap: () => context.go(item.route),
                 ),
               if (_error case final error?) ...[

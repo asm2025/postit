@@ -153,18 +153,14 @@ void retrySetupData(WidgetRef ref) {
   final brand = ref.read(brandProfileProvider);
   final accounts = ref.read(accountsProvider);
   final presets = ref.read(aiPresetsProvider);
-  if (prefs.hasError) ref.invalidate(userPreferencesProvider);
-  if (brand.hasError) ref.invalidate(brandProfileProvider);
-  if (accounts.hasError) ref.invalidate(accountsProvider);
-  if (presets.hasError) ref.invalidate(aiPresetsProvider);
-  final readProviders =
-      !prefs.hasError &&
-      !brand.hasError &&
-      !accounts.hasError &&
-      prefs is AsyncData &&
-      brand is AsyncData &&
-      accounts is AsyncData &&
-      presets is AsyncData &&
-      presets.value != null;
-  if (readProviders && ref.read(aiProvidersProvider).hasError) ref.invalidate(aiProvidersProvider);
+  final prefsFailed = prefs.hasError;
+  final brandFailed = brand.hasError;
+  final accountsFailed = accounts.hasError;
+  final presetsFailed = presets.hasError;
+  final providersFailed = ref.read(aiProvidersProvider.exists) && ref.read(aiProvidersProvider).hasError;
+  if (prefsFailed) ref.invalidate(userPreferencesProvider);
+  if (brandFailed) ref.invalidate(brandProfileProvider);
+  if (accountsFailed) ref.invalidate(accountsProvider);
+  if (presetsFailed) ref.invalidate(aiPresetsProvider);
+  if (providersFailed) ref.invalidate(aiProvidersProvider);
 }

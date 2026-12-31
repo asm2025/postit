@@ -28,18 +28,6 @@ import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
 
-class _BrandRepo extends FakeBrandProfileRepository {
-  _BrandRepo([super.profile]);
-
-  int gets = 0;
-
-  @override
-  Future<BrandProfileDto> get() {
-    gets++;
-    return super.get();
-  }
-}
-
 class _Pumped {
   const _Pumped({
     required this.container,
@@ -51,7 +39,7 @@ class _Pumped {
 
   final ProviderContainer container;
   final FakeMeRepository prefs;
-  final _BrandRepo brand;
+  final CountedBrandProfileRepository brand;
   final FakeAccountsRepository accounts;
   final FakeAiRepository ai;
 }
@@ -59,7 +47,7 @@ class _Pumped {
 Future<_Pumped> _pump(
   WidgetTester tester, {
   FakeMeRepository? prefs,
-  _BrandRepo? brand,
+  CountedBrandProfileRepository? brand,
   FakeAccountsRepository? accounts,
   FakeAiRepository? ai,
   Future<List<AiPresetDto>?> Function()? aiPresets,
@@ -74,7 +62,7 @@ Future<_Pumped> _pump(
   final prefsRepo =
       prefs ??
       FakeMeRepository(fakePreferences('en-US', timezone: null, setupPending: true, checklistDismissed: false));
-  final brandRepo = brand ?? _BrandRepo();
+  final brandRepo = brand ?? CountedBrandProfileRepository();
   final accountsRepo = accounts ?? FakeAccountsRepository([]);
   final aiRepo = ai ?? FakeAiRepository();
   final manager = await signedInManager();
@@ -106,7 +94,7 @@ String _path(WidgetTester tester) => GoRouter.of(tester.element(find.byType(Scaf
 FakeMeRepository _pendingPrefs({String? timezone}) =>
     FakeMeRepository(fakePreferences('en-US', timezone: timezone, setupPending: true, checklistDismissed: false));
 
-_BrandRepo _doneBrand() => _BrandRepo(fakeBrandProfile(id: 'b1'));
+CountedBrandProfileRepository _doneBrand() => CountedBrandProfileRepository(fakeBrandProfile(id: 'b1'));
 
 void main() {
   Future<void> pumpSettle(WidgetTester tester) async {
@@ -138,7 +126,7 @@ void main() {
     await _pump(
       tester,
       prefs: _pendingPrefs(timezone: 'Europe/Paris'),
-      brand: _BrandRepo(fakeBrandProfile(description: 'Old', id: null)),
+      brand: CountedBrandProfileRepository(fakeBrandProfile(description: 'Old', id: null)),
       aiPresets: () async => null,
     );
     expect(_path(tester), '/setup');
@@ -213,7 +201,7 @@ void main() {
   });
 
   testWidgets('saving the zone and the brand advances, trims, keeps the rest, and reloads the brand', (tester) async {
-    final brand = _BrandRepo(
+    final brand = CountedBrandProfileRepository(
       fakeBrandProfile(
         description: '  Old description  ',
         audience: 'Old audience',
@@ -265,7 +253,7 @@ void main() {
     final p = await _pump(
       tester,
       prefs: _pendingPrefs(timezone: 'Europe/Paris'),
-      brand: _BrandRepo(),
+      brand: CountedBrandProfileRepository(),
       aiPresets: () async => null,
     );
     expect(tester.widget<Text>(find.byKey(const ValueKey('setup-step-title'))).data, 'Describe your brand');
@@ -284,7 +272,7 @@ void main() {
     await _pump(
       tester,
       prefs: _pendingPrefs(timezone: 'Europe/Paris'),
-      brand: _BrandRepo(),
+      brand: CountedBrandProfileRepository(),
       aiPresets: () async => null,
     );
     final field = find.byKey(const ValueKey('setup-brand-description'));
@@ -306,6 +294,43 @@ void main() {
     expect(find.text('Something went wrong on the server.'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('setup-step-title'))).data, 'Time zone');
     expect(_path(tester), '/setup');
+  });
+
+  testWidgets('Skip clears a failed save error before the next step', (tester) async {
+    final p = await _pump(tester, prefs: _pendingPrefs(), aiPresets: () async => null);
+    p.prefs.updateError = const ApiError(500, 'internal');
+
+    await tester.tap(find.byKey(const ValueKey('setup-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('setup-error')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('setup-skip')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('setup-step-title'))).data, 'Describe your brand');
+    expect(find.byKey(const ValueKey('setup-error')), findsNothing);
+  });
+
+  testWidgets('whitespace-only brand fields clear a failed save error and advance', (tester) async {
+    final brand = CountedBrandProfileRepository()..putError = const ApiError(500, 'internal');
+    await _pump(
+      tester,
+      prefs: _pendingPrefs(timezone: 'Europe/Paris'),
+      brand: brand,
+      aiPresets: () async => null,
+    );
+
+    await tester.enterText(find.byKey(const ValueKey('setup-brand-description')), 'Draft');
+    await tester.tap(find.byKey(const ValueKey('setup-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('setup-error')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('setup-brand-description')), '   ');
+    await tester.ensureVisible(find.byKey(const ValueKey('setup-next')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('setup-next')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('setup-step-title'))).data, 'Connect an account');
+    expect(find.byKey(const ValueKey('setup-error')), findsNothing);
   });
 
   testWidgets('Do this later goes home without saving and is not redirected again', (tester) async {
@@ -446,7 +471,7 @@ void main() {
   });
 
   testWidgets('a failed load offers retry and Do this later works on the error', (tester) async {
-    final brand = _BrandRepo()..getError = const ApiError(500, 'internal');
+    final brand = CountedBrandProfileRepository()..getError = const ApiError(500, 'internal');
     final p = await _pump(tester, prefs: _pendingPrefs(), brand: brand, aiPresets: () async => null);
     expect(_path(tester), '/setup');
     expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
@@ -548,7 +573,7 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('setup-step-title'))).data, 'Connect an account');
   });
 
-  testWidgets('cancelling from the account step returns to setup', (tester) async {
+  testWidgets('canceling from the account step returns to setup', (tester) async {
     final accounts = FakeAccountsRepository([])
       ..credentialResponse = CredentialCheckResponse(
         connectId: 'cid1',
@@ -629,7 +654,7 @@ void main() {
         preferencesProvider.overrideWithValue(PreferencesRepository(null)),
         sessionStateProvider.overrideWithValue(const SessionState.signedIn()),
         meRepositoryProvider.overrideWithValue(prefs),
-        brandProfileRepositoryProvider.overrideWithValue(_BrandRepo()),
+        brandProfileRepositoryProvider.overrideWithValue(CountedBrandProfileRepository()),
         accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository([])),
         aiPresetsProvider.overrideWith((ref) async => null),
         aiRepositoryProvider.overrideWithValue(FakeAiRepository()),

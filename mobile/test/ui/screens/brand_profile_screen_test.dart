@@ -19,20 +19,6 @@ import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
 
-class _CountedBrandRepo extends FakeBrandProfileRepository {
-  _CountedBrandRepo([super.profile]);
-
-  int gets = 0;
-  Completer<void>? getGate;
-
-  @override
-  Future<BrandProfileDto> get() async {
-    gets++;
-    if (getGate case final gate?) await gate.future;
-    return super.get();
-  }
-}
-
 void main() {
   Future<ProviderContainer> pumpBrand(
     WidgetTester tester,
@@ -175,7 +161,7 @@ void main() {
   });
 
   testWidgets('the first save reloads the brand profile and keeps the form, Saved, and later typing', (tester) async {
-    final repo = _CountedBrandRepo();
+    final repo = CountedBrandProfileRepository();
     await pumpBrand(tester, repo);
     expect(repo.gets, 1);
 
@@ -198,7 +184,7 @@ void main() {
   });
 
   testWidgets('a failed reload after a save keeps the form', (tester) async {
-    final repo = _CountedBrandRepo();
+    final repo = CountedBrandProfileRepository();
     await pumpBrand(tester, repo);
 
     await tester.enterText(find.byKey(const ValueKey('brand-description')), 'We bake bread');
@@ -212,9 +198,34 @@ void main() {
     expect(tester.widget<TextField>(find.byKey(const ValueKey('brand-description'))).controller!.text, 'We bake bread');
   });
 
+  testWidgets('a save that finishes after leaving the screen still reloads the brand profile', (tester) async {
+    final repo = CountedBrandProfileRepository();
+    final gate = Completer<void>();
+    repo.putGate = gate;
+    final container = await pumpBrand(tester, repo);
+    final sub = container.listen(brandProfileProvider, (_, _) {});
+    addTearDown(sub.close);
+    expect(repo.gets, 1);
+
+    await tester.enterText(find.byKey(const ValueKey('brand-description')), 'We bake bread');
+    await tester.tap(find.byKey(const ValueKey('brand-save')));
+    await tester.pump();
+    expect(repo.puts, isEmpty);
+
+    GoRouter.of(tester.element(find.byType(ShellScreen))).go('/home');
+    await tester.pumpAndSettle();
+    expect(find.byType(BrandProfileScreen), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(repo.puts, hasLength(1));
+    expect(repo.gets, 2);
+    expect(container.read(brandProfileProvider).value?.description, 'We bake bread');
+  });
+
   testWidgets('after a workspace switch whose load is slow, the first workspace brand is never shown', (tester) async {
     final gate = Completer<void>();
-    final repo = _CountedBrandRepo(fakeBrandProfile(description: 'Own brand', id: 'b1'));
+    final repo = CountedBrandProfileRepository(fakeBrandProfile(description: 'Own brand', id: 'b1'));
     final container = await pumpBrand(
       tester,
       repo,
@@ -239,7 +250,7 @@ void main() {
   });
 
   testWidgets('after a workspace switch whose load fails, the first workspace brand is never shown', (tester) async {
-    final repo = _CountedBrandRepo(fakeBrandProfile(description: 'Own brand', id: 'b1'));
+    final repo = CountedBrandProfileRepository(fakeBrandProfile(description: 'Own brand', id: 'b1'));
     final container = await pumpBrand(
       tester,
       repo,

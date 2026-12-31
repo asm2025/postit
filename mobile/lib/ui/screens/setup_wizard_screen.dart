@@ -118,7 +118,10 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
       await _finish();
       return;
     }
-    setState(() => _index = (_index ?? 0) + 1);
+    setState(() {
+      _error = null;
+      _index = (_index ?? 0) + 1;
+    });
   }
 
   Future<void> _finish() async {

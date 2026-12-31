@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart'
-    show AccountDto, AccountStatusDto, AiPresetDto, BrandProfileDto, RoleDto, StatusDto, WorkspaceDto;
+    show AccountDto, AccountStatusDto, AiPresetDto, RoleDto, StatusDto, WorkspaceDto;
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/ai.dart';
@@ -27,16 +27,6 @@ import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
 import '../../helpers/isolates.dart';
 import '../../helpers/scripted_adapter.dart';
-
-class _BrandRepo extends FakeBrandProfileRepository {
-  int gets = 0;
-
-  @override
-  Future<BrandProfileDto> get() {
-    gets++;
-    return super.get();
-  }
-}
 
 class _HomeServer {
   _HomeServer({this.openJobs = const [], this.failedJobs = const [], this.partialJobs = const []});
@@ -76,7 +66,7 @@ Future<({ProviderContainer container, ScriptedAdapter adapter, FakeAccountsRepos
   String? activeOwner,
   RoleDto role = RoleDto.member,
   FakeMeRepository? prefs,
-  _BrandRepo? brand,
+  CountedBrandProfileRepository? brand,
   FakeAiRepository? ai,
   Future<List<AiPresetDto>?> Function()? aiPresets,
 }) async {
@@ -96,7 +86,7 @@ Future<({ProviderContainer container, ScriptedAdapter adapter, FakeAccountsRepos
       if (prefs != null) meRepositoryProvider.overrideWithValue(prefs),
       apiDioProvider.overrideWithValue(dio),
       accountsRepositoryProvider.overrideWithValue(accountsRepo),
-      brandProfileRepositoryProvider.overrideWithValue(brand ?? _BrandRepo()),
+      brandProfileRepositoryProvider.overrideWithValue(brand ?? CountedBrandProfileRepository()),
       if (ai != null) aiRepositoryProvider.overrideWithValue(ai),
       platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([fakePlatform(name: 'Social One')])),
       if (role == RoleDto.admin)
@@ -288,7 +278,7 @@ void main() {
   });
 
   testWidgets('pull-to-refresh reloads the brand profile and AI providers while the checklist shows', (tester) async {
-    final brand = _BrandRepo();
+    final brand = CountedBrandProfileRepository();
     final ai = FakeAiRepository();
     final prefs = FakeMeRepository(fakePreferences('en-US', checklistDismissed: false));
     await _pumpHome(tester, _HomeServer(), prefs: prefs, brand: brand, ai: ai, aiPresets: () async => [aiPreset()]);
@@ -310,7 +300,7 @@ void main() {
   });
 
   testWidgets('pull-to-refresh sends no brand profile request when the checklist is dismissed', (tester) async {
-    final brand = _BrandRepo();
+    final brand = CountedBrandProfileRepository();
     final prefs = FakeMeRepository(fakePreferences('en-US', checklistDismissed: true));
     await _pumpHome(tester, _HomeServer(), prefs: prefs, brand: brand);
     expect(find.text('Finish setting up'), findsNothing);

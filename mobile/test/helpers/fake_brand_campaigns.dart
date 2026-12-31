@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/etag.dart';
 import 'package:postit/data/repositories/brand_profile_repository.dart';
@@ -75,6 +77,42 @@ class FakeBrandProfileRepository implements BrandProfileRepository {
     puts.add(call);
     profile = BrandProfileDto.fromJson({...call, 'id': profile.id ?? 'b1', 'updated_at': '2026-12-29T00:00:00Z'});
     return profile;
+  }
+}
+
+/// Records brand profile reads and writes, with optional gates to hold them open.
+class CountedBrandProfileRepository extends FakeBrandProfileRepository {
+  CountedBrandProfileRepository([super.profile]);
+
+  int gets = 0;
+  Completer<void>? getGate;
+  Completer<void>? putGate;
+
+  @override
+  Future<BrandProfileDto> get() async {
+    gets++;
+    if (getGate case final gate?) await gate.future;
+    return super.get();
+  }
+
+  @override
+  Future<BrandProfileDto> put({
+    required String description,
+    required String audience,
+    required String offerings,
+    required List<String> avoidWords,
+    String? defaultLanguage,
+    required List<String> examples,
+  }) async {
+    if (putGate case final gate?) await gate.future;
+    return super.put(
+      description: description,
+      audience: audience,
+      offerings: offerings,
+      avoidWords: avoidWords,
+      defaultLanguage: defaultLanguage,
+      examples: examples,
+    );
   }
 }
 

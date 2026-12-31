@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +16,7 @@ import 'package:postit/state/brand_profile.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/setup.dart';
+import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/screens/shell_screen.dart';
 import 'package:postit/ui/theme/app_theme.dart';
@@ -27,20 +29,6 @@ import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
 import '../../helpers/scripted_adapter.dart';
-
-class _BrandRepo extends FakeBrandProfileRepository {
-  _BrandRepo([super.profile]);
-
-  int gets = 0;
-  Completer<void>? getGate;
-
-  @override
-  Future<BrandProfileDto> get() async {
-    gets++;
-    if (getGate case final gate?) await gate.future;
-    return super.get();
-  }
-}
 
 class _GatedMeRepository extends FakeMeRepository {
   _GatedMeRepository(super.prefs);
@@ -65,7 +53,7 @@ class _Pumped {
 
   final ProviderContainer container;
   final FakeMeRepository prefs;
-  final _BrandRepo brand;
+  final CountedBrandProfileRepository brand;
   final FakeAccountsRepository accounts;
   final FakeAiRepository ai;
 }
@@ -80,13 +68,13 @@ Future<ResponseBody> _serve(RequestOptions o) async {
 Future<_Pumped> _pump(
   WidgetTester tester, {
   FakeMeRepository? prefs,
-  _BrandRepo? brand,
+  CountedBrandProfileRepository? brand,
   FakeAccountsRepository? accounts,
   FakeAiRepository? ai,
   Future<List<AiPresetDto>?> Function()? aiPresets,
 }) async {
   final prefsRepo = prefs ?? FakeMeRepository(fakePreferences('en-US', checklistDismissed: false));
-  final brandRepo = brand ?? _BrandRepo();
+  final brandRepo = brand ?? CountedBrandProfileRepository();
   final accountsRepo = accounts ?? FakeAccountsRepository([]);
   final aiRepo = ai ?? FakeAiRepository();
   final manager = await signedInManager();
@@ -180,10 +168,31 @@ void main() {
     expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('setup-checklist-dismiss'))).onPressed, isNotNull);
   });
 
+  testWidgets('a failed Dismiss error does not return when the card hides and shows again', (tester) async {
+    final prefs = FakeMeRepository(fakePreferences('en-US', checklistDismissed: false))
+      ..updateError = const ApiError(500, 'internal');
+    final p = await _pump(tester, prefs: prefs);
+
+    await tester.tap(find.byKey(const ValueKey('setup-checklist-dismiss')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('setup-checklist-error')), findsOneWidget);
+
+    prefs.prefs = fakePreferences('en-US', checklistDismissed: true);
+    p.container.invalidate(userPreferencesProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Finish setting up'), findsNothing);
+
+    prefs.prefs = fakePreferences('en-US', checklistDismissed: false);
+    p.container.invalidate(userPreferencesProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Finish setting up'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-checklist-error')), findsNothing);
+  });
+
   testWidgets('hidden when all items are done and when the preferences say dismissed', (tester) async {
     await _pump(
       tester,
-      brand: _BrandRepo(fakeBrandProfile(id: 'b1')),
+      brand: CountedBrandProfileRepository(fakeBrandProfile(id: 'b1')),
       accounts: FakeAccountsRepository([fakeAccount('a1')]),
     );
     expect(find.text('Finish setting up'), findsNothing);
@@ -195,7 +204,7 @@ void main() {
 
   testWidgets('stays hidden while loading and when a source fails; Home stays usable', (tester) async {
     final gate = Completer<void>();
-    final brand = _BrandRepo()..getGate = gate;
+    final brand = CountedBrandProfileRepository()..getGate = gate;
     await _pump(tester, brand: brand);
     expect(find.text('Finish setting up'), findsNothing);
     expect(find.text('Up next'), findsOneWidget);
@@ -205,14 +214,14 @@ void main() {
     expect(find.text('Finish setting up'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    final failing = _BrandRepo()..getError = const ApiError(500, 'internal');
+    final failing = CountedBrandProfileRepository()..getError = const ApiError(500, 'internal');
     await _pump(tester, brand: failing);
     expect(find.text('Finish setting up'), findsNothing);
     expect(find.text('Up next'), findsOneWidget);
   });
 
   testWidgets('a dismissed checklist sends no brand profile or AI provider request', (tester) async {
-    final brand = _BrandRepo();
+    final brand = CountedBrandProfileRepository();
     final ai = FakeAiRepository();
     await _pump(
       tester,
@@ -227,7 +236,7 @@ void main() {
   });
 
   testWidgets('saving the brand from its link removes the brand item on Home', (tester) async {
-    final brand = _BrandRepo();
+    final brand = CountedBrandProfileRepository();
     await _pump(tester, brand: brand);
 
     expect(find.byKey(const ValueKey('setup-checklist-brand')), findsOneWidget);
@@ -264,7 +273,7 @@ void main() {
         overrides: [
           sessionStateProvider.overrideWithValue(const SessionState.signedIn()),
           meRepositoryProvider.overrideWithValue(FakeMeRepository(fakePreferences('en-US', checklistDismissed: false))),
-          brandProfileRepositoryProvider.overrideWithValue(_BrandRepo()),
+          brandProfileRepositoryProvider.overrideWithValue(CountedBrandProfileRepository()),
           accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository([])),
           workspacesProvider.overrideWith((ref) async => [ownWorkspace()]),
           aiPresetsProvider.overrideWith((ref) async => null),
@@ -292,6 +301,11 @@ void main() {
       expect(find.text('Finish setting up'), findsOneWidget);
       expect(find.byKey(const ValueKey('setup-checklist-brand')), findsOneWidget);
       expect(find.byKey(const ValueKey('setup-checklist-account')), findsOneWidget);
+      final chevron = direction == TextDirection.rtl ? LucideIcons.chevronLeft : LucideIcons.chevronRight;
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('setup-checklist-brand')), matching: find.byIcon(chevron)),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   }

@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:postit/api/exports.dart' show AiPresetDto, BrandProfileDto, StatusDto, WorkspaceDto;
+import 'package:postit/api/exports.dart' show AiPresetDto, StatusDto, WorkspaceDto;
 import 'package:postit/state/accounts.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/brand_profile.dart';
@@ -78,20 +78,10 @@ class _FixedOwner extends ActiveWorkspaceController {
   String? build() => initial;
 }
 
-class _BrandRepo extends FakeBrandProfileRepository {
-  int gets = 0;
-
-  @override
-  Future<BrandProfileDto> get() {
-    gets++;
-    return super.get();
-  }
-}
-
 class _Pumped {
   const _Pumped({required this.brand, required this.ai});
 
-  final _BrandRepo brand;
+  final CountedBrandProfileRepository brand;
   final FakeAiRepository ai;
 }
 
@@ -111,7 +101,7 @@ Future<_Pumped> _pumpCaller(
 }) async {
   final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = ScriptedAdapter(_serve);
   final manager = await signedInManager();
-  final brand = _BrandRepo();
+  final brand = CountedBrandProfileRepository();
   final ai = FakeAiRepository();
   final prefs = FakeMeRepository(fakePreferences('en-US', setupPending: setupPending, checklistDismissed: false));
   await pumpApp(

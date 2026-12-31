@@ -32,7 +32,16 @@ class _PrefsRepo implements MeRepository {
   Future<PreferencesDto> getPreferences() async => prefs;
 
   @override
-  Future<PreferencesDto> updatePreferences(UpdatePreferences body) async => prefs;
+  Future<PreferencesDto> updatePreferences(UpdatePreferences body) async {
+    prefs = PreferencesDto.fromJson({
+      ...prefs.toJson(),
+      if (body.timezone != null) 'timezone': body.timezone,
+      if (body.deviceTimezone != null && prefs.timezone == null) 'timezone': body.deviceTimezone,
+      if (body.setupCompleted == true) 'setup_completed_at': '2026-12-31T10:00:00Z',
+      if (body.checklistDismissed != null) 'checklist_dismissed': body.checklistDismissed,
+    });
+    return prefs;
+  }
 
   @override
   Future<PreferencesDto> updateCalendarWeek(Map<String, Object?> body) => throw UnimplementedError();
@@ -45,18 +54,6 @@ class _PrefsRepo implements MeRepository {
 
   @override
   Future<PreferencesDto> putPreferences(String locale) => throw UnimplementedError();
-}
-
-class _BrandRepo extends FakeBrandProfileRepository {
-  _BrandRepo([super.profile]);
-
-  int gets = 0;
-
-  @override
-  Future<BrandProfileDto> get() {
-    gets++;
-    return super.get();
-  }
 }
 
 class _Session extends Notifier<SessionState> {
@@ -105,7 +102,7 @@ Dio _dio(ScriptedAdapter adapter) => Dio(BaseOptions(baseUrl: 'https://api.test'
 
 ProviderContainer _dataContainer({
   required _PrefsRepo me,
-  required _BrandRepo brand,
+  required CountedBrandProfileRepository brand,
   required FakeAccountsRepository accounts,
   required ScriptedAdapter presets,
   FakeAiRepository? ai,
@@ -130,11 +127,7 @@ ProviderContainer _dataContainer({
   return c;
 }
 
-Future<void> _settle() async {
-  for (var i = 0; i < 10; i++) {
-    await Future<void>.delayed(Duration.zero);
-  }
-}
+Future<void> _settle() => pumpEventQueue();
 
 Map<SetupStepId, bool> _byId(List<SetupChecklistItem> items) => {for (final item in items) item.id: item.done};
 
@@ -273,7 +266,7 @@ void main() {
     final adapter = ScriptedAdapter((_) => presets.future);
     final c = _dataContainer(
       me: _PrefsRepo(fakePreferences('en-US', timezone: null, setupPending: true)),
-      brand: _BrandRepo(fakeBrandProfile()),
+      brand: CountedBrandProfileRepository(fakeBrandProfile()),
       accounts: FakeAccountsRepository([fakeAccount('a1')]),
       presets: adapter,
     );
@@ -299,7 +292,7 @@ void main() {
       final ai = FakeAiRepository();
       final c = _dataContainer(
         me: _PrefsRepo(fakePreferences('en-US', timezone: 'UTC')),
-        brand: _BrandRepo(fakeBrandProfile(id: 'b1')),
+        brand: CountedBrandProfileRepository(fakeBrandProfile(id: 'b1')),
         accounts: FakeAccountsRepository([fakeAccount('a1')]),
         presets: adapter,
         ai: ai,
@@ -321,7 +314,7 @@ void main() {
     final ai = FakeAiRepository(providers: [aiOwnerProvider()]);
     final c = _dataContainer(
       me: _PrefsRepo(fakePreferences('en-US', timezone: 'UTC')),
-      brand: _BrandRepo(fakeBrandProfile(id: 'b1')),
+      brand: CountedBrandProfileRepository(fakeBrandProfile(id: 'b1')),
       accounts: FakeAccountsRepository([fakeAccount('a1')]),
       presets: ScriptedAdapter((_) async => ScriptedAdapter.json(200, [_presetJson()])),
       ai: ai,
@@ -347,7 +340,7 @@ void main() {
     ]) {
       final c = _dataContainer(
         me: _PrefsRepo(fakePreferences('en-US', timezone: 'UTC')),
-        brand: _BrandRepo(fakeBrandProfile(id: 'b1')),
+        brand: CountedBrandProfileRepository(fakeBrandProfile(id: 'b1')),
         accounts: FakeAccountsRepository(accounts),
         presets: ScriptedAdapter((_) async => ScriptedAdapter.json(404, <String, Object?>{})),
       );
@@ -362,7 +355,7 @@ void main() {
     final presets = Completer<ResponseBody>();
     final c = _dataContainer(
       me: _PrefsRepo(fakePreferences('en-US', timezone: 'UTC')),
-      brand: _BrandRepo(fakeBrandProfile())..getError = const ApiError(500, 'internal'),
+      brand: CountedBrandProfileRepository(fakeBrandProfile())..getError = const ApiError(500, 'internal'),
       accounts: FakeAccountsRepository([fakeAccount('a1')]),
       presets: ScriptedAdapter((_) => presets.future),
     );
@@ -377,7 +370,7 @@ void main() {
     final ai = FakeAiRepository()..providersGate = Completer<void>();
     final c = _dataContainer(
       me: _PrefsRepo(fakePreferences('en-US', timezone: 'UTC')),
-      brand: _BrandRepo(fakeBrandProfile(id: 'b1')),
+      brand: CountedBrandProfileRepository(fakeBrandProfile(id: 'b1')),
       accounts: FakeAccountsRepository([fakeAccount('a1')]),
       presets: ScriptedAdapter((_) async => ScriptedAdapter.json(200, [_presetJson()])),
       ai: ai,
@@ -394,7 +387,7 @@ void main() {
   });
 
   testWidgets('retrySetupData sends a new request for the failed source only', (tester) async {
-    final brand = _BrandRepo(fakeBrandProfile(id: 'b1'))..getError = const ApiError(500, 'internal');
+    final brand = CountedBrandProfileRepository(fakeBrandProfile(id: 'b1'))..getError = const ApiError(500, 'internal');
     final accounts = FakeAccountsRepository([fakeAccount('a1')]);
     final adapter = ScriptedAdapter((_) async => ScriptedAdapter.json(404, <String, Object?>{}));
     final ai = FakeAiRepository();
@@ -443,5 +436,58 @@ void main() {
     expect(accounts.calls.where((c) => c == 'list').length, accountLists);
     expect(adapter.requests.length, presetRequests);
     expect(ai.listProvidersCalls, isEmpty);
+  });
+
+  testWidgets('retrySetupData reloads brand and AI providers in one tap when both failed', (tester) async {
+    final brand = CountedBrandProfileRepository(fakeBrandProfile(id: 'b1'))..getError = const ApiError(500, 'internal');
+    final accounts = FakeAccountsRepository([fakeAccount('a1')]);
+    final adapter = ScriptedAdapter((_) async => ScriptedAdapter.json(200, [_presetJson()]));
+    final ai = FakeAiRepository()..listProvidersError = const ApiError(500, 'internal');
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        sessionStateProvider.overrideWithValue(const SessionState.signedIn()),
+        activeServerUrlProvider.overrideWith((ref) => Uri.parse('https://api.test')),
+        apiDioProvider.overrideWithValue(_dio(adapter)),
+        meRepositoryProvider.overrideWithValue(_PrefsRepo(fakePreferences('en-US', timezone: 'UTC'))),
+        brandProfileRepositoryProvider.overrideWithValue(brand),
+        accountsRepositoryProvider.overrideWithValue(accounts),
+        aiRepositoryProvider.overrideWithValue(ai),
+        workspacesProvider.overrideWith((ref) async => [ownWorkspace()]),
+        deviceZoneProvider.overrideWith((ref) async => 'America/Chicago'),
+      ],
+    );
+    addTearDown(c.dispose);
+    late WidgetRef captured;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
+              captured = ref;
+              ref.watch(setupDataProvider);
+              ref.watch(aiProvidersProvider);
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(c.read(setupDataProvider), isA<AsyncError<SetupData>>());
+    expect(c.read(aiProvidersProvider), isA<AsyncError<List<AiProviderDto>>>());
+    expect(brand.gets, 1);
+    expect(ai.listProvidersCalls, hasLength(1));
+
+    brand.getError = null;
+    ai.listProvidersError = null;
+    retrySetupData(captured);
+    await tester.pumpAndSettle();
+
+    expect(c.read(setupDataProvider), isA<AsyncData<SetupData>>());
+    expect(c.read(aiProvidersProvider), isA<AsyncData<List<AiProviderDto>>>());
+    expect(brand.gets, 2);
+    expect(ai.listProvidersCalls, hasLength(2));
   });
 }
