@@ -280,9 +280,10 @@ Future<void> _openStatusJobAndReturn(WidgetTester tester, String text) async {
   await _waitForFinder(tester, find.text('Publish job'));
   await _waitForFinder(tester, find.text('Test run'));
   await _openDrafts(tester);
-  final card = find.textContaining(text).first;
+  // `.first` throws on an empty finder, so wait for the list before narrowing to one card.
+  final card = find.textContaining(text);
   await _waitForFinder(tester, card);
-  await _tap(tester, card);
+  await _tap(tester, card.first);
   await _waitForFinder(tester, find.byKey(const ValueKey('composer-publish')));
 }
 
