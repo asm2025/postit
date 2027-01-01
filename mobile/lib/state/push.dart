@@ -93,30 +93,49 @@ class PushController extends Notifier<PushState> {
   bool _retryPending = false;
   Duration? _retryDelay;
   PublishCancel? _cancelRetry;
+  String? _activeKey;
+  PushState _current = const PushState.inactive();
 
   @override
   PushState build() {
     final status = ref.watch(sessionStateProvider.select((s) => s.status));
-    final me = ref.watch(meProvider);
+    // Select only the account status, not the whole AsyncValue: a `/me` refresh keeps the
+    // previous status active and must not restart registration or reset the push state.
+    final meStatus = ref.watch(meProvider.select((me) => me.value?.status));
     final platform = ref.watch(platformProvider);
-    ref.watch(activeServerUrlProvider);
+    final serverUrl = ref.watch(activeServerUrlProvider);
     ref.listen<bool>(appForegroundProvider, (previous, next) {
       if (previous == false && next) _retryOnForeground();
     });
-    final gen = ++_generation;
-    _cancelRetryTimer();
-    final active = status == SessionStatus.signedIn && me.value?.status == StatusDto.active;
+    final active = status == SessionStatus.signedIn && meStatus == StatusDto.active;
     if (active) {
+      final key = '$serverUrl|${platform.name}';
+      if (_active && _activeKey == key) return _current;
       _active = true;
+      _activeKey = key;
       _deregistered = false;
+      final gen = ++_generation;
+      _cancelRetryTimer();
+      _current = const PushState.inactive();
       unawaited(_activate(gen, platform));
-    } else if (_active) {
+      return _current;
+    }
+    if (_active) {
       _active = false;
+      _activeKey = null;
       _retryPending = false;
       _retryDelay = null;
+      _generation++;
+      _cancelRetryTimer();
       unawaited(deregisterAndStop(deleteRemote: false));
     }
-    return const PushState.inactive();
+    _current = const PushState.inactive();
+    return _current;
+  }
+
+  void _setState(PushState next) {
+    _current = next;
+    if (ref.mounted) state = next;
   }
 
   bool _still(int gen) => gen == _generation && ref.mounted;
@@ -175,7 +194,7 @@ class PushController extends Notifier<PushState> {
     }
     if (!_still(gen)) return;
     if (distributors.isEmpty) {
-      state = const PushState(mode: PushMode.pollingFallback, serverPushEnabled: true, hasDistributor: false);
+      _setState(const PushState(mode: PushMode.pollingFallback, serverPushEnabled: true, hasDistributor: false));
       await _enablePolling();
       return;
     }
@@ -217,10 +236,8 @@ class PushController extends Notifier<PushState> {
       }
     }
     if (!_still(gen)) return;
-    state = PushState(
-      mode: PushMode.pollingFallback,
-      serverPushEnabled: serverPushEnabled,
-      hasDistributor: hasDistributor,
+    _setState(
+      PushState(mode: PushMode.pollingFallback, serverPushEnabled: serverPushEnabled, hasDistributor: hasDistributor),
     );
     await _enablePolling();
     if (!_still(gen)) return;
@@ -289,11 +306,8 @@ class PushController extends Notifier<PushState> {
     _cancelRetryTimer();
     await _stopPolling();
     if (!_still(gen)) return;
-    state = PushState(
-      mode: PushMode.unifiedPush,
-      serverPushEnabled: true,
-      hasDistributor: true,
-      endpointId: created.id,
+    _setState(
+      PushState(mode: PushMode.unifiedPush, serverPushEnabled: true, hasDistributor: true, endpointId: created.id),
     );
   }
 
@@ -347,6 +361,7 @@ class PushController extends Notifier<PushState> {
     if (_deregistered) return;
     _deregistered = true;
     _active = false;
+    _activeKey = null;
     _generation++;
     _cancelRetryTimer();
     _retryPending = false;
@@ -355,7 +370,7 @@ class PushController extends Notifier<PushState> {
     _pollingEnabled = false;
     if (!ref.mounted) return;
     await deregisterPushAndStop(ref, deleteRemote: deleteRemote);
-    if (ref.mounted) state = const PushState.inactive();
+    _setState(const PushState.inactive());
   }
 }
 

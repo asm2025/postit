@@ -64,6 +64,8 @@ class _FakeTimers {
     }
     fail('no active scheduled callback');
   }
+
+  int get activeCount => _active.values.where((active) => active).length;
 }
 
 class _LoggingStore extends MemoryStore {
@@ -242,6 +244,107 @@ void main() {
     push.emitMessage(Uint8List.fromList(utf8.encode('not json')), true);
     await _settle();
     expect(local.shown, hasLength(1));
+  });
+
+  test('a me refresh while active does not re-register, reset state, or clear the endpoint', () async {
+    final prefs = await _openPrefs();
+    final local = FakeLocalNotifications();
+    final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+    final polling = FakePollingScheduler();
+    final repo = FakePushRepository(vapidKey: 'vapid', createdId: 'ep-survive');
+    final manager = await _signedIn();
+    var meCalls = 0;
+    Completer<MeDto>? refreshGate;
+    final c = _container([
+      appConfigProvider.overrideWithValue(_config),
+      preferencesProvider.overrideWithValue(prefs),
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async {
+        meCalls++;
+        if (meCalls == 1) return fakeMe(StatusDto.active);
+        return (refreshGate ??= Completer<MeDto>()).future;
+      }),
+      platformProvider.overrideWithValue(MobilePlatform.android),
+      pushRepositoryProvider.overrideWithValue(repo),
+      localNotificationsProvider.overrideWithValue(local),
+      unifiedPushProvider.overrideWithValue(push),
+      pollingSchedulerProvider.overrideWithValue(polling),
+      publishSchedulerProvider.overrideWithValue(_FakeTimers().call),
+    ]);
+
+    await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'initial register');
+    push.emitEndpoint(const UnifiedPushRegistration(endpoint: 'https://push.example/ep', p256dh: 'p', auth: 'a'));
+    await _waitFor(() => c.read(pushControllerProvider).mode == PushMode.unifiedPush, reason: 'unifiedPush');
+    final before = c.read(pushControllerProvider);
+    expect(before.endpointId, 'ep-survive');
+    expect(prefs.pushEndpointId, 'ep-survive');
+
+    // Home pull-to-refresh invalidates `/me`; the refresh is loading with the previous active
+    // status retained.
+    c.invalidate(meProvider);
+    await _settle();
+    expect(c.read(pushControllerProvider), before);
+    expect(prefs.pushEndpointId, 'ep-survive');
+
+    refreshGate!.complete(fakeMe(StatusDto.active));
+    await _settle();
+
+    expect(c.read(pushControllerProvider), before);
+    expect(repo.registerCalls, 1);
+    expect(repo.deletedIds, isEmpty);
+    expect(push.registeredVapids, ['vapid']);
+    expect(push.savedDistributors, ['dist-a']);
+    expect(push.calls.where((call) => call == 'initialize').length, 1);
+    expect(push.unregisterCalls, 0);
+    expect(local.initializeCalls, 1);
+    expect(prefs.pushEndpointId, 'ep-survive');
+    expect(prefs.pushEndpointServerUrl, 'https://api.test');
+    expect(polling.disableCalls, 1);
+  });
+
+  test('a me refresh while active does not cancel a pending network retry', () async {
+    final prefs = await _openPrefs();
+    final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+    final polling = FakePollingScheduler();
+    final timers = _FakeTimers();
+    final repo = FakePushRepository(vapidKey: 'vapid');
+    final manager = await _signedIn();
+    var meCalls = 0;
+    Completer<MeDto>? refreshGate;
+    final c = _container([
+      appConfigProvider.overrideWithValue(_config),
+      preferencesProvider.overrideWithValue(prefs),
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async {
+        meCalls++;
+        if (meCalls == 1) return fakeMe(StatusDto.active);
+        return (refreshGate ??= Completer<MeDto>()).future;
+      }),
+      platformProvider.overrideWithValue(MobilePlatform.android),
+      pushRepositoryProvider.overrideWithValue(repo),
+      localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+      unifiedPushProvider.overrideWithValue(push),
+      pollingSchedulerProvider.overrideWithValue(polling),
+      publishSchedulerProvider.overrideWithValue(timers.call),
+    ]);
+
+    await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'initial register');
+    push.emitRegistrationFailed(PushFailure.network);
+    await _waitFor(() => timers.scheduled.length == 1, reason: 'retry scheduled');
+
+    c.invalidate(meProvider);
+    await _settle();
+    refreshGate!.complete(fakeMe(StatusDto.active));
+    await _settle();
+
+    expect(timers.activeCount, 1);
+    expect(c.read(pushControllerProvider).mode, PushMode.pollingFallback);
+    expect(repo.vapidCalls, 1);
+    expect(push.registeredVapids, ['vapid']);
+    expect(push.calls.where((call) => call == 'initialize').length, 1);
+
+    timers.fireLastActive();
+    await _waitFor(() => push.registeredVapids.length == 2, reason: 'retry after refresh');
   });
 
   test('saves the first distributor when the current one is no longer installed', () async {
