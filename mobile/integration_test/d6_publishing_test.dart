@@ -335,7 +335,7 @@ Future<void> _scheduleLive(WidgetTester tester, DateTime when) async {
   await _tap(tester, find.text('Later'));
   await _waitForFinder(tester, find.byKey(const ValueKey('schedule-date')));
   await _pickSchedule(tester, when);
-  await _waitForPublishReady(tester);
+  // A live publish needs the explicit confirmation tick before the submit button enables.
   await _tap(tester, find.byKey(const ValueKey('publish-confirm')));
   await _waitForPublishReady(tester);
   await _tap(tester, find.byKey(const ValueKey('publish-submit')));

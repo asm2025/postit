@@ -177,10 +177,12 @@ Future<({int count, int max})> _pumpComposer(WidgetTester tester, TextDirection 
         accountsRepositoryProvider.overrideWithValue(
           FakeAccountsRepository([
             fakeAccount('a1', name: 'Shop', platform: 'p1'),
-            fakeAccount('a2', name: 'Studio', platform: 'p1'),
+            fakeAccount('a2', name: 'Studio', platform: 'p2'),
           ]),
         ),
-        platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository([_socialPlatform()])),
+        platformsRepositoryProvider.overrideWithValue(
+          FakePlatformsRepository([_socialPlatform(), fakePlatform(id: 'p2', name: 'Social Two')]),
+        ),
         campaignsRepositoryProvider.overrideWithValue(
           FakeCampaignsRepository([fakeCampaign('c1', name: 'Launch', color: '#DF528A')]),
         ),
@@ -280,6 +282,37 @@ void main() {
 
       expect(tester.takeException(), isNull);
       await expectLater(find.byKey(const ValueKey('composer-golden-root')), matchesGoldenFile(golden));
+
+      // At 400x800 the base text at the top and the validation notice at the bottom cannot share
+      // one frame: the composer is over 1100px tall. The main golden above shows the draft top
+      // (text, counter, targets, campaign); this second, clearly named pair scrolls just past the
+      // text fields so the campaign, targets, and the complete validation notice with its fix
+      // button are on screen, covering violation-list layout, color, and RTL mirroring too.
+      final violation = find.textContaining('this platform allows 280');
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: find.byType(SingleChildScrollView), matching: find.byType(Scrollable)).first,
+      );
+      scrollable.position.jumpTo(tester.getRect(find.byType(CampaignSelector)).top - 65);
+      await tester.pumpAndSettle();
+      final violationRect = tester.getRect(violation);
+      final campaignRect = tester.getRect(find.byType(CampaignSelector));
+      expect(campaignRect.top, greaterThanOrEqualTo(56));
+      expect(campaignRect.bottom, lessThanOrEqualTo(800));
+      expect(tester.getRect(find.byKey(const ValueKey('composer-target-a1'))).top, greaterThanOrEqualTo(56));
+      expect(violationRect.top, greaterThanOrEqualTo(56));
+      expect(violationRect.bottom, lessThanOrEqualTo(800));
+      expect(
+        tester.getRect(find.widgetWithText(OutlinedButton, 'Shorten the text to 280')).bottom,
+        lessThanOrEqualTo(800),
+      );
+      // The violation's list hangs 12px inside the section's start inset, mirrored with the screen.
+      expect(startGap(violationRect), inInclusiveRange(26, 30));
+      expect(endGap(violationRect), lessThan(30));
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(const ValueKey('composer-golden-root')),
+        matchesGoldenFile(golden.replaceFirst('.png', '_validation.png')),
+      );
     });
   }
 }
