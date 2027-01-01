@@ -62,6 +62,9 @@ class _FakeServer {
   /// Runs as the token endpoint answers, before the runner sees the response.
   void Function()? duringTokenRefresh;
 
+  /// Runs as the unread-count endpoint answers, before the runner sees the response.
+  void Function()? duringUnread;
+
   late final ScriptedAdapter adapter = ScriptedAdapter(_respond);
 
   Dio dioFor(Uri url) => Dio(BaseOptions(baseUrl: url.toString()))..httpClientAdapter = adapter;
@@ -90,6 +93,7 @@ class _FakeServer {
       return ScriptedAdapter.json(tokenStatus, tokenResponse);
     }
     if (path == '/api/v1/notifications/unread-count') {
+      duringUnread?.call();
       if (unreadError != null) return ScriptedAdapter.json(unreadStatus, unreadError);
       if (unreadStatus == 304) {
         return ResponseBody.fromString(
@@ -322,6 +326,41 @@ void main() {
       expect(ok, isTrue);
       expect(store.value, isNull);
       expect(server.unreadRequests, isEmpty);
+    });
+
+    test('a sign-out during a non-rotating refresh makes no unread request', () async {
+      final prefs = await _prefs();
+      final store = _sessionStore();
+      final server = _FakeServer(tokenResponse: const {'access_token': 'access-1'})
+        ..duringTokenRefresh = () {
+          store.value = null;
+        };
+      final notifications = FakeLocalNotifications();
+      final ok = await _runner(prefs: prefs, store: store, notifications: notifications, dioFor: server.dioFor).run();
+
+      expect(ok, isTrue);
+      expect(store.value, isNull);
+      expect(server.tokenRequests, hasLength(1));
+      expect(server.unreadRequests, isEmpty);
+      expect(prefs.unreadPollEtag, isNull);
+      expect(notifications.summaries, isEmpty);
+    });
+
+    test('a sign-out while unread-count is in flight saves no tag and does not notify', () async {
+      final prefs = await _prefs();
+      await prefs.setUnreadPollEtag(_tag(1, _newestA));
+      final store = _sessionStore();
+      final server = _FakeServer(count: 3, etag: _tag(3, _newestB))
+        ..duringUnread = () {
+          store.value = null;
+        };
+      final notifications = FakeLocalNotifications();
+      final ok = await _runner(prefs: prefs, store: store, notifications: notifications, dioFor: server.dioFor).run();
+
+      expect(ok, isTrue);
+      expect(server.unreadRequests, hasLength(1));
+      expect(prefs.unreadPollEtag, _tag(1, _newestA));
+      expect(notifications.summaries, isEmpty);
     });
 
     test('writes nothing when the store holds another token after the refresh', () async {

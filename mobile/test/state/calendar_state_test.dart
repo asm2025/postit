@@ -9,6 +9,7 @@ import 'package:postit/data/http/api_error.dart';
 import 'package:postit/data/repositories/publishing_repository.dart';
 import 'package:postit/state/calendar.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/publishing.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/calendar/calendar_math.dart';
 import 'package:postit/ui/widgets/schedule_input.dart';
@@ -44,6 +45,7 @@ class _CalendarServer {
 
   List<Map<String, Object?>> items;
   int calendarCalls = 0;
+  int jobsCalls = 0;
   int patchCalls = 0;
   Completer<void>? holdCalendar;
   Future<ResponseBody> Function(RequestOptions request)? patch;
@@ -63,6 +65,10 @@ class _CalendarServer {
             if (_inRange(item['scheduled_at'], from, to)) item,
         ],
       });
+    }
+    if (o.method == 'GET' && o.uri.path == '/api/v1/publish-jobs') {
+      jobsCalls++;
+      return ScriptedAdapter.json(200, {'data': <Object?>[], 'page': 1, 'page_size': 20, 'total': 0});
     }
     if (o.method == 'PATCH' && o.uri.path.startsWith('/api/v1/publish-jobs/')) {
       patchCalls++;
@@ -154,6 +160,40 @@ void main() {
       final items = await PublishingRepository(dio)
           .getCalendar(from: DateTime.utc(2026, 12, 20, 5), to: DateTime.utc(2027, 1, 19, 5));
       expect(items.map((item) => item.jobId), ['j0', 'j1', 'j2']);
+    });
+
+    test('throws when the response has no items list', () async {
+      final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, <String, Object?>{}));
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+      await expectLater(
+        PublishingRepository(dio).getCalendar(from: DateTime.utc(2026, 12, 19), to: DateTime.utc(2026, 12, 24)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('throws when items is not a list', () async {
+      final adapter = ScriptedAdapter(
+        (o) async => ScriptedAdapter.json(200, {
+          'items': <String, Object?>{'kind': 'job'},
+        }),
+      );
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+      await expectLater(
+        PublishingRepository(dio).getCalendar(from: DateTime.utc(2026, 12, 19), to: DateTime.utc(2026, 12, 24)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('skips non-Map entries beside job items', () async {
+      final adapter = ScriptedAdapter(
+        (o) async => ScriptedAdapter.json(200, {
+          'items': ['not a map', 42, calendarItemJson(jobId: 'j1')],
+        }),
+      );
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+      final items = await PublishingRepository(dio)
+          .getCalendar(from: DateTime.utc(2026, 12, 19), to: DateTime.utc(2026, 12, 24));
+      expect(items.map((item) => item.jobId), ['j1']);
     });
 
     test('lets a malformed job item throw', () async {
@@ -266,6 +306,46 @@ void main() {
       final refreshed = rig.container.read(calendarRangeProvider(key)).value;
       expect(refreshed?.single.scheduledAt, DateTime.utc(2026, 12, 21, 10));
       expect(refreshed?.single.etag, '"v8-abc"');
+    });
+
+    test('a settled move invalidates publishJobsProvider', () async {
+      final server = _CalendarServer(items: [calendarItemJson(jobId: 'j1')]);
+      server.patch = (o) async => ScriptedAdapter.json(200, {
+        'moved': ['d1'],
+        'failed': <String>[],
+      });
+      final rig = _rig(server);
+      const query = PublishJobsQuery(phase: JobPhaseDto.finished);
+      final jobsSub = rig.container.listen(publishJobsProvider(query), (_, _) {});
+      addTearDown(jobsSub.close);
+      await rig.container.read(publishJobsProvider(query).future);
+      expect(server.jobsCalls, 1);
+
+      final item = (await _loadRange(rig.container, key)).single;
+      final result = await rig.container.read(calendarMoveControllerProvider).move(
+        item,
+        const ScheduleLocal(local: '2026-12-21T10:00:00', zone: 'UTC'),
+        [key],
+      );
+      expect(result, isA<Moved>());
+      await _waitFor(() => server.jobsCalls >= 2);
+      expect(server.jobsCalls, 2);
+    });
+
+    test('a malformed success body answers Refused, not Offline, and rolls back', () async {
+      final server = _CalendarServer(items: [calendarItemJson(jobId: 'j1')]);
+      server.patch = (o) async => ScriptedAdapter.json(200, {'moved': 'not-a-list', 'failed': <String>[]});
+      final rig = _rig(server);
+      final item = (await _loadRange(rig.container, key)).single;
+      final result = await rig.container.read(calendarMoveControllerProvider).move(
+        item,
+        const ScheduleLocal(local: '2026-12-21T10:00:00', zone: 'UTC'),
+        [key],
+      );
+      expect(result, isA<Refused>());
+      expect((result as Refused).error, isNot(isA<ApiError>()));
+      expect(result.violations, isEmpty);
+      expect(rig.container.read(calendarPendingMovesProvider), isEmpty);
     });
 
     test('reports Held when every delivery was refused, and clears the overlay at once', () async {
@@ -427,6 +507,31 @@ void main() {
       expect(server.patchCalls, 0);
       expect(server.calendarCalls, callsBefore);
       expect(rig.container.read(calendarPendingMovesProvider), isEmpty);
+    });
+
+    test('a workspace switch reloads the active range and post', () async {
+      final server = _CalendarServer(items: [calendarItemJson(jobId: 'j1')]);
+      final rig = _rig(
+        server,
+        workspaces: [
+          ownWorkspace(),
+          delegatedWorkspace('A', level: 'publish'),
+        ],
+      );
+      final rangeSub = rig.container.listen(calendarRangeProvider(key), (_, _) {});
+      addTearDown(rangeSub.close);
+      final postSub = rig.container.listen(calendarPostProvider('p1'), (_, _) {});
+      addTearDown(postSub.close);
+      await rig.container.read(calendarRangeProvider(key).future);
+      await rig.container.read(calendarPostProvider('p1').future);
+      final calendarBefore = server.calendarCalls;
+      int postCalls() => server.requests.where((r) => r.uri.path == '/api/v1/posts/p1').length;
+      final postBefore = postCalls();
+
+      rig.container.read(activeWorkspaceOwnerIdProvider.notifier).switchTo('A');
+      await _waitFor(() => server.calendarCalls > calendarBefore && postCalls() > postBefore);
+      expect(server.calendarCalls, greaterThan(calendarBefore));
+      expect(postCalls(), greaterThan(postBefore));
     });
 
     test('a workspace switch clears pending moves', () async {

@@ -297,7 +297,6 @@
   "workspace_ended": "Your access to that workspace ended. You are back in your own workspace.",
   "workspace_dismiss": "Dismiss",
   "nav_users": "Users",
-  "calendar_title": "Calendar",
   "calendar_today": "Today",
   "calendar_view_agenda": "Agenda",
   "calendar_view_month": "Month",
@@ -313,6 +312,30 @@
   "calendar_next_workweek": "Next work week",
   "calendar_campaign_all": "All campaigns",
   "calendar_campaign_none": "No campaign",
+  "calendar_more_posts": "{count, plural, one{+{count} more} other{+{count} more}}",
+  "@calendar_more_posts": {
+    "description": "How many posts beyond the first three a Month day cell hides.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendar_item_label": "{time}, {text}, {status}",
+  "@calendar_item_label": {
+    "description": "Screen-reader label for one calendar post card.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "calendar_empty": "Nothing scheduled in these days.",
   "calendar_hidden_posts": "{count, plural, one{{count} post is on a day outside your work week.} other{{count} posts are on days outside your work week.}}",
   "@calendar_hidden_posts": {

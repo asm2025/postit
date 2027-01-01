@@ -235,7 +235,8 @@ void main() {
   });
 
   tearDownAll(() {
-    goldenFileComparator = _previousComparator!;
+    final previous = _previousComparator;
+    if (previous != null) goldenFileComparator = previous;
   });
 
   for (final (name, direction, golden) in [

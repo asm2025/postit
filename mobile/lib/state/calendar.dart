@@ -193,7 +193,7 @@ class CalendarMoveController {
         result = Refused(e, violations);
       }
     } on Object catch (e) {
-      result = Offline(e);
+      result = Refused(e, const []);
     }
     if (!_ref.mounted) {
       pending.clear(item.jobId);

@@ -962,4 +962,148 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  test('disposing the controller cancels a pending retry timer', () async {
+    final prefs = await _openPrefs();
+    final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+    final timers = _FakeTimers();
+    final manager = await _signedIn();
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        appConfigProvider.overrideWithValue(_config),
+        preferencesProvider.overrideWithValue(prefs),
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        platformProvider.overrideWithValue(MobilePlatform.android),
+        pushRepositoryProvider.overrideWithValue(FakePushRepository(vapidKey: 'vapid')),
+        localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+        unifiedPushProvider.overrideWithValue(push),
+        pollingSchedulerProvider.overrideWithValue(FakePollingScheduler()),
+        publishSchedulerProvider.overrideWithValue(timers.call),
+      ],
+    );
+    var disposed = false;
+    addTearDown(() {
+      if (!disposed) c.dispose();
+    });
+    c.listen(pushControllerProvider, (_, _) {});
+    await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'register');
+    push.emitRegistrationFailed(PushFailure.network);
+    await _waitFor(() => timers.scheduled.length == 1, reason: 'retry scheduled');
+    expect(timers.activeCount, 1);
+    c.dispose();
+    disposed = true;
+    expect(timers.activeCount, 0);
+  });
+
+  test('an endpoint created after sign-out is deleted instead of stored', () async {
+    final prefs = await _openPrefs();
+    final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+    final polling = FakePollingScheduler();
+    final repo = FakePushRepository(vapidKey: 'vapid', createdId: 'ep-late')..registerGate = Completer<void>();
+    final manager = await _signedIn();
+    final c = _container([
+      appConfigProvider.overrideWithValue(_config),
+      preferencesProvider.overrideWithValue(prefs),
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      platformProvider.overrideWithValue(MobilePlatform.android),
+      pushRepositoryProvider.overrideWithValue(repo),
+      localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+      unifiedPushProvider.overrideWithValue(push),
+      pollingSchedulerProvider.overrideWithValue(polling),
+      publishSchedulerProvider.overrideWithValue(_FakeTimers().call),
+    ]);
+    await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'register');
+    push.emitEndpoint(const UnifiedPushRegistration(endpoint: 'https://push.example/ep', p256dh: 'p', auth: 'a'));
+    await _waitFor(() => repo.registerCalls == 1, reason: 'register started');
+    await c.read(pushControllerProvider.notifier).deregisterAndStop(deleteRemote: true);
+    repo.registerGate!.complete();
+    await _waitFor(() => repo.deletedIds.contains('ep-late'), reason: 'orphan deleted');
+    expect(prefs.pushEndpointId, isNull);
+    expect(c.read(pushControllerProvider).mode, PushMode.inactive);
+  });
+
+  test('a failed endpoint POST falls back to polling and clears the stored endpoint', () async {
+    final prefs = await _prefsWithEndpoint(id: 'ep-old');
+    final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+    final polling = FakePollingScheduler();
+    final repo = FakePushRepository(vapidKey: 'vapid')..registerError = const ApiError(500, 'internal');
+    final manager = await _signedIn();
+    final c = _container([
+      appConfigProvider.overrideWithValue(_config),
+      preferencesProvider.overrideWithValue(prefs),
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      platformProvider.overrideWithValue(MobilePlatform.android),
+      pushRepositoryProvider.overrideWithValue(repo),
+      localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+      unifiedPushProvider.overrideWithValue(push),
+      pollingSchedulerProvider.overrideWithValue(polling),
+      publishSchedulerProvider.overrideWithValue(_FakeTimers().call),
+    ]);
+    await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'register');
+    push.emitEndpoint(const UnifiedPushRegistration(endpoint: 'https://push.example/ep', p256dh: 'p', auth: 'a'));
+    await _waitFor(() => c.read(pushControllerProvider).mode == PushMode.pollingFallback, reason: 'fallback');
+    final state = c.read(pushControllerProvider);
+    expect(state.serverPushEnabled, isTrue);
+    expect(state.hasDistributor, isTrue);
+    expect(state.endpointId, isNull);
+    expect(prefs.pushEndpointId, isNull);
+    expect(polling.enableCalls, 1);
+    expect(repo.registerCalls, 1);
+  });
+
+  test('a deregister that finishes after a new sign-in does not overwrite the new state', () async {
+    final prefs = await _openPrefs();
+    final push = FakeUnifiedPushGateway(distributors: [])..unregisterGate = Completer<void>();
+    final polling = FakePollingScheduler();
+    final manager = await _signedIn();
+    final c = _container([
+      appConfigProvider.overrideWithValue(_config),
+      preferencesProvider.overrideWithValue(prefs),
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      platformProvider.overrideWithValue(MobilePlatform.android),
+      pushRepositoryProvider.overrideWithValue(FakePushRepository(vapidKey: 'vapid')),
+      localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+      unifiedPushProvider.overrideWithValue(push),
+      pollingSchedulerProvider.overrideWithValue(polling),
+      publishSchedulerProvider.overrideWithValue(_FakeTimers().call),
+    ]);
+    await _waitFor(() => c.read(pushControllerProvider).mode == PushMode.pollingFallback, reason: 'first fallback');
+    final stop = c.read(pushControllerProvider.notifier).deregisterAndStop(deleteRemote: false);
+    await _waitFor(() => push.calls.contains('unregister'), reason: 'unregister started');
+    await manager.signOut();
+    await _settle();
+    await manager.signIn();
+    await _waitFor(() => c.read(pushControllerProvider).mode == PushMode.pollingFallback, reason: 'new fallback');
+    push.unregisterGate!.complete();
+    await stop;
+    await _settle();
+    expect(c.read(pushControllerProvider).mode, PushMode.pollingFallback);
+  });
+
+  test('vapidPublicKey returns null on 404 and rethrows other errors', () async {
+    var status = 404;
+    var body = <String, Object?>{'code': 'push_disabled', 'status': 404};
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(status, body));
+    final repo = PushRepository(_dioFor(adapter));
+    expect(await repo.vapidPublicKey(), isNull);
+    status = 500;
+    body = {'code': 'internal', 'status': 500};
+    await expectLater(repo.vapidPublicKey(), throwsA(isA<ApiError>().having((e) => e.status, 'status', 500)));
+  });
+
+  test('deleteEndpoint treats 404 as success and rethrows other errors', () async {
+    var status = 404;
+    final adapter = ScriptedAdapter(
+      (o) async => ScriptedAdapter.json(status, {'code': status == 404 ? 'not_found' : 'internal', 'status': status}),
+    );
+    final repo = PushRepository(_dioFor(adapter));
+    await repo.deleteEndpoint('ep-1');
+    status = 500;
+    await expectLater(repo.deleteEndpoint('ep-1'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 500)));
+  });
 }

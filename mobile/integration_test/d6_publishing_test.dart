@@ -312,8 +312,16 @@ Future<void> _pickSchedule(WidgetTester tester, DateTime when) async {
   }
   final sameDay = _ymd(when) == _ymd(now);
   if (!sameDay) {
-    final day = find.descendant(of: find.byType(Dialog), matching: find.text('${when.day}'));
-    await _tap(tester, day.last);
+    final dialogContext = tester.element(find.byType(Dialog));
+    final fullDate = MaterialLocalizations.of(dialogContext).formatFullDate(when);
+    final day = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.label == '${when.day}, $fullDate',
+      ),
+    );
+    await _waitForFinder(tester, day, reason: 'Day ${when.day} in the date picker');
+    await _tap(tester, day);
   }
   await _tap(tester, dialogOk);
   await _waitForGone(tester, find.byType(Dialog));
@@ -476,12 +484,12 @@ void main() {
     await _dryRun(tester);
     await _openStatusJobAndReturn(tester, ownerText);
 
-    final firstSlot = _nextSlot(const Duration(minutes: 2));
+    final firstSlot = _nextSlot(const Duration(minutes: 10));
     await _scheduleLive(tester, firstSlot);
     await _verifyOnCalendar(tester, ownerText, firstSlot);
 
-    var movedSlot = _nextSlot(const Duration(minutes: 2));
-    if (!movedSlot.isAfter(firstSlot)) movedSlot = firstSlot.add(const Duration(minutes: 1));
+    var movedSlot = _nextSlot(const Duration(minutes: 20));
+    if (!movedSlot.isAfter(firstSlot)) movedSlot = firstSlot.add(const Duration(minutes: 5));
     await _moveScheduledPost(tester, ownerText, movedSlot);
     await _waitForPublished(tester, ownerText, movedSlot);
     await _verifyAlertPosted(tester, _accountName);

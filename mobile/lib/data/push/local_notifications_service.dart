@@ -77,6 +77,7 @@ class FlutterLocalNotificationsGateway implements LocalNotificationsGateway {
             );
       }
     } on Object {
+      _initializing = null;
       // No platform implementation (tests, unsupported platforms): local notifications stay off.
     }
   }

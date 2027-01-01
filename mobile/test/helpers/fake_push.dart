@@ -22,6 +22,9 @@ class FakePushRepository implements PushRepository {
   Object? registerError;
   Object? deleteError;
 
+  /// When set, `registerEndpoint` waits on this before answering.
+  Completer<void>? registerGate;
+
   /// When set, `deleteEndpoint` waits on this forever (for the timeout test).
   Completer<void>? deleteNever;
 
@@ -58,6 +61,7 @@ class FakePushRepository implements PushRepository {
     lastAuth = auth;
     lastPlatform = platform;
     lastDeviceLabel = deviceLabel;
+    if (registerGate case final gate?) await gate.future;
     if (registerError case final error?) throw error;
     return PushEndpointCreated(id: createdId);
   }
@@ -149,6 +153,9 @@ class FakeUnifiedPushGateway implements UnifiedPushGateway {
   final registeredVapids = <String>[];
   int unregisterCalls = 0;
 
+  /// When set, `unregister` waits on this before answering.
+  Completer<void>? unregisterGate;
+
   void Function(UnifiedPushRegistration)? _onNewEndpoint;
   void Function(Uint8List content, bool decrypted)? _onMessage;
   void Function(PushFailure)? _onRegistrationFailed;
@@ -203,6 +210,7 @@ class FakeUnifiedPushGateway implements UnifiedPushGateway {
   Future<void> unregister() async {
     calls.add('unregister');
     log?.add('push.unregister');
+    if (unregisterGate case final gate?) await gate.future;
     unregisterCalls++;
   }
 

@@ -224,10 +224,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final l = AppLocalizations.of(context);
     final post = _postName(l, item);
     setState(() {
+      if (outcome.moved.isNotEmpty || outcome.failed.isEmpty) {
+        _lines.add(_FeedbackLine(post: post, message: l.calendar_moved_generic));
+      }
       if (outcome.failed.isNotEmpty) {
         _lines.add(_FeedbackLine(post: post, message: l.reschedule_held(outcome.failed.length)));
-      } else {
-        _lines.add(_FeedbackLine(post: post, message: l.calendar_moved_generic));
       }
     });
     ref.invalidate(publishJobsProvider);
@@ -350,7 +351,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ).where((entry) => entry.item.kind == CalendarKindDto.job),
       );
     }
-    final visible = _filterCampaign(items, _campaign);
+    final campaign = _campaign.isEmpty || _campaign == 'none' || campaigns.any((item) => item.id == _campaign)
+        ? _campaign
+        : '';
+    final visible = _filterCampaign(items, campaign);
     final loading =
         items.isEmpty && rangeValues.any((value) => value.isLoading) && !rangeValues.any((value) => value.hasError);
     final error = rangeValues.where((value) => value.hasError && !value.isLoading).firstOrNull;
@@ -369,6 +373,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       firstDay: firstDay,
       workDays: workDays,
       campaigns: campaigns,
+      campaign: campaign,
     );
 
     final body = switch ((loading, replaceOnError)) {
@@ -407,8 +412,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               tokens,
               text,
               hiddenCount: hiddenCount,
-              error: error,
-              visibleEmpty: visible.isEmpty,
+              error: replaceOnError ? null : error,
+              visibleEmpty: visible.isEmpty && !replaceOnError,
               loading: loading,
               accounts: accounts,
               platforms: platforms,
@@ -431,6 +436,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required WeekdayDto firstDay,
     required List<WeekdayDto> workDays,
     required List<CampaignDto> campaigns,
+    required String campaign,
   }) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final prevIcon = rtl ? LucideIcons.chevronRight : LucideIcons.chevronLeft;
@@ -454,10 +460,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             return !today.isBefore(bounds.first) && !today.isAfter(bounds.last);
           }();
     final title = _periodTitle(context, _view, anchor, firstDay, workDays);
-    final campaignValue =
-        _campaign.isEmpty || _campaign == 'none' || campaigns.any((campaign) => campaign.id == _campaign)
-        ? _campaign
-        : '';
     final viewLabel = {
       CalendarView.agenda: l.calendar_view_agenda,
       CalendarView.month: l.calendar_view_month,
@@ -515,7 +517,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       key: const ValueKey('calendar-campaign'),
-                      value: campaignValue,
+                      value: campaign,
                       isExpanded: true,
                       items: [
                         DropdownMenuItem(value: '', child: Text(l.calendar_campaign_all)),
@@ -614,7 +616,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required List<AgentDescriptor> platforms,
     required List<CalendarRangeKey> rangeKeys,
   }) {
-    final showEmpty = visibleEmpty && !loading && error == null && _view != CalendarView.agenda;
+    final showEmpty =
+        visibleEmpty && !loading && error == null && _view != CalendarView.agenda && _view != CalendarView.month;
     return Semantics(
       liveRegion: true,
       container: true,
@@ -1026,32 +1029,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
           child: Row(
             children: [
               for (final day in workDates)
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: _dropZone(
-                      context,
-                      key: ValueKey('calendar-day-${_ymd(day)}'),
-                      canMove: canMove,
-                      onAccept: (item) => _onDrop(item, _plainDay(day)),
-                      child: Container(
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: tokens.surface,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: _sameDay(day, today) ? tokens.accentStrong : tokens.line),
-                        ),
-                        child: Text(
-                          '${DateFormat.E(lang).format(day)} ${day.day}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.labelSmall,
-                        ),
+                  child: _dropZone(
+                    context,
+                    key: ValueKey('calendar-day-${_ymd(day)}'),
+                    canMove: canMove,
+                    onAccept: (item) => _onDrop(item, _plainDay(day)),
+                    child: Container(
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: tokens.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: _sameDay(day, today) ? tokens.accentStrong : tokens.line),
+                      ),
+                      child: Text(
+                        '${DateFormat.E(lang).format(day)} ${day.day}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelSmall,
                       ),
                     ),
                   ),
@@ -1163,18 +1163,34 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required Widget child,
   }) {
     if (!canMove) return KeyedSubtree(key: key, child: child);
-    final tokens = context.tokens;
     return DragTarget<CalendarItemDto>(
       key: key,
       onWillAcceptWithDetails: (_) => true,
       onAcceptWithDetails: (details) => onAccept(details.data),
-      builder: (context, candidate, rejected) => DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: candidate.isNotEmpty ? tokens.accentSoft : null,
+      builder: (context, candidate, rejected) => _dropHighlight(context, candidate.isNotEmpty, child),
+    );
+  }
+
+  Widget _dropHighlight(BuildContext context, bool active, Widget child) {
+    if (!active) return child;
+    final tokens = context.tokens;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: const ValueKey('calendar-drop-highlight'),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: tokens.accent.withValues(alpha: 0.16),
+                border: Border.all(color: tokens.accent, width: 2),
+              ),
+            ),
+          ),
         ),
-        child: child,
-      ),
+      ],
     );
   }
 
@@ -1285,7 +1301,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                 if (events.length > 3)
                   Text(
-                    '+${events.length - 3}',
+                    AppLocalizations.of(context).calendar_more_posts(events.length - 3),
                     style: text.labelSmall?.copyWith(
                       fontSize: 8,
                       color: isSelected ? tokens.onAccent : tokens.inkMuted,
@@ -1303,13 +1319,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       key: cellKey,
       onWillAcceptWithDetails: (_) => true,
       onAcceptWithDetails: (details) => _onDrop(details.data, plain),
-      builder: (context, candidate, rejected) => DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: candidate.isNotEmpty ? tokens.accentSoft : null,
-        ),
-        child: content,
-      ),
+      builder: (context, candidate, rejected) => _dropHighlight(context, candidate.isNotEmpty, content),
     );
   }
 }

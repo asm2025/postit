@@ -203,15 +203,18 @@ void main() {
   testWidgets('OpenAlerts navigates to /alerts and reloads the list', (tester) async {
     final repo = _FakeNotificationsRepository([_notice('n1', 'user_pending')]);
     final local = FakeLocalNotifications();
-    await _pumpApp(tester, repo: repo, local: local);
+    final container = await _pumpApp(tester, repo: repo, local: local);
     expect(_path(tester), '/home');
+    await container.read(notificationsProvider.future);
+    final before = repo.listCalls;
+    expect(before, greaterThanOrEqualTo(1));
 
     local.emitTap(encodeTapPayload(const OpenAlerts()));
     await tester.pumpAndSettle();
     await _flush(tester);
 
     expect(_path(tester), '/alerts');
-    expect(repo.listCalls, greaterThanOrEqualTo(1));
+    expect(repo.listCalls, greaterThan(before));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

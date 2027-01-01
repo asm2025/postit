@@ -123,8 +123,18 @@ class _CardBody extends StatelessWidget {
         ),
       ),
     );
-    if (onTap == null) return card;
-    return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: card);
+    final label = l.calendar_item_label(time, text, jobStatusLabel(context, item.status));
+    final Widget interactive = onTap == null
+        ? card
+        : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: card);
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: interactive,
+    );
   }
 }
 

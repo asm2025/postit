@@ -103,6 +103,7 @@ class _CalendarServer {
   final Map<String, Map<String, Object?>> posts;
   final requests = <RequestOptions>[];
   int calendarCalls = 0;
+  int? calendarFailureStatus;
   Future<ResponseBody> Function(RequestOptions)? patch;
   Completer<void>? patchGate;
   Completer<void>? postGate;
@@ -115,6 +116,9 @@ class _CalendarServer {
     final method = o.method;
     if (method == 'GET' && path == '/api/v1/calendar') {
       calendarCalls++;
+      if (calendarFailureStatus case final status?) {
+        return ScriptedAdapter.json(status, {'code': 'internal', 'status': status});
+      }
       final from = DateTime.parse(o.uri.queryParameters['from']!);
       final to = DateTime.parse(o.uri.queryParameters['to']!);
       return ScriptedAdapter.json(200, {
@@ -624,6 +628,56 @@ void main() {
       expect(find.byKey(const ValueKey('calendar-day-2027-01-08')), findsNothing);
     });
 
+    testWidgets('Work week day chips are at least 48px wide at 360dp with all seven workdays', (tester) async {
+      final server = _CalendarServer();
+      await _pump(
+        tester,
+        server: server,
+        size: const Size(360, 1200),
+        clock: () => DateTime.utc(2027, 1, 5, 8),
+        workDays: const [
+          WeekdayDto.monday,
+          WeekdayDto.tuesday,
+          WeekdayDto.wednesday,
+          WeekdayDto.thursday,
+          WeekdayDto.friday,
+          WeekdayDto.saturday,
+          WeekdayDto.sunday,
+        ],
+      );
+      await _tapView(tester, 'workweek');
+      for (var day = 3; day <= 9; day++) {
+        final chip = find.byKey(ValueKey('calendar-day-2027-01-${day.toString().padLeft(2, '0')}'));
+        expect(chip, findsOneWidget);
+        final size = tester.getSize(chip);
+        expect(size.width, greaterThanOrEqualTo(48), reason: 'chip $day width');
+        expect(size.height, greaterThanOrEqualTo(48), reason: 'chip $day height');
+      }
+    });
+
+    testWidgets('empty Month shows the empty line once', (tester) async {
+      final server = _CalendarServer();
+      await _pump(tester, server: server);
+      await _tapView(tester, 'month');
+      expect(find.text('Nothing scheduled in these days.'), findsOneWidget);
+    });
+
+    testWidgets('Month day cells localize the extra posts count', (tester) async {
+      final server = _CalendarServer(
+        items: [
+          for (var i = 0; i < 4; i++)
+            calendarItemJson(
+              jobId: 'j$i',
+              scheduledAt: '2027-01-05T${(10 + i).toString().padLeft(2, '0')}:00:00Z',
+              textHead: 'Post $i',
+            ),
+        ],
+      );
+      await _pump(tester, server: server, clock: () => DateTime.utc(2027, 1, 5, 8));
+      await _tapView(tester, 'month');
+      expect(find.text('+1 more'), findsOneWidget);
+    });
+
     testWidgets('falls back to the device locale week when none is saved', (tester) async {
       final server = _CalendarServer();
       await _pump(
@@ -673,6 +727,21 @@ void main() {
       expect(find.byType(CalendarPostCard), findsNothing);
     });
 
+    testWidgets('a failed range load shows LoadError once and retries', (tester) async {
+      final server = _CalendarServer()..calendarFailureStatus = 500;
+      await _pump(tester, server: server);
+      expect(find.byKey(const ValueKey('load-error-retry')), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Nothing scheduled in these days.'), findsNothing);
+      expect(server.calendarCalls, 1);
+
+      server.calendarFailureStatus = null;
+      await tester.tap(find.byKey(const ValueKey('load-error-retry')));
+      await tester.pumpAndSettle();
+      expect(server.calendarCalls, 2);
+      expect(find.byKey(const ValueKey('load-error-retry')), findsNothing);
+    });
+
     testWidgets('campaign filter shows a campaign, no campaign, and all campaigns', (tester) async {
       final server = _CalendarServer(
         items: [
@@ -720,6 +789,30 @@ void main() {
       expect(_card('j1'), findsOneWidget);
       expect(_card('j2'), findsOneWidget);
       expect(_card('j3'), findsOneWidget);
+    });
+
+    testWidgets('a campaign that leaves the list resets the filter to all campaigns', (tester) async {
+      final server = _CalendarServer(
+        items: [
+          calendarItemJson(jobId: 'j1', scheduledAt: '2027-01-05T12:00:00Z', textHead: 'Launch post', campaignId: 'c1'),
+          calendarItemJson(jobId: 'j2', scheduledAt: '2027-01-05T13:00:00Z', textHead: 'No campaign post'),
+        ],
+      );
+      final campaignsRepo = FakeCampaignsRepository([fakeCampaign('c1', name: 'Launch')]);
+      final rig = await _pump(tester, server: server, campaignsRepo: campaignsRepo);
+      await tester.tap(find.byKey(const ValueKey('calendar-campaign')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Launch').last);
+      await tester.pumpAndSettle();
+      expect(_card('j1'), findsOneWidget);
+      expect(_card('j2'), findsNothing);
+
+      campaignsRepo.items.clear();
+      rig.container.invalidate(jobCampaignsProvider);
+      await tester.pumpAndSettle();
+      expect(tester.widget<DropdownButton<String>>(find.byKey(const ValueKey('calendar-campaign'))).value, '');
+      expect(_card('j1'), findsOneWidget);
+      expect(_card('j2'), findsOneWidget);
     });
   });
 
@@ -868,6 +961,51 @@ void main() {
       expect(tester.widget<Text>(glyph).style?.color, PostitTokens.light.inkMuted);
     });
 
+    testWidgets('calendar cards announce time, text, and status to screen readers', (tester) async {
+      final handle = tester.ensureSemantics();
+      final server = _CalendarServer(
+        items: [
+          calendarItemJson(jobId: 'j1', scheduledAt: '2027-01-05T12:00:00Z', textHead: 'Hello', status: 'scheduled'),
+          calendarItemJson(jobId: 'j2', scheduledAt: '2027-01-05T13:00:00Z', textHead: 'Went out', status: 'published'),
+        ],
+      );
+      await _pump(tester, server: server, clock: () => DateTime.utc(2027, 1, 5, 8));
+      await tester.pump();
+      expect(find.bySemanticsLabel('12:00 PM, Hello, Scheduled'), findsOneWidget);
+      expect(find.bySemanticsLabel('1:00 PM, Went out, Published'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('Move to… with a partial outcome shows both moved and held lines', (tester) async {
+      final server = _CalendarServer(
+        items: [
+          calendarItemJson(
+            jobId: 'j1',
+            postId: 'p1',
+            scheduledAt: '2027-01-05T12:00:00Z',
+            textHead: 'Move me',
+            etag: '"v7-etag"',
+          ),
+        ],
+        posts: {'p1': _postJson(text: 'Move me')},
+      );
+      server.patch = (o) async => ScriptedAdapter.json(200, {
+        'moved': ['d1'],
+        'failed': ['d2'],
+      });
+      await _pump(tester, server: server, clock: () => DateTime.utc(2027, 1, 5, 8));
+      await tester.tap(_card('j1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('calendar-move-to')));
+      await tester.pumpAndSettle();
+      await _pickSchedule(tester, '10', '00');
+      await tester.tap(find.byKey(const ValueKey('reschedule-submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Moved.'), findsOneWidget);
+      expect(find.text('1 held by the platform kept their old time.'), findsOneWidget);
+    });
+
     testWidgets('Move to… sends the calendar item etag as If-Match', (tester) async {
       final server = _CalendarServer(
         items: [
@@ -898,6 +1036,7 @@ void main() {
         'at': {'local': '2027-01-05T10:00:00', 'zone': 'UTC'},
       });
       expect(find.text('Moved.'), findsOneWidget);
+      expect(server.calendarCalls, 2);
     });
   });
 
@@ -1112,6 +1251,56 @@ void main() {
       expect(find.text('02:30'), findsOneWidget);
     });
 
+    testWidgets('a Work week chip shows a foreground highlight while a card is dragged over it', (tester) async {
+      final server = _CalendarServer(
+        items: [
+          calendarItemJson(
+            jobId: 'j1',
+            postId: 'p1',
+            scheduledAt: '2027-01-05T12:00:00Z',
+            textHead: 'Drag me',
+            etag: '"v1"',
+          ),
+        ],
+      );
+      await _pump(tester, server: server, size: const Size(400, 1400), clock: () => DateTime.utc(2027, 1, 5, 10));
+      await _tapView(tester, 'workweek');
+      final target = find.byKey(const ValueKey('calendar-day-2027-01-07'));
+      final gesture = await tester.startGesture(tester.getCenter(_card('j1')));
+      await tester.pump(const Duration(milliseconds: 650));
+      await gesture.moveTo(tester.getCenter(target));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('calendar-drop-highlight')), findsOneWidget);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('calendar-drop-highlight')), findsNothing);
+    });
+
+    testWidgets('a Month day cell shows a foreground highlight while a card is dragged over it', (tester) async {
+      final server = _CalendarServer(
+        items: [
+          calendarItemJson(
+            jobId: 'j1',
+            postId: 'p1',
+            scheduledAt: '2027-01-05T12:00:00Z',
+            textHead: 'Drag me',
+            etag: '"v1"',
+          ),
+        ],
+      );
+      await _pump(tester, server: server, size: const Size(400, 1400), clock: () => DateTime.utc(2027, 1, 5, 10));
+      await _tapView(tester, 'month');
+      final target = find.byKey(const ValueKey('calendar-grid-day-2027-01-07'));
+      final gesture = await tester.startGesture(tester.getCenter(_card('j1')));
+      await tester.pump(const Duration(milliseconds: 650));
+      await gesture.moveTo(tester.getCenter(target));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('calendar-drop-highlight')), findsOneWidget);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('calendar-drop-highlight')), findsNothing);
+    });
+
     testWidgets('a drag reaches the pinned grid while the list is scrolled', (tester) async {
       final items = [
         for (var i = 0; i < 12; i++)
@@ -1216,6 +1405,22 @@ void main() {
       expect(tester.widget<SegmentedButton<bool>>(find.byKey(const ValueKey('publish-when'))).selected, {false});
     });
 
+    testWidgets('a slot time on a new post does not carry over after moving to another post', (tester) async {
+      final server = _CalendarServer(posts: {'p1': _postJson(text: 'Saved post')});
+      await _pump(tester, server: server, clock: () => DateTime.utc(2027, 1, 5, 8));
+      _go(tester, '/compose/new?at=2027-01-05T09:00');
+      await tester.pumpAndSettle();
+      _go(tester, '/compose/p1');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('composer-text')), 'Other post');
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const ValueKey('composer-publish')));
+      await tester.tap(find.byKey(const ValueKey('composer-publish')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SegmentedButton<bool>>(find.byKey(const ValueKey('publish-when'))).selected, {false});
+      expect(find.byKey(const ValueKey('schedule-date')), findsNothing);
+    });
+
     testWidgets('a slot tapped with unsaved work on another post asks first', (tester) async {
       final server = _CalendarServer(posts: {'p1': _postJson(text: 'Saved post')});
       await _pump(tester, server: server, clock: () => DateTime.utc(2027, 1, 5, 8));
@@ -1269,6 +1474,19 @@ void main() {
   });
 
   group('refresh and direction', () {
+    testWidgets('pull-to-refresh reloads the active range', (tester) async {
+      final server = _CalendarServer();
+      await _pump(tester, server: server);
+      expect(server.calendarCalls, 1);
+      var done = false;
+      unawaited(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh().then((_) => done = true));
+      for (var i = 0; i < 20 && !done; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(done, isTrue);
+      expect(server.calendarCalls, 2);
+    });
+
     testWidgets('refreshes every 60 seconds while foregrounded, pauses in background, and cancels on dispose', (
       tester,
     ) async {

@@ -98,6 +98,7 @@ class PushController extends Notifier<PushState> {
 
   @override
   PushState build() {
+    ref.onDispose(_cancelRetryTimer);
     final status = ref.watch(sessionStateProvider.select((s) => s.status));
     // Select only the account status, not the whole AsyncValue: a `/me` refresh keeps the
     // previous status active and must not restart registration or reset the push state.
@@ -296,7 +297,14 @@ class PushController extends Notifier<PushState> {
       await _fallBack(gen, serverPushEnabled: !disabled, clearEndpoint: true);
       return;
     }
-    if (!_still(gen)) return;
+    if (!_still(gen)) {
+      try {
+        await ref.read(pushRepositoryProvider).deleteEndpoint(created.id);
+      } on Object {
+        // Best effort: the endpoint was created after sign-out or a server switch.
+      }
+      return;
+    }
     final prefs = ref.read(preferencesProvider);
     await prefs.setPushEndpointId(created.id);
     await prefs.setPushEndpointServerUrl(serverUrl);
@@ -362,7 +370,7 @@ class PushController extends Notifier<PushState> {
     _deregistered = true;
     _active = false;
     _activeKey = null;
-    _generation++;
+    final gen = ++_generation;
     _cancelRetryTimer();
     _retryPending = false;
     _retryDelay = null;
@@ -370,6 +378,7 @@ class PushController extends Notifier<PushState> {
     _pollingEnabled = false;
     if (!ref.mounted) return;
     await deregisterPushAndStop(ref, deleteRemote: deleteRemote);
+    if (!_still(gen)) return;
     _setState(const PushState.inactive());
   }
 }

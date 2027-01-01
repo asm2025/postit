@@ -84,8 +84,10 @@ class UnreadPollRunner {
     final clientId = clientIdFor(auth, _platform);
     if (clientId == null) return;
 
-    final accessToken = await _refreshAccessToken(auth, clientId, session);
-    if (accessToken == null) return;
+    final refreshed = await _refreshAccessToken(auth, clientId, session);
+    if (refreshed == null) return;
+    final accessToken = refreshed.accessToken;
+    if (!await _sessionStillCurrent(refreshed.refreshToken)) return;
 
     final previousTag = _preferences.unreadPollEtag;
     final response = await api.get<Object?>(
@@ -105,16 +107,26 @@ class UnreadPollRunner {
     if (count == null) return;
 
     final etag = readEtag(response);
+    if (!await _sessionStillCurrent(refreshed.refreshToken)) return;
     await _preferences.setUnreadPollEtag(etag);
-    if (_shouldNotify(previousTag, etag, count)) {
+    if (_shouldNotify(previousTag, etag, count) && await _sessionStillCurrent(refreshed.refreshToken)) {
       await _notifications.showUnreadSummary(title: _l.push_unread_title, body: _l.push_unread_body(count));
     }
+  }
+
+  Future<bool> _sessionStillCurrent(String refreshToken) async {
+    final current = await _readSession();
+    return current != null && current.refreshToken == refreshToken;
   }
 
   /// Refreshes the access token with the OIDC refresh grant. A rotated refresh token is written
   /// back only while the store still holds the token this run started with; if the user signed
   /// out or the app refreshed meanwhile, nothing is written and the poll stops.
-  Future<String?> _refreshAccessToken(AuthConfigDto auth, String clientId, StoredSession session) async {
+  Future<({String accessToken, String refreshToken})?> _refreshAccessToken(
+    AuthConfigDto auth,
+    String clientId,
+    StoredSession session,
+  ) async {
     var issuer = auth.issuer.trim();
     while (issuer.endsWith('/')) {
       issuer = issuer.substring(0, issuer.length - 1);
@@ -138,6 +150,7 @@ class UnreadPollRunner {
     if (accessToken is! String || accessToken.isEmpty) return null;
 
     final rotated = data['refresh_token'];
+    var expectedRefreshToken = session.refreshToken;
     if (rotated is String && rotated.isNotEmpty) {
       final current = await _readSession();
       if (current == null || current.refreshToken != session.refreshToken) return null;
@@ -147,8 +160,9 @@ class UnreadPollRunner {
         idToken: responseId is String && responseId.isNotEmpty ? responseId : session.idToken,
       );
       await _store.write(updated);
+      expectedRefreshToken = rotated;
     }
-    return accessToken;
+    return (accessToken: accessToken, refreshToken: expectedRefreshToken);
   }
 
   Future<StoredSession?> _readSession() async {
