@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,13 +28,10 @@ import 'package:postit/ui/widgets/schedule_input.dart';
 import 'package:postit/ui/widgets/violation_list.dart';
 import 'package:table_calendar/table_calendar.dart';
 
-DateTime _plainDay(DateTime value) => DateTime.utc(value.year, value.month, value.day);
+/// The least height the day strip and the posts below it keep on a short screen.
+const _minBodyHeight = 160.0;
 
 bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-
-String _two(int value) => value.toString().padLeft(2, '0');
-
-String _ymd(DateTime day) => '${day.year.toString().padLeft(4, '0')}-${_two(day.month)}-${_two(day.day)}';
 
 StartingDayOfWeek _startingDay(WeekdayDto day) => switch (day.toJson()) {
   'monday' => StartingDayOfWeek.monday,
@@ -162,6 +160,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (!mounted) return;
     final l = AppLocalizations.of(context);
     final zone = ref.read(zoneProvider);
+    // Dropped back on its own day: nothing to move.
+    if (_sameDay(dayInZone(item.scheduledAt, zone), targetDay)) return;
     final at = dragTargetDay(item.scheduledAt, targetDay, zone);
     if (ref.read(calendarPendingMovesProvider).isEmpty && _lines.isNotEmpty) {
       setState(_lines.clear);
@@ -355,8 +355,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ? _campaign
         : '';
     final visible = _filterCampaign(items, campaign);
+    // A refresh keeps its last answer (`AsyncData`), so an empty calendar stays on screen during it;
+    // only a first load or another workspace's load shows the spinner.
     final loading =
-        items.isEmpty && rangeValues.any((value) => value.isLoading) && !rangeValues.any((value) => value.hasError);
+        items.isEmpty &&
+        rangeValues.any((value) => value is AsyncLoading) &&
+        !rangeValues.any((value) => value.hasError);
     final error = rangeValues.where((value) => value.hasError && !value.isLoading).firstOrNull;
     final replaceOnError = error != null && items.isEmpty;
     final hiddenCount = _view == CalendarView.workweek
@@ -403,24 +407,37 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return Scaffold(
       key: const ValueKey('calendar-screen'),
       body: SafeArea(
-        child: Column(
-          children: [
-            toolbar,
-            _statusRegion(
-              context,
-              l,
-              tokens,
-              text,
-              hiddenCount: hiddenCount,
-              error: replaceOnError ? null : error,
-              visibleEmpty: visible.isEmpty && !replaceOnError,
-              loading: loading,
-              accounts: accounts,
-              platforms: platforms,
-              rangeKeys: rangeKeys,
-            ),
-            Expanded(child: body),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            children: [
+              // On a short screen the header scrolls, so the day strip and the posts keep their room.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: math.max(0, constraints.maxHeight - _minBodyHeight)),
+                child: SingleChildScrollView(
+                  primary: false,
+                  child: Column(
+                    children: [
+                      toolbar,
+                      _statusRegion(
+                        context,
+                        l,
+                        tokens,
+                        text,
+                        hiddenCount: hiddenCount,
+                        error: replaceOnError ? null : error,
+                        visibleEmpty: visible.isEmpty && !replaceOnError,
+                        loading: loading,
+                        accounts: accounts,
+                        platforms: platforms,
+                        rangeKeys: rangeKeys,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(child: body),
+            ],
+          ),
         ),
       ),
     );
@@ -814,7 +831,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
           for (final day in days)
             Container(
-              key: ValueKey('calendar-section-${_ymd(day)}'),
+              key: ValueKey('calendar-section-${ymd(day)}'),
               padding: const EdgeInsets.only(bottom: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -823,7 +840,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Text(
                       _dayLabel(context, day),
-                      key: ValueKey('calendar-header-${_ymd(day)}'),
+                      key: ValueKey('calendar-header-${ymd(day)}'),
                       style: text.titleSmall,
                     ),
                   ),
@@ -871,7 +888,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required bool canEdit,
     required List<CalendarRangeKey> rangeKeys,
   }) {
-    final selected = _plainDay(_selectedDay ?? anchor);
+    final selected = plainDay(_selectedDay ?? anchor);
     final selectedItems = eventsByDay[selected] ?? const <CalendarDayItem>[];
     final slot = slotTimeForDay(selected, zone, now);
     final grid = _calendar(
@@ -919,7 +936,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: OutlinedButton(
-                  key: ValueKey('calendar-slot-${_ymd(selected)}'),
+                  key: ValueKey('calendar-slot-${ymd(selected)}'),
                   onPressed: () => _openSlot(slot),
                   child: Text(l.calendar_new_post),
                 ),
@@ -963,7 +980,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required bool canEdit,
     required List<CalendarRangeKey> rangeKeys,
   }) {
-    final selected = _plainDay(_selectedDay ?? anchor);
+    final selected = plainDay(_selectedDay ?? anchor);
     final tokens = context.tokens;
     final weekDays = viewDays(CalendarView.week, anchor, firstDay);
     final grid = _calendar(
@@ -996,7 +1013,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     tokens,
                     text,
                     day: day,
-                    items: eventsByDay[_plainDay(day)] ?? const [],
+                    items: eventsByDay[plainDay(day)] ?? const [],
                     zone: zone,
                     now: now,
                     canMove: canMove,
@@ -1036,9 +1053,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 Expanded(
                   child: _dropZone(
                     context,
-                    key: ValueKey('calendar-day-${_ymd(day)}'),
+                    key: ValueKey('calendar-day-${ymd(day)}'),
                     canMove: canMove,
-                    onAccept: (item) => _onDrop(item, _plainDay(day)),
+                    onAccept: (item) => _onDrop(item, plainDay(day)),
                     child: Container(
                       height: 48,
                       alignment: Alignment.center,
@@ -1074,7 +1091,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     tokens,
                     text,
                     day: day,
-                    items: eventsByDay[_plainDay(day)] ?? const [],
+                    items: eventsByDay[plainDay(day)] ?? const [],
                     zone: zone,
                     now: now,
                     canMove: canMove,
@@ -1103,13 +1120,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required bool dropOnHeader,
   }) {
     final slot = slotTimeForDay(day, zone, now);
-    final ymd = _ymd(day);
+    final date = ymd(day);
     Widget header = Row(
       children: [
         Expanded(child: Text(_dayLabel(context, day), style: text.titleSmall)),
         if (canEdit && slot != null)
           OutlinedButton(
-            key: ValueKey('calendar-slot-$ymd'),
+            key: ValueKey('calendar-slot-$date'),
             onPressed: () => _openSlot(slot),
             child: Text(l.calendar_new_post),
           ),
@@ -1118,16 +1135,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (dropOnHeader) {
       header = _dropZone(
         context,
-        key: ValueKey('calendar-day-$ymd'),
+        key: ValueKey('calendar-day-$date'),
         canMove: canMove,
-        onAccept: (item) => _onDrop(item, _plainDay(day)),
+        onAccept: (item) => _onDrop(item, plainDay(day)),
         child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: header),
       );
     } else {
       header = Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: header);
     }
     return Container(
-      key: ValueKey('calendar-section-$ymd'),
+      key: ValueKey('calendar-section-$date'),
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       decoration: BoxDecoration(
@@ -1194,7 +1211,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
-  TableCalendar<CalendarDayItem> _calendar(
+  Widget _calendar(
     BuildContext context, {
     required Key key,
     required CalendarFormat format,
@@ -1209,7 +1226,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final lang = Localizations.localeOf(context).toLanguageTag();
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    return TableCalendar<CalendarDayItem>(
+    final calendar = TableCalendar<CalendarDayItem>(
       key: key,
       locale: lang,
       firstDay: DateTime.utc(2020),
@@ -1225,7 +1242,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       rowHeight: 48,
       daysOfWeekHeight: 24,
       selectedDayPredicate: (day) => _sameDay(day, selected),
-      onDaySelected: (day, focused) => setState(() => _selectedDay = _plainDay(day)),
+      onDaySelected: (day, focused) => setState(() => _selectedDay = plainDay(day)),
       calendarBuilders: CalendarBuilders<CalendarDayItem>(
         prioritizedBuilder: (context, day, focused) =>
             _dayCell(context, day, anchor, eventsByDay, selected, today, canMove, monthView),
@@ -1236,6 +1253,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
       ),
     );
+    // The rows are 48px high so that six weeks stay on screen; larger text would not fit in them.
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: calendar);
   }
 
   Widget _dayCell(
@@ -1250,7 +1269,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   ) {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
-    final plain = _plainDay(day);
+    final plain = plainDay(day);
     final events = eventsByDay[plain] ?? const <CalendarDayItem>[];
     final isSelected = _sameDay(day, selected);
     final isToday = _sameDay(day, today);
@@ -1313,7 +1332,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ],
       ),
     );
-    final cellKey = ValueKey('calendar-grid-day-${_ymd(day)}');
+    final cellKey = ValueKey('calendar-grid-day-${ymd(day)}');
     if (!canMove) return KeyedSubtree(key: cellKey, child: content);
     return DragTarget<CalendarItemDto>(
       key: cellKey,

@@ -12,18 +12,20 @@ enum CalendarView { agenda, month, week, workweek }
 
 const agendaChunkDays = 30;
 
-DateTime _day(DateTime value) => DateTime.utc(value.year, value.month, value.day);
+/// The plain UTC calendar date of [value]'s own fields.
+DateTime plainDay(DateTime value) => DateTime.utc(value.year, value.month, value.day);
 
 DateTime _addDays(DateTime day, int days) => DateTime.utc(day.year, day.month, day.day + days);
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
-String _ymd(DateTime day) => '${day.year.toString().padLeft(4, '0')}-${_two(day.month)}-${_two(day.day)}';
+/// [day] as `YYYY-MM-DD`.
+String ymd(DateTime day) => '${day.year.toString().padLeft(4, '0')}-${_two(day.month)}-${_two(day.day)}';
 
 String _hms(DateTime time) => '${_two(time.hour)}:${_two(time.minute)}:${_two(time.second)}';
 
 /// The weekday of a plain date, Sunday first, matching the web calendar.
-int _weekdayIndex(DateTime utcDay) => _day(utcDay).weekday % 7;
+int _weekdayIndex(DateTime utcDay) => plainDay(utcDay).weekday % 7;
 
 int? _weekdayIndexOf(WeekdayDto day) => switch (day.toJson()) {
   'sunday' => 0,
@@ -49,14 +51,14 @@ DateTime startOfDayUtc(DateTime utcDay, String zone) => dayBounds(utcDay, zone).
 
 /// The `[from, to)` UTC instants of a run of plain UTC days in [zone].
 ({DateTime from, DateTime to}) rangeOfDays(List<DateTime> utcDays, String zone) {
-  final first = _day(utcDays.first);
-  final last = _day(utcDays.last);
+  final first = plainDay(utcDays.first);
+  final last = plainDay(utcDays.last);
   return (from: startOfDayUtc(first, zone), to: startOfDayUtc(_addDays(last, 1), zone));
 }
 
 /// [chunks] consecutive 30-day agenda ranges in [zone].
 List<({DateTime from, DateTime to})> agendaChunkRanges(DateTime anchorUtcDay, int chunks, String zone) {
-  final anchor = _day(anchorUtcDay);
+  final anchor = plainDay(anchorUtcDay);
   return [
     for (var i = 0; i < chunks; i++)
       rangeOfDays(viewDays(CalendarView.agenda, _addDays(anchor, i * agendaChunkDays), WeekdayDto.sunday), zone),
@@ -66,7 +68,7 @@ List<({DateTime from, DateTime to})> agendaChunkRanges(DateTime anchorUtcDay, in
 /// The days a view shows: the 6-week month grid, a week (Work week keeps all
 /// seven for loading), or 30 agenda days.
 List<DateTime> viewDays(CalendarView view, DateTime anchorUtcDay, WeekdayDto firstDay) {
-  final anchor = _day(anchorUtcDay);
+  final anchor = plainDay(anchorUtcDay);
   if (view == CalendarView.agenda) {
     return [for (var i = 0; i < agendaChunkDays; i++) _addDays(anchor, i)];
   }
@@ -83,7 +85,7 @@ List<DateTime> viewDays(CalendarView view, DateTime anchorUtcDay, WeekdayDto fir
 
 /// The anchor after moving [step] view units.
 DateTime shiftAnchor(CalendarView view, DateTime anchorUtcDay, int step) {
-  final anchor = _day(anchorUtcDay);
+  final anchor = plainDay(anchorUtcDay);
   if (view == CalendarView.week || view == CalendarView.workweek) return _addDays(anchor, 7 * step);
   if (view == CalendarView.agenda) return _addDays(anchor, agendaChunkDays * step);
   return DateTime.utc(anchor.year, anchor.month + step, 1);
@@ -97,7 +99,7 @@ DateTime shiftAnchor(CalendarView view, DateTime anchorUtcDay, int step) {
   WeekdayDto firstDay,
   List<WeekdayDto> workDays,
 ) {
-  final anchor = _day(anchorUtcDay);
+  final anchor = plainDay(anchorUtcDay);
   if (view == CalendarView.month) {
     return (first: DateTime.utc(anchor.year, anchor.month, 1), last: DateTime.utc(anchor.year, anchor.month + 1, 0));
   }
@@ -135,7 +137,7 @@ int hiddenWorkWeekPosts(List<CalendarDayItem> items, List<DateTime> weekDays, Li
   final work = {for (final day in workDays) _weekdayIndexOf(day)};
   final hidden = <int>{
     for (final day in weekDays)
-      if (!work.contains(_weekdayIndex(day))) _day(day).millisecondsSinceEpoch,
+      if (!work.contains(_weekdayIndex(day))) plainDay(day).millisecondsSinceEpoch,
   };
   var count = 0;
   for (final entry in items) {
@@ -148,7 +150,7 @@ int hiddenWorkWeekPosts(List<CalendarDayItem> items, List<DateTime> weekDays, Li
 /// clock change skips or repeats for the server to validate.
 ScheduleLocal dragTargetDay(DateTime scheduledAt, DateTime targetUtcDay, String zone) {
   final wall = wallTime(scheduledAt, zone);
-  return ScheduleLocal(local: '${_ymd(targetUtcDay)}T${_hms(wall)}', zone: zone);
+  return ScheduleLocal(local: '${ymd(targetUtcDay)}T${_hms(wall)}', zone: zone);
 }
 
 /// Every instant a wall-clock time stands for in its zone; empty when the time
@@ -169,12 +171,12 @@ List<DateTime> _wallInstants(ScheduleLocal at) {
   for (final shift in const [-24, -18, -12, -6, 0, 6, 12, 18, 24]) {
     offsets.add(tz.TZDateTime.from(asUtc.add(Duration(hours: shift)), location).timeZoneOffset.inMilliseconds);
   }
-  final wanted = '${_ymd(asUtc)}T${_hms(asUtc)}';
+  final wanted = '${ymd(asUtc)}T${_hms(asUtc)}';
   final found = <DateTime>{};
   for (final offset in offsets) {
     final candidate = asUtc.subtract(Duration(milliseconds: offset));
     final wall = tz.TZDateTime.from(candidate, location);
-    if ('${_ymd(wall)}T${_hms(wall)}' == wanted) found.add(candidate);
+    if ('${ymd(wall)}T${_hms(wall)}' == wanted) found.add(candidate);
   }
   return found.toList()..sort();
 }
@@ -215,8 +217,8 @@ DateTime? dropInstant(ScheduleLocal at) {
 /// 9:00, or the next quarter hour once 9:00 has passed today, or null when it
 /// starts none.
 String? slotTimeForDay(DateTime utcDay, String zone, DateTime now) {
-  final day = _ymd(utcDay);
-  final today = _ymd(dayInZone(now, zone));
+  final day = ymd(utcDay);
+  final today = ymd(dayInZone(now, zone));
   if (day.compareTo(today) < 0) return null;
   if (day.compareTo(today) > 0) return '${day}T09:00';
   final nine = scheduleInstant(ScheduleLocal(local: '${day}T09:00:00', zone: zone));

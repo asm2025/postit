@@ -105,6 +105,7 @@ class _CalendarServer {
   int calendarCalls = 0;
   int? calendarFailureStatus;
   Future<ResponseBody> Function(RequestOptions)? patch;
+  Completer<void>? calendarGate;
   Completer<void>? patchGate;
   Completer<void>? postGate;
 
@@ -116,6 +117,7 @@ class _CalendarServer {
     final method = o.method;
     if (method == 'GET' && path == '/api/v1/calendar') {
       calendarCalls++;
+      if (calendarGate case final gate?) await gate.future;
       if (calendarFailureStatus case final status?) {
         return ScriptedAdapter.json(status, {'code': 'internal', 'status': status});
       }
@@ -1251,6 +1253,18 @@ void main() {
       expect(find.text('02:30'), findsOneWidget);
     });
 
+    testWidgets('dropping a post on its own day sends nothing', (tester) async {
+      final server = _CalendarServer(
+        items: [calendarItemJson(jobId: 'j1', postId: 'p1', scheduledAt: '2027-01-05T12:00:00Z', textHead: 'Stays')],
+      );
+      await _pump(tester, server: server);
+      await _tapView(tester, 'month');
+      await _longPressDrag(tester, _card('j1'), find.byKey(const ValueKey('calendar-grid-day-2027-01-05')));
+      await tester.pumpAndSettle();
+      expect(server.requests.where((r) => r.method == 'PATCH'), isEmpty);
+      expect(find.byKey(const ValueKey('calendar-lines')), findsNothing);
+    });
+
     testWidgets('a Work week chip shows a foreground highlight while a card is dragged over it', (tester) async {
       final server = _CalendarServer(
         items: [
@@ -1515,6 +1529,49 @@ void main() {
       final cancels = rig.scheduler.cancels;
       await tester.pumpWidget(const SizedBox.shrink());
       expect(rig.scheduler.cancels, greaterThan(cancels));
+    });
+
+    testWidgets('an empty Month keeps its grid while a refresh loads', (tester) async {
+      final server = _CalendarServer();
+      final rig = await _pumpStandalone(tester, server: server);
+      await _tapView(tester, 'month');
+      server.calendarGate = Completer<void>();
+      rig.scheduler.calls.last.callback();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byKey(const ValueKey('calendar-month-grid')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      server.calendarGate!.complete();
+      await tester.pumpAndSettle();
+    });
+
+    for (final view in ['agenda', 'month', 'week', 'workweek']) {
+      testWidgets('$view fits a short landscape phone and the header scrolls', (tester) async {
+        final server = _CalendarServer(
+          items: [
+            calendarItemJson(jobId: 'j1', postId: 'p1', scheduledAt: '2027-01-05T12:00:00Z', textHead: 'Shown'),
+            calendarItemJson(jobId: 'j2', postId: 'p1', scheduledAt: '2027-01-09T12:00:00Z', textHead: 'Hidden'),
+          ],
+        );
+        await _pumpStandalone(tester, server: server, size: const Size(740, 300));
+        await tester.ensureVisible(_view(view));
+        await _tapView(tester, view);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('Month day cells fit at twice the text size', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final server = _CalendarServer(
+        items: [
+          for (var i = 0; i < 5; i++)
+            calendarItemJson(jobId: 'j$i', postId: 'p1', scheduledAt: '2027-01-05T1$i:00:00Z', textHead: 'Post $i'),
+        ],
+      );
+      await _pumpStandalone(tester, server: server);
+      await _tapView(tester, 'month');
+      expect(tester.takeException(), isNull);
     });
 
     for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
