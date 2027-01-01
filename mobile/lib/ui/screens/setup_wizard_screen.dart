@@ -91,6 +91,7 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => ZonePickerSheet(selected: shown),
     );
     if (selected != null && mounted) setState(() => _pickedZone = selected);

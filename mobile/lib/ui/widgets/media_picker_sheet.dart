@@ -64,6 +64,7 @@ Future<List<String>?> showMediaPickerSheet(
 }) => showModalBottomSheet<List<String>>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _MediaPickerSheet(selected: selected, kinds: kinds),
 );
 

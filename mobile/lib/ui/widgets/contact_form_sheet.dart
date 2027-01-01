@@ -85,6 +85,7 @@ Future<ContactDto?> showContactFormSheet(BuildContext context, {ContactDto? exis
     showModalBottomSheet<ContactDto>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       // A swipe closes a sheet without asking its PopScope, even while it saves.
       enableDrag: false,
       builder: (sheetContext) => Padding(

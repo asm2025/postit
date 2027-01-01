@@ -80,6 +80,7 @@ Future<PublishJobDto?> showPublishSheet(
 }) => showModalBottomSheet<PublishJobDto>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _PublishSheet(controller: controller, onPublished: onPublished, initialAt: initialAt),
 );
 

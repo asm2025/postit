@@ -1019,4 +1019,32 @@ void main() {
     expect(findIsolatedText('Members of Launch'), findsOneWidget);
     expect(server.contactQueries.last['list_id'], 'l9');
   });
+
+  testWidgets('the contact form stays below the status bar while the keyboard is open', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 40);
+    tester.view.viewPadding = const FakeViewPadding(top: 40);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: buildTheme(Brightness.light),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(onPressed: () => showContactFormSheet(context), child: const Text('Open')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(find.byType(BottomSheet)).dy, greaterThanOrEqualTo(40));
+  });
 }

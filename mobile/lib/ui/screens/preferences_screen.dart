@@ -75,6 +75,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => ZonePickerSheet(selected: current),
     );
     if (selected == null || !mounted || selected == saved) return;

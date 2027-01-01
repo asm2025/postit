@@ -195,6 +195,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen> {
                                 onTap: () => showModalBottomSheet<void>(
                                   context: context,
                                   isScrollControlled: true,
+                                  useSafeArea: true,
                                   builder: (_) => _MediaDetailSheet(media: media),
                                 ),
                               );

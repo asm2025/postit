@@ -47,6 +47,7 @@ class _CampaignsScreenState extends ConsumerState<CampaignsScreen> {
     final changed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _CampaignSheet(campaign: campaign),
     );
     if (changed == true && mounted) await _reload();

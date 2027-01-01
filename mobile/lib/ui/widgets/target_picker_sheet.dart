@@ -130,6 +130,7 @@ Future<List<String>?> showTargetPickerSheet(BuildContext context, {required List
     showModalBottomSheet<List<String>>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) {
         var current = [...selected];
         return StatefulBuilder(

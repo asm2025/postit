@@ -26,6 +26,7 @@ Future<void> showRescheduleSheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _RescheduleSheet(
     jobId: jobId,
     onMoved: onMoved,

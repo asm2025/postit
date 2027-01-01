@@ -253,6 +253,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final action = await showModalBottomSheet<CalendarDetailsAction>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => CalendarPostDetailsSheet(item: item, zone: zone, canMove: canMove),
     );
     if (!mounted || action == null) return;

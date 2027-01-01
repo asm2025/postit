@@ -54,6 +54,7 @@ Future<void> showCancelDeliverySheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) =>
       _CancelDeliverySheet(delivery: delivery, deliveries: deliveries, onReport: onReport, refreshJob: refreshJob),
 );
@@ -158,6 +159,7 @@ Future<void> showRetryDeliverySheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _RetryDeliverySheet(delivery: delivery, refreshJob: refreshJob),
 );
 
@@ -283,6 +285,7 @@ Future<void> showAgreeSmallerCopiesSheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _AgreeSmallerCopiesSheet(delivery: delivery, platformName: platformName, refreshJob: refreshJob),
 );
 
@@ -390,6 +393,7 @@ Future<void> showResolveDeliverySheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _ResolveDeliverySheet(delivery: delivery, refreshJob: refreshJob),
 );
 

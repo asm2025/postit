@@ -31,6 +31,7 @@ class _TargetGroupsScreenState extends ConsumerState<TargetGroupsScreen> {
     final changed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _TargetGroupSheet(group: group, accounts: accounts),
     );
     if (changed == true && mounted) {

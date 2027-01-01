@@ -8,8 +8,12 @@ import 'package:postit/state/server.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
 import 'package:postit/ui/errors/messages.dart';
 
-Future<void> showServerPickerSheet(BuildContext context) =>
-    showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => const ServerPickerSheet());
+Future<void> showServerPickerSheet(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => const ServerPickerSheet(),
+);
 
 /// Shows the current server and lets the user probe and switch to another. Switching while
 /// signed in asks first, because it signs the user out.

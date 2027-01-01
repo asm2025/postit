@@ -119,6 +119,7 @@ class _GrantedTabState extends ConsumerState<_GrantedTab> {
     final changed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _GrantSheet(grant: grant),
     );
     if (changed == true && mounted) widget.onChanged();
