@@ -161,6 +161,17 @@ Uint8List _validMessageBytes() => Uint8List.fromList(
   ),
 );
 
+/// A permission prompt the user never answers.
+class _UnansweredNotifications extends FakeLocalNotifications {
+  _UnansweredNotifications() : super(granted: false);
+
+  @override
+  Future<bool> requestPermission() {
+    requestPermissionCalls++;
+    return Completer<bool>().future;
+  }
+}
+
 void main() {
   test('Android with VAPID and a distributor registers, stores only the endpoint id, and shows messages', () async {
     final prefs = await _openPrefs();
@@ -596,6 +607,32 @@ void main() {
     expect(repo.vapidCalls, 0);
     expect(polling.enableCalls, 1);
     expect(local.initializeCalls, 1);
+  });
+
+  test('an app restarted while the permission prompt is open does not ask again', () async {
+    final prefs = await _openPrefs();
+    ProviderContainer start(FakeLocalNotifications local) {
+      final c = ProviderContainer(
+        retry: (retryCount, error) => null,
+        overrides: [
+          preferencesProvider.overrideWithValue(prefs),
+          localNotificationsProvider.overrideWithValue(local),
+          appForegroundProvider.overrideWith(() => _TestForeground(true)),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    // Android can recreate the activity, and with it the engine, under the open prompt.
+    final interrupted = _UnansweredNotifications();
+    unawaited(start(interrupted).read(notificationPermissionProvider.notifier).askOnce());
+    await _settle();
+    expect(interrupted.requestPermissionCalls, 1);
+
+    final restarted = FakeLocalNotifications(granted: false, requestResult: false);
+    await start(restarted).read(notificationPermissionProvider.notifier).askOnce();
+    expect(restarted.requestPermissionCalls, 0);
   });
 
   test('notification permission is asked once, stored, and granted is re-read on foreground', () async {

@@ -488,6 +488,9 @@ class NotificationPermissionController extends Notifier<NotificationPermissionSt
       } on Object {
         granted = false;
       }
+      // Stored before asking: Android can recreate the activity while the prompt is open, and the
+      // restarted app would otherwise ask again. Alerts still offers "Turn on".
+      await prefs.setNotificationPermissionAsked(true);
       if (!granted) {
         try {
           granted = await local.requestPermission();
@@ -495,7 +498,6 @@ class NotificationPermissionController extends Notifier<NotificationPermissionSt
           granted = false;
         }
       }
-      await prefs.setNotificationPermissionAsked(true);
       if (!ref.mounted) return granted;
       state = NotificationPermissionState(granted: granted, asked: true);
       return granted;
