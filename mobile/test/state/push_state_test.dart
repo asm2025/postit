@@ -1190,6 +1190,40 @@ void main() {
     expect(c.read(pushControllerProvider).mode, PushMode.inactive);
   });
 
+  test('a new endpoint from the distributor replaces the stored one on the server', () async {
+    final prefs = await _openPrefs();
+    final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+    final repo = FakePushRepository(vapidKey: 'vapid', createdId: 'ep-1');
+    final manager = await _signedIn();
+    final c = _container([
+      appConfigProvider.overrideWithValue(_config),
+      preferencesProvider.overrideWithValue(prefs),
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      platformProvider.overrideWithValue(MobilePlatform.android),
+      pushRepositoryProvider.overrideWithValue(repo),
+      localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+      unifiedPushProvider.overrideWithValue(push),
+      pollingSchedulerProvider.overrideWithValue(FakePollingScheduler()),
+      publishSchedulerProvider.overrideWithValue(_FakeTimers().call),
+    ]);
+    await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'register');
+
+    push.emitEndpoint(const UnifiedPushRegistration(endpoint: 'https://push.example/1', p256dh: 'p', auth: 'a'));
+    await _waitFor(() => c.read(pushControllerProvider).endpointId == 'ep-1', reason: 'first endpoint');
+    // The same endpoint again keeps its row.
+    push.emitEndpoint(const UnifiedPushRegistration(endpoint: 'https://push.example/1', p256dh: 'p', auth: 'a'));
+    await _waitFor(() => repo.registerCalls == 2, reason: 'same endpoint');
+    await _settle();
+    expect(repo.deletedIds, isEmpty);
+
+    repo.createdId = 'ep-2';
+    push.emitEndpoint(const UnifiedPushRegistration(endpoint: 'https://push.example/2', p256dh: 'p', auth: 'a'));
+    await _waitFor(() => c.read(pushControllerProvider).endpointId == 'ep-2', reason: 'second endpoint');
+    expect(repo.deletedIds, ['ep-1']);
+    expect(prefs.pushEndpointId, 'ep-2');
+  });
+
   test('a failed endpoint POST falls back to polling and clears the stored endpoint', () async {
     final prefs = await _prefsWithEndpoint(id: 'ep-old');
     final push = FakeUnifiedPushGateway(distributors: ['dist-a']);

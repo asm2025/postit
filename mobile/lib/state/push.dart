@@ -308,14 +308,14 @@ class PushController extends Notifier<PushState> {
       return;
     }
     if (!_still(gen)) {
-      try {
-        await ref.read(pushRepositoryProvider).deleteEndpoint(created.id);
-      } on Object {
-        // Best effort: the endpoint was created after sign-out or a server switch.
-      }
+      // Created after sign-out or a server switch.
+      await _deleteEndpoint(created.id);
       return;
     }
     final prefs = ref.read(preferencesProvider);
+    // The distributor may give this device a new endpoint; its old row would otherwise stay.
+    final replaced = prefs.pushEndpointServerUrl == serverUrl ? prefs.pushEndpointId : null;
+    if (replaced != null && replaced != created.id) unawaited(_deleteEndpoint(replaced));
     await prefs.setPushEndpointId(created.id);
     await prefs.setPushEndpointServerUrl(serverUrl);
     if (!_still(gen)) return;
@@ -327,6 +327,15 @@ class PushController extends Notifier<PushState> {
     _setState(
       PushState(mode: PushMode.unifiedPush, serverPushEnabled: true, hasDistributor: true, endpointId: created.id),
     );
+  }
+
+  /// Best effort: the server also drops an endpoint its push service reports gone.
+  Future<void> _deleteEndpoint(String id) async {
+    try {
+      await ref.read(pushRepositoryProvider).deleteEndpoint(id);
+    } on Object {
+      // Nothing more to do.
+    }
   }
 
   Future<void> _onRegistrationFailed(int gen, PushFailure reason) async {

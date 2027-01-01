@@ -36,8 +36,31 @@ abstract interface class UnifiedPushGateway {
   Future<void> unregister();
 }
 
+/// Sets the plugin's callbacks; `UnifiedPush.initialize` outside tests.
+typedef StartUnifiedPush = Future<bool> Function({
+  void Function(up.PushEndpoint endpoint, String instance)? onNewEndpoint,
+  void Function(up.FailedReason reason, String instance)? onRegistrationFailed,
+  void Function(String instance)? onUnregistered,
+  void Function(up.PushMessage message, String instance)? onMessage,
+});
+
 /// The real Android UnifiedPush gateway. Every call is a no-op off Android.
+///
+/// The plugin is started once per app run, and later [initialize] calls only replace the
+/// callbacks. Each start adds a native listener that never stops and replays earlier events, so a
+/// second start would deliver the previous session's endpoint again and every new event twice.
 class AndroidUnifiedPushGateway implements UnifiedPushGateway {
+  AndroidUnifiedPushGateway({this._start = up.UnifiedPush.initialize, bool? isAndroid})
+    : _isAndroid = isAndroid ?? Platform.isAndroid;
+
+  final StartUnifiedPush _start;
+  final bool _isAndroid;
+  Future<void>? _started;
+  void Function(UnifiedPushRegistration)? _onNewEndpoint;
+  void Function(Uint8List content, bool decrypted)? _onMessage;
+  void Function(PushFailure reason)? _onRegistrationFailed;
+  void Function()? _onUnregistered;
+
   @override
   Future<void> initialize({
     required void Function(UnifiedPushRegistration) onNewEndpoint,
@@ -45,50 +68,63 @@ class AndroidUnifiedPushGateway implements UnifiedPushGateway {
     required void Function(PushFailure reason) onRegistrationFailed,
     required void Function() onUnregistered,
   }) async {
-    if (!Platform.isAndroid) return;
-    await up.UnifiedPush.initialize(
-      onNewEndpoint: (endpoint, _) {
-        final keys = endpoint.pubKeySet;
-        if (keys == null) return;
-        onNewEndpoint(UnifiedPushRegistration(endpoint: endpoint.url, p256dh: keys.pubKey, auth: keys.auth));
-      },
-      onMessage: (message, _) => onMessage(message.content, message.decrypted),
-      onRegistrationFailed: (reason, _) => onRegistrationFailed(switch (reason) {
-        up.FailedReason.network => PushFailure.network,
-        up.FailedReason.actionRequired => PushFailure.actionRequired,
-        _ => PushFailure.other,
-      }),
-      onUnregistered: (_) => onUnregistered(),
-    );
+    if (!_isAndroid) return;
+    _onNewEndpoint = onNewEndpoint;
+    _onMessage = onMessage;
+    _onRegistrationFailed = onRegistrationFailed;
+    _onUnregistered = onUnregistered;
+    final started = _started ??= _startPlugin();
+    try {
+      await started;
+    } on Object {
+      // A failed start may be tried again by the next call.
+      if (identical(_started, started)) _started = null;
+      rethrow;
+    }
   }
+
+  Future<void> _startPlugin() => _start(
+    onNewEndpoint: (endpoint, _) {
+      final keys = endpoint.pubKeySet;
+      if (keys == null) return;
+      _onNewEndpoint?.call(UnifiedPushRegistration(endpoint: endpoint.url, p256dh: keys.pubKey, auth: keys.auth));
+    },
+    onMessage: (message, _) => _onMessage?.call(message.content, message.decrypted),
+    onRegistrationFailed: (reason, _) => _onRegistrationFailed?.call(switch (reason) {
+      up.FailedReason.network => PushFailure.network,
+      up.FailedReason.actionRequired => PushFailure.actionRequired,
+      _ => PushFailure.other,
+    }),
+    onUnregistered: (_) => _onUnregistered?.call(),
+  );
 
   @override
   Future<List<String>> getDistributors() async {
-    if (!Platform.isAndroid) return const [];
+    if (!_isAndroid) return const [];
     return up.UnifiedPush.getDistributors();
   }
 
   @override
   Future<String?> getDistributor() async {
-    if (!Platform.isAndroid) return null;
+    if (!_isAndroid) return null;
     return up.UnifiedPush.getDistributor();
   }
 
   @override
   Future<void> saveDistributor(String distributor) async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     await up.UnifiedPush.saveDistributor(distributor);
   }
 
   @override
   Future<void> register({required String vapid}) async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     await up.UnifiedPush.register(instance: unifiedPushInstanceId, vapid: vapid);
   }
 
   @override
   Future<void> unregister() async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
     await up.UnifiedPush.unregister(unifiedPushInstanceId);
   }
 }
