@@ -542,6 +542,23 @@ void main() {
       expect(find.byKey(const ValueKey('calendar-grid-day-2027-03-13')), findsOneWidget);
     });
 
+    testWidgets('day backgrounds fill their column whatever the number of digits', (tester) async {
+      await _pump(tester, server: _CalendarServer());
+      for (final view in ['month', 'week']) {
+        await _tapView(tester, view);
+        final column = tester.getSize(find.byType(TableCalendar<CalendarDayItem>)).width / 7;
+        final cells = find.byWidgetPredicate(
+          (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('calendar-grid-day-'),
+        );
+        expect(cells, findsAtLeastNWidgets(7));
+        for (final cell in cells.evaluate()) {
+          final background = find.descendant(of: find.byWidget(cell.widget), matching: find.byType(DecoratedBox)).first;
+          // The cell keeps a 2px margin on each side.
+          expect(tester.getSize(background).width, closeTo(column - 4, 0.5), reason: '$view ${cell.widget.key}');
+        }
+      }
+    });
+
     testWidgets('a swipe on the grid does not change the period', (tester) async {
       final server = _CalendarServer();
       await _pump(tester, server: server, clock: () => DateTime.utc(2027, 1, 5, 8));

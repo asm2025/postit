@@ -1275,6 +1275,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final isToday = _sameDay(day, today);
     final isOutside = monthView && day.month != anchor.month;
     final content = Container(
+      // The grid lays cells out loosely, so without a width the background shrinks to the number.
+      width: double.infinity,
       margin: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: isSelected ? tokens.accent : tokens.surface,
