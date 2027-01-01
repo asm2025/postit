@@ -103,7 +103,10 @@ final sessionManagerProvider = FutureProvider<SessionManager?>((ref) async {
 });
 
 final sessionStateProvider = Provider<SessionState>((ref) {
-  final manager = ref.watch(sessionManagerProvider).value;
+  // While the next server's session loads, or after that load fails, Riverpod still offers the
+  // previous manager as the value. That one is already disposed.
+  final startup = ref.watch(sessionManagerProvider);
+  final manager = startup.isLoading || startup.hasError ? null : startup.value;
   if (manager == null) return const SessionState.loading();
   void changed() => ref.invalidateSelf();
   manager.state.addListener(changed);

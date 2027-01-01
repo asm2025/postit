@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/session_manager.dart';
+import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/server.dart';
 import 'package:postit/ui/screens/server_screen.dart';
+import 'package:postit/ui/screens/status_screens.dart';
 
 import '../../helpers/fake_users.dart';
 import '../../helpers/fakes.dart';
@@ -142,6 +145,50 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
     await tester.pumpAndSettle();
     expect(adapter.requests.single.path, '/api/v1/auth/config');
+    expect(find.text('Sign in'), findsOneWidget);
+  });
+
+  testWidgets('a server whose session fails to load shows the error screen and can be switched away from', (
+    tester,
+  ) async {
+    final preferences = PreferencesRepository(null);
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, _authConfig()));
+    await pumpApp(
+      tester,
+      preferences: preferences,
+      overrides: [
+        sessionStoreProvider.overrideWithValue(MemoryStore()),
+        // Like the real provider: one manager per server, disposed when the server changes.
+        sessionManagerProvider.overrideWith((ref) async {
+          final url = ref.watch(activeServerUrlProvider);
+          if (url.host == 'broken.test') throw const ApiError(0, 'network');
+          final manager = SessionManager(client: FakeAuthClient(), store: MemoryStore(), revoke: (_) async {});
+          ref.onDispose(manager.dispose);
+          await manager.restore();
+          return manager;
+        }),
+        serverProbeDioProvider.overrideWithValue((url) => _probeDio(url, adapter)),
+      ],
+    );
+
+    Future<void> switchTo(String address) async {
+      await tester.ensureVisible(find.text('Change server'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change server'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), address);
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+    }
+
+    await switchTo('https://broken.test');
+    expect(preferences.serverUrl, 'https://broken.test');
+    expect(find.byType(ErrorScreen), findsOneWidget);
+
+    await switchTo('https://api.test');
+    expect(preferences.serverUrl, 'https://api.test');
+    expect(find.text('Something went wrong. Try again.'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
     expect(find.text('Sign in'), findsOneWidget);
   });
 }
