@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/http/etag.dart';
 import 'package:postit/data/notifications/notice.dart';
 import 'package:postit/data/push/push_payload.dart';
 import 'package:postit/data/repositories/notifications_repository.dart';
@@ -69,6 +70,9 @@ class _FakeNotificationsRepository implements NotificationsRepository {
     if (getError case final error?) throw error;
     return _notices.where((n) => n.id == id).firstOrNull;
   }
+
+  @override
+  Future<WithEtag<int>> unreadState() async => const WithEtag(0, null);
 
   @override
   Future<int> unreadCount() async => 0;

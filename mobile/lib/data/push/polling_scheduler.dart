@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:postit/data/push/workmanager_scheduler.dart';
 
-/// Schedules the background unread poll. Implemented by WorkManager on Android in Task 4's
-/// scheduler; a no-op until then.
+/// Schedules the background unread poll.
 abstract interface class PollingSchedulerGateway {
   Future<void> initialize();
   Future<void> enable();
@@ -21,6 +21,5 @@ class NoopPollingScheduler implements PollingSchedulerGateway {
   Future<void> disable() async {}
 }
 
-/// The polling scheduler gateway; overridden in tests and swapped for the WorkManager
-/// implementation.
-final pollingSchedulerProvider = Provider<PollingSchedulerGateway>((ref) => const NoopPollingScheduler());
+/// The polling scheduler gateway; overridden in tests with an inert fake.
+final pollingSchedulerProvider = Provider<PollingSchedulerGateway>((ref) => WorkmanagerPollingScheduler());

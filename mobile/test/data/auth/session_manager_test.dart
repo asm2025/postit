@@ -14,8 +14,14 @@ void main() {
   late List<String> revoked;
   var now = DateTime(2030, 1, 1, 12);
 
-  SessionManager manager({Future<void> Function(String)? revoke}) =>
-      SessionManager(client: client, store: store, revoke: revoke ?? (rt) async => revoked.add(rt), now: () => now);
+  SessionManager manager({Future<void> Function(String)? revoke, Future<void> Function(Duration)? wait}) =>
+      SessionManager(
+        client: client,
+        store: store,
+        revoke: revoke ?? (rt) async => revoked.add(rt),
+        now: () => now,
+        wait: wait ?? (_) async {},
+      );
 
   setUp(() {
     client = FakeAuthClient();
@@ -173,6 +179,7 @@ void main() {
     final gate = Completer<TokenSet>();
     client.onRefresh = (_) => gate.future;
     final inFlight = m.refresh();
+    await Future<void>.delayed(Duration.zero); // the refresh is now waiting on the provider
     await m.signOut();
     gate.complete(tokens('late', refreshToken: 'late-refresh'));
     await expectLater(inFlight, throwsA(isA<NotSignedIn>()));
@@ -184,7 +191,7 @@ void main() {
   test('a session saved while signing out is cleared again', () async {
     final writing = Completer<void>();
     final slow = _SlowStore(writing.future);
-    final m = SessionManager(client: client, store: slow, revoke: (_) async {}, now: () => now);
+    final m = SessionManager(client: client, store: slow, revoke: (_) async {}, now: () => now, wait: (_) async {});
     final signingIn = m.signIn();
     await Future<void>.delayed(Duration.zero); // signIn is now blocked in the store write
     await m.signOut();
@@ -208,6 +215,140 @@ void main() {
     expect(client.endedSessions, ['id-signin']);
     expect(store.value, isNull);
     expect(m.state.value, const SessionState.signedOut());
+  });
+
+  group('sharing the refresh token with the background run', () {
+    test('a token rotated in the store by a background run is used by the next refresh', () async {
+      final m = manager();
+      await m.signIn();
+      store.value = const StoredSession(refreshToken: 'rotated-by-background', idToken: 'id-background');
+      client.onRefresh = (rt) async => tokens('next', refreshToken: 'rotated-again');
+
+      expect(await m.refresh(), 'access-next');
+      expect(client.refreshedWith, ['rotated-by-background']);
+      expect(store.value?.refreshToken, 'rotated-again');
+    });
+
+    test('an empty store falls back to the refresh token in memory', () async {
+      final m = manager();
+      await m.signIn();
+      store.value = null;
+      client.onRefresh = (rt) async => tokens('memory');
+
+      expect(await m.refresh(), 'access-memory');
+      expect(client.refreshedWith, ['refresh-signin']);
+    });
+
+    test('an unreadable store falls back to the refresh token in memory', () async {
+      final m = manager();
+      await m.signIn();
+      store.failReads = true;
+      client.onRefresh = (rt) async => tokens('memory');
+
+      expect(await m.refresh(), 'access-memory');
+      expect(client.refreshedWith, ['refresh-signin']);
+      expect(m.state.value, const SessionState.signedIn());
+    });
+
+    test('a rejected refresh finds the new token in the store at once and keeps the session', () async {
+      final m = manager();
+      await m.signIn();
+      client.onRefresh = (rt) async {
+        if (rt == 'refresh-signin') {
+          // The background run saved its rotation just before the provider answered.
+          store.value = const StoredSession(refreshToken: 'background-token', idToken: 'id-background');
+          throw const AuthFailed('invalid_grant');
+        }
+        return tokens('after-race', refreshToken: 'rotated-after');
+      };
+
+      expect(await m.refresh(), 'access-after-race');
+      expect(client.refreshedWith, ['refresh-signin', 'background-token']);
+      expect(m.state.value, const SessionState.signedIn());
+      expect(store.value?.refreshToken, 'rotated-after');
+    });
+
+    test('a rejected refresh finds a token written during the re-reads and keeps the session', () async {
+      var waits = 0;
+      final m = manager(
+        wait: (_) async {
+          waits++;
+          if (waits == 2) store.value = const StoredSession(refreshToken: 'background-token');
+        },
+      );
+      await m.signIn();
+      client.onRefresh = (rt) async {
+        if (rt == 'refresh-signin') throw const AuthFailed('invalid_grant');
+        return tokens('after-wait', refreshToken: 'rotated-after');
+      };
+
+      expect(await m.refresh(), 'access-after-wait');
+      expect(waits, 2);
+      expect(client.refreshedWith, ['refresh-signin', 'background-token']);
+      expect(m.state.value, const SessionState.signedIn());
+      expect(store.value?.refreshToken, 'rotated-after');
+    });
+
+    test('a rejected refresh with nothing newer in the store still expires the session', () async {
+      final m = manager();
+      await m.signIn();
+      client.onRefresh = (_) async => throw const AuthFailed('invalid_grant');
+
+      await expectLater(m.refresh(), throwsA(isA<NotSignedIn>()));
+      expect(client.refreshedWith, ['refresh-signin']);
+      expect(m.state.value, const SessionState.signedOut(sessionExpiredNotice));
+      expect(store.value, isNull);
+    });
+
+    test('restore survives the same rotation race', () async {
+      store.value = const StoredSession(refreshToken: 'stale', idToken: 'id-stale');
+      var waits = 0;
+      final m = manager(
+        wait: (_) async {
+          waits++;
+          if (waits == 1) store.value = const StoredSession(refreshToken: 'fresh', idToken: 'id-fresh');
+        },
+      );
+      client.onRefresh = (rt) async {
+        if (rt == 'stale') throw const AuthFailed('invalid_grant');
+        return tokens('restored', refreshToken: 'fresh-next');
+      };
+
+      await m.restore();
+      expect(waits, 1);
+      expect(client.refreshedWith, ['stale', 'fresh']);
+      expect(m.state.value, const SessionState.signedIn());
+      expect(store.value?.refreshToken, 'fresh-next');
+    });
+
+    test('a sign-out during the re-reads stays signed out', () async {
+      late SessionManager m;
+      m = manager(
+        wait: (_) async {
+          store.value = const StoredSession(refreshToken: 'background-token');
+          await m.signOut();
+        },
+      );
+      await m.signIn();
+      client.onRefresh = (_) async => throw const AuthFailed('invalid_grant');
+
+      await expectLater(m.refresh(), throwsA(isA<NotSignedIn>()));
+      expect(m.state.value, const SessionState.signedOut());
+      expect(store.value, isNull);
+      expect(client.refreshedWith, ['refresh-signin']);
+      expect(revoked, ['background-token']);
+    });
+
+    test('sign-out revokes the token the store holds', () async {
+      final m = manager();
+      await m.signIn();
+      store.value = const StoredSession(refreshToken: 'background-current', idToken: 'id-background');
+
+      await m.signOut();
+      expect(revoked, ['background-current']);
+      expect(client.endedSessions, ['id-background']);
+      expect(store.value, isNull);
+    });
   });
 
   test('sign-out clears even when revocation fails and the browser step is canceled', () async {

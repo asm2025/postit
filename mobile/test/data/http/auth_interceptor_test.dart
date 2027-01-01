@@ -23,7 +23,7 @@ void main() {
 
   setUp(() async {
     client = FakeAuthClient();
-    session = SessionManager(client: client, store: MemoryStore(), revoke: (_) async {});
+    session = SessionManager(client: client, store: MemoryStore(), revoke: (_) async {}, wait: (_) async {});
     await session.signIn();
   });
 

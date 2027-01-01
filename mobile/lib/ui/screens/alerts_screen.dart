@@ -31,6 +31,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
   bool? _showing;
   bool _reloading = false;
   bool _turnOnFailed = false;
+  bool _ntfyHintDismissed = false;
 
   @override
   void initState() {
@@ -114,6 +115,11 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     setState(() => _turnOnFailed = !granted);
   }
 
+  Future<void> _dismissNtfyHint() async {
+    setState(() => _ntfyHintDismissed = true);
+    await ref.read(preferencesProvider).setNtfyHintDismissed(true);
+  }
+
   Widget _notificationsOffCard(AppLocalizations l) {
     final text = Theme.of(context).textTheme;
     return Card(
@@ -145,6 +151,35 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     );
   }
 
+  Widget _ntfyHintCard(AppLocalizations l) {
+    final text = Theme.of(context).textTheme;
+    return Card(
+      key: const ValueKey('ntfy-hint-card'),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.alerts_ntfy_hint_title, style: text.titleMedium),
+            const SizedBox(height: 4),
+            Text(l.alerts_ntfy_hint_body, style: text.bodyMedium),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton(
+                key: const ValueKey('ntfy-hint-dismiss'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: _dismissNtfyHint,
+                child: Text(l.alerts_ntfy_hint_got_it),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -152,6 +187,15 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final unread = ref.watch(unreadCountProvider).value ?? 0;
     final permission = ref.watch(notificationPermissionProvider);
     final showNotificationsOff = permission.asked && !permission.granted;
+    final push = ref.watch(pushControllerProvider);
+    final ntfyHintDismissed = _ntfyHintDismissed || ref.watch(preferencesProvider).ntfyHintDismissed;
+    final showNtfyHint =
+        !showNotificationsOff &&
+        ref.watch(platformProvider) == MobilePlatform.android &&
+        push.mode == PushMode.pollingFallback &&
+        push.serverPushEnabled &&
+        !push.hasDistributor &&
+        !ntfyHintDismissed;
     ref.listen(unreadCountProvider, (previous, next) {
       final before = previous?.value;
       final now = next.value;
@@ -171,6 +215,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       body: Column(
         children: [
           if (showNotificationsOff) _notificationsOffCard(l),
+          if (showNtfyHint) _ntfyHintCard(l),
           Expanded(
             child: switch (list) {
               AsyncData(:final value) => RefreshIndicator(

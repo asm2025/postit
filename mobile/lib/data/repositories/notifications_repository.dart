@@ -3,6 +3,7 @@ import 'package:postit/api/notifications/notifications_client.dart';
 import 'package:postit/api/notifications/models/mark_read_request.dart';
 import 'package:postit/data/http/api_call.dart';
 import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/http/etag.dart';
 import 'package:postit/data/notifications/notice.dart';
 
 class NoticePage {
@@ -76,7 +77,17 @@ class NotificationsRepository {
     }
   }
 
-  Future<int> unreadCount() => apiCall(() async => (await _client.unreadNotificationCount()).count);
+  /// The unread count with the response `ETag`; the background poll coalesces on the same tag.
+  Future<WithEtag<int>> unreadState() => apiCall(() async {
+    final response = await _dio.get<Object?>('/api/v1/notifications/unread-count');
+    final data = response.data;
+    final raw = data is Map ? data['count'] : null;
+    final count = raw is int ? raw : (raw is num && raw == raw.toInt() ? raw.toInt() : null);
+    if (count == null) throw const FormatException('Expected an unread count.');
+    return WithEtag(count, readEtag(response));
+  });
+
+  Future<int> unreadCount() async => (await unreadState()).data;
 
   Future<void> markRead({List<String>? ids, bool all = false}) => apiCall(() async {
     await _client.markNotificationsRead(
