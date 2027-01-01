@@ -568,13 +568,16 @@ void main() {
   group('WorkmanagerPollingScheduler', () {
     test('registers the periodic unread poll once and cancels it by unique name', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
+      // The first Workmanager() installs the host's own platform (WorkmanagerLinux on CI), which
+      // would replace the fake, so create it before the fake goes in.
+      final workmanager = Workmanager();
       final previous = WorkmanagerPlatform.instance;
       final fake = _FakeWorkmanagerPlatform();
       WorkmanagerPlatform.instance = fake;
       addTearDown(() => WorkmanagerPlatform.instance = previous);
 
       expect(unreadPollTaskName, 'io.github.asm2025.postit.unreadPoll');
-      final scheduler = WorkmanagerPollingScheduler();
+      final scheduler = WorkmanagerPollingScheduler(workmanager: workmanager);
       await scheduler.enable();
 
       expect(fake.initializeCalls, 1);

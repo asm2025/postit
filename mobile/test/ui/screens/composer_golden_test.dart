@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
@@ -31,20 +33,22 @@ const _postText = 'Spring launch is here. Save 20% this week only.';
 const _goldenSize = Size(400, 800);
 
 /// The share of pixels that may differ before a golden fails: 0.2% of 400 x 800 is 640 pixels,
-/// less than one 48px touch target. FreeType and DirectWrite subpixel antialiasing can differ
-/// between Windows and Linux CI by a few pixels; layout, color, or RTL mirroring regressions
-/// change far more than this.
+/// less than one 48px touch target.
 const _pixelTolerance = 0.002;
 
-/// Compares against the golden file, tolerating at most [_pixelTolerance] of the pixels.
+/// Compares against the golden file, ignoring differences of one pixel in position. Windows and
+/// Linux round text baselines and antialias glyphs differently, so the same layout can draw its
+/// text one pixel higher. A pixel counts as different only when its color is outside the range of
+/// the 3 x 3 pixels around it in the other image, checked both ways; at most [_pixelTolerance] of
+/// the pixels may be. Moves of two pixels or more, colors, and RTL mirroring still fail.
 class _TolerantGoldenComparator extends LocalFileComparator {
   _TolerantGoldenComparator(super.testFile);
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
-    final result = await GoldenFileComparator.compareLists(imageBytes, await getGoldenBytes(golden));
-    final passed = result.passed || result.diffPercent <= _pixelTolerance;
-    if (passed) {
+    final goldenBytes = Uint8List.fromList(await getGoldenBytes(golden));
+    final result = await GoldenFileComparator.compareLists(imageBytes, goldenBytes);
+    if (result.passed || await _differentShare(imageBytes, goldenBytes) <= _pixelTolerance) {
       result.dispose();
       return true;
     }
@@ -52,6 +56,51 @@ class _TolerantGoldenComparator extends LocalFileComparator {
     result.dispose();
     throw FlutterError(error);
   }
+}
+
+/// The share of pixels that differ by more than one pixel of position; 1 when the sizes differ.
+Future<double> _differentShare(Uint8List first, Uint8List second) async {
+  final a = await _decode(first);
+  final b = await _decode(second);
+  if (a.width != b.width || a.height != b.height) return 1;
+  var different = 0;
+  for (var y = 0; y < a.height; y++) {
+    for (var x = 0; x < a.width; x++) {
+      if (!_fitsAround(a, b, x, y) || !_fitsAround(b, a, x, y)) different++;
+    }
+  }
+  return different / (a.width * a.height);
+}
+
+typedef _Pixels = ({int width, int height, Uint8List rgba});
+
+Future<_Pixels> _decode(Uint8List png) async {
+  final codec = await ui.instantiateImageCodec(png);
+  final image = (await codec.getNextFrame()).image;
+  final data = await image.toByteData();
+  final pixels = (width: image.width, height: image.height, rgba: data!.buffer.asUint8List());
+  image.dispose();
+  codec.dispose();
+  return pixels;
+}
+
+/// Whether every channel of [image] at ([x], [y]) is within the range of the 3 x 3 pixels around
+/// that position in [other].
+bool _fitsAround(_Pixels image, _Pixels other, int x, int y) {
+  for (var channel = 0; channel < 4; channel++) {
+    var low = 255;
+    var high = 0;
+    for (var ny = math.max(0, y - 1); ny <= math.min(other.height - 1, y + 1); ny++) {
+      for (var nx = math.max(0, x - 1); nx <= math.min(other.width - 1, x + 1); nx++) {
+        final value = other.rgba[(ny * other.width + nx) * 4 + channel];
+        low = math.min(low, value);
+        high = math.max(high, value);
+      }
+    }
+    final value = image.rgba[(y * image.width + x) * 4 + channel];
+    if (value < low || value > high) return false;
+  }
+  return true;
 }
 
 GoldenFileComparator? _previousComparator;
