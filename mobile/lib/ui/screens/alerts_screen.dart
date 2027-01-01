@@ -7,6 +7,7 @@ import 'package:postit/data/notifications/notice.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/push.dart';
 import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
@@ -29,6 +30,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
   final _scroll = ScrollController();
   bool? _showing;
   bool _reloading = false;
+  bool _turnOnFailed = false;
 
   @override
   void initState() {
@@ -106,11 +108,50 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     context.go(link.path);
   }
 
+  Future<void> _turnOnNotifications() async {
+    final granted = await ref.read(notificationPermissionProvider.notifier).requestPermission();
+    if (!mounted) return;
+    setState(() => _turnOnFailed = !granted);
+  }
+
+  Widget _notificationsOffCard(AppLocalizations l) {
+    final text = Theme.of(context).textTheme;
+    return Card(
+      key: const ValueKey('notifications-off-card'),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.alerts_notifications_off_title, style: text.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              _turnOnFailed ? l.alerts_notifications_off_settings : l.alerts_notifications_off_body,
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: _turnOnNotifications,
+                child: Text(l.alerts_notifications_turn_on),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final list = ref.watch(notificationsProvider);
     final unread = ref.watch(unreadCountProvider).value ?? 0;
+    final permission = ref.watch(notificationPermissionProvider);
+    final showNotificationsOff = permission.asked && !permission.granted;
     ref.listen(unreadCountProvider, (previous, next) {
       final before = previous?.value;
       final now = next.value;
@@ -127,51 +168,58 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           ),
         ],
       ),
-      body: switch (list) {
-        AsyncData(:final value) => RefreshIndicator(
-          onRefresh: _refresh,
-          child: value.items.isEmpty
-              ? ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Center(child: Text(l.alerts_empty)),
-                    ),
-                  ],
-                )
-              : ListView.builder(
-                  controller: _scroll,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: value.items.length + (value.hasMore ? 1 : 0),
-                  itemBuilder: (context, i) {
-                    if (i >= value.items.length) {
-                      if (value.moreError != null) {
-                        return Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              Text(l.alerts_load_more_failed),
-                              TextButton(
-                                onPressed: () => ref.read(notificationsProvider.notifier).loadMore(retry: true),
-                                child: Text(l.action_retry),
-                              ),
-                            ],
+      body: Column(
+        children: [
+          if (showNotificationsOff) _notificationsOffCard(l),
+          Expanded(
+            child: switch (list) {
+              AsyncData(:final value) => RefreshIndicator(
+                onRefresh: _refresh,
+                child: value.items.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Center(child: Text(l.alerts_empty)),
                           ),
-                        );
-                      }
-                      return const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    return _row(context, l, value.items[i]);
-                  },
-                ),
-        ),
-        AsyncError() => LoadError(state: list, onRetry: () => ref.invalidate(notificationsProvider)),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+                        ],
+                      )
+                    : ListView.builder(
+                        controller: _scroll,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: value.items.length + (value.hasMore ? 1 : 0),
+                        itemBuilder: (context, i) {
+                          if (i >= value.items.length) {
+                            if (value.moreError != null) {
+                              return Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  children: [
+                                    Text(l.alerts_load_more_failed),
+                                    TextButton(
+                                      onPressed: () => ref.read(notificationsProvider.notifier).loadMore(retry: true),
+                                      child: Text(l.action_retry),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                            return const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          }
+                          return _row(context, l, value.items[i]);
+                        },
+                      ),
+              ),
+              AsyncError() => LoadError(state: list, onRetry: () => ref.invalidate(notificationsProvider)),
+              _ => const Center(child: CircularProgressIndicator()),
+            },
+          ),
+        ],
+      ),
     );
   }
 

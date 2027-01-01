@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:postit/data/http/api_error.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/notifications/notice.dart';
+import 'package:postit/data/push/local_notifications_service.dart';
 import 'package:postit/data/repositories/notifications_repository.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/workspace.dart';
 
+import '../../helpers/fake_push.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
@@ -79,16 +82,20 @@ Future<void> _pumpAlerts(
   RoleDto role = RoleDto.admin,
   String? activeOwner,
   String? currentPath,
+  LocalNotificationsGateway? notifications,
+  List<Override> overrides = const [],
 }) async {
   final manager = await signedInManager();
   await pumpApp(
     tester,
     realUnread: true,
     workspaces: workspaces ?? [ownWorkspace(), delegatedWorkspace('ownerA', name: 'Ada')],
+    localNotifications: notifications,
     overrides: [
       sessionManagerProvider.overrideWith((ref) async => manager),
       meProvider.overrideWith((ref) async => fakeMe(StatusDto.active, role: role)),
       notificationsRepositoryProvider.overrideWithValue(repo),
+      ...overrides,
     ],
   );
   final container = ProviderScope.containerOf(tester.element(find.byType(NavigationBar)));
@@ -281,5 +288,82 @@ void main() {
     expect(ids(), ['new', for (var i = 0; i < 40; i++) 'n$i']);
     await notifier.loadMore();
     expect(ids(), ['new', for (var i = 0; i < 45; i++) 'n$i']);
+  });
+
+  group('notifications-off card', () {
+    Future<void> pumpWithPermission(
+      WidgetTester tester,
+      FakeLocalNotifications notifications, {
+      bool setupPending = false,
+    }) async {
+      final repo = _FakeNotifications([_notice('n1', 'user_pending')]);
+      final me = FakeMeRepository(fakePreferences('en-US', setupPending: setupPending));
+      await _pumpAlerts(
+        tester,
+        repo,
+        notifications: notifications,
+        overrides: [meRepositoryProvider.overrideWithValue(me)],
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+    }
+
+    testWidgets('is absent while notifications are allowed and never asks', (tester) async {
+      final notifications = FakeLocalNotifications(granted: true, requestResult: true);
+      await pumpWithPermission(tester, notifications);
+
+      expect(find.byKey(const ValueKey('notifications-off-card')), findsNothing);
+      expect(notifications.requestPermissionCalls, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('is absent until setup is finished and the prompt has been asked', (tester) async {
+      final notifications = FakeLocalNotifications(granted: false, requestResult: false);
+      await pumpWithPermission(tester, notifications, setupPending: true);
+
+      expect(find.byKey(const ValueKey('notifications-off-card')), findsNothing);
+      expect(notifications.requestPermissionCalls, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('appears after a refusal and leaves when notifications are turned on', (tester) async {
+      final notifications = FakeLocalNotifications(granted: false, requestResult: false);
+      await pumpWithPermission(tester, notifications);
+
+      final card = find.byKey(const ValueKey('notifications-off-card'));
+      expect(card, findsOneWidget);
+      expect(find.text('Notifications are off'), findsOneWidget);
+      expect(notifications.requestPermissionCalls, 1);
+      expect(notifications.granted, isFalse);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
+      await tester.pumpAndSettle();
+      expect(notifications.requestPermissionCalls, 2);
+      expect(card, findsOneWidget);
+      expect(
+        find.text("Allow notifications for postit in your device's settings. In-app alerts still work."),
+        findsOneWidget,
+      );
+
+      notifications.requestResult = true;
+      await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(notifications.granted, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Turn on button is at least 48px tall', (tester) async {
+      final notifications = FakeLocalNotifications(granted: false, requestResult: false);
+      await pumpWithPermission(tester, notifications);
+
+      final button = find.widgetWithText(FilledButton, 'Turn on');
+      expect(button, findsOneWidget);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 }

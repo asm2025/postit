@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/push.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/compose/leave_guard.dart';
@@ -39,7 +40,7 @@ class _SignOutButtonState extends ConsumerState<_SignOutButton> {
         return;
       }
       if (!mounted) return;
-      await manager.signOut();
+      await ref.read(signOutControllerProvider).signOut();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -245,7 +246,8 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
     try {
       await ref.read(meRepositoryProvider).delete(_controller.text);
       if (mounted) Navigator.of(context).pop();
-      await ref.read(sessionManagerProvider).value?.signOut();
+      // The endpoints went with the account: never call DELETE for them.
+      await ref.read(signOutControllerProvider).signOut(deleteRemote: false);
     } on Object catch (e) {
       if (mounted) setState(() => _error = messageFor(context, e));
     } finally {

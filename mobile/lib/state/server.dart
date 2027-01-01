@@ -10,6 +10,7 @@ import 'package:postit/state/locale.dart';
 import 'package:postit/state/media_uploads.dart';
 import 'package:postit/state/pending_connection.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/push.dart';
 import 'package:postit/state/workspace.dart';
 
 export 'package:postit/state/providers.dart' show activeServerUrlProvider;
@@ -76,13 +77,10 @@ class ServerSwitcherController {
     }
     if (probed == null) await probe(url);
     await _ref.read(uploadQueueProvider.notifier).clearAll();
-    final manager = _ref.read(sessionManagerProvider).value;
-    if (manager != null) {
-      try {
-        await manager.signOut();
-      } on Object {
-        // Best effort: the local sign-out and store clear below still happen.
-      }
+    try {
+      await _ref.read(signOutControllerProvider).signOut();
+    } on Object {
+      // Best effort: the local sign-out and store clear below still happen.
     }
     try {
       await _ref.read(sessionStoreProvider).clear();

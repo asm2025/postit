@@ -5,7 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:postit/api/exports.dart' show AiPresetDto, WorkspaceDto;
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/config/app_config.dart';
+import 'package:postit/data/push/local_notifications_service.dart';
+import 'package:postit/data/push/polling_scheduler.dart';
+import 'package:postit/data/push/unified_push_service.dart';
 import 'package:postit/data/repositories/preferences_repository.dart';
+import 'package:postit/data/repositories/push_repository.dart';
 import 'package:postit/state/ai.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
@@ -15,6 +19,7 @@ import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/app.dart';
 
+import 'fake_push.dart';
 import 'fakes.dart';
 
 final testConfig = AppConfig.parse(apiBaseUrl: 'https://api.test', env: 'development');
@@ -62,6 +67,10 @@ Future<void> pumpApp(
   String? zone = 'UTC',
   PreferencesRepository? preferences,
   Future<List<AiPresetDto>?> Function()? aiPresets,
+  LocalNotificationsGateway? localNotifications,
+  UnifiedPushGateway? unifiedPush,
+  PollingSchedulerGateway? pollingScheduler,
+  PushRepository? pushRepository,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -79,6 +88,12 @@ Future<void> pumpApp(
         workspacesProvider.overrideWith((ref) async => workspaces),
         aiPresetsProvider.overrideWith((ref) async => await (aiPresets ?? () async => null)()),
         if (!realUnread) unreadCountProvider.overrideWith(_FixedUnread.new),
+        // Inert push seams by default, so existing tests never touch platform channels or push
+        // HTTP. Tests that exercise push pass their own fakes as parameters.
+        pushRepositoryProvider.overrideWithValue(pushRepository ?? FakePushRepository()),
+        localNotificationsProvider.overrideWithValue(localNotifications ?? FakeLocalNotifications()),
+        unifiedPushProvider.overrideWithValue(unifiedPush ?? FakeUnifiedPushGateway()),
+        pollingSchedulerProvider.overrideWithValue(pollingScheduler ?? FakePollingScheduler()),
         ...overrides,
       ],
       child: const PostitApp(),
