@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/session_manager.dart';
+import 'package:postit/data/http/etag.dart';
 import 'package:postit/data/notifications/notice.dart';
 import 'package:postit/data/repositories/delegations_repository.dart';
 import 'package:postit/data/repositories/notifications_repository.dart';
@@ -40,6 +41,9 @@ class _FakeNotifications implements NotificationsRepository {
 
   @override
   Future<Notice?> get(String id) async => _notices.where((n) => n.id == id).firstOrNull;
+
+  @override
+  Future<WithEtag<int>> unreadState() async => WithEtag(_notices.where((n) => n.readAt == null).length, null);
 
   @override
   Future<int> unreadCount() async => _notices.where((n) => n.readAt == null).length;

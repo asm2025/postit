@@ -19,16 +19,38 @@ Future<void> showRescheduleSheet(
   BuildContext context, {
   required String jobId,
   required void Function(RescheduleOutcomeDto outcome) onMoved,
+  String? initialEtag,
+  DateTime? initialScheduledAt,
+  ScheduleValue? initialAt,
+  List<Violation> initialViolations = const [],
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  builder: (_) => _RescheduleSheet(jobId: jobId, onMoved: onMoved),
+  builder: (_) => _RescheduleSheet(
+    jobId: jobId,
+    onMoved: onMoved,
+    initialEtag: initialEtag,
+    initialScheduledAt: initialScheduledAt,
+    initialAt: initialAt,
+    initialViolations: initialViolations,
+  ),
 );
 
 class _RescheduleSheet extends ConsumerStatefulWidget {
-  const _RescheduleSheet({required this.jobId, required this.onMoved});
+  const _RescheduleSheet({
+    required this.jobId,
+    required this.onMoved,
+    this.initialEtag,
+    this.initialScheduledAt,
+    this.initialAt,
+    this.initialViolations = const [],
+  });
   final String jobId;
   final void Function(RescheduleOutcomeDto outcome) onMoved;
+  final String? initialEtag;
+  final DateTime? initialScheduledAt;
+  final ScheduleValue? initialAt;
+  final List<Violation> initialViolations;
 
   @override
   ConsumerState<_RescheduleSheet> createState() => _RescheduleSheetState();
@@ -49,7 +71,9 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
   @override
   void initState() {
     super.initState();
-    _etag = _latestEtag();
+    _etag = widget.initialEtag ?? _latestEtag();
+    _at = widget.initialAt;
+    _violations = widget.initialViolations;
   }
 
   Future<void> _submit([ScheduleValue? picked]) async {
@@ -100,6 +124,7 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
     final tokens = context.tokens;
     final tag = ref.watch(publishJobProvider(widget.jobId)).value;
     final job = tag?.job;
+    final scheduledAt = job?.scheduledAt ?? widget.initialScheduledAt;
     final zone = ref.watch(zoneProvider);
     final now = ref.watch(clockProvider)();
     final accounts = ref.watch(jobAccountsProvider).value ?? const <AccountDto>[];
@@ -119,10 +144,10 @@ class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(l.reschedule_title, style: text.headlineSmall),
-              if (job != null) ...[
+              if (scheduledAt != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '${l.queue_job_scheduled_for}: ${formatDateTime(context, job.scheduledAt, zone: zone)}',
+                  '${l.queue_job_scheduled_for}: ${formatDateTime(context, scheduledAt, zone: zone)}',
                   style: text.bodySmall,
                 ),
               ],

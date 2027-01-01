@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:postit/data/http/etag.dart';
 import 'package:postit/data/notifications/notice.dart';
 import 'package:postit/data/repositories/notifications_repository.dart';
 import 'package:postit/state/providers.dart';
@@ -39,7 +40,9 @@ class UnreadCountNotifier extends AsyncNotifier<int> {
       WidgetsBinding.instance.removeObserver(observer);
     });
     _startTimer();
-    return repo.unreadCount();
+    final unread = await repo.unreadState();
+    await _record(unread);
+    return unread.data;
   }
 
   void _startTimer() {
@@ -60,11 +63,20 @@ class UnreadCountNotifier extends AsyncNotifier<int> {
 
   Future<void> _refresh() async {
     try {
-      final count = await ref.read(notificationsRepositoryProvider).unreadCount();
-      state = AsyncData(count);
+      final unread = await ref.read(notificationsRepositoryProvider).unreadState();
+      await _record(unread);
+      state = AsyncData(unread.data);
     } on Object {
       // Keep the last count on a failed poll.
     }
+  }
+
+  /// Keeps the background poll's baseline in step: its `If-None-Match` tag and how recently the
+  /// open app polled, so a background run does not refresh the same token while the app is active.
+  Future<void> _record(WithEtag<int> unread) async {
+    final prefs = ref.read(preferencesProvider);
+    await prefs.setUnreadPollEtag(unread.etag);
+    await prefs.setForegroundPolledAt(ref.read(clockProvider)().toUtc());
   }
 }
 

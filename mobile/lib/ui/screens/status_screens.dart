@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/data/auth/not_signed_in.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/push.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/screens/server_picker_sheet.dart';
@@ -59,7 +60,7 @@ class StatusLayout extends StatelessWidget {
 }
 
 Future<void> _signOut(WidgetRef ref) async {
-  await ref.read(sessionManagerProvider).value?.signOut();
+  await ref.read(signOutControllerProvider).signOut();
 }
 
 class StartupScreen extends StatelessWidget {

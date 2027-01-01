@@ -67,6 +67,32 @@ Map<String, Object?> jobJson({
   'deliveries': deliveries,
 };
 
+/// One item of `GET /api/v1/calendar`. Pass null for `jobId`, `postId`, or `etag`
+/// to model an entry that is not a job and may lack those fields.
+Map<String, Object?> calendarItemJson({
+  String kind = 'job',
+  String? jobId = 'j1',
+  String? postId = 'p1',
+  String scheduledAt = '2026-12-20T10:00:00Z',
+  String status = 'scheduled',
+  String? campaignId,
+  String? campaignColor,
+  String textHead = 'Hello',
+  List<String> accountIds = const ['a1'],
+  String? etag = '"v1"',
+}) => {
+  'kind': kind,
+  'job_id': ?jobId,
+  'post_id': ?postId,
+  'scheduled_at': scheduledAt,
+  'status': status,
+  'campaign_id': ?campaignId,
+  'campaign_color': ?campaignColor,
+  'text_head': textHead,
+  'account_ids': accountIds,
+  'etag': ?etag,
+};
+
 Map<String, Object?> jobSummaryJson({
   String id = 'j1',
   String postId = 'p1',

@@ -2,16 +2,23 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/http/etag.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/notifications/notice.dart';
+import 'package:postit/data/push/local_notifications_service.dart';
 import 'package:postit/data/repositories/notifications_repository.dart';
+import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/state/notifications.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/push.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/fake_push.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
@@ -42,6 +49,7 @@ class _FakeNotifications implements NotificationsRepository {
   final markCalls = <Object?>[];
   Object? failWith;
   Completer<void>? markGate;
+  String? unreadEtag;
 
   void add(Notice notice) => _notices = [notice, ..._notices];
 
@@ -57,7 +65,10 @@ class _FakeNotifications implements NotificationsRepository {
   Future<Notice?> get(String id) async => _notices.where((n) => n.id == id).firstOrNull;
 
   @override
-  Future<int> unreadCount() async => _notices.where((n) => n.readAt == null).length;
+  Future<WithEtag<int>> unreadState() async => WithEtag(_notices.where((n) => n.readAt == null).length, unreadEtag);
+
+  @override
+  Future<int> unreadCount() async => (await unreadState()).data;
 
   @override
   Future<void> markRead({List<String>? ids, bool all = false}) async {
@@ -79,16 +90,22 @@ Future<void> _pumpAlerts(
   RoleDto role = RoleDto.admin,
   String? activeOwner,
   String? currentPath,
+  LocalNotificationsGateway? notifications,
+  PreferencesRepository? preferences,
+  List<Override> overrides = const [],
 }) async {
   final manager = await signedInManager();
   await pumpApp(
     tester,
     realUnread: true,
     workspaces: workspaces ?? [ownWorkspace(), delegatedWorkspace('ownerA', name: 'Ada')],
+    localNotifications: notifications,
+    preferences: preferences,
     overrides: [
       sessionManagerProvider.overrideWith((ref) async => manager),
       meProvider.overrideWith((ref) async => fakeMe(StatusDto.active, role: role)),
       notificationsRepositoryProvider.overrideWithValue(repo),
+      ...overrides,
     ],
   );
   final container = ProviderScope.containerOf(tester.element(find.byType(NavigationBar)));
@@ -282,4 +299,227 @@ void main() {
     await notifier.loadMore();
     expect(ids(), ['new', for (var i = 0; i < 45; i++) 'n$i']);
   });
+
+  group('notifications-off card', () {
+    Future<void> pumpWithPermission(
+      WidgetTester tester,
+      FakeLocalNotifications notifications, {
+      bool setupPending = false,
+    }) async {
+      final repo = _FakeNotifications([_notice('n1', 'user_pending')]);
+      final me = FakeMeRepository(fakePreferences('en-US', setupPending: setupPending));
+      await _pumpAlerts(
+        tester,
+        repo,
+        notifications: notifications,
+        overrides: [meRepositoryProvider.overrideWithValue(me)],
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+    }
+
+    testWidgets('is absent while notifications are allowed and never asks', (tester) async {
+      final notifications = FakeLocalNotifications(granted: true, requestResult: true);
+      await pumpWithPermission(tester, notifications);
+
+      expect(find.byKey(const ValueKey('notifications-off-card')), findsNothing);
+      expect(notifications.requestPermissionCalls, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('is absent until setup is finished and the prompt has been asked', (tester) async {
+      final notifications = FakeLocalNotifications(granted: false, requestResult: false);
+      await pumpWithPermission(tester, notifications, setupPending: true);
+
+      expect(find.byKey(const ValueKey('notifications-off-card')), findsNothing);
+      expect(notifications.requestPermissionCalls, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('appears after a refusal and leaves when notifications are turned on', (tester) async {
+      final notifications = FakeLocalNotifications(granted: false, requestResult: false);
+      await pumpWithPermission(tester, notifications);
+
+      final card = find.byKey(const ValueKey('notifications-off-card'));
+      expect(card, findsOneWidget);
+      expect(find.text('Notifications are off'), findsOneWidget);
+      expect(notifications.requestPermissionCalls, 1);
+      expect(notifications.granted, isFalse);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
+      await tester.pumpAndSettle();
+      expect(notifications.requestPermissionCalls, 2);
+      expect(card, findsOneWidget);
+      expect(
+        find.text("Allow notifications for postit in your device's settings. In-app alerts still work."),
+        findsOneWidget,
+      );
+
+      notifications.requestResult = true;
+      await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(notifications.granted, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Turn on button is at least 48px tall', (tester) async {
+      final notifications = FakeLocalNotifications(granted: false, requestResult: false);
+      await pumpWithPermission(tester, notifications);
+
+      final button = find.widgetWithText(FilledButton, 'Turn on');
+      expect(button, findsOneWidget);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  group('ntfy hint', () {
+    const fallback = PushState(mode: PushMode.pollingFallback, serverPushEnabled: true, hasDistributor: false);
+
+    Future<void> pumpHint(
+      WidgetTester tester, {
+      required PushState push,
+      MobilePlatform platform = MobilePlatform.android,
+      PreferencesRepository? preferences,
+      bool granted = true,
+    }) async {
+      final repo = _FakeNotifications([_notice('n1', 'user_pending')]);
+      await _pumpAlerts(
+        tester,
+        repo,
+        notifications: FakeLocalNotifications(granted: granted, requestResult: granted),
+        preferences: preferences,
+        overrides: [
+          platformProvider.overrideWithValue(platform),
+          pushControllerProvider.overrideWith(() => _FixedPush(push)),
+        ],
+      );
+    }
+
+    testWidgets('shows on Android in polling fallback with server push enabled and no distributor', (tester) async {
+      await pumpHint(tester, push: fallback);
+
+      final card = find.byKey(const ValueKey('ntfy-hint-card'));
+      expect(card, findsOneWidget);
+      expect(find.textContaining('ntfy'), findsOneWidget);
+      final dismiss = find.byKey(const ValueKey('ntfy-hint-dismiss'));
+      expect(dismiss, findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Got it'), findsOneWidget);
+      expect(tester.getSize(dismiss).height, greaterThanOrEqualTo(48));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('persists dismissal on tap and does not reappear', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await PreferencesRepository.open();
+      await pumpHint(tester, push: fallback, preferences: prefs);
+      final card = find.byKey(const ValueKey('ntfy-hint-card'));
+      expect(card, findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('ntfy-hint-dismiss')));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(prefs.ntfyHintDismissed, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpHint(tester, push: fallback, preferences: prefs);
+      expect(card, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('never shows on iOS', (tester) async {
+      await pumpHint(tester, push: fallback, platform: MobilePlatform.ios);
+      expect(find.byKey(const ValueKey('ntfy-hint-card')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('never shows when UnifiedPush is active', (tester) async {
+      await pumpHint(
+        tester,
+        push: const PushState(
+          mode: PushMode.unifiedPush,
+          serverPushEnabled: true,
+          hasDistributor: true,
+          endpointId: 'ep-1',
+        ),
+      );
+      expect(find.byKey(const ValueKey('ntfy-hint-card')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('never shows when server push is disabled', (tester) async {
+      await pumpHint(
+        tester,
+        push: const PushState(mode: PushMode.pollingFallback, serverPushEnabled: false, hasDistributor: false),
+      );
+      expect(find.byKey(const ValueKey('ntfy-hint-card')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('never shows while a distributor is known', (tester) async {
+      await pumpHint(
+        tester,
+        push: const PushState(mode: PushMode.pollingFallback, serverPushEnabled: true, hasDistributor: true),
+      );
+      expect(find.byKey(const ValueKey('ntfy-hint-card')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('never shows beside the notifications-off card', (tester) async {
+      final repo = _FakeNotifications([_notice('n1', 'user_pending')]);
+      final notifications = FakeLocalNotifications(granted: false, requestResult: false);
+      final me = FakeMeRepository(fakePreferences('en-US'));
+      await _pumpAlerts(
+        tester,
+        repo,
+        notifications: notifications,
+        overrides: [
+          meRepositoryProvider.overrideWithValue(me),
+          platformProvider.overrideWithValue(MobilePlatform.android),
+          pushControllerProvider.overrideWith(() => _FixedPush(fallback)),
+        ],
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(find.byKey(const ValueKey('notifications-off-card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ntfy-hint-card')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  test('foreground polling stores the unread ETag and poll time', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PreferencesRepository.open();
+    const etag = 'W/"1-0190a000-0000-7000-8000-000000000001"';
+    final repo = _FakeNotifications([_notice('n1', 'user_pending')])..unreadEtag = etag;
+    final now = DateTime.utc(2027, 1, 1, 12);
+    final c = ProviderContainer(
+      retry: (retryCount, error) => null,
+      overrides: [
+        notificationsRepositoryProvider.overrideWithValue(repo),
+        preferencesProvider.overrideWithValue(prefs),
+        clockProvider.overrideWithValue(() => now),
+      ],
+    );
+    c.listen(unreadCountProvider, (_, _) {});
+    expect(await c.read(unreadCountProvider.future), 1);
+    expect(prefs.unreadPollEtag, etag);
+    expect(prefs.foregroundPolledAt, now);
+    c.dispose();
+  });
+}
+
+class _FixedPush extends PushController {
+  _FixedPush(this._fixed);
+  final PushState _fixed;
+
+  @override
+  PushState build() => _fixed;
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,12 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/data/http/api_error.dart';
+import 'package:postit/data/repositories/publishing_repository.dart';
 import 'package:postit/state/accounts.dart';
+import 'package:postit/state/calendar_week.dart';
+import 'package:postit/state/campaigns.dart';
 import 'package:postit/state/locale.dart';
+import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
+import 'package:postit/state/publishing.dart';
 import 'package:postit/ui/theme/tokens.dart';
 
 import '../../helpers/ai_harness.dart';
+import '../../helpers/fake_accounts.dart';
+import '../../helpers/fake_brand_campaigns.dart';
 import '../../helpers/fake_users.dart';
 import '../../helpers/fake_workspaces.dart';
 import '../../helpers/harness.dart';
@@ -29,6 +37,13 @@ void main() {
         sessionManagerProvider.overrideWith((ref) async => manager),
         meProvider.overrideWith((ref) async => fakeMe(StatusDto.active, role: role)),
         usersRepositoryProvider.overrideWithValue(users),
+        meRepositoryProvider.overrideWithValue(FakeMeRepository(fakePreferences('en-US', timezone: 'UTC'))),
+        deviceWeekLocaleProvider.overrideWithValue(const Locale('en', 'US')),
+        accountsRepositoryProvider.overrideWithValue(FakeAccountsRepository(const [])),
+        platformsRepositoryProvider.overrideWithValue(FakePlatformsRepository(const [])),
+        campaignsRepositoryProvider.overrideWithValue(FakeCampaignsRepository(const [])),
+        publishingRepositoryProvider.overrideWithValue(_EmptyPublishingRepository()),
+        publishSchedulerProvider.overrideWithValue((duration, callback) => () {}),
       ],
     );
   }
@@ -210,4 +225,11 @@ void main() {
 class _NoAccounts extends AccountsNotifier {
   @override
   Future<AccountsState> build() async => const AccountsState(items: [], includeDisconnected: false);
+}
+
+class _EmptyPublishingRepository extends PublishingRepository {
+  _EmptyPublishingRepository() : super(Dio(BaseOptions(baseUrl: 'https://api.test')));
+
+  @override
+  Future<List<CalendarItemDto>> getCalendar({required DateTime from, required DateTime to}) async => const [];
 }

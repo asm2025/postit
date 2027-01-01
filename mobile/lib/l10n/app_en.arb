@@ -297,7 +297,79 @@
   "workspace_ended": "Your access to that workspace ended. You are back in your own workspace.",
   "workspace_dismiss": "Dismiss",
   "nav_users": "Users",
-  "placeholder_calendar_body": "The calendar arrives in a later version.",
+  "calendar_today": "Today",
+  "calendar_view_agenda": "Agenda",
+  "calendar_view_month": "Month",
+  "calendar_view_week": "Week",
+  "calendar_view_workweek": "Work week",
+  "calendar_prev_agenda": "Previous 30 days",
+  "calendar_next_agenda": "Next 30 days",
+  "calendar_prev_month": "Previous month",
+  "calendar_next_month": "Next month",
+  "calendar_prev_week": "Previous week",
+  "calendar_next_week": "Next week",
+  "calendar_prev_workweek": "Previous work week",
+  "calendar_next_workweek": "Next work week",
+  "calendar_campaign_all": "All campaigns",
+  "calendar_campaign_none": "No campaign",
+  "calendar_more_posts": "{count, plural, one{+{count} more} other{+{count} more}}",
+  "@calendar_more_posts": {
+    "description": "How many posts beyond the first three a Month day cell hides.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendar_item_label": "{time}, {text}, {status}",
+  "@calendar_item_label": {
+    "description": "Screen-reader label for one calendar post card.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "calendar_empty": "Nothing scheduled in these days.",
+  "calendar_hidden_posts": "{count, plural, one{{count} post is on a day outside your work week.} other{{count} posts are on days outside your work week.}}",
+  "@calendar_hidden_posts": {
+    "description": "How many posts fall on the days the work week view hides.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendar_show_full_week": "Show the full week",
+  "calendar_show_more": "Show more",
+  "calendar_new_post": "New post",
+  "calendar_moved": "Moved to {time}.",
+  "@calendar_moved": {
+    "description": "Move result naming the new time of the post.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "calendar_moved_generic": "Moved.",
+  "calendar_started": "This post already started or was canceled, so it stayed where it was.",
+  "calendar_changed": "This post changed or started going out in the meantime, so it stayed where it was.",
+  "calendar_passed": "That time has already passed, so this post stayed where it was.",
+  "calendar_invalid": "That time is not valid, so this post stayed where it was.",
+  "calendar_details_label": "Post details",
+  "calendar_details_loading": "Loading the whole post…",
+  "calendar_details_own_versions": "Some accounts get their own version of this post.",
+  "calendar_details_accounts": "Accounts",
+  "calendar_details_campaign": "Campaign",
+  "calendar_open_job": "Open job",
+  "calendar_move_to": "Move to…",
   "placeholder_alerts_body": "Alerts arrive in a later version.",
   "action_sign_in": "Sign in",
   "action_sign_out": "Sign out",
@@ -925,6 +997,25 @@
   "alerts_mark_all": "Mark all read",
   "alerts_empty": "No notifications yet.",
   "alerts_load_more_failed": "Couldn't load more.",
+  "alerts_channel_name": "Alerts",
+  "alerts_channel_description": "Alerts about your posts and accounts",
+  "alerts_notifications_off_title": "Notifications are off",
+  "alerts_notifications_off_body": "Turn on notifications to hear about your alerts on this device. In-app alerts still work.",
+  "alerts_notifications_off_settings": "Allow notifications for postit in your device's settings. In-app alerts still work.",
+  "alerts_notifications_turn_on": "Turn on",
+  "alerts_ntfy_hint_title": "Get alerts instantly",
+  "alerts_ntfy_hint_body": "Install a UnifiedPush app such as ntfy to get alerts right away instead of checking every 15 minutes.",
+  "alerts_ntfy_hint_got_it": "Got it",
+  "push_unread_title": "New alerts",
+  "push_unread_body": "{count, plural, one{You have {count} unread alert.} other{You have {count} unread alerts.}}",
+  "@push_unread_body": {
+    "description": "Body of the local notification shown when the background poll finds new unread alerts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "placeholder_delegations_title": "Delegations",
   "placeholder_delegations_body": "Delegations arrive in a later version.",
   "placeholder_account_title": "Account",

@@ -85,6 +85,14 @@
 				</array>
 			</dict>
 		</array>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>fetch</string>
+		</array>
+		<key>BGTaskSchedulerPermittedIdentifiers</key>
+		<array>
+			<string>io.github.asm2025.postit.unreadPoll</string>
+		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
 		<key>FlutterDeepLinkingEnabled</key>

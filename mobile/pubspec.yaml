@@ -33,6 +33,18 @@ dependencies:
     path_provider: ^2.1.7
     characters: ^1.4.1
     unorm_dart: ^0.3.4
+    table_calendar: ^3.3.0
+    unifiedpush: ^6.2.1
+    workmanager: ^0.10.11
+    flutter_local_notifications: ^23.2.0
+
+dependency_overrides:
+    # unifiedpush_linux 1.1.0 pulls window_manager 0.6.0, which pulls nativeapi
+    # 0.5.10. nativeapi calls Isolate.create, which Dart 3.14 removed, so the
+    # Linux plugin fails to compile when Flutter's Dart plugin registrant
+    # imports it in every build, iOS and Android included. Pin the previous
+    # Linux implementation until nativeapi builds on this Dart SDK.
+    unifiedpush_linux: 1.0.0
 
 dev_dependencies:
     flutter_test:

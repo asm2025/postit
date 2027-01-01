@@ -36,6 +36,31 @@ class PublishingRepository {
     ),
   );
 
+  /// The calendar's jobs in `[from, to)`. Raw JSON is read item by item so an
+  /// entry of another kind (which may lack fields `CalendarItemDto` requires) is
+  /// skipped before decoding; a malformed job still throws.
+  Future<List<CalendarItemDto>> getCalendar({required DateTime from, required DateTime to}) => apiCall(() async {
+    final response = await _dio.get<Object?>(
+      '/api/v1/calendar',
+      queryParameters: {'from': from.toUtc().toIso8601String(), 'to': to.toUtc().toIso8601String()},
+    );
+    final data = _map(response.data);
+    final raw = data['items'];
+    if (raw is! List) throw const FormatException('calendar response has no items list');
+    final items = <CalendarItemDto>[];
+    for (final entry in raw) {
+      if (entry is! Map) continue;
+      final map = Map<String, Object?>.from(entry);
+      if (map['kind'] != 'job') continue;
+      items.add(CalendarItemDto.fromJson(map));
+    }
+    items.sort((a, b) {
+      final byTime = a.scheduledAt.compareTo(b.scheduledAt);
+      return byTime != 0 ? byTime : a.jobId.compareTo(b.jobId);
+    });
+    return items;
+  });
+
   Future<WithEtag<PublishJobDto>> getJob(String id) => apiCall(() async {
     final response = await _dio.get<Object?>('/api/v1/publish-jobs/${Uri.encodeComponent(id)}');
     return WithEtag(PublishJobDto.fromJson(_map(response.data)), readEtag(response));

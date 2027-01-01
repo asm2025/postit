@@ -16,6 +16,7 @@ import 'package:postit/ui/screens/account_import_screen.dart';
 import 'package:postit/ui/screens/accounts_screen.dart';
 import 'package:postit/ui/screens/alerts_screen.dart';
 import 'package:postit/ui/screens/brand_profile_screen.dart';
+import 'package:postit/ui/screens/calendar_screen.dart';
 import 'package:postit/ui/screens/campaigns_screen.dart';
 import 'package:postit/ui/screens/connect_confirm_screen.dart';
 import 'package:postit/ui/screens/connect_credentials_screen.dart';
@@ -31,7 +32,6 @@ import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/screens/media_library_screen.dart';
 import 'package:postit/ui/screens/publish_job_screen.dart';
 import 'package:postit/ui/screens/queue_screen.dart';
-import 'package:postit/ui/screens/placeholder_screens.dart';
 import 'package:postit/ui/screens/preferences_screen.dart';
 import 'package:postit/ui/screens/profile_screen.dart';
 import 'package:postit/ui/screens/server_screen.dart';
@@ -43,7 +43,16 @@ import 'package:postit/ui/screens/status_screens.dart';
 import 'package:postit/ui/screens/suppressions_screen.dart';
 import 'package:postit/ui/screens/user_detail_screen.dart';
 import 'package:postit/ui/screens/users_screen.dart';
+import 'package:postit/ui/widgets/schedule_input.dart' show parseWallTime;
 import 'package:postit/ui/workspace_paths.dart';
+
+final _slotTimePattern = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$');
+
+/// The route's `at` slot time, or null unless it is a valid `YYYY-MM-DDTHH:MM`.
+String? _slotTime(String? raw) {
+  if (raw == null || !_slotTimePattern.hasMatch(raw)) return null;
+  return parseWallTime(raw) == null ? null : raw;
+}
 
 class _RouterMemory {
   String? location;
@@ -116,7 +125,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/calendar', builder: (_, _) => const CalendarPlaceholderScreen())],
+            routes: [GoRoute(path: '/calendar', builder: (_, _) => const CalendarScreen())],
           ),
           StatefulShellBranch(
             routes: [
@@ -129,6 +138,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (_, state) => ComposerScreen(
                       postId: state.pathParameters['postId'] == 'new' ? null : state.pathParameters['postId'],
                       initialMode: state.uri.queryParameters['mode'],
+                      initialSchedule: _slotTime(state.uri.queryParameters['at']),
                     ),
                   ),
                 ],

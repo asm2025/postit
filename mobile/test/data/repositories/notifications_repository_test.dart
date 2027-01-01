@@ -112,6 +112,35 @@ void main() {
     expect(await repo.get('missing'), isNull);
     expect(adapter.requests.last.uri.path, '/api/v1/notifications/missing');
   });
+  test('unreadState returns the count with its ETag and unreadCount returns the count', () async {
+    final adapter = ScriptedAdapter(
+      (o) async => ScriptedAdapter.json(
+        200,
+        {'count': 3},
+        headers: {
+          'etag': ['W/"3-0190a000-0000-7000-8000-000000000001"'],
+        },
+      ),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+    final repo = NotificationsRepository(dio);
+
+    final state = await repo.unreadState();
+    expect(adapter.requests.single.uri.path, '/api/v1/notifications/unread-count');
+    expect(state.data, 3);
+    expect(state.etag, 'W/"3-0190a000-0000-7000-8000-000000000001"');
+    expect(await repo.unreadCount(), 3);
+    expect(adapter.requests, hasLength(2));
+  });
+
+  test('unreadState has a null ETag when the server sends none', () async {
+    final adapter = ScriptedAdapter((o) async => ScriptedAdapter.json(200, {'count': 0}));
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+    final state = await NotificationsRepository(dio).unreadState();
+    expect(state.data, 0);
+    expect(state.etag, isNull);
+  });
+
   test('hasMore follows the server page and total even when rows are dropped', () {
     expect(const NoticePage(items: [], total: 21, page: 1, pageSize: 20).hasMore, isTrue);
     expect(const NoticePage(items: [], total: 21, page: 2, pageSize: 20).hasMore, isFalse);
