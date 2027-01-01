@@ -22,6 +22,7 @@ stack, and a person to judge the screens. Each entry says why an agent cannot do
 - **Recovery passed.** With Media library in the foreground, **Retry** fetched the offset again and finished the same upload (HEAD, PUT and complete all HTTP 200). The queue said Done and the video tile showed 00:36. The development database confirmed all three assets were ready and the GIF was marked animated. The large video came from Files. The gallery test used the small GIF.
 
 - **Restored progress fixed 2026-12-29.** Store the last acknowledged offset and show it while the queue is paused. Retry still checks HEAD before sending data. The Flutter restart test restored 4 of 10 bytes without network traffic and resumed from byte 4. Older sessions without an offset still load. The original device run predates this fix.
+- **Resolved 2027-01-01 on Pixel_API_35 (`af2abd37`).** Uploaded a 35,028,084-byte MP4 (`verify_resume.mp4`) and force-stopped `io.github.asm2025.postit.dev` mid-chunk-2 after chunk 1 (16 MB) committed. On relaunch, Media library immediately showed **Paused**, `46%`, and **16 MB / 35 MB** before tapping **Retry**. Tapping **Retry** resumed and finished the same upload (**Done**, `35 MB / 35 MB`, `00:20` tile).
 
 ## 2. Android compose, dry run, scheduled live publish, and a publish delegate
 
@@ -35,6 +36,7 @@ stack, and a person to judge the screens. Each entry says why an agent cannot do
 - **Partial check 2026-12-29 on Pixel_API_35.** Composed a post with the camera photo and the test tag for one Mock account. Enabled **Test run: nothing is posted** and tapped **Run a test**. History showed Published with a Test run badge. Job detail showed Test run done. Verified one media attachment, the tag, platform `mock`, `dry_run=true` and delivery state `simulated` in development. No active publish delegation was available.
 
 - **Owner scheduling passed 2026-12-29.** With explicit confirmation, scheduled the same Android draft at 12:28 for 12:30 Africa/Cairo on the single development Mock account `e2e-cal-my77ebz1`. Home Up next and Queue showed Scheduled. History then showed Published separately from the earlier test run. Job detail showed Published and **See it on the platform**. The database confirmed exactly one live Mock delivery with a remote URL for job `01a2c157-b8ea-773b-8767-dc51d243433b`. The delegate check remains open.
+- **Resolved 2027-01-01 on Pixel_API_35 (`af2abd37`).** Granted `member@postit.com` `publish` access on `admin@postit.com`'s workspace, switched to that workspace on Android, composed `"D6b publish delegate live check"` targeting `e2e-cal-my77ebz1`, ticked `"I understand this publishes for real to 1 account."`, and tapped **Publish now**. History and Job detail showed **Published**, **Started by You**, and **See it on the platform**. Postgres confirmed job `01a2d107-b6b0-7235-a48f-d776f9b9d922` (`owner_id=admin`, `created_by=member`, `dry_run=false`, `status=published`, delivery `state=published`, `remote_url=https://mock.test/posts/mock-post-1`). Removed the temporary delegation afterward.
 
 ## 3. Walk every D6b screen in light and dark on a phone and wide
 

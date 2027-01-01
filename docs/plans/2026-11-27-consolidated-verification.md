@@ -47,6 +47,7 @@ Origins: D1 = `2026-10-29-d1-publishing-engine-notifications-verification-done.m
 - **Item:** send a push through Chrome (FCM), Firefox (Mozilla autopush), Safari (Apple web push), and a UnifiedPush distributor on Android (for example ntfy, including one on a LAN with `push.allow_private_endpoints` on). Confirm delivery and the `410` cleanup.
 - **Why an agent cannot:** needs real browsers and devices subscribed to the live services; CI never calls them.
 - **Trigger:** D6 (mobile push, UnifiedPush) and plan 03 G1 (browser services).
+- **Android UnifiedPush resolved 2027-01-01 (`af2abd37`).** Installed `ntfy` on Pixel_API_35 pointing at a local `ntfy` server (`http://postit.local:44380`) with `POSTIT__PUSH__ALLOW_PRIVATE_ENDPOINTS=true`. Confirmed vault-sealed `android` endpoint registration, RFC 8291 (`content-encoding: aes128gcm`, `ttl: 86400`, `urgency: high`) delivery and decryption with postit's icon, foreground and recents-swiped tap deep-linking (including delegated workspace switching), sign-out and server-switch endpoint deletion, and `410 Gone` cleanup (`push_endpoints` row deleted on HTTP 410). See `docs/plans/2026-12-31-d6d-calendar-push-tests-verification.md` for the full Android UnifiedPush notes and debug-APK `am kill` / duplicate-registration findings. Browser push services (Chrome/FCM, Firefox, Safari) remain open for G1.
 
 ## AI drafter providers (D2)
 
