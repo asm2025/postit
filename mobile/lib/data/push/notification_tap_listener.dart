@@ -16,8 +16,8 @@ import 'package:postit/ui/notifications/notification_links.dart';
 import 'package:postit/ui/router.dart';
 
 /// Routes notification taps to their target. A tap that arrives before the shell and `/me` are
-/// ready (a cold start, or a tap while signed out) is held in memory until then, and dropped on
-/// sign-out or a server switch. Sits above MaterialApp, so it navigates through the router and
+/// ready (a cold start) is held in memory until then, and dropped on sign-out or a server switch.
+/// A tap while signed out is ignored. Sits above MaterialApp, so it navigates through the router and
 /// passes the navigator's own context to the workspace switch guard.
 class NotificationTapListener extends ConsumerStatefulWidget {
   const NotificationTapListener({super.key, required this.child});

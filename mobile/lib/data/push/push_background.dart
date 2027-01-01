@@ -10,8 +10,8 @@ const unifiedPushBackgroundArg = '--unifiedpush-bg';
 
 /// Runs the headless push background entrypoint: local notifications first, then the UnifiedPush
 /// callbacks (queued events fire as soon as they are set). It never reads the session store, calls
-/// the server, or asks for a permission. Any registration event other than a new endpoint enables
-/// the polling fallback so alerts keep coming until the app next opens and registers again.
+/// the server, or asks for a permission. Every registration event, a new endpoint included,
+/// enables the polling fallback so alerts keep coming until the app next opens and registers again.
 Future<void> runPushBackground({
   LocalNotificationsGateway? notifications,
   UnifiedPushGateway? push,

@@ -58,6 +58,7 @@ class _FakeTimers {
     for (var i = scheduled.length - 1; i >= 0; i--) {
       final callback = scheduled[i].callback;
       if (_active[callback] == true) {
+        _active[callback] = false;
         callback();
         return;
       }
@@ -962,6 +963,133 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final atStart in [true, false]) {
+    final when = atStart ? 'at app start' : 'while the app runs';
+    testWidgets('a session rejected $when stops polling, unregisters, and clears the stored push state', (
+      tester,
+    ) async {
+      final prefs = await _prefsWithEndpoint(id: 'ep-7');
+      final pushRepo = FakePushRepository(vapidKey: 'vapid');
+      final gateway = FakeUnifiedPushGateway(distributors: ['dist-a']);
+      final polling = FakePollingScheduler();
+      final manager = SessionManager(
+        client: FakeAuthClient()..onRefresh = (_) async => throw StateError('invalid_grant'),
+        store: MemoryStore(const StoredSession(refreshToken: 'expired', idToken: null)),
+        revoke: (_) async {},
+        wait: (_) async {},
+      );
+      await pumpApp(
+        tester,
+        preferences: prefs,
+        pushRepository: pushRepo,
+        unifiedPush: gateway,
+        pollingScheduler: polling,
+        overrides: [
+          sessionManagerProvider.overrideWith((ref) async {
+            await (atStart ? manager.restore() : manager.signIn());
+            return manager;
+          }),
+          meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        ],
+      );
+      if (!atStart) {
+        expect(gateway.registeredVapids, ['vapid']);
+        await manager.expire();
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(gateway.unregisterCalls, 1);
+      expect(polling.disableCalls, 1);
+      expect(pushRepo.deletedIds, isEmpty);
+      expect(prefs.pushEndpointId, isNull);
+      expect(prefs.pushEndpointServerUrl, isNull);
+      expect(prefs.unreadPollEtag, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  test('a temporary failure to read the VAPID key is tried again, then registers', () async {
+    final prefs = await _openPrefs();
+    final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+    final timers = _FakeTimers();
+    final repo = FakePushRepository(vapidKey: 'vapid')..vapidError = const ApiError(503, 'unavailable');
+    final manager = await _signedIn();
+    final c = _container([
+      appConfigProvider.overrideWithValue(_config),
+      preferencesProvider.overrideWithValue(prefs),
+      sessionManagerProvider.overrideWith((ref) async => manager),
+      meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      platformProvider.overrideWithValue(MobilePlatform.android),
+      pushRepositoryProvider.overrideWithValue(repo),
+      localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+      unifiedPushProvider.overrideWithValue(push),
+      pollingSchedulerProvider.overrideWithValue(FakePollingScheduler()),
+      publishSchedulerProvider.overrideWithValue(timers.call),
+      appForegroundProvider.overrideWith(() => _TestForeground(true)),
+    ]);
+    await _waitFor(() => timers.scheduled.length == 1, reason: 'first retry scheduled');
+    expect(timers.scheduled.single.delay, const Duration(minutes: 1));
+    expect(c.read(pushControllerProvider).mode, PushMode.pollingFallback);
+    timers.fireLastActive();
+    await _waitFor(() => timers.scheduled.length == 2, reason: 'second retry scheduled');
+    expect(timers.scheduled.last.delay, const Duration(minutes: 2));
+
+    repo.vapidError = null;
+    timers.fireLastActive();
+    await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'register');
+    expect(timers.activeCount, 0);
+
+    final foreground = c.read(appForegroundProvider.notifier) as _TestForeground;
+    foreground.set(false);
+    await _settle(5);
+    foreground.set(true);
+    await _settle();
+    expect(push.registeredVapids, ['vapid']);
+  });
+
+  for (final (error, retries) in [
+    (const ApiError(500, 'internal'), true),
+    (const ApiError(429, 'rate_limited'), true),
+    (const ApiError(0, 'network'), true),
+    (const ApiError(422, 'validation_failed'), false),
+    (const ApiError(404, 'push_disabled'), false),
+  ]) {
+    test('an endpoint POST that fails with ${error.code} ${retries ? 'registers again' : 'is not retried'}', () async {
+      final prefs = await _openPrefs();
+      final push = FakeUnifiedPushGateway(distributors: ['dist-a']);
+      final timers = _FakeTimers();
+      final repo = FakePushRepository(vapidKey: 'vapid')..registerError = error;
+      final manager = await _signedIn();
+      final c = _container([
+        appConfigProvider.overrideWithValue(_config),
+        preferencesProvider.overrideWithValue(prefs),
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+        platformProvider.overrideWithValue(MobilePlatform.android),
+        pushRepositoryProvider.overrideWithValue(repo),
+        localNotificationsProvider.overrideWithValue(FakeLocalNotifications()),
+        unifiedPushProvider.overrideWithValue(push),
+        pollingSchedulerProvider.overrideWithValue(FakePollingScheduler()),
+        publishSchedulerProvider.overrideWithValue(timers.call),
+      ]);
+      const registration = UnifiedPushRegistration(endpoint: 'https://push.example/ep', p256dh: 'p', auth: 'a');
+      await _waitFor(() => push.registeredVapids.isNotEmpty, reason: 'register');
+      push.emitEndpoint(registration);
+      await _waitFor(() => c.read(pushControllerProvider).mode == PushMode.pollingFallback, reason: 'fallback');
+      await _settle();
+      expect(timers.activeCount, retries ? 1 : 0);
+      if (!retries) return;
+
+      repo.registerError = null;
+      timers.fireLastActive();
+      await _waitFor(() => push.registeredVapids.length == 2, reason: 'register again');
+      push.emitEndpoint(registration);
+      await _waitFor(() => c.read(pushControllerProvider).mode == PushMode.unifiedPush, reason: 'registered');
+      expect(timers.activeCount, 0);
+    });
+  }
 
   test('disposing the controller cancels a pending retry timer', () async {
     final prefs = await _openPrefs();

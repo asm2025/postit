@@ -54,8 +54,20 @@ class PushState {
 /// unregisters UnifiedPush. Best effort: a failing or hung server never holds up sign-out or a
 /// server switch.
 Future<void> deregisterPushAndStop(Ref ref, {required bool deleteRemote}) async {
+  // Everything is read before the first wait: a forced sign-out rebuilds the provider behind [ref]
+  // meanwhile, and a read after that throws and would leave the device registered.
   final prefs = ref.read(preferencesProvider);
   final scheduler = ref.read(pollingSchedulerProvider);
+  final serverUrl = ref.read(activeServerUrlProvider).toString();
+  final unifiedPush = ref.read(platformProvider) == MobilePlatform.android ? ref.read(unifiedPushProvider) : null;
+  PushRepository? repository;
+  if (deleteRemote) {
+    try {
+      repository = ref.read(pushRepositoryProvider);
+    } on Object {
+      // No session to call the server with.
+    }
+  }
   try {
     await scheduler.disable();
   } on Object {
@@ -63,17 +75,16 @@ Future<void> deregisterPushAndStop(Ref ref, {required bool deleteRemote}) async 
   }
   final endpointId = prefs.pushEndpointId;
   final endpointServer = prefs.pushEndpointServerUrl;
-  final serverUrl = ref.read(activeServerUrlProvider).toString();
-  if (deleteRemote && endpointId != null && endpointServer == serverUrl) {
+  if (repository != null && endpointId != null && endpointServer == serverUrl) {
     try {
-      await ref.read(pushRepositoryProvider).deleteEndpoint(endpointId).timeout(const Duration(seconds: 3));
+      await repository.deleteEndpoint(endpointId).timeout(const Duration(seconds: 3));
     } on Object {
       // Best effort: a down or hung server never holds up sign-out or a switch away from it.
     }
   }
-  if (ref.read(platformProvider) == MobilePlatform.android) {
+  if (unifiedPush != null) {
     try {
-      await ref.read(unifiedPushProvider).unregister();
+      await unifiedPush.unregister();
     } on Object {
       // Best effort.
     }
@@ -82,6 +93,10 @@ Future<void> deregisterPushAndStop(Ref ref, {required bool deleteRemote}) async 
   await prefs.setPushEndpointServerUrl(null);
   await prefs.setUnreadPollEtag(null);
 }
+
+/// Whether a failed server call may work later: not reached, rate limited, or a server error.
+bool _isTemporary(Object error) =>
+    error is ApiError && (error.status == 0 || error.status == 429 || error.status >= 500);
 
 /// Registers the device for push and keeps the push state current for the signed-in active user.
 class PushController extends Notifier<PushState> {
@@ -121,15 +136,9 @@ class PushController extends Notifier<PushState> {
       unawaited(_activate(gen, platform));
       return _current;
     }
-    if (_active) {
-      _active = false;
-      _activeKey = null;
-      _retryPending = false;
-      _retryDelay = null;
-      _generation++;
-      _cancelRetryTimer();
-      unawaited(deregisterAndStop(deleteRemote: false));
-    }
+    // A session rejected at app start was never active here, but the last run may have left the
+    // device registered. A sign-out asked for already cleaned up, and this does nothing then.
+    if (_active || status == SessionStatus.signedOut) unawaited(deregisterAndStop(deleteRemote: false));
     _current = const PushState.inactive();
     return _current;
   }
@@ -161,12 +170,13 @@ class PushController extends Notifier<PushState> {
     final String? vapid;
     try {
       vapid = await ref.read(pushRepositoryProvider).vapidPublicKey();
-    } on Object {
+    } on Object catch (e) {
       if (!_still(gen)) return;
-      await _fallBack(gen, serverPushEnabled: false);
+      await _fallBack(gen, serverPushEnabled: false, retry: _isTemporary(e));
       return;
     }
     if (!_still(gen)) return;
+    _retryPending = false;
     if (vapid == null) {
       // `404 push_disabled`: skip UnifiedPush entirely, still allow polling fallback.
       await _fallBack(gen, serverPushEnabled: false);
@@ -218,12 +228,12 @@ class PushController extends Notifier<PushState> {
   }
 
   /// Enters (or stays in) polling fallback. Clears any stored endpoint when asked, re-asks for
-  /// distributors when the server has push, starts polling, and schedules a retry for a temporary
-  /// network failure.
+  /// distributors when the server has push, starts polling, and schedules a [retry] for a
+  /// temporary failure.
   Future<void> _fallBack(
     int gen, {
     required bool serverPushEnabled,
-    bool retryNetwork = false,
+    bool retry = false,
     bool clearEndpoint = false,
   }) async {
     if (clearEndpoint) await _clearStoredEndpoint();
@@ -242,7 +252,7 @@ class PushController extends Notifier<PushState> {
     );
     await _enablePolling();
     if (!_still(gen)) return;
-    if (retryNetwork) {
+    if (retry) {
       _retryPending = true;
       _scheduleRetry(gen);
     } else {
@@ -294,7 +304,7 @@ class PushController extends Notifier<PushState> {
     } on Object catch (e) {
       if (!_still(gen)) return;
       final disabled = e is ApiError && (e.status == 404 || e.code == 'push_disabled');
-      await _fallBack(gen, serverPushEnabled: !disabled, clearEndpoint: true);
+      await _fallBack(gen, serverPushEnabled: !disabled, retry: !disabled && _isTemporary(e), clearEndpoint: true);
       return;
     }
     if (!_still(gen)) {
@@ -321,7 +331,7 @@ class PushController extends Notifier<PushState> {
 
   Future<void> _onRegistrationFailed(int gen, PushFailure reason) async {
     if (!_still(gen)) return;
-    await _fallBack(gen, serverPushEnabled: true, retryNetwork: reason == PushFailure.network, clearEndpoint: true);
+    await _fallBack(gen, serverPushEnabled: true, retry: reason == PushFailure.network, clearEndpoint: true);
   }
 
   Future<void> _onUnregistered(int gen) async {
@@ -343,8 +353,13 @@ class PushController extends Notifier<PushState> {
   }
 
   Future<void> _retryRegistration(int gen) async {
+    if (!_still(gen)) return;
     final vapid = _vapid;
-    if (vapid == null || !_still(gen)) return;
+    if (vapid == null) {
+      // The server never answered with its key, so registration has not started yet.
+      await _activate(gen, ref.read(platformProvider));
+      return;
+    }
     try {
       await ref.read(unifiedPushProvider).register(vapid: vapid);
     } on Object {
