@@ -368,6 +368,8 @@ class ComposerSessionController extends Notifier<ComposerSession> {
     } finally {
       if (ref.mounted) {
         state = state.copyWith(saving: false);
+        // Drafts stays mounted behind the composer. Refresh once even if a later override failed.
+        if (state.state.version != first.version) ref.invalidate(postsListProvider);
         if (first.postId == null && state.state.postId != null) {
           onCreated?.call(state.state.postId!);
         }

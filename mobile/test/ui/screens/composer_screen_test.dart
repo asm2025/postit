@@ -149,6 +149,9 @@ class _PostsServer {
     final path = o.uri.path;
     final method = o.method;
     if (method == 'PATCH') await patchGate?.future;
+    if (method == 'GET' && path == '/api/v1/posts') {
+      return _json(200, {'data': posts.values.toList(), 'page': 1, 'page_size': 20, 'total': posts.length});
+    }
     if (method == 'GET' && path.startsWith('/api/v1/posts/')) {
       final id = path.split('/').last;
       final post = posts[id];
@@ -426,6 +429,26 @@ void main() {
   });
 
   group('composer screen', () {
+    testWidgets('returning to Drafts shows newly saved posts and edits without pulling to refresh', (tester) async {
+      await _pumpComposer(tester, _PostsServer(), location: '/compose');
+      await tester.tap(find.byKey(const ValueKey('drafts-new-post')));
+      await tester.pumpAndSettle();
+
+      for (final text in ['First draft', 'Edited draft']) {
+        await tester.enterText(find.byKey(const ValueKey('composer-text')), text);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('composer-save')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('New')));
+        await tester.pumpAndSettle();
+
+        expect(_path(tester), '/compose');
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+        expect(_path(tester), '/compose/p9');
+      }
+    });
+
     testWidgets('first save creates the post, moves to /compose/:id, and keeps state and focus', (tester) async {
       final server = _PostsServer();
       await _pumpComposer(tester, server);
