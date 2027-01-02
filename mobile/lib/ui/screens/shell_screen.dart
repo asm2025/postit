@@ -74,7 +74,11 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
       children: [
         SafeArea(top: banner, bottom: false, child: const WorkspaceBanner()),
         Expanded(
-          child: MediaQuery.removePadding(context: context, removeTop: banner, child: widget.shell),
+          // Read below the Scaffold: it has already taken out the keyboard and the navigation bar, and
+          // the shell's own context would put both back for every page and sheet.
+          child: Builder(
+            builder: (context) => MediaQuery.removePadding(context: context, removeTop: banner, child: widget.shell),
+          ),
         ),
       ],
     );
