@@ -38,7 +38,9 @@ pub struct WebHosting {
 /// `postit_api::api_router` and the routes merged onto it (add a prefix here if the API gains a
 /// top-level path). `/dev` is the development OAuth provider (`dev_oauth`, `mock-agent` builds
 /// only); the web app has no page under it, so it is reserved in every build.
-const RESERVED: [&str; 6] = ["/api", "/dev", "/docs", "/health", "/ready", "/public"];
+const RESERVED: [&str; 7] = [
+    "/api", "/dev", "/docs", "/health", "/legal", "/ready", "/public",
+];
 
 const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 
