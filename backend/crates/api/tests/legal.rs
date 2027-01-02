@@ -24,13 +24,21 @@ We collect account details and content.
 
 <script>alert(1)</script>
 
+<style>body { display: none }</style>
+
+<form><input name="x"></form>
+
 <iframe src="https://evil.example"></iframe>
 
 <img src=x onerror="alert(2)">
 
 <a href="javascript:alert(3)">bad</a>
 
+<a href="data:text/html,<b>x</b>">data link</a>
+
 <a href="https://example.com">good</a>
+
+<!-- comment-note -->
 "#;
 
 const TERMS_MARKDOWN: &str = "## Use of the service\n\nUse your own accounts.\n";
@@ -124,7 +132,18 @@ async fn configured_pages_render_markdown_strip_xss_and_expose_nav(pool: PgPool)
     assert!(!compact.contains("position"), "{html}");
     assert!(!compact.contains("fixed"), "{html}");
 
-    for forbidden in ["<script", "<iframe", "<img", "onerror", "javascript:"] {
+    for forbidden in [
+        "<script",
+        "<form",
+        "<input",
+        "<iframe",
+        "<img",
+        "onerror",
+        "javascript:",
+        "data:",
+        "display: none",
+        "comment-note",
+    ] {
         assert!(
             !lower.contains(forbidden),
             "{forbidden} survived sanitization: {html}"

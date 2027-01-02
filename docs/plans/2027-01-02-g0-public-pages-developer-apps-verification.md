@@ -6,7 +6,7 @@ the running development stack, a real browser and phone, and a person judging re
 pages and external-browser launches.
 
 - [ ] **Development stack serves the legal pages with readable chrome.** Start the
-  development stack (`./compose.sh up -App` and/or `cargo dev`) and open
+  development stack (`./compose.sh up --app` and/or `cargo dev`) and open
   `https://postit.local:44310/legal/privacy`, `/legal/terms`, and `/legal/data-deletion`
   signed out. Confirm each renders with the postit wordmark, a single title heading,
   sibling navigation that marks the current page, readable prose in light and dark mode,

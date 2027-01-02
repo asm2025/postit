@@ -181,7 +181,7 @@ The server serves the public legal pages at `/legal/privacy`, `/legal/terms`, an
    POSTIT_LEGAL_DATA_DELETION_PATH=/srv/legal/data-deletion.md
    ```
    Leave any of the three paths blank to leave that page off. The qa and production Compose files pass these to `postit-api` only and mount the directory there only; `postit-worker` needs no legal files and starts without them.
-4. Restart `postit-api` after starting or editing the files: `./compose.sh up -d qa` (or the production equivalent). The files are read and compiled once at API startup; an edit takes effect only after the restart. A missing, unreadable, non-UTF-8, or oversized configured file stops API startup.
+4. After changing the legal variables in `docker/.env`, apply the stack change with `./compose.sh up qa` (or `./compose.sh up production`). After editing the Markdown files, restart the API so it re-reads them: `./compose.sh restart qa postit-api` (or `./compose.sh restart production postit-api`). The files are read and compiled once at API startup; an edit takes effect only after the restart. A missing, unreadable, non-UTF-8, or oversized configured file stops API startup.
 5. Make sure the reverse proxy routes `/legal/*` on the API hostname to the API port, `127.0.0.1:8080` (the web listener on `8082` answers `404` for `/legal/*`). With the usual `api.` and `app.` hosts, the web clients open `{server.public_url}/legal/...`.
 6. Before starting any platform review, check the pages from outside the host, signed out. `curl -I https://api.postit.com/legal/privacy` should answer `200`, `text/html; charset=utf-8`, and `Cache-Control: public, max-age=300`; check `/legal/terms` and `/legal/data-deletion` the same way. An unconfigured page answers `404` with `Cache-Control: no-store`.
 

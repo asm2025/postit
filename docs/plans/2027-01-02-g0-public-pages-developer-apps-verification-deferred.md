@@ -7,8 +7,8 @@ domain, or operator account access that G0 does not have.
 
 - **Item:** copy `docs/legal/{privacy,terms,data-deletion}.md` to the host directory
   outside the checkout, replace every `[OPERATOR NAME]`, `[CONTACT EMAIL]`,
-  `[POSTAL ADDRESS]`, `[EFFECTIVE DATE]`, `[HOSTING PROVIDER NAME]`, and scope placeholder,
-  have the text checked for the operator's jurisdiction, and publish with the
+  `[POSTAL ADDRESS]`, `[EFFECTIVE DATE]`, `[HOSTING PROVIDER NAME]`, and every other
+  `[...]` placeholder, have the text checked for the operator's jurisdiction, and publish with the
   `POSTIT_LEGAL_*` variables.
 - **Why an agent cannot do it:** needs the operator's legal identity, contact details,
   hosting provider, jurisdiction, and a human legal review; placeholders must not be

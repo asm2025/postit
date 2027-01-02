@@ -23,8 +23,10 @@ You agree to use postit only in the following ways:
 - Review AI drafts and validate posts before publishing them live. You are responsible for
   what you publish.
 - Send email only to contacts who consented to receive it. Every campaign must offer an
-  unsubscribe link, and recipients' suppressions must be respected. Do not send spam or
-  unlawful content.
+  unsubscribe link and carry the sender's postal address in its footer; when you connect an
+  email sending method, you must provide that postal address, which postit adds to every
+  campaign email. Recipients' suppressions must be respected. Do not send spam or unlawful
+  content.
 - Do not violate any law, infringe the rights of others, or publish content that is
   unlawful, deceptive, or harmful.
 
