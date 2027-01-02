@@ -36,7 +36,7 @@
 ## Deferred and human checks scanned
 
 - No open `docs/plans/*-deferred.md` entry has this work as its trigger.
-- `docs/plans/2026-12-20-d5-web-calendar-verification.md`: entries 2 and 3 (drag feel, keyboard drag with NVDA) describe code this plan removes. Task 8 closes them and moves what remains to this plan's own verification file. Entry 4 (a real platform with native scheduling) stays open there.
+- `docs/plans/2026-12-20-d5-web-calendar-verification-done.md`: entries 2 and 3 (drag feel, keyboard drag with NVDA) describe code this plan removes. Task 8 closes them and moves what remains to this plan's own verification file. Entry 4 remains open in [the real-platform follow-up](2026-12-20-d5-web-calendar-verification-deferred.md).
 
 ## File Structure
 
@@ -436,7 +436,7 @@ expect(edgeStep(900, frame)).toBe(10)                            // at most 10 p
 ### Task 8: End-to-end checks and documents
 
 **Files:**
-- Modify: `web/e2e/d5.spec.ts`, `docs/design/system/components/Calendar/{README.md,preview.html}`, `docs/contracts/03. publishing roadmap.md` (D5), `AGENTS.md` (project state), `docs/plans/2026-12-20-d5-web-calendar-verification.md`
+- Modify: `web/e2e/d5.spec.ts`, `docs/design/system/components/Calendar/{README.md,preview.html}`, `docs/contracts/03. publishing roadmap.md` (D5), `AGENTS.md` (project state), `docs/plans/2026-12-20-d5-web-calendar-verification-done.md`
 - Create: `docs/plans/2026-12-28-calendar-redesign-verification-done.md`
 - Delete: `web/e2e/d5.spec.ts-snapshots/calendar-month-{ltr,rtl}-win32.png`, replaced by the new set
 

@@ -1,5 +1,9 @@
 # D5 verification (human checks)
 
+Closed for the current agents on 2027-01-02. The screenshots were accepted, the calendar redesign
+replaced the two drag checks, and the native scheduling checks passed on Mock. The
+[real-platform repeat](2026-12-20-d5-web-calendar-verification-deferred.md) remains open.
+
 Checks only a person can do, because they need the Zitadel passwords, a signed-in browser, a screen reader,
 or the dev stack running with the mock platforms. Each entry says why an agent cannot do it and when it is
 due. The trigger is the D4 batched verification run, so these join it.
@@ -119,7 +123,7 @@ due. The trigger is the D4 batched verification run, so these join it.
     held by the platform kept their old time."; the post stayed on December 29 on the calendar, and the due time and
     the delivery both still said December 29. A drag to December 31 right after it moved all three. When only some
     deliveries move, the job keeps the new time, as before.
-- **Still open 2027-01-02 (`432efbdd`).** Checked the agent descriptors under
+- **Real-platform repeat deferred 2027-01-02 (`432efbdd`).** Checked the agent descriptors under
   `backend/crates/agents/`. Only Mock declares a native scheduling window. Bluesky, Discord,
   email, Mastodon, Slack and Telegram all set `native_schedule: None`. Repeat the move on a
   connected real platform once its agent supports native scheduling.
