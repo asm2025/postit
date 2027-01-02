@@ -375,6 +375,44 @@ void main() {
     expect(revoked, isEmpty);
     expect(client.endedSessions, ['id-signin']);
   });
+
+  test('a sign-in asked for during a sign-out waits until the provider session has ended', () async {
+    final revoking = Completer<void>();
+    final ending = Completer<void>();
+    final m = manager(revoke: (_) => revoking.future);
+    await m.signIn();
+    client.onEndSession = (_) => ending.future;
+    final signingOut = m.signOut();
+    await Future<void>.delayed(Duration.zero);
+    // A second sign-out has nothing left to end, and must not let the sign-in through early.
+    final again = m.signOut();
+    final signingIn = m.signIn();
+    await Future<void>.delayed(Duration.zero);
+    expect(client.signInCalls, 1);
+
+    revoking.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(client.endedSessions, ['id-signin']);
+    expect(client.signInCalls, 1);
+
+    ending.complete();
+    await Future.wait([signingOut, again, signingIn]);
+    expect(client.signInCalls, 2);
+    expect(m.state.value, const SessionState.signedIn());
+  });
+
+  test('a sign-out whose browser step fails still lets the waiting sign-in through', () async {
+    final ending = Completer<void>();
+    final m = manager();
+    await m.signIn();
+    client.onEndSession = (_) => ending.future;
+    final signingOut = m.signOut();
+    final signingIn = m.signIn();
+    await Future<void>.delayed(Duration.zero);
+    ending.completeError(const AuthCanceled());
+    await Future.wait([signingOut, signingIn]);
+    expect(m.state.value, const SessionState.signedIn());
+  });
 }
 
 /// A store whose writes wait for [_gate], to hold a save open while the user signs out.

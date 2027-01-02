@@ -12,12 +12,16 @@ class FakeAuthClient implements AuthClient {
   Future<TokenSet> Function() onSignIn = () async => tokens('signin');
   Future<TokenSet> Function(String refreshToken) onRefresh = (rt) async => tokens('refreshed');
   Future<void> Function(String idToken) onEndSession = (_) async {};
+  int signInCalls = 0;
   int refreshCalls = 0;
   final refreshedWith = <String>[];
   final endedSessions = <String>[];
 
   @override
-  Future<TokenSet> signIn() => onSignIn();
+  Future<TokenSet> signIn() {
+    signInCalls++;
+    return onSignIn();
+  }
 
   @override
   Future<TokenSet> refresh(String refreshToken) {
