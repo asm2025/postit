@@ -165,9 +165,33 @@ Redirect URIs, per environment and platform (using the default hostnames; substi
 
 **If the identity provider goes down.** Nobody can sign in, but tokens already issued keep working until they expire, because the signing keys are cached.
 
+## Legal pages
+
+The server serves the public legal pages at `/legal/privacy`, `/legal/terms`, and `/legal/data-deletion` from the operator's Markdown files, without sign-in. The templates to edit are in `docs/legal/`; a deployment must use copies outside the checkout so an upgrade never overwrites them. See [configuration](configuration.md#legal) for the Markdown format, the 512 KiB file limit, and the sanitizer.
+
+**Compose (qa and production):**
+
+1. Copy `docs/legal/privacy.md`, `docs/legal/terms.md`, and `docs/legal/data-deletion.md` to a host directory outside the checkout, for example `/srv/postit/legal`.
+2. Fill every `[PLACEHOLDER]` and have the text reviewed for the operator's jurisdiction.
+3. In `docker/.env`, set the host directory and the container paths under its `/srv/legal` mount:
+   ```sh
+   POSTIT_LEGAL_DIR=/srv/postit/legal
+   POSTIT_LEGAL_PRIVACY_PATH=/srv/legal/privacy.md
+   POSTIT_LEGAL_TERMS_PATH=/srv/legal/terms.md
+   POSTIT_LEGAL_DATA_DELETION_PATH=/srv/legal/data-deletion.md
+   ```
+   Leave any of the three paths blank to leave that page off. The qa and production Compose files pass these to `postit-api` only and mount the directory there only; `postit-worker` needs no legal files and starts without them.
+4. Restart `postit-api` after starting or editing the files: `./compose.sh up -d qa` (or the production equivalent). The files are read and compiled once at API startup; an edit takes effect only after the restart. A missing, unreadable, non-UTF-8, or oversized configured file stops API startup.
+5. Make sure the reverse proxy routes `/legal/*` on the API hostname to the API port, `127.0.0.1:8080` (the web listener on `8082` answers `404` for `/legal/*`). With the usual `api.` and `app.` hosts, the web clients open `{server.public_url}/legal/...`.
+6. Before starting any platform review, check the pages from outside the host, signed out. `curl -I https://api.postit.com/legal/privacy` should answer `200`, `text/html; charset=utf-8`, and `Cache-Control: public, max-age=300`; check `/legal/terms` and `/legal/data-deletion` the same way. An unconfigured page answers `404` with `Cache-Control: no-store`.
+
+**Other hosts (no Compose):** mount the edited Markdown files read-only into the API process (not needed on the worker), set `POSTIT__LEGAL__PRIVACY_PATH`, `POSTIT__LEGAL__TERMS_PATH`, and `POSTIT__LEGAL__DATA_DELETION_PATH` to their mounted paths in the API environment (or leave a path unset to disable that page), and restart the API. Route `/legal/*` to the API listener the same way.
+
+**Development:** `development.toml` points at `docs/legal/{privacy,terms,data-deletion}.md` for a native `cargo run`, and the development Compose file mounts `../docs/legal` at `/srv/legal`. The pages are at `https://postit.local:44310/legal/privacy`, `/legal/terms`, and `/legal/data-deletion`.
+
 ## Registering a platform developer app
 
-Platforms that connect through OAuth (TikTok, X, YouTube, LinkedIn, Facebook, Instagram, Threads) need a developer app that you register once per deployment, with the platform's own console. Its client ID and secret go in `[platforms.<id>]` (see [configuration](configuration.md#platforms)); users then connect their own accounts through it. Credential platforms need no app.
+Platforms that connect through OAuth (TikTok, X, YouTube, LinkedIn, Facebook, Instagram, Threads) need a developer app that you register once per deployment, with the platform's own console. Its client ID and secret go in `[platforms.<id>]` (see [configuration](configuration.md#platforms)); users then connect their own accounts through it. Credential platforms need no app. The per-platform checklist, scopes, review requirements, and status tracker are in [developer-apps.md](developer-apps.md).
 
 The redirect URI to register is:
 
