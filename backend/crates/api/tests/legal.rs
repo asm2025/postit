@@ -153,11 +153,15 @@ async fn configured_pages_render_markdown_strip_xss_and_expose_nav(pool: PgPool)
     assert!(html.contains("href=\"https://example.com\""), "{html}");
 
     assert!(
-        html.contains("href=\"/legal/privacy\" aria-current=\"page\""),
+        html.contains("href=\"privacy\" aria-current=\"page\""),
         "{html}"
     );
-    assert!(html.contains("href=\"/legal/terms\""), "{html}");
-    assert!(!html.contains("/legal/data-deletion"), "{html}");
+    assert!(html.contains("href=\"terms\""), "{html}");
+    assert!(!html.contains("href=\"data-deletion\""), "{html}");
+    assert!(
+        !html.contains("href=\"/"),
+        "nav links must stay relative, so a server under a base path keeps it: {html}"
+    );
 
     let missing = app
         .call(Method::GET, "/legal/data-deletion", None, None)
@@ -277,6 +281,23 @@ fn load_rejects_missing_oversized_and_invalid_utf8_files() {
     };
     assert!(pages.html(LegalKind::Privacy).is_some());
     assert!(pages.html(LegalKind::Terms).is_none());
+}
+
+#[test]
+fn load_ignores_a_leading_byte_order_mark() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| unreachable!("temp dir: {err}"));
+    let path = dir.path().join("bom.md");
+    std::fs::write(&path, "\u{feff}## First heading\n\nText.\n")
+        .unwrap_or_else(|err| unreachable!("write bom: {err}"));
+    let settings = LegalSettings {
+        privacy_path: Some(path),
+        terms_path: None,
+        data_deletion_path: None,
+    };
+    let pages = LegalPages::load(&settings)
+        .unwrap_or_else(|err| unreachable!("a file with a BOM must load: {err}"));
+    let html = pages.html(LegalKind::Privacy).unwrap_or_default();
+    assert!(html.starts_with("<h2>First heading</h2>"), "{html}");
 }
 
 #[test]

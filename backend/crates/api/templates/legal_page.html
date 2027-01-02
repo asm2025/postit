@@ -150,7 +150,7 @@ hr {
 {% if !nav.is_empty() %}
 <nav aria-label="{{ nav_label }}">
 {% for item in nav %}
-<a href="{{ item.path }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+<a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
 {% endfor %}
 </nav>
 {% endif %}

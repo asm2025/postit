@@ -125,8 +125,11 @@ review is submitted.
   whether rescheduling, canceling, and deleting native-scheduled uploads and replying to
   comments need `youtube.force-ssl` (it is required for comment replies and
   `videos.update`/`videos.delete`); request only the scopes the phase implements.
-- **Quota and limits:** the project has 10,000 quota units per day, about 1,600 units per
-  upload, shared by every postit user on the deployment. If the project is in **testing**
+- **Quota and limits:** the project has 10,000 quota units per day, shared by every postit
+  user on the deployment. Uploads (`videos.insert`) have a separate default limit of 100 per
+  day for the project; until December 2025 each one cost about 1,600 units. Check the current
+  numbers in the [quota calculator](https://developers.google.com/youtube/v3/determine_quota_cost)
+  and the Google Cloud console at the start of F3. If the project is in **testing**
   mode, only test users can authorize it, uploads stay private, and refresh tokens expire
   after 7 days; a published app is required for production use.
 - **Review checklist:** verify the OAuth consent screen as a publishing app; supply a
@@ -206,7 +209,7 @@ review is submitted.
   `{server.public_url}/legal/terms`, and `{server.public_url}/legal/data-deletion` (provide
   them in the app description or website fields where the portal asks).
 - **Scopes and products:** `tweet.read`, `tweet.write`, `users.read`, `offline.access`, and
-  `media.write` (verify at the start of F2). posts publish through the X API v2; media uses
+  `media.write` (verify at the start of F2). Posts publish through the X API v2; media uses
   the v2 upload endpoints. Paid access tiers and app-level post caps apply; set the app's
   quota cap in `[platforms.x]` (for example its app quota bucket) as described in
   [configuration](configuration.md#platforms).

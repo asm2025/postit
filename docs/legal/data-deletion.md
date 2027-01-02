@@ -50,21 +50,16 @@ Your other data stays.
 
 ## Email recipients
 
-Every email sent through postit includes an unsubscribe link. Unsubscribing adds the address
-to the suppression list so it is not sent again. To request deletion of a contact's data,
-email [CONTACT EMAIL].
+Every campaign email sent through postit includes an unsubscribe link. Unsubscribing adds the
+address to the sender's suppression list, so that sender's campaigns no longer go to it. To
+request deletion of a contact's data, email [CONTACT EMAIL].
 
-## Platform deauthorization and deletion callbacks
+## Requests made on a social platform
 
-When a connected platform supports deauthorization or data-deletion callbacks (for example
-Meta), the operator registers these URLs with that platform:
-
-- `{server.public_url}/api/v1/platforms/{id}/events/deauthorize`
-- `{server.public_url}/api/v1/platforms/{id}/events/data_deletion`
-
-When such a platform calls them, postit removes the stored authorization for the affected
-connection and processes the request consistently with this page. This page's public URL is
-submitted as the deletion instructions URL in those platform settings.
+Some platforms, for example Meta, let you remove an app or ask for your data to be deleted in
+the platform's own settings, and then notify postit. When postit receives such a notice, it
+removes the stored authorization for the affected accounts and marks them as revoked. To
+delete the rest of your postit data, delete your postit account as described above.
 
 ## If you cannot sign in
 

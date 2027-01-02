@@ -37,16 +37,6 @@ impl LegalKind {
         }
     }
 
-    /// Public path.
-    #[must_use]
-    pub const fn path(self) -> &'static str {
-        match self {
-            Self::Privacy => "/legal/privacy",
-            Self::Terms => "/legal/terms",
-            Self::DataDeletion => "/legal/data-deletion",
-        }
-    }
-
     /// Fluent message ID of the page title.
     #[must_use]
     pub const fn title_key(self) -> &'static str {
@@ -190,7 +180,8 @@ fn load_one(kind: LegalKind, path: Option<&Path>) -> Result<Option<String>, Lega
         });
     }
     let markdown = String::from_utf8(bytes).map_err(|_| LegalLoadError::InvalidUtf8 { key })?;
-    Ok(Some(render(&markdown)))
+    // Windows editors may save a byte order mark, which would hide a heading on the first line.
+    Ok(Some(render(markdown.trim_start_matches('\u{feff}'))))
 }
 
 /// Compiles Markdown to HTML and strips everything outside the prose allowlist.

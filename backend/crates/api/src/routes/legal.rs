@@ -25,7 +25,8 @@ const LEGAL_CACHE_CONTROL: &str = "public, max-age=300";
 /// A sibling entry in the legal pages navigation.
 struct NavItem {
     label: String,
-    path: &'static str,
+    /// Relative to the current page, so a server under a base path keeps it.
+    href: &'static str,
     current: bool,
 }
 
@@ -127,7 +128,7 @@ fn serve(state: &AppState, headers: &HeaderMap, kind: LegalKind) -> Response {
         .filter(|page| state.legal.html(*page).is_some())
         .map(|page| NavItem {
             label: msg(l, page.title_key()),
-            path: page.path(),
+            href: page.slug(),
             current: page == kind,
         })
         .collect();
