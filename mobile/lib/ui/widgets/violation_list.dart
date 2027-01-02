@@ -128,8 +128,10 @@ class _ViolationLine extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final label = _fieldLabel(context, violation.path);
-    final message = violationMessage(context, violation);
+    // `lists` is the option's wire name; the audience picker calls it a contact list.
+    final noList = violation.code == ViolationCode.optionRequired && violation.path == 'options.lists';
+    final label = noList ? null : _fieldLabel(context, violation.path);
+    final message = noList ? l.violation_audience_lists_required : violationMessage(context, violation);
     final fix = violation.fix;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),

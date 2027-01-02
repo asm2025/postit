@@ -469,10 +469,9 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            Text(l.contacts_dialog_tags, style: text.labelSmall),
             if (_tags.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(bottom: 12),
                 child: Wrap(
                   spacing: 6,
                   runSpacing: 4,
@@ -554,6 +553,7 @@ class _ContactFormSheetState extends ConsumerState<_ContactFormSheet> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(message, style: text.bodySmall?.copyWith(color: tokens.danger)),
               ),
+            const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: OutlinedButton(

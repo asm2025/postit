@@ -55,14 +55,17 @@ function Line({
   if (typeof params.local === 'string' && LOCAL_TIME.test(params.local)) {
     params.local = date(`${params.local}Z`, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   }
-  const message =
-    violation.code === 'agent_rule' && params.message
+  // `lists` is the option's wire name; the audience picker calls it a contact list.
+  const noList = violation.code === 'option_required' && violation.path === 'options.lists'
+  const message = noList
+    ? translate('email:audience.listsRequired')
+    : violation.code === 'agent_rule' && params.message
       ? agentText(params.message as AgentMessage)
       : translate(`violations:${violation.code}`, {
           ...params,
           ...(violation.code === 'text_too_long' && params.measure === 'bytes' ? { context: 'bytes' } : {}),
         })
-  const label = fieldLabel(violation.path)
+  const label = noList ? null : fieldLabel(violation.path)
   const fix = violation.fix
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
