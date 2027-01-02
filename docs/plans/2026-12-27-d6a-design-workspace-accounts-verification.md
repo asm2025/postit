@@ -65,6 +65,9 @@ person to judge the screens. Each entry says why an agent cannot do it and when 
 
 - **Device recheck 2026-12-31.** On the rebuilt development APK at about 411 dp in light mode, Target groups and Delegations → Granted loaded their empty states without a connection error. Home had dark status icons. The Profile server card still wrapped the address after `https://`, with the full host and port visible on the second line.
 
+- **Partial Android recheck 2027-01-02 (`432efbdd`).** The isolated Android 15 test app rendered Home, Profile, Accounts, account detail with Writing style, Connect and Delegations at 390 × 820 in light LTR and forced RTL. Connect showed one icon. At 640 × 820 in light RTL the rail was on the right, and the account and CSV import screens fit. In forced RTL the English greeting put the name before the greeting. Check again with translated copy when available. The sample server returned 404 for Alerts, Preferences and the first Target groups run, so those captures cover only error states.
+- **Still open.** The graphics thread crashed during dark mode. The software-rendered retry stopped on an Android focus timeout, and a standalone relaunch stayed on the splash screen. The full device walkthrough and switching between two deployed servers remain open. The separate Flutter widget checks passed, including server selection, status screens and credentials.
+
 ## 4. iOS sign-in and OAuth return
 
 **Deferred 2026-12-31** at the maintainer's request, because no Mac is available. The

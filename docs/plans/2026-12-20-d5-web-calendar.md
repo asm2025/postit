@@ -79,7 +79,7 @@
 **Docs:**
 - `docs/contracts/03. publishing roadmap.md`: "As built (D5)".
 - `AGENTS.md`: project state.
-- `docs/plans/2026-12-20-d5-web-calendar-verification.md`.
+- `docs/plans/2026-12-20-d5-web-calendar-verification-done.md`.
 
 ---
 
@@ -432,7 +432,7 @@ Picked up from `2026-11-28-d4b-compose-publish-deferred.md`, entry 1: the calend
 - Create: `web/e2e/d5.spec.ts`, reusing `web/e2e/support.ts` steps
 - Modify: `docs/contracts/03. publishing roadmap.md`: add an "As built (D5)" paragraph after the D5 section
 - Modify: `AGENTS.md` ("Built so far": D5 done, no mobile screens yet)
-- Create: `docs/plans/2026-12-20-d5-web-calendar-verification.md`
+- Create: `docs/plans/2026-12-20-d5-web-calendar-verification-done.md`
 
 - [ ] **Step 1: Write `d5.spec.ts`.** Opt-in, like D4's. It schedules a post on the mock agent for tomorrow at 10:00 in the preference zone, opens `/calendar`, and finds the item on tomorrow. It drags it by its handle with the mouse to the day after (`mouse.down` on the handle, then `mouse.move` to the target cell's center with `{ steps: 10 }`, so the 6 px activation distance is crossed, then `mouse.up`), opens the item, and sees the job page show that day at 10:00. A second test takes a `toHaveScreenshot` of the month view in `ltr` and `rtl` (set `dir` on `<html>`). It must not use live data, or the baseline fails the next day: answer `**/api/v1/calendar*` and `**/api/v1/me/preferences` with fixed JSON through `page.route`, fix the time with `page.clock.setFixedTime` after sign-in, open a fixed `?view=month&date=`, and shoot the calendar's own element, not the page. These screenshots are the "visual tests" the roadmap asks for; D4 has no DOM-snapshot practice to follow.
 - [ ] **Step 2: Typecheck the spec.** Run `pnpm exec tsc --noEmit -p tsconfig.node.json` (it includes `e2e`). Expected: clean. Do not run the spec; its run is a human check.

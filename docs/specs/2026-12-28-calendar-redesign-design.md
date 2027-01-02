@@ -170,7 +170,7 @@ The settings belong to the person. In someone else's workspace, a delegate sees 
 - **Component, in both directions:** each view shows posts on the right day around midnight, with the browser in another zone, and in a week with a clock change; the filter; "+N more"; the enlarged block with its content, while loading and after a failure; the menu by right-click, by keyboard, and from **⋯**, for an owner, a `view` delegate, and a limited delegate; the warning and its button; unknown kinds ignored; the publish dialog starting from a slot's time, and from one that has passed; a click that closes an enlarged block starts no post.
 - **Moves:** jsdom has no layout, so component tests call the drop handler directly. They cover D5's cases for each answer, plus a time change, 9:07 staying 9:07 on a sideways move, a position in the past, and two moves at once.
 - **E2E (`web/e2e/d5.spec.ts`, opt-in):** real drags in Month and Week, in both directions; a click on an empty slot; at phone width, a sideways scroll, today in view, and a drag that scrolls the grid; the toolbar's buttons staying put through a year of months and every view; new screenshots of Month and Week in both directions.
-- **Human checks**, in the plan's `-verification.md`: accepting the new screenshots, and the feel of dragging on a real touch device. They replace the open drag and right-to-left entries of `docs/plans/2026-12-20-d5-web-calendar-verification.md`.
+- **Human checks**, in the plan's `-verification.md`: accepting the new screenshots, and the feel of dragging on a real touch device. They replace the open drag and right-to-left entries of `docs/plans/2026-12-20-d5-web-calendar-verification-done.md`.
 
 ## Documents to update
 
