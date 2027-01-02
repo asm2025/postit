@@ -1,6 +1,6 @@
 # D6c-2 deferred work
 
-Agent work found while reviewing [D6c-2](2026-12-29-d6c2-contacts-email.md) that does not fit its scope: the plan allows no backend or web change. Human checks are in the [verification file](2026-12-29-d6c2-contacts-email-verification.md).
+Agent work found while reviewing [D6c-2](2026-12-29-d6c2-contacts-email.md) that does not fit its scope: the plan allows no backend or web change. Human checks are in the [verification file](2026-12-29-d6c2-contacts-email-verification-done.md).
 
 ## 1. A campaign to deleted lists is reported as published
 
