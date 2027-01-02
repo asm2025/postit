@@ -16,7 +16,7 @@ G1 takes postit from a development-only stack to a real, public, zero-VPS-cost d
 - Keep production secrets out of committed `!ref/vault.7z` (`vault.{sh,ps1}`), support `vault init production --local-vm` with a separate `zitadel` database role, add `db migrate <add|run|revert|info>` (`db.{sh,ps1}`), and support `--local-vm` in `compose.{sh,ps1}` and `doctor.{sh,ps1}` so operators never assemble `-f` chains by hand.
 - Extend `cargo xtask zitadel-bootstrap` with a remote/production mode targeting a public HTTPS issuer URL using system root CAs, printing the project audience, OIDC client IDs, and `POSTIT__IDENTITY_MAIL__SIGNING_KEY` instead of modifying development files.
 - Publish the host-neutral production `postit-server` image (default features, no `mock-agent`) to private GHCR (`ghcr.io/<owner>/postit-server`) on `v*` tags via `.github/workflows/release.yml`, pinned by immutable digest on the VM.
-- Ship the complete local-VM recipe under `deploy/local-vm/`: Compose overlay (`docker-compose.local-vm.yml`), `Caddyfile`, Postgres init script for the separate `zitadel` role and database, Zitadel first-instance steps template (`zitadel-steps.yaml.example`), encrypted off-VM backup script (`backup.sh`) with systemd service/timer (`age` + `rclone`), and a step-by-step operations/hardening/restore runbook (`README.md`).
+- Ship the complete local-VM recipe under `deploy/local-vm/`: Compose overlay (`docker-compose.local-vm.yml`), `Caddyfile`, Zitadel first-instance steps template (`zitadel-steps.yaml.example`), encrypted off-VM backup script (`backup.sh`) with systemd service/timer (`age` + `rclone`), and a step-by-step operations/hardening/restore runbook (`README.md`).
 - Freeze `0001_InitialSchema.sql` once G1 goes live and carry G0's deferred public-URL and TikTok registration checks into G1's verification plan.
 
 ## Non-goals
@@ -35,6 +35,8 @@ G1 takes postit from a development-only stack to a real, public, zero-VPS-cost d
 - Storing the backup decryption private key on the VM (compromise of the VM must not decrypt off-VM backups).
 - Silently succeeding a backup run when the off-VM copy fails, or silently succeeding an email campaign whose contact lists were deleted.
 - Shipping `mock-agent` in the `v*`-tag release image.
+- Opening sign-up on a public deployment without the operator asking for it.
+- Leaving the bootstrap machine user's private key in a container log once first boot is done.
 
 ## Constraints
 
@@ -108,7 +110,7 @@ G1 takes postit from a development-only stack to a real, public, zero-VPS-cost d
 All changes land in both `.sh` and `.ps1` twins (plus `scripts/lib/common.{sh,ps1}` and `tests/scripts/`):
 
 - **`vault.{sh,ps1}` (plan 04 V1):**
-  - `pack`: exclude `production/` (`-xr!production`) unless `--force` is passed; also exclude `production/` when comparing archive vs working tree for dropped files.
+  - `pack`: always exclude `production/` (`-xr!production`), with any flag: `--force` already means "drop files only the archive holds", so giving it a second meaning would publish production secrets during a routine cleanup. Also exclude `production/` when comparing archive vs working tree for dropped files.
   - `check`: ignore `production/` on both sides (archive and `!ref/vault/`).
   - `unpack`: exclude `production/` (`-xr!production`) when extracting so older archives never overwrite or resurrect live production secrets.
   - `init`: exempt `production` from the archive-exists guard. Add `--local-vm` (`-LocalVm`), valid only with `production`: writes `postgres.env`, `postit.env`, `zitadel.env` (`ZITADEL_MASTERKEY` 32 chars, `ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME`/`PASSWORD` from `postgres.env`, and a separate `ZITADEL_DATABASE_POSTGRES_USER_USERNAME=zitadel` + random 43-char `ZITADEL_DATABASE_POSTGRES_USER_PASSWORD`), `zitadel-login.env` (`ZITADEL_SESSION_COOKIE_SECRET` 43 chars), and `cloudflared.env` (blank `TUNNEL_TOKEN=` placeholder for the operator to fill in).
@@ -119,10 +121,10 @@ All changes land in both `.sh` and `.ps1` twins (plus `scripts/lib/common.{sh,ps
     - Guard: `revert production` is refused outright (production rolls forward); `run` against `qa`/`production` and `revert` against `qa` require retyping the environment name.
     - Missing `sqlx` fails with the exact pinned install command (`cargo install sqlx-cli --version 0.9.0 --no-default-features --features rustls,postgres --locked`).
 - **`compose.{sh,ps1}` & `doctor.{sh,ps1}`:**
-  - `compose_args` accepts an optional local-VM flag (`--local-vm` / `-LocalVm`, allowed only with `production`), appending `-f deploy/local-vm/docker-compose.local-vm.yml`.
+  - `compose_args` accepts an optional local-VM flag (`--local-vm` / `-LocalVm`, allowed only with `production`), appending `-f deploy/local-vm/docker-compose.local-vm.yml`. `up`, `down`, and `restart` for `production` without the flag refuse when the running `postit-postgres` was started with the overlay (read from its Compose config-file label), because they would recreate services without the overlay's settings.
   - `vault_files` includes `zitadel.env`, `zitadel-login.env`, and `cloudflared.env` when `production` + `--local-vm`.
   - `compose preflight` checks all five vault files for `production --local-vm` (and checks that `POSTIT_ZITADEL_STEPS_FILE` or default `/srv/postit/zitadel/steps.yaml` is configured/documented).
-  - `doctor check production --local-vm` validates all five vault files (including `ZITADEL_MASTERKEY` length == 32, `ZITADEL_SESSION_COOKIE_SECRET` >= 32, `ZITADEL_DATABASE_POSTGRES_USER_USERNAME` != `POSTGRES_USER`, non-empty `TUNNEL_TOKEN`, non-empty `POSTIT__IDENTITY_MAIL__SIGNING_KEY` as a WARN/FAIL note before/after bootstrap, and `POSTIT_DOMAIN` / `POSTIT_ZITADEL_STEPS_FILE` in `docker/.env`). Note: `POSTIT__IDENTITY_MAIL__SIGNING_KEY` is populated after step 1 of first boot, so `doctor` warns (or reports clearly) if missing rather than blocking step 1, or checks it with a clear fix pointing to `zitadel-bootstrap`.
+  - `doctor check production --local-vm` validates all five vault files (including `ZITADEL_MASTERKEY` length == 32, `ZITADEL_SESSION_COOKIE_SECRET` >= 32, `ZITADEL_DATABASE_POSTGRES_USER_USERNAME` != `POSTGRES_USER`, non-empty `TUNNEL_TOKEN`, non-empty `POSTIT__IDENTITY_MAIL__SIGNING_KEY` as a WARN/FAIL note before/after bootstrap, and `POSTIT_DOMAIN`, `POSTIT_IMAGE`, and `POSTIT_OIDC_CLIENT_ID` in `docker/.env`; it fails while `POSTIT_OIDC_AUDIENCE` is the first-boot placeholder `pending-bootstrap`, and warns when `POSTIT_BOOTSTRAP_ADMIN_EMAIL` or a mobile client ID is unset). Note: `POSTIT__IDENTITY_MAIL__SIGNING_KEY` is populated after step 1 of first boot, so `doctor` warns (or reports clearly) if missing rather than blocking step 1, or checks it with a clear fix pointing to `zitadel-bootstrap`.
 
 ### 3. Remote `cargo xtask zitadel-bootstrap`
 
@@ -133,33 +135,36 @@ Extend `backend/xtask/src/zitadel_bootstrap.rs` and `main.rs` so the existing ze
 - `--app-url <https://app.example.com>` (required outside development)
 - `--api-url <https://api.example.com>` (required outside development)
 - `--machine-key <path>` (path to the `postit-bootstrap` JSON key captured from the remote Zitadel container's first-boot logs; required outside development)
-- `--identity-mail-url <http://postit-api:44312/internal/identity-mail>` (default in remote mode: `http://postit-api:44312/internal/identity-mail`)
+- `--identity-mail-url <url>` (default in remote mode: `http://172.30.0.21:44312/internal/identity-mail`, the fixed address the overlay gives `postit-api`. Zitadel resolves a host name when it creates the provider and refuses the call when the lookup fails; `postit-api` is not running at that point, because it needs the project ID this command creates.)
 - `--check` (verifies remote Zitadel without mutating)
 
 Behavior differences in remote mode (`env != development`):
 - Uses system root CAs (`extra_ca_files: vec![]`), never reads `docker/shared/nginx/certs/postit-dev-ca.crt` or `docker logs`.
+- Keeps self-registration off unless `ZITADEL_ALLOW_REGISTRATION=true` is set in the shell (development keeps it on). `docker/.env` is not read in remote mode.
 - Never reads/writes `backend/config/local.toml`, never reads/writes `!ref/vault/development/postit.env`, never creates `member@postit.com`, and never registers the dev Papercut SMTP provider (`host.docker.internal`).
 - Sets `devMode: false` on `postit-app`, registers `https://<app>/auth/callback` (and Swagger redirect only if `--include-swagger` is passed; off by default in production), registers mobile native apps with `postit-qa://` (qa) or `postit://` (production), sets `defaultRedirectUri` to `https://<app>/`, enforces MFA by default (`ZITADEL_FORCE_MFA=false` overrides), and applies English message texts, Login V2 settings, and branding.
 - For the HTTP identity-mail provider: creates/activates it pointing at `--identity-mail-url` and prints `POSTIT__IDENTITY_MAIL__SIGNING_KEY=<key>` once to stdout (with a note to paste it into `!ref/vault/production/postit.env` and the password manager). If the provider already exists and is active, does not rotate the key unless `--rotate-identity-mail-key` is passed.
-- Prints the ready-to-copy `docker/.env` lines (`POSTIT_OIDC_AUDIENCE`, `POSTIT__AUTH__OIDC__CLIENT_ID`, `POSTIT__AUTH__OIDC__ANDROID_CLIENT_ID`, `POSTIT__AUTH__OIDC__IOS_CLIENT_ID`).
+- Prints the ready-to-copy `docker/.env` lines (`POSTIT_OIDC_AUDIENCE`, `POSTIT_OIDC_CLIENT_ID`, `POSTIT_OIDC_ANDROID_CLIENT_ID`, `POSTIT_OIDC_IOS_CLIENT_ID`), the names the Compose files interpolate.
 
 ### 4. GHCR release workflow (`.github/workflows/release.yml`)
 
-- Triggered on tag push `v*` (and `workflow_dispatch` with an optional ref for dry-run verification).
-- Permissions: `contents: read`, `packages: write`.
+- Triggered on tag push `v*` (and `workflow_dispatch`, a dry run that never pushes).
+- Permissions: `contents: read`, `packages: write`, `actions: read`.
+- Refuses to publish a tagged commit that has no successful `ci.yml` run.
 - Runs `docker/build-push-action@v6` against `docker/server.Dockerfile` with empty `CARGO_FEATURES` (production build: default agents + `ffprobe`, never `mock-agent`).
 - Pushes to `ghcr.io/${{ github.repository_owner }}/postit-server` (lowercased owner) with tags `<semver>` (from tag without leading `v`, plus exact tag `v*`) and `sha-<short-sha>`.
 - Writes the immutable `ghcr.io/<owner>/postit-server@sha256:...` digest to the workflow job summary (`$GITHUB_STEP_SUMMARY`) so the operator pins `POSTIT_IMAGE` by digest on the VM.
 
 ### 5. Local-VM deployment recipe (`deploy/local-vm/`)
 
-- **`deploy/local-vm/docker-compose.local-vm.yml`:** Compose overlay layered on `docker/docker-compose.yml` and `docker/docker-compose.production.yml`:
-  - `postit-postgres`: mounts `./postgres-init:/docker-entrypoint-initdb.d:ro` and adds `../..//!ref/vault/production/zitadel.env` to `env_file` (so init script receives `ZITADEL_DATABASE_POSTGRES_USER_USERNAME` and `ZITADEL_DATABASE_POSTGRES_USER_PASSWORD` on first init).
+- **`deploy/local-vm/docker-compose.local-vm.yml`:** Compose overlay layered on `docker/docker-compose.yml` and `docker/docker-compose.production.yml`. Compose resolves its relative paths from `docker/`, the directory of the first `-f` file, so they are written `../!ref/...` and `../deploy/local-vm/...`:
+  - `postit-postgres`: unchanged. `start-from-init` creates the `zitadel` role, database, and grant itself with the admin login and skips what exists, so no init script is needed and Postgres never receives `ZITADEL_MASTERKEY`.
+  - `postit-api` and `postit-worker`: `POSTIT_IMAGE` is required and `build` is reset, so the VM pulls by digest and never builds.
   - `postit-zitadel-volume-init`: one-shot `chown 1000:1000 /login-client` on `postit-zitadel-login-pat` volume (matching dev).
   - `postit-zitadel`: `ghcr.io/zitadel/zitadel:v4.23.2`, `start-from-init --masterkeyFromEnv --tlsMode external --steps /steps.yaml`, `env_file` `zitadel.env`, `ZITADEL_EXTERNALDOMAIN: auth.${POSTIT_DOMAIN:?...}`, `ZITADEL_EXTERNALPORT: "443"`, `ZITADEL_EXTERNALSECURE: "true"`, `ZITADEL_TLS_ENABLED: "false"`, `ZITADEL_HTTPCLIENT_DENYLIST: "169.254.0.0/16"`, mounts `${POSTIT_ZITADEL_STEPS_FILE:-/srv/postit/zitadel/steps.yaml}:/steps.yaml:ro` and `postit-zitadel-login-pat:/login-client`.
-  - `postit-zitadel-login`: `ghcr.io/zitadel/zitadel-login:v4.23.2`, `env_file` `zitadel-login.env`, `ZITADEL_API_URL: http://postit-zitadel:8080`, `NEXT_PUBLIC_BASE_PATH: /ui/v2/login`, `ZITADEL_SERVICE_USER_TOKEN_FILE: /login-client/login-client.pat`, `CUSTOM_REQUEST_HEADERS: "Host:auth.${POSTIT_DOMAIN:?...},X-Forwarded-Proto:https"`, `EMAIL_VERIFICATION: "true"`.
-  - `postit-api`: adds `POSTIT__IDENTITY_MAIL__ENABLED: "true"`, `POSTIT__IDENTITY_MAIL__BIND: "0.0.0.0:44312"` (not published to host), overrides `POSTIT__SERVER__TRUSTED_PROXIES: "[${POSTIT_TRUSTED_PROXIES:-172.30.0.20/32}]"`, and passes optional `POSTIT__PUSH__ENABLED`, `POSTIT__PUSH__VAPID_SUBJECT`, `POSTIT__AUTH__OIDC__CLIENT_ID`, `POSTIT__AUTH__OIDC__ANDROID_CLIENT_ID`, `POSTIT__AUTH__OIDC__IOS_CLIENT_ID` (with `postit-worker` also receiving the push settings so the worker can send push notifications).
-  - `postit-caddy`: `caddy:2-alpine`, fixed IPv4 `172.30.0.20` on `postit-net`, no host ports published, mounts `./Caddyfile:/etc/caddy/Caddyfile:ro`, passes `POSTIT_DOMAIN`.
+  - `postit-zitadel-login`: `ghcr.io/zitadel/zitadel-login:v4.23.2`, `env_file` `zitadel-login.env`, `postit-zitadel-login-pat:/login-client:ro`, `ZITADEL_API_URL: http://postit-zitadel:8080`, `NEXT_PUBLIC_BASE_PATH: /ui/v2/login`, `ZITADEL_SERVICE_USER_TOKEN_FILE: /login-client/login-client.pat`, `CUSTOM_REQUEST_HEADERS: "Host:auth.${POSTIT_DOMAIN:?...},X-Forwarded-Proto:https"`, `EMAIL_VERIFICATION: "true"`.
+  - `postit-api`: fixed IPv4 `172.30.0.21` on `postit-net` (the webhook address), adds `POSTIT__IDENTITY_MAIL__ENABLED: "true"`, `POSTIT__IDENTITY_MAIL__BIND: "0.0.0.0:44312"` (not published to host), overrides `POSTIT__SERVER__TRUSTED_PROXIES: "[${POSTIT_TRUSTED_PROXIES:-172.30.0.20/32}]"`, and passes optional `POSTIT__PUSH__ENABLED`, `POSTIT__PUSH__VAPID_SUBJECT`, `POSTIT__AUTH__OIDC__CLIENT_ID`, `POSTIT__AUTH__OIDC__ANDROID_CLIENT_ID`, `POSTIT__AUTH__OIDC__IOS_CLIENT_ID` from `POSTIT_PUSH_*` and `POSTIT_OIDC_*` in `docker/.env` (with `postit-worker` also receiving the push settings so the worker can send push notifications).
+  - `postit-caddy`: `caddy:2-alpine`, fixed IPv4 `172.30.0.20` on `postit-net`, no host ports published, mounts `../deploy/local-vm/Caddyfile:/etc/caddy/Caddyfile:ro`, passes `POSTIT_DOMAIN`.
   - `postit-cloudflared`: `cloudflare/cloudflared:latest` (pinned to a specific release tag, e.g., `2026.x.y`, checked at implementation time), `command: tunnel --no-autoupdate run`, `env_file` `cloudflared.env`, joins `postit-net`, depends on `postit-caddy`.
   - Volume `postit-zitadel-login-pat`.
 - **`deploy/local-vm/Caddyfile`:**
@@ -170,20 +175,19 @@ Behavior differences in remote mode (`env != development`):
     - `http://app.{$POSTIT_DOMAIN}` -> `reverse_proxy postit-api:8082` with `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` and `header_up X-Forwarded-Proto https`.
     - `http://api.{$POSTIT_DOMAIN}` -> `reverse_proxy postit-api:8080` with the same `X-Forwarded-For` / `X-Forwarded-Proto` headers.
     - `http://auth.{$POSTIT_DOMAIN}` -> `/ui/v2/login*` to `postit-zitadel-login:3000`, everything else to `postit-zitadel:8080` (with `Host` preserved and `X-Forwarded-Proto https`).
-- **`deploy/local-vm/postgres-init/01-zitadel-db.sh`:** creates the non-superuser `zitadel` role (using `psql -v` + `format()` so passwords are never shell-interpolated) and `DATABASE zitadel OWNER zitadel`.
-- **`deploy/local-vm/zitadel-steps.yaml.example`:** first-instance Zitadel template with placeholders for admin email/password (`PasswordChangeRequired: true`), `login-client` machine user (`Pat.ExpirationDate`), and `postit-bootstrap` machine user.
+- **`deploy/local-vm/zitadel-steps.yaml.example`:** first-instance Zitadel template with placeholders for admin email/password (`Email.Verified: true`, which postit's bootstrap admin rule needs, and `PasswordChangeRequired: true`), `login-client` machine user (`Pat.ExpirationDate`), and `postit-bootstrap` machine user. The live copy is owned by user 1000 with mode `600`, because Zitadel runs as that user.
 - **`deploy/local-vm/backup.sh` + `postit-backup.service` + `postit-backup.timer`:**
-  - Reads `/etc/postit/backup.env` (`POSTIT_REPO`, `POSTIT_BACKUP_STAGE`, `AGE_RECIPIENT`, `RCLONE_REMOTE`, `POSTIT_LEGAL_DIR`, `POSTIT_ZITADEL_STEPS_DIR`, `RETENTION_DAYS`).
-  - Dumps both `postit` and `zitadel` databases via `docker exec postit-postgres pg_dump -Fc`, archives `postit-media` (excluding `.parts/`) and `postit-zitadel-login-pat` volumes, and includes non-secret host config (`docker/.env`, legal Markdown files, `steps.yaml` excluded if it still has initial password or included only with warning; live vault secrets are NOT backed up beside DB dumps per plan 01).
-  - Tars and encrypts with `age -r "$AGE_RECIPIENT"` into a timestamped `.tar.age` archive, verifies the ciphertext file is non-empty, copies it off-VM with `rclone copy` (strict `set -euo pipefail`: a failed copy exits non-zero so systemd records failure), cleans up staging temp files on every exit path, and prunes old local snapshots past retention.
+  - Reads `/etc/postit/backup.env` (`POSTIT_REPO`, `POSTIT_BACKUP_STAGE`, `AGE_RECIPIENT`, `RCLONE_REMOTE`, `POSTIT_LEGAL_DIR`, `RETENTION_DAYS`, `REMOTE_RETENTION_DAYS`).
+  - Dumps both `postit` and `zitadel` databases via `docker exec postit-postgres pg_dump -Fc`, archives `postit-media` (excluding `.parts/`) and `postit-zitadel-login-pat` volumes, and includes non-secret host config (`docker/.env`, legal Markdown files; not `steps.yaml`, which may hold the initial password and is rebuilt from the template; live vault secrets are NOT backed up beside DB dumps per plan 01).
+  - Tars and encrypts with `age -r "$AGE_RECIPIENT"` into a timestamped `.tar.age` archive, verifies the ciphertext file is non-empty, copies it off-VM with `rclone copy` (strict `set -euo pipefail`: a failed copy exits non-zero so systemd records failure), cleans up staging temp files on every exit path, and prunes archives past retention, local (14 days) and off-VM (90 days, or `0` to leave it to the storage's lifecycle rule).
   - `postit-backup.timer` runs daily with randomized delay and `Persistent=true`.
-- **`deploy/local-vm/README.md`:** end-to-end operator runbook covering VM sizing/hardening (Ubuntu/Debian >= 4 GB RAM, Docker, UFW, unattended-upgrades, `age`, `rclone`), secrets layout (`vault init production --local-vm` + password manager + offline encrypted copy), Cloudflare Tunnel setup (three public hostnames to `http://postit-caddy:80`), legal pages setup, two-step first boot (identity side first -> `zitadel-bootstrap` from workstation -> full stack up), Web Push VAPID setup, SMTP relay + SPF/DKIM/DMARC guidance, scheduled backups + off-VM restore drill, digest-pinned upgrades, and migration freeze.
+- **`deploy/local-vm/README.md`:** end-to-end operator runbook covering VM sizing/hardening (Ubuntu/Debian >= 4 GB RAM, Docker, UFW, unattended-upgrades, `age`, `rclone`), secrets layout (`vault init production --local-vm` + password manager + offline encrypted copy), Cloudflare Tunnel setup (three public hostnames to `http://postit-caddy:80`), legal pages setup, two-step first boot (identity side first with a placeholder audience -> machine key captured, then the container recreated so its log no longer holds the key -> `zitadel-bootstrap` from workstation -> full stack up), closed sign-up and how to open it, Web Push VAPID setup, SMTP relay + SPF/DKIM/DMARC guidance, scheduled backups + off-VM restore drill (exact commands; Zitadel's database is restored before its first start and keeps `zitadel` as owner), digest-pinned upgrades, and migration freeze.
 
 ### 6. Documentation & verification
 
 - Update `docs/configuration.md` (`rate_limit.email_events`, `POSTIT_DOMAIN`, `POSTIT_ZITADEL_STEPS_FILE`), `docs/deployment.md` (link to `deploy/local-vm/README.md`, note `no-transform` on legal pages, note production vault exclusion), `docs/scripts.md` (`vault` production exclusion & `--local-vm`, `db migrate`, `compose --local-vm`, `doctor --local-vm`), `README.md`, `AGENTS.md`, `docs/contracts/03. publishing roadmap.md` (`As built (G1)`), `docs/contracts/04. infrastructure and tooling.md` (mark V1 production exclusion and V4 `db migrate` built), and `docs/deferred.md` (close the A2 vault vector item).
 - Mark the resolved entries in `docs/plans/2026-10-30-c1-c2-contacts-email-agent-deferred.md` and `docs/plans/2026-12-29-d6c2-contacts-email-deferred.md`.
-- Write `docs/plans/2027-01-02-g1-first-deployment-verification.md` covering all human/operator checks: VM bootstrap & two-step first boot, G0 deferred legal-text edit + public-URL `200` check + TikTok developer-app registration and audit request, Web Push + identity-mail + SMTP test, trusted-proxy real-IP audit check, reboot survival, and the full restore drill from an off-VM `age`-encrypted backup.
+- Write `docs/plans/2027-01-02-g1-first-deployment-verification.md` covering all human/operator checks: VM bootstrap & two-step first boot, G0 deferred legal-text edit + public-URL `200` check + TikTok developer-app registration and audit request, Web Push + identity-mail + SMTP test, trusted-proxy real-IP audit check, reboot survival, the package's visibility, a large upload through the tunnel, and the full restore drill from an off-VM `age`-encrypted backup. It also links every earlier verification entry whose trigger is G1.
 
 ## Left to the builder
 
