@@ -70,6 +70,9 @@ class SessionManager {
   String? _idToken;
   Future<String>? _refreshing;
 
+  /// The latest sign-out, its remote steps included. It never fails.
+  Future<void>? _signingOut;
+
   /// Bumped by every wipe. A sign-in or refresh that started under an older generation
   /// finished after a sign-out, so its tokens are discarded instead of reviving the session.
   int _generation = 0;
@@ -122,7 +125,14 @@ class SessionManager {
 
   /// Opens the browser sign-in. Throws [AuthCanceled], [AuthFailed], or [AuthUnavailable],
   /// or [NotSignedIn] if a sign-out raced it.
-  Future<void> signIn() async => _apply(await _client.signIn());
+  ///
+  /// Waits for a sign-out that is still ending the provider's session. The two share one browser
+  /// slot: a sign-in that got in first would leave that session alive, and the next sign-in would
+  /// return the same user without asking for a password.
+  Future<void> signIn() async {
+    await _signingOut;
+    await _apply(await _client.signIn());
+  }
 
   /// A usable access token, refreshed first when it is close to expiry.
   Future<String> accessToken() async {
@@ -232,7 +242,9 @@ class SessionManager {
   /// Ends the session locally first, then revokes the refresh token and ends the IdP session.
   /// Clearing first means a process killed during the browser step, or a refresh that finishes
   /// meanwhile, can never bring the session back; the remote steps are best effort.
-  Future<void> signOut() async {
+  Future<void> signOut() => _signingOut = Future.wait([?_signingOut, _endSession()]);
+
+  Future<void> _endSession() async {
     _generation++;
     final memoryRefresh = _refreshToken;
     final memoryId = _idToken;

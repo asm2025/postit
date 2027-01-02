@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
@@ -155,6 +156,8 @@ void main() {
       expect(find.text('النشرة'), findsOneWidget);
       expect(tester.widget<Text>(find.text('النشرة')).textDirection, TextDirection.rtl);
       expect(find.text('2 contacts'), findsOneWidget);
+      final onward = direction == TextDirection.rtl ? LucideIcons.chevronLeft : LucideIcons.chevronRight;
+      expect(find.byIcon(onward), findsOneWidget);
     });
   }
 }

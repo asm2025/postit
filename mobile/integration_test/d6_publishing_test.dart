@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/main.dart' as app;
+import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 
 const _manualSignInTimeout = Duration(minutes: 3);
@@ -111,11 +112,24 @@ Future<void> _tab(WidgetTester tester, String label) async {
 /// The Home branch's root, even when it last held a nested page (job, queue, history).
 Future<void> _homeRoot(WidgetTester tester) async {
   await _tab(tester, 'Home');
-  if (find.byKey(const ValueKey('home-link-queue')).evaluate().isEmpty) {
+  if (find.byType(HomeScreen).evaluate().isEmpty) {
     await tester.tap(_navDestination('Home'));
     await _pumpFrames(tester, 10);
   }
-  await _waitForFinder(tester, find.byKey(const ValueKey('home-link-queue')));
+  await _waitForFinder(tester, find.byType(HomeScreen));
+}
+
+/// Opens one of Home's quick links. They sit below the checklist, Up next, and Needs you, and the
+/// list builds only what is near the screen, so scroll until the link exists.
+Future<void> _openHomeLink(WidgetTester tester, String name) async {
+  await _homeRoot(tester);
+  final link = find.byKey(ValueKey('home-link-$name'));
+  await tester.scrollUntilVisible(
+    link,
+    200,
+    scrollable: find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first,
+  );
+  await _tap(tester, link);
 }
 
 /// The Profile branch's root, even when it last held Delegations or Accounts.
@@ -259,7 +273,14 @@ Future<void> _waitForPublishReady(WidgetTester tester) async {
     final finder = find.byKey(const ValueKey('publish-submit'));
     return finder.evaluate().isNotEmpty && tester.widget<FilledButton>(finder).onPressed != null;
   }, timeout: const Duration(seconds: 20));
-  expect(ready, isTrue, reason: 'The publish sheet did not finish checking the post.');
+  // The sheet's own texts name the picked time and any validation message.
+  final shown = [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(of: find.byType(BottomSheet), matching: find.byType(Text)),
+    ))
+      text.data ?? text.textSpan?.toPlainText() ?? '',
+  ].join(' | ');
+  expect(ready, isTrue, reason: 'The publish sheet did not allow publishing. It shows: $shown');
 }
 
 Future<void> _dryRun(WidgetTester tester) async {
@@ -329,9 +350,23 @@ Future<void> _pickSchedule(WidgetTester tester, DateTime when) async {
 
   await _tap(tester, find.byKey(const ValueKey('schedule-time')));
   await _waitForFinder(tester, dialogOk);
+  // On a 12-hour device the picker shows AM/PM, keeps the period it opened with, and rejects hours
+  // above 12. Choose the period first, because the typed hour is read against it.
+  final localizations = MaterialLocalizations.of(tester.element(find.byType(Dialog)));
+  final period = find.descendant(
+    of: find.byType(Dialog),
+    matching: find.text(
+      when.hour < 12 ? localizations.anteMeridiemAbbreviation : localizations.postMeridiemAbbreviation,
+    ),
+  );
+  var hour = when.hour;
+  if (period.evaluate().isNotEmpty) {
+    await _tap(tester, period);
+    hour = TimeOfDay.fromDateTime(when).hourOfPeriod;
+  }
   final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
   // The time picker opens in input mode: hour first, then minute.
-  await tester.enterText(fields.at(0), when.hour.toString().padLeft(2, '0'));
+  await tester.enterText(fields.at(0), hour.toString().padLeft(2, '0'));
   await tester.enterText(fields.at(1), when.minute.toString().padLeft(2, '0'));
   await tester.pump(const Duration(milliseconds: 200));
   await _tap(tester, dialogOk);
@@ -413,14 +448,14 @@ Future<void> _waitForPublished(WidgetTester tester, String text, DateTime schedu
   }
   final deadline = DateTime.now().add(const Duration(minutes: 5));
   while (DateTime.now().isBefore(deadline)) {
-    await _homeRoot(tester);
-    await _tap(tester, find.byKey(const ValueKey('home-link-history')));
+    await _openHomeLink(tester, 'history');
     await _waitForFinder(tester, find.textContaining('Posts that have gone out'));
     await _pumpFrames(tester, 10);
-    final row = find.textContaining(text);
-    if (row.evaluate().isNotEmpty) {
-      final card = find.ancestor(of: row.first, matching: find.byType(Card));
-      if (find.descendant(of: card, matching: find.text('Published')).evaluate().isNotEmpty) return;
+    // The dry run of the same post is also listed as Published, so only a live row counts.
+    final rows = find.ancestor(of: find.textContaining(text), matching: find.byType(Card));
+    for (var i = 0; i < rows.evaluate().length; i++) {
+      bool shows(String label) => find.descendant(of: rows.at(i), matching: find.text(label)).evaluate().isNotEmpty;
+      if (shows('Published') && !shows('Test run')) return;
     }
     await _pumpFor(tester, const Duration(seconds: 5));
   }
@@ -435,9 +470,9 @@ Future<void> _verifyAlertPosted(WidgetTester tester, String accountName) async {
 
 Future<void> _switchToDelegatedWorkspace(WidgetTester tester) async {
   await _homeRoot(tester);
-  final switcher = find.byType(WorkspaceSwitcher);
-  await _waitForFinder(tester, switcher);
-  final dropdown = find.descendant(of: switcher, matching: find.byType(DropdownButton<String>));
+  // The switcher is an empty box until the workspaces load and there is one to switch to.
+  final dropdown = find.descendant(of: find.byType(WorkspaceSwitcher), matching: find.byType(DropdownButton<String>));
+  await _waitForFinder(tester, dropdown);
   await _tap(tester, dropdown);
   final option = find.textContaining('Can publish');
   await _waitForFinder(tester, option);
@@ -447,8 +482,7 @@ Future<void> _switchToDelegatedWorkspace(WidgetTester tester) async {
 }
 
 Future<void> _verifyInQueueAndCalendar(WidgetTester tester, String text) async {
-  await _homeRoot(tester);
-  await _tap(tester, find.byKey(const ValueKey('home-link-queue')));
+  await _openHomeLink(tester, 'queue');
   await _waitForFinder(tester, find.textContaining('Posts that are waiting'));
   await _waitForFinder(tester, find.textContaining(text), timeout: const Duration(seconds: 30));
 
@@ -485,12 +519,13 @@ void main() {
     await _dryRun(tester);
     await _openStatusJobAndReturn(tester, ownerText);
 
-    final firstSlot = _nextSlot(const Duration(minutes: 10));
+    // Schedule far enough ahead to walk the calendar, then move the post closer so the run does not
+    // wait long for it to go out.
+    final firstSlot = _nextSlot(const Duration(minutes: 30));
     await _scheduleLive(tester, firstSlot);
     await _verifyOnCalendar(tester, ownerText, firstSlot);
 
-    var movedSlot = _nextSlot(const Duration(minutes: 20));
-    if (!movedSlot.isAfter(firstSlot)) movedSlot = firstSlot.add(const Duration(minutes: 5));
+    final movedSlot = _nextSlot(const Duration(minutes: 4));
     await _moveScheduledPost(tester, ownerText, movedSlot);
     await _waitForPublished(tester, ownerText, movedSlot);
     await _verifyAlertPosted(tester, _accountName);

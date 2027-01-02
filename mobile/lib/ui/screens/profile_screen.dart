@@ -15,6 +15,7 @@ import 'package:postit/ui/screens/server_picker_sheet.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/account_card.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
+import 'package:postit/ui/widgets/forward_chevron.dart';
 import 'package:postit/ui/widgets/label_text.dart';
 import 'package:postit/ui/widgets/legal_links.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
@@ -94,14 +95,14 @@ class ProfileScreen extends ConsumerWidget {
                         ListTile(
                           leading: const Icon(LucideIcons.settings, size: 20),
                           title: Text(l.preferences_title),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/preferences'),
                         ),
                         const Divider(height: 1),
                         ListTile(
                           leading: const Icon(LucideIcons.atSign, size: 20),
                           title: Text(l.accounts_title),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/accounts'),
                         ),
                         const Divider(height: 1),
@@ -109,7 +110,7 @@ class ProfileScreen extends ConsumerWidget {
                           key: const ValueKey('profile-contacts'),
                           leading: const Icon(LucideIcons.contactRound, size: 20),
                           title: Text(l.contacts_title),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/contacts'),
                         ),
                         if (showAi) ...[
@@ -118,7 +119,7 @@ class ProfileScreen extends ConsumerWidget {
                             key: const ValueKey('profile-ai'),
                             leading: const Icon(LucideIcons.sparkles, size: 20),
                             title: Text(l.ai_providers_title),
-                            trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                            trailing: const ForwardChevron(),
                             onTap: () => context.go('/profile/ai'),
                           ),
                         ],
@@ -126,7 +127,7 @@ class ProfileScreen extends ConsumerWidget {
                         ListTile(
                           leading: const Icon(LucideIcons.tags, size: 20),
                           title: Text(l.accounts_groups),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/target-groups'),
                         ),
                         const Divider(height: 1),
@@ -134,7 +135,7 @@ class ProfileScreen extends ConsumerWidget {
                           key: const ValueKey('profile-media'),
                           leading: const Icon(LucideIcons.image, size: 20),
                           title: Text(l.media_title),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/media'),
                         ),
                         const Divider(height: 1),
@@ -142,7 +143,7 @@ class ProfileScreen extends ConsumerWidget {
                           key: const ValueKey('profile-campaigns'),
                           leading: const Icon(LucideIcons.megaphone, size: 20),
                           title: Text(l.campaigns_title),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/campaigns'),
                         ),
                         const Divider(height: 1),
@@ -150,14 +151,14 @@ class ProfileScreen extends ConsumerWidget {
                           key: const ValueKey('profile-brand'),
                           leading: const Icon(LucideIcons.palette, size: 20),
                           title: Text(l.brand_title),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/brand'),
                         ),
                         const Divider(height: 1),
                         ListTile(
                           leading: const Icon(LucideIcons.shieldCheck, size: 20),
                           title: Text(l.delegations_title),
-                          trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                          trailing: const ForwardChevron(),
                           onTap: () => context.go('/profile/delegations'),
                         ),
                         const Divider(height: 1),

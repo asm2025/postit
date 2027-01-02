@@ -846,6 +846,10 @@
       }
     }
   },
+  "violation_audience_lists_required": "Choose at least one contact list.",
+  "@violation_audience_lists_required": {
+    "description": "Shown for an email target whose audience has no contact list."
+  },
   "violation_option_type": "{name} has the wrong kind of value; it should be {expected}.",
   "@violation_option_type": {
     "description": "Message for the post rule violation option_type.",

@@ -468,7 +468,7 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('email-preview-subject'))).data, 'Server subject');
     expect(tester.widget<Text>(find.byKey(const ValueKey('email-preview-preheader'))).data, 'Server preview text');
     expect(tester.widget<Text>(find.byKey(const ValueKey('email-preview-text'))).data, 'Server text');
-    expect(find.textContaining('lists is required'), findsOneWidget);
+    expect(find.text('Choose at least one contact list.'), findsOneWidget);
   });
 
   testWidgets('a web-authored rich document is read-only with the server preview', (tester) async {

@@ -18,6 +18,7 @@ import 'package:postit/ui/labels.dart';
 import 'package:postit/ui/publishing/delivery_states.dart';
 import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
+import 'package:postit/ui/widgets/forward_chevron.dart';
 import 'package:postit/ui/widgets/label_text.dart';
 import 'package:postit/ui/widgets/platform_badge.dart';
 import 'package:postit/ui/widgets/setup_checklist_card.dart';
@@ -333,7 +334,7 @@ class HomeScreen extends ConsumerWidget {
                         key: link.$1,
                         leading: Icon(link.$2, size: 20),
                         title: Text(link.$3),
-                        trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                        trailing: const ForwardChevron(),
                         onTap: () => context.go(link.$4),
                       ),
                     ],

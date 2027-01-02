@@ -69,7 +69,7 @@ describe('AudiencePicker', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Check' }))
 
-    expect(await within(picker).findByText(/lists is required/)).toBeInTheDocument()
+    expect(await within(picker).findByText('Choose at least one contact list.')).toBeInTheDocument()
   })
 
   it('no lists links to the lists page', async () => {

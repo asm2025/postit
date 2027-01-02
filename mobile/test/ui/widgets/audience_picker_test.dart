@@ -259,7 +259,7 @@ void main() {
       ],
     );
 
-    expect(find.textContaining('lists is required'), findsOneWidget);
+    expect(find.text('Choose at least one contact list.'), findsOneWidget);
     expect(find.textContaining('tags is required'), findsOneWidget);
     expect(find.textContaining('Write some text for this post'), findsNothing);
   });

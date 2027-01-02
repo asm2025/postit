@@ -108,6 +108,7 @@
     "title": "Audience",
     "lists": "Contact lists",
     "required": "(required)",
+    "listsRequired": "Choose at least one contact list.",
     "listsHelp": "The email goes to the subscribed contacts in the lists you pick.",
     "members_one": "{{formatted}} contact",
     "members_other": "{{formatted}} contacts",

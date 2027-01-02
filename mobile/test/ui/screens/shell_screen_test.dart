@@ -16,6 +16,7 @@ import 'package:postit/state/locale.dart';
 import 'package:postit/state/platforms.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/state/publishing.dart';
+import 'package:postit/ui/screens/home_screen.dart';
 import 'package:postit/ui/theme/tokens.dart';
 
 import '../../helpers/ai_harness.dart';
@@ -95,6 +96,29 @@ void main() {
       'Profile',
     ]);
     expect(tester.widget<Icon>(find.byIcon(LucideIcons.house)).color, PostitTokens.light.accentStrong);
+  });
+
+  for (final size in const [Size(400, 800), Size(900, 700)]) {
+    testWidgets('a page makes room for the keyboard only once at $size', (tester) async {
+      await pumpShell(tester, size: size);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      // The shell has already moved up, so a page or sheet that read the keyboard again would
+      // leave a gap as tall as the keyboard above it.
+      final page = find.byType(HomeScreen);
+      expect(tester.getBottomLeft(page).dy, size.height - 300);
+      expect(MediaQuery.viewInsetsOf(tester.element(page)).bottom, 0);
+      expect(MediaQuery.paddingOf(tester.element(page)).top, 24);
+    });
+  }
+
+  testWidgets('a page leaves the gesture area to the navigation bar', (tester) async {
+    await pumpShell(tester);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+    await tester.pumpAndSettle();
+    expect(MediaQuery.paddingOf(tester.element(find.byType(HomeScreen))).bottom, 0);
   });
 
   testWidgets('home greets by time of day and warns the only admin', (tester) async {
