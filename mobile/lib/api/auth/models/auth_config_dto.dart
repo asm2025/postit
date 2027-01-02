@@ -2,6 +2,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'legal_pages_dto.dart';
+
 part 'auth_config_dto.g.dart';
 
 /// What a client needs to start the OIDC sign-in.
@@ -23,6 +25,10 @@ class AuthConfigDto {
 
     /// Issuer URL of the identity provider.
     required this.issuer,
+
+    /// Which legal pages this deployment publishes; absent on servers older than this field,
+    /// which publish none.
+    this.legal,
 
     /// Scopes to request at sign-in.
     required this.scopes,
@@ -48,6 +54,11 @@ class AuthConfigDto {
   @JsonKey(required: true, disallowNullValue: true)
   final String issuer;
 
+  /// Which legal pages this deployment publishes; absent on servers older than this field,
+  /// which publish none.
+  @JsonKey(includeIfNull: false)
+  final LegalPagesDto? legal;
+
   /// Scopes to request at sign-in.
   @JsonKey(required: true, disallowNullValue: true)
   final List<String> scopes;
@@ -57,6 +68,7 @@ class AuthConfigDto {
     "client_id",
     "ios_client_id",
     "issuer",
+    "legal",
     "scopes",
   };
 

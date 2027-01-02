@@ -298,6 +298,17 @@ pub struct UpdatePreferences {
     pub checklist_dismissed: Option<bool>,
 }
 
+/// Which legal pages this deployment publishes.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+pub struct LegalPagesDto {
+    /// Whether `/legal/privacy` is published.
+    pub privacy: bool,
+    /// Whether `/legal/terms` is published.
+    pub terms: bool,
+    /// Whether `/legal/data-deletion` is published.
+    pub data_deletion: bool,
+}
+
 /// What a client needs to start the OIDC sign-in.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AuthConfigDto {
@@ -311,6 +322,9 @@ pub struct AuthConfigDto {
     pub ios_client_id: Option<String>,
     /// Scopes to request at sign-in.
     pub scopes: Vec<String>,
+    /// Which legal pages this deployment publishes; absent on servers older than this field,
+    /// which publish none.
+    pub legal: Option<LegalPagesDto>,
 }
 
 /// Confirmation for deleting one's own account.

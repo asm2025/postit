@@ -100,6 +100,12 @@ Production has one further rule that depends on the database. At startup it must
 | `POSTIT_MAIL_FROM` | yes | `POSTIT__MAIL__FROM_ADDRESS` |
 | `POSTIT_BOOTSTRAP_ADMIN_EMAIL` | no | `POSTIT__AUTH__BOOTSTRAP__ADMIN_EMAIL`; leave it empty once the first admin exists |
 | `POSTIT_TRUSTED_PROXIES` | no, defaults to `172.30.0.1/32` | the entries of `POSTIT__SERVER__TRUSTED_PROXIES` |
+| `POSTIT_LEGAL_DIR` | no, defaults to `../docs/legal` | host directory mounted read-only at `/srv/legal` on `postit-api` only (never on `postit-worker`) |
+| `POSTIT_LEGAL_PRIVACY_PATH` | no; blank leaves the page off | `POSTIT__LEGAL__PRIVACY_PATH`, a path inside the container under `/srv/legal` |
+| `POSTIT_LEGAL_TERMS_PATH` | no; blank leaves the page off | `POSTIT__LEGAL__TERMS_PATH`, a path inside the container under `/srv/legal` |
+| `POSTIT_LEGAL_DATA_DELETION_PATH` | no; blank leaves the page off | `POSTIT__LEGAL__DATA_DELETION_PATH`, a path inside the container under `/srv/legal` |
+
+The qa Compose file uses the same four optional legal variables as production.
 
 ## Reference
 
@@ -449,13 +455,17 @@ Reserved: validated at load, not yet read.
 
 ### legal
 
-Reserved: validated at load, not yet read.
+Markdown files for the public legal pages at `/legal/privacy`, `/legal/terms`, and `/legal/data-deletion`, served without sign-in by the API. Each page is enabled only when its path is set; blank or unset means that page answers `404` with `no-store` and is hidden from the web and mobile clients. The files are read, compiled, and sanitized once when the API role starts; the worker role does not read them. Editing a file takes effect after restarting the API.
+
+The Markdown is compiled with tables and strikethrough and sanitized to a prose allowlist: headings, paragraphs, lists, tables, code, blockquotes, and safe links survive; scripts, styles, iframes, images, forms, and inline event handlers are stripped. Links receive `rel="noopener noreferrer"`, and inline `style` is limited to `text-align` on table cells. HTML comments are dropped. The page renders the localized title (negotiated from `Accept-Language`) as its only `<h1>`, so start your headings at `##`. Each file may be at most 512 KiB (524,288 bytes); a configured path that is missing, unreadable, not valid UTF-8, or larger fails API startup with the configuration key named.
+
+In development, `development.toml` points at `docs/legal/{privacy,terms,data-deletion}.md`. The qa and production Compose files pass blank paths by default and mount `POSTIT_LEGAL_DIR` at `/srv/legal` on `postit-api` only. See [deployment.md](deployment.md#legal-pages) for publishing and checking the pages.
 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
-| `POSTIT__LEGAL__PRIVACY_PATH` | unset | no | Reserved: file served as the privacy policy. |
-| `POSTIT__LEGAL__TERMS_PATH` | unset | no | Reserved: file served as the terms of service. |
-| `POSTIT__LEGAL__DATA_DELETION_PATH` | unset | no | Reserved: file served as the data-deletion instructions. |
+| `POSTIT__LEGAL__PRIVACY_PATH` | unset | no | Markdown file served as the privacy policy; blank or unset leaves the page off. |
+| `POSTIT__LEGAL__TERMS_PATH` | unset | no | Markdown file served as the terms of service; blank or unset leaves the page off. |
+| `POSTIT__LEGAL__DATA_DELETION_PATH` | unset | no | Markdown file served as the data-deletion instructions; blank or unset leaves the page off. |
 
 ### identity_mail
 

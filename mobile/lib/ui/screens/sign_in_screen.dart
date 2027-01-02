@@ -7,6 +7,7 @@ import 'package:postit/state/providers.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/screens/server_picker_sheet.dart';
 import 'package:postit/ui/widgets/language_switch.dart';
+import 'package:postit/ui/widgets/legal_links.dart';
 import 'package:postit/ui/widgets/logo.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -90,6 +91,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     label: Text(l.server_change),
                   ),
                 ),
+                const SizedBox(height: 8),
+                const LegalLinksRow(),
               ],
             ),
           ),

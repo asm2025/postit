@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+{% block robots %}{% endblock %}<title>{{ title }}</title>
+<style>
+:root {
+  --ground: #f8fafc;
+  --surface: #ffffff;
+  --line: #e2e8f0;
+  --ink: #1f1e24;
+  --ink-body: #334155;
+  --ink-muted: #64748b;
+  --accent-strong: #c2457f;
+  --focus: #df528a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #17161b;
+    --surface: #1f1e24;
+    --line: #34333b;
+    --ink: #f8fafc;
+    --ink-body: #d5dae3;
+    --ink-muted: #a3a9b6;
+    --accent-strong: #f6b8d5;
+    --focus: #f19cc4;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding-block: 40px;
+  padding-inline: 16px;
+  background-color: var(--ground);
+  color: var(--ink-body);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.6;
+}
+main {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 32px;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: start;
+}
+.wordmark {
+  margin-block: 0 24px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+{% block style %}{% endblock %}</style>
+</head>
+<body>
+<main>
+<p class="wordmark">postit</p>
+{% block content %}{% endblock %}</main>
+</body>
+</html>

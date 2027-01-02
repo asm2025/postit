@@ -15,10 +15,19 @@ export class StartupFailure extends Error {
   }
 }
 
+export interface LegalPages {
+  privacy: boolean
+  terms: boolean
+  data_deletion: boolean
+}
+
+export const NO_LEGAL_PAGES: LegalPages = { privacy: false, terms: false, data_deletion: false }
+
 export interface AuthConfig {
   issuer: string
   client_id: string
   scopes: string[]
+  legal: LegalPages
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
@@ -44,9 +53,25 @@ export async function loadRuntimeConfig(fetchFn: FetchFn = fetch): Promise<Runti
   return { API_BASE_URL: body.API_BASE_URL.replace(/\/+$/, ''), ENV: body.ENV ?? 'development' }
 }
 
+interface AuthConfigBody {
+  issuer?: string
+  client_id?: string
+  scopes?: string[]
+  legal?: Partial<LegalPages> | null
+}
+
 export async function loadAuthConfig(apiBase: string, fetchFn: FetchFn = fetch): Promise<AuthConfig> {
-  const body = (await getJson(fetchFn, `${apiBase}/api/v1/auth/config`, 'auth_config')) as Partial<AuthConfig>
+  const body = (await getJson(fetchFn, `${apiBase}/api/v1/auth/config`, 'auth_config')) as AuthConfigBody
   if (!body.issuer || !body.client_id || !body.scopes)
     throw new StartupFailure('auth_config', 'auth config is incomplete')
-  return { issuer: body.issuer, client_id: body.client_id, scopes: body.scopes }
+  return {
+    issuer: body.issuer,
+    client_id: body.client_id,
+    scopes: body.scopes,
+    legal: {
+      privacy: body.legal?.privacy === true,
+      terms: body.legal?.terms === true,
+      data_deletion: body.legal?.data_deletion === true,
+    },
+  }
 }

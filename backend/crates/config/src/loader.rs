@@ -1209,6 +1209,21 @@ burst = 0
     }
 
     #[test]
+    fn legal_paths_load_from_env_and_blank_values_are_unset() {
+        let settings = ok_settings(env_load(&[
+            ("POSTIT__LEGAL__PRIVACY_PATH", "../docs/legal/privacy.md"),
+            ("POSTIT__LEGAL__TERMS_PATH", ""),
+            ("POSTIT__LEGAL__DATA_DELETION_PATH", "   "),
+        ]));
+        assert_eq!(
+            settings.legal.privacy_path,
+            Some(std::path::PathBuf::from("../docs/legal/privacy.md"))
+        );
+        assert_eq!(settings.legal.terms_path, None);
+        assert_eq!(settings.legal.data_deletion_path, None);
+    }
+
+    #[test]
     fn load_errors_never_contain_secret_values() {
         let err = env_load(&[
             ("POSTIT__DATABASE__PASSWORD", "s3cr3t-db-password-0451"),

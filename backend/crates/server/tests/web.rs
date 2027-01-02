@@ -106,6 +106,8 @@ async fn reserved_prefixes_never_get_the_spa_fallback() {
         "/health",
         "/ready",
         "/public/media/x",
+        "/legal",
+        "/legal/privacy",
     ] {
         let (status, _, body) = get_path(&app, path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
@@ -118,6 +120,7 @@ async fn dispatch_sends_reserved_paths_to_the_api_router() {
     let dir = site();
     let api = Router::new()
         .route("/health", get(|| async { "ok" }))
+        .route("/legal/privacy", get(|| async { "privacy" }))
         .fallback(|| async {
             (
                 StatusCode::NOT_FOUND,
@@ -128,7 +131,9 @@ async fn dispatch_sends_reserved_paths_to_the_api_router() {
     let app = dispatch(api, router(dir.path(), cfg()));
     let (status, _, body) = get_path(&app, "/health").await;
     assert_eq!((status, body.as_str()), (StatusCode::OK, "ok"));
-    for path in ["/api/v1/nope", "/dev/mock-oauth/authorize"] {
+    let (status, _, body) = get_path(&app, "/legal/privacy").await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "privacy"));
+    for path in ["/api/v1/nope", "/dev/mock-oauth/authorize", "/legal"] {
         let (status, headers, _) = get_path(&app, path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
         assert_eq!(

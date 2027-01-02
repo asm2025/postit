@@ -191,6 +191,9 @@ services:
             # Lets an AI provider point at a model server on the Docker host (Ollama at
             # http://host.docker.internal:11434/v1). Development only; qa and production keep it off.
             POSTIT__AI__ALLOW_PRIVATE_ENDPOINTS: "true"
+            POSTIT__LEGAL__PRIVACY_PATH: /srv/legal/privacy.md
+            POSTIT__LEGAL__TERMS_PATH: /srv/legal/terms.md
+            POSTIT__LEGAL__DATA_DELETION_PATH: /srv/legal/data-deletion.md
         # Zitadel reaches the identity-mail webhook through host.docker.internal:44312; nginx
         # does not proxy it.
         ports:
@@ -202,6 +205,7 @@ services:
             # `cargo xtask zitadel-bootstrap`) replace the image's baked config.
             - "../backend/config:/app/config:ro"
             - "./shared/nginx/certs/postit-dev-ca.crt:/certs/postit-dev-ca.crt:ro"
+            - "../docs/legal:/srv/legal:ro"
             - "postit-media:/var/lib/postit/media"
         depends_on:
             postit-postgres:

@@ -131,4 +131,53 @@ void main() {
     expect(find.byType(StatusLayout), findsOneWidget);
     expect(find.byType(DropdownButton<AppLocale>), findsNothing);
   });
+
+  AuthConfigDto authConfig() => const AuthConfigDto(
+    issuer: 'https://idp.test',
+    clientId: 'web',
+    androidClientId: 'android',
+    iosClientId: 'ios',
+    scopes: ['openid'],
+    legal: LegalPagesDto(privacy: false, terms: false, dataDeletion: false),
+  );
+
+  testWidgets('retry refetches a failed auth config and reaches the sign-in screen', (tester) async {
+    var calls = 0;
+    await pumpApp(
+      tester,
+      overrides: [sessionStoreProvider.overrideWithValue(MemoryStore())],
+      authConfigOverride: authConfigProvider.overrideWith((ref) async {
+        calls++;
+        if (calls == 1) throw const ApiError(0, 'network');
+        return authConfig();
+      }),
+    );
+    expect(find.textContaining("Can't reach postit"), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('Sign in'), findsOneWidget);
+  });
+
+  testWidgets('sign in again refetches auth config and reaches the sign-in screen', (tester) async {
+    final store = MemoryStore(const StoredSession(refreshToken: 'kept', idToken: 'id-kept'));
+    final client = FakeAuthClient()..onRefresh = (_) async => throw const AuthUnavailable();
+    var calls = 0;
+    await pumpApp(
+      tester,
+      overrides: [
+        sessionStoreProvider.overrideWithValue(store),
+        authClientFactoryProvider.overrideWithValue((config) => client),
+      ],
+      authConfigOverride: authConfigProvider.overrideWith((ref) async {
+        calls++;
+        return authConfig();
+      }),
+    );
+    expect(find.textContaining("Can't reach postit"), findsOneWidget);
+    await tester.tap(find.text('Sign in again'));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('Sign in'), findsOneWidget);
+  });
 }

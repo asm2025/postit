@@ -131,6 +131,7 @@ async fn open_database(
 /// Everything that can be rejected before the database is touched or any task starts.
 struct Prepared {
     api_settings: Option<ApiSettings>,
+    legal: Option<Arc<postit_api::LegalPages>>,
     tls: Option<axum_server::tls_rustls::RustlsConfig>,
     api_listener: Option<TcpListener>,
     worker_listener: Option<TcpListener>,
@@ -178,6 +179,13 @@ async fn prepare(
     };
     let api_settings = if role.runs_api() {
         Some(ApiSettings::from_settings(env, settings).map_err(anyhow::Error::msg)?)
+    } else {
+        None
+    };
+    let legal = if role.runs_api() {
+        Some(Arc::new(
+            postit_api::LegalPages::load(&settings.legal).context("loading legal pages")?,
+        ))
     } else {
         None
     };
@@ -235,6 +243,7 @@ async fn prepare(
     };
     Ok(Prepared {
         api_settings,
+        legal,
         tls,
         api_listener,
         worker_listener,
@@ -317,6 +326,7 @@ async fn start_inner(
     log_effective_config(&settings);
     let Prepared {
         api_settings,
+        legal,
         tls,
         api_listener,
         worker_listener,
@@ -445,11 +455,14 @@ async fn start_inner(
         worker: worker_health,
     });
     let mut api_addr = None;
-    if let (Some(auth), Some(api_settings), Some(listener)) = (auth, api_settings, api_listener) {
+    if let (Some(auth), Some(api_settings), Some(listener), Some(legal)) =
+        (auth, api_settings, api_listener, legal)
+    {
         api_addr = Some(listener.local_addr()?);
         let state = api_state(
             &services,
             api_settings,
+            legal,
             auth,
             Arc::clone(&readiness),
             &mut background,
@@ -669,6 +682,7 @@ fn spawn_worker(
 fn api_state(
     s: &Services<'_>,
     api_settings: ApiSettings,
+    legal: Arc<postit_api::LegalPages>,
     auth: Arc<dyn Authenticate>,
     readiness: Arc<dyn postit_api::Readiness>,
     background: &mut JoinSet<()>,
@@ -715,6 +729,7 @@ fn api_state(
         email_links: s.email_links.clone(),
         #[cfg(feature = "ai")]
         drafter: s.drafter.clone(),
+        legal,
     }
 }
 

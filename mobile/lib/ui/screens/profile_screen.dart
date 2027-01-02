@@ -16,6 +16,7 @@ import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/account_card.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/label_text.dart';
+import 'package:postit/ui/widgets/legal_links.dart';
 import 'package:postit/ui/widgets/workspace_switcher.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -172,6 +173,8 @@ class ProfileScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  const LegalSettingsCard(),
                 ],
               ),
             ),

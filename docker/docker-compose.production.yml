@@ -86,6 +86,14 @@ services:
             # backend/config/production.toml already enables server.web; this gives it
             # its own port so app.postit.com and api.postit.com proxy separately.
             POSTIT__SERVER__WEB__BIND: "0.0.0.0:8082"
+            # Blank leaves the page off. Paths are inside the container, under the mount below.
+            POSTIT__LEGAL__PRIVACY_PATH: "${POSTIT_LEGAL_PRIVACY_PATH:-}"
+            POSTIT__LEGAL__TERMS_PATH: "${POSTIT_LEGAL_TERMS_PATH:-}"
+            POSTIT__LEGAL__DATA_DELETION_PATH: "${POSTIT_LEGAL_DATA_DELETION_PATH:-}"
+        # A service's own list replaces the anchor's, so the media volume is repeated.
+        volumes:
+            - "postit-media:/var/lib/postit/media"
+            - "${POSTIT_LEGAL_DIR:-../docs/legal}:/srv/legal:ro"
         ports:
             # Loopback only: the reverse proxy on this host is the only way in.
             - "127.0.0.1:8080:8080"

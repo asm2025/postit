@@ -68,7 +68,12 @@ it('drops the cached data when sign-out can end only the local session', async (
   }
   const config = {
     runtime: { API_BASE_URL: 'https://api.test', ENV: 'development' },
-    auth: { issuer: 'https://idp.test', client_id: 'postit-app', scopes: ['openid'] },
+    auth: {
+      issuer: 'https://idp.test',
+      client_id: 'postit-app',
+      scopes: ['openid'],
+      legal: { privacy: false, terms: false, data_deletion: false },
+    },
   }
   render(<App config={config as never} userManager={userManager as never} />)
   expect(await screen.findByText('signedIn')).toBeInTheDocument()

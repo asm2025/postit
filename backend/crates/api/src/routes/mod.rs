@@ -9,6 +9,7 @@ pub mod auth;
 pub mod contacts;
 pub mod delegations;
 pub mod jobs;
+pub mod legal;
 pub mod me;
 pub mod media;
 pub mod notifications;

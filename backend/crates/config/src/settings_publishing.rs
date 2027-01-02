@@ -92,17 +92,61 @@ pub struct InboxSettings {
     pub idle_interval: Duration,
 }
 
-/// Legal pages served by the app. Reserved: validated at load, not yet read.
+/// Legal pages served by the app. Each path is optional; a blank value counts as unset.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LegalSettings {
-    /// Reserved: file served as the privacy policy.
-    #[serde(default)]
+    /// Markdown file served as the privacy policy.
+    #[serde(default, deserialize_with = "blank_path_as_none")]
     pub privacy_path: Option<PathBuf>,
-    /// Reserved: file served as the terms of service.
-    #[serde(default)]
+    /// Markdown file served as the terms of service.
+    #[serde(default, deserialize_with = "blank_path_as_none")]
     pub terms_path: Option<PathBuf>,
-    /// Reserved: file served as the data-deletion instructions.
-    #[serde(default)]
+    /// Markdown file served as the data-deletion instructions.
+    #[serde(default, deserialize_with = "blank_path_as_none")]
     pub data_deletion_path: Option<PathBuf>,
+}
+
+/// Deserializes an optional path, mapping a blank value to `None`.
+fn blank_path_as_none<'de, D>(deserializer: D) -> Result<Option<PathBuf>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    Ok(value.filter(|s| !s.trim().is_empty()).map(PathBuf::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(value: serde_json::Value) -> LegalSettings {
+        serde_json::from_value(value)
+            .unwrap_or_else(|err| unreachable!("legal settings should deserialize: {err}"))
+    }
+
+    #[test]
+    fn blank_legal_paths_deserialize_as_none() {
+        let settings = parse(serde_json::json!({
+            "privacy_path": "",
+            "terms_path": "   ",
+            "data_deletion_path": null
+        }));
+        assert!(settings.privacy_path.is_none());
+        assert!(settings.terms_path.is_none());
+        assert!(settings.data_deletion_path.is_none());
+    }
+
+    #[test]
+    fn non_empty_legal_path_deserializes_as_some() {
+        let settings = parse(serde_json::json!({
+            "privacy_path": " ../docs/legal/privacy.md "
+        }));
+        assert_eq!(
+            settings.privacy_path,
+            Some(PathBuf::from(" ../docs/legal/privacy.md "))
+        );
+        assert!(settings.terms_path.is_none());
+        assert!(settings.data_deletion_path.is_none());
+    }
 }

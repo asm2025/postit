@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router'
+import { LegalLinks } from '@/components/LegalLinks'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/auth/session'
@@ -34,6 +35,7 @@ export function LoginPage() {
       <div className="mx-auto">
         <LanguageSwitch />
       </div>
+      <LegalLinks className="mt-4 flex justify-center" />
     </main>
   )
 }

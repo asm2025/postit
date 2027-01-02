@@ -123,4 +123,6 @@ pub struct AppState {
     /// AI providers and generation (feature `ai`).
     #[cfg(feature = "ai")]
     pub drafter: postit_drafter::DrafterService,
+    /// Configured legal pages, compiled at startup.
+    pub legal: Arc<crate::legal::LegalPages>,
 }

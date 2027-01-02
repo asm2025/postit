@@ -24,6 +24,7 @@ pub mod extract;
 pub mod idempotency;
 pub mod internal;
 pub mod json;
+pub mod legal;
 pub mod limit;
 pub mod middleware;
 pub mod openapi;
@@ -39,6 +40,7 @@ pub mod testkit;
 pub mod zitadel_signature;
 
 pub use internal::{IdentityMailState, internal_router};
+pub use legal::{LegalLoadError, LegalPages};
 pub use router::{api_router, probe_router};
 pub use settings::ApiSettings;
 pub use state::{AppState, Limits, Readiness};

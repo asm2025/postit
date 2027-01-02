@@ -439,6 +439,107 @@ async fn worker_role_ignores_server_web(pool: PgPool) {
     shuts_down_cleanly(running).await;
 }
 
+#[sqlx::test(migrations = "../data/migrations")]
+async fn api_refuses_to_start_when_legal_path_is_missing(pool: PgPool) {
+    let issuer = TestIssuer::start().await;
+    let dir = config_dir(&issuer, QUIET_LIMITS);
+    let mut s = settings(&dir);
+    s.legal.privacy_path = Some("/nonexistent/privacy.md".into());
+    let result = start(StartOptions {
+        env: Environment::Development,
+        role: Role::Api,
+        settings: s,
+        db: Some(postit_data::Db::from_pool(pool)),
+        api_listener: Some(listener()),
+        worker_listener: None,
+        internal_listener: None,
+    })
+    .await;
+    let message = match result {
+        Ok(running) => {
+            running.shutdown.cancel();
+            unreachable!("a missing legal file must fail API startup")
+        }
+        Err(err) => format!("{err:#}"),
+    };
+    assert!(message.contains("legal.privacy_path"), "got: {message}");
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn worker_starts_when_legal_path_is_missing(pool: PgPool) {
+    let issuer = TestIssuer::start().await;
+    let dir = config_dir(&issuer, QUIET_LIMITS);
+    let mut s = settings(&dir);
+    s.legal.privacy_path = Some("/nonexistent/privacy.md".into());
+    let running = start(StartOptions {
+        env: Environment::Development,
+        role: Role::Worker,
+        settings: s,
+        db: Some(postit_data::Db::from_pool(pool)),
+        api_listener: None,
+        worker_listener: Some(listener()),
+        internal_listener: None,
+    })
+    .await
+    .unwrap_or_else(|e| unreachable!("worker must start without legal files: {e:#}"));
+    let Some(worker_addr) = running.worker_addr else {
+        unreachable!("worker role binds the worker port");
+    };
+    assert!(wait_ready(worker_addr).await);
+    shuts_down_cleanly(running).await;
+}
+
+#[sqlx::test(migrations = "../data/migrations")]
+async fn api_serves_configured_legal_page_and_reports_auth_config(pool: PgPool) {
+    let issuer = TestIssuer::start().await;
+    let dir = config_dir(&issuer, QUIET_LIMITS);
+    let legal = tempfile::tempdir().unwrap_or_else(|e| unreachable!("tempdir: {e}"));
+    std::fs::write(
+        legal.path().join("privacy.md"),
+        "## Data we collect\n\nAccount details and content.\n",
+    )
+    .unwrap_or_default();
+    let site = site();
+    let mut s = settings(&dir);
+    s.legal.privacy_path = Some(legal.path().join("privacy.md"));
+    s.server.web.enabled = true;
+    s.server.web.root = Some(site.path().to_path_buf());
+    let running = start(StartOptions {
+        env: Environment::Development,
+        role: Role::All,
+        settings: s,
+        db: Some(postit_data::Db::from_pool(pool)),
+        api_listener: Some(listener()),
+        worker_listener: Some(listener()),
+        internal_listener: None,
+    })
+    .await
+    .unwrap_or_else(|e| unreachable!("start: {e:#}"));
+    let Some(api_addr) = running.api_addr else {
+        unreachable!("role all binds the api port");
+    };
+    assert!(wait_ready(api_addr).await);
+    let (page, config) = tokio::task::spawn_blocking(move || {
+        (
+            get(api_addr, "/legal/privacy"),
+            get(api_addr, "/api/v1/auth/config"),
+        )
+    })
+    .await
+    .unwrap_or_default();
+    assert_eq!(page.0, 200, "legal page: {}", page.1);
+    assert!(page.1.contains("Data we collect"), "{}", page.1);
+    assert!(
+        !page.1.contains("<html>app</html>"),
+        "the SPA fallback must not answer /legal: {}",
+        page.1
+    );
+    assert_eq!(config.0, 200, "auth config: {}", config.1);
+    assert!(config.1.contains("\"legal\""), "{}", config.1);
+    assert!(config.1.contains("\"privacy\":true"), "{}", config.1);
+    shuts_down_cleanly(running).await;
+}
+
 #[test]
 fn role_defaults_to_all_in_development_only() {
     assert_eq!(

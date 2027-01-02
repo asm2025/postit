@@ -56,6 +56,20 @@ void main() {
     });
     expect(config.androidClientId, 'android');
     expect(config.iosClientId, isNull);
+    expect(config.legal, isNull);
+
+    final withLegal = AuthConfigDto.fromJson({
+      'issuer': 'https://idp.test',
+      'client_id': 'web',
+      'android_client_id': 'android',
+      'ios_client_id': null,
+      'scopes': ['openid'],
+      'legal': {'privacy': true, 'terms': false, 'data_deletion': true},
+    });
+    expect(withLegal.legal, isNotNull);
+    expect(withLegal.legal!.privacy, isTrue);
+    expect(withLegal.legal!.terms, isFalse);
+    expect(withLegal.legal!.dataDeletion, isTrue);
 
     expect(const PatchUserRequest(status: StatusDto.active).toJson()['status'], 'active');
     expect(const DeleteMeRequest(displayName: 'Ada').toJson(), {'display_name': 'Ada'});

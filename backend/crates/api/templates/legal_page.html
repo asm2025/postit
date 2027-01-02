@@ -1,0 +1,103 @@
+{% extends "legal_base.html" %}
+{% block style %}nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-block-end: 24px;
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--line);
+}
+nav a {
+  color: var(--ink-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+nav a:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+h1 {
+  margin-block: 0 20px;
+  font-size: 28px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+h2, h3, h4, h5, h6 {
+  margin-block: 28px 10px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+h2 { font-size: 20px; }
+h3 { font-size: 17px; }
+p, li, dt, dd {
+  font-size: 15px;
+  color: var(--ink-body);
+}
+p { margin-block: 0 14px; }
+a { color: var(--accent-strong); }
+ul, ol {
+  margin-block: 0 14px;
+  padding-inline-start: 24px;
+}
+blockquote {
+  margin-inline: 0;
+  margin-block: 0 14px;
+  padding-inline-start: 16px;
+  border-inline-start: 3px solid var(--line);
+  color: var(--ink-muted);
+}
+code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background-color: var(--ground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+pre {
+  overflow-x: auto;
+  margin-block: 0 16px;
+  padding: 12px;
+  background-color: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+pre code {
+  padding: 0;
+  background: none;
+}
+table {
+  width: 100%;
+  margin-block: 0 16px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+th, td {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+th {
+  background-color: var(--ground);
+  color: var(--ink);
+}
+hr {
+  margin-block: 24px;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+}
+{% endblock %}
+{% block content %}{% if !nav.is_empty() %}
+<nav aria-label="{{ nav_label }}">
+{% for item in nav %}
+<a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+{% endfor %}
+</nav>
+{% endif %}
+<h1>{{ title }}</h1>
+{{ body_html|safe }}
+{% endblock %}

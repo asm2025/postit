@@ -24,6 +24,7 @@ import 'package:postit/data/repositories/preferences_repository.dart';
 import 'package:postit/data/repositories/users_repository.dart';
 import 'package:postit/state/locale.dart';
 import 'package:postit/state/workspace.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 enum MobilePlatform { android, ios }
 
@@ -76,12 +77,24 @@ final _publicDioProvider = Provider<Dio>((ref) {
   );
 });
 
+/// Public auth settings for the current server: issuer, client IDs, scopes, and legal pages.
+final authConfigProvider = FutureProvider<AuthConfigDto>((ref) async {
+  final publicDio = ref.watch(_publicDioProvider);
+  return AuthConfigRepository(api.AuthClient(publicDio)).load();
+});
+
+/// Opens a URL in the system browser; overridden in tests.
+final launchExternalUrlProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) =>
+      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);
+
 /// The session for this platform's client, restored from storage; null when the deployment
 /// has no client for this platform.
 final sessionManagerProvider = FutureProvider<SessionManager?>((ref) async {
   final config = ref.watch(appConfigProvider);
   final publicDio = ref.watch(_publicDioProvider);
-  final auth = await AuthConfigRepository(api.AuthClient(publicDio)).load();
+  final auth = await ref.watch(authConfigProvider.future);
   final clientId = clientIdFor(auth, ref.watch(platformProvider));
   if (clientId == null) return null;
   final oidc = OidcClientConfig(
