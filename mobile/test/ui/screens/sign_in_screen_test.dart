@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' show Directionality, DropdownButton, TextDirection, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:postit/api/exports.dart';
 import 'package:postit/data/auth/auth_client.dart';
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/state/locale.dart';
@@ -60,5 +61,35 @@ void main() {
     await pumpApp(tester, overrides: [sessionManagerProvider.overrideWith((ref) async => manager)]);
     expect(Directionality.of(tester.element(find.byType(SignInScreen))), TextDirection.ltr);
     expect(find.byType(DropdownButton<AppLocale>), findsNothing);
+  });
+
+  testWidgets('the sign-in screen shows enabled legal links and launches the tapped page', (tester) async {
+    final manager = await signedOutManager();
+    final launched = <Uri>[];
+    await pumpApp(
+      tester,
+      overrides: [sessionManagerProvider.overrideWith((ref) async => manager)],
+      legal: const LegalPagesDto(privacy: true, terms: false, dataDeletion: true),
+      launchExternalUrl: (uri) async {
+        launched.add(uri);
+        return true;
+      },
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('sign-in-legal-privacy')));
+    await tester.pumpAndSettle();
+    expect(find.text('Privacy policy'), findsOneWidget);
+    expect(find.text('Data deletion'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sign-in-legal-terms')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('sign-in-legal-data-deletion')));
+    await tester.pumpAndSettle();
+    expect(launched, [Uri.parse('https://api.test/legal/data-deletion')]);
+  });
+
+  testWidgets('the sign-in screen hides legal links when no pages are configured', (tester) async {
+    final manager = await signedOutManager();
+    await pumpApp(tester, overrides: [sessionManagerProvider.overrideWith((ref) async => manager)]);
+    expect(find.byKey(const ValueKey('sign-in-legal-privacy')), findsNothing);
+    expect(find.byKey(const ValueKey('sign-in-legal-terms')), findsNothing);
+    expect(find.byKey(const ValueKey('sign-in-legal-data-deletion')), findsNothing);
   });
 }

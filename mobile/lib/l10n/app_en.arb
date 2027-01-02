@@ -2649,5 +2649,9 @@
   "setup_checklist_language": "Choose your time zone",
   "setup_checklist_brand": "Describe your brand",
   "setup_checklist_account": "Connect an account",
-  "setup_checklist_ai": "Add an AI key"
+  "setup_checklist_ai": "Add an AI key",
+  "legal_section_title": "Legal",
+  "legal_privacy": "Privacy policy",
+  "legal_terms": "Terms of service",
+  "legal_data_deletion": "Data deletion"
 }

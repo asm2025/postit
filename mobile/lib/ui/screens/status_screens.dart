@@ -100,7 +100,14 @@ class ErrorScreen extends ConsumerWidget {
       body: error == null ? l.screen_error_body : messageFor(context, error),
       actions: [
         FilledButton(
-          onPressed: () => startup.hasError ? ref.invalidate(sessionManagerProvider) : ref.invalidate(meProvider),
+          onPressed: () {
+            if (startup.hasError) {
+              ref.invalidate(authConfigProvider);
+              ref.invalidate(sessionManagerProvider);
+            } else {
+              ref.invalidate(meProvider);
+            }
+          },
           child: Text(l.action_retry),
         ),
         if (startup.error is AuthUnavailable)
@@ -117,6 +124,7 @@ class ErrorScreen extends ConsumerWidget {
     } on Object {
       // The next restore reads whatever is left; a failed wipe is no worse than before.
     }
+    ref.invalidate(authConfigProvider);
     ref.invalidate(sessionManagerProvider);
   }
 }

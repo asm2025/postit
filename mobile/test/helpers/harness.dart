@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:postit/api/exports.dart' show AiPresetDto, WorkspaceDto;
+import 'package:postit/api/exports.dart' show AiPresetDto, AuthConfigDto, LegalPagesDto, WorkspaceDto;
 import 'package:postit/data/auth/session_manager.dart';
 import 'package:postit/data/config/app_config.dart';
 import 'package:postit/data/push/local_notifications_service.dart';
@@ -71,6 +71,9 @@ Future<void> pumpApp(
   UnifiedPushGateway? unifiedPush,
   PollingSchedulerGateway? pollingScheduler,
   PushRepository? pushRepository,
+  LegalPagesDto? legal,
+  Future<bool> Function(Uri)? launchExternalUrl,
+  Override? authConfigOverride,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -81,6 +84,18 @@ Future<void> pumpApp(
       overrides: [
         appConfigProvider.overrideWithValue(testConfig),
         preferencesProvider.overrideWithValue(preferences ?? PreferencesRepository(null)),
+        authConfigOverride ??
+            authConfigProvider.overrideWith(
+              (ref) async => AuthConfigDto(
+                issuer: 'https://idp.test',
+                clientId: 'web',
+                androidClientId: 'android',
+                iosClientId: 'ios',
+                scopes: const ['openid'],
+                legal: legal ?? const LegalPagesDto(privacy: false, terms: false, dataDeletion: false),
+              ),
+            ),
+        launchExternalUrlProvider.overrideWithValue(launchExternalUrl ?? (uri) async => true),
         clockProvider.overrideWithValue(clock ?? () => DateTime(2026, 10, 16, 9)),
         if (zone != null) zoneProvider.overrideWithValue(zone),
         serverChosenProvider.overrideWith(() => _FixedServerChosen(serverChosen)),

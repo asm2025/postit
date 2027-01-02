@@ -206,4 +206,48 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+
+  testWidgets('Profile shows enabled legal links and launches the tapped page', (tester) async {
+    final manager = await signedInManager();
+    final launched = <Uri>[];
+    await pumpApp(
+      tester,
+      size: const Size(400, 2000),
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      ],
+      legal: const LegalPagesDto(privacy: true, terms: true, dataDeletion: false),
+      launchExternalUrl: (uri) async {
+        launched.add(uri);
+        return true;
+      },
+    );
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('legal-privacy')));
+    await tester.pumpAndSettle();
+    expect(find.text('Privacy policy'), findsOneWidget);
+    expect(find.text('Terms of service'), findsOneWidget);
+    expect(find.byKey(const ValueKey('legal-data-deletion')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('legal-privacy')));
+    await tester.pumpAndSettle();
+    expect(launched, [Uri.parse('https://api.test/legal/privacy')]);
+  });
+
+  testWidgets('Profile hides the legal card when no pages are configured', (tester) async {
+    final manager = await signedInManager();
+    await pumpApp(
+      tester,
+      size: const Size(400, 2000),
+      overrides: [
+        sessionManagerProvider.overrideWith((ref) async => manager),
+        meProvider.overrideWith((ref) async => fakeMe(StatusDto.active)),
+      ],
+    );
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('legal-privacy')), findsNothing);
+    expect(find.byKey(const ValueKey('legal-terms')), findsNothing);
+  });
 }
