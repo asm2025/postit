@@ -103,7 +103,7 @@ async fn configured_pages_render_markdown_strip_xss_and_expose_nav(pool: PgPool)
         header_value(&res, header::CACHE_CONTROL),
         "public, max-age=300"
     );
-    assert!(!header_value(&res, header::ETAG).is_empty());
+    assert_ne!(header_value(&res, header::ETAG), "");
 
     let html = body_text(&res);
     let lower = html.to_lowercase();
@@ -163,7 +163,7 @@ async fn if_none_match_returns_304_with_etag_and_cache_headers(pool: PgPool) {
     let first = app.call(Method::GET, "/legal/privacy", None, None).await;
     assert_eq!(first.status, StatusCode::OK);
     let etag = header_value(&first, header::ETAG);
-    assert!(!etag.is_empty());
+    assert_ne!(etag, "");
 
     for candidate in [etag.clone(), format!("W/{etag}")] {
         let req = Request::builder()
