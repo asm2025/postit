@@ -57,6 +57,10 @@ stack, and a person to judge the screens. Each entry says why an agent cannot do
 
 - **Fixes rechecked 2026-12-29.** On the rebuilt Pixel debug app, light Home had dark status icons after login. Choose media showed the same selected camera filename on two lines with an ellipsis and no overflow. Media library showed a thin filled segment for 45 MB of 21 GB against a pale track. Both themes passed the 3:1 progress-to-track contrast test. Flutter analysis, formatting and all 784 tests passed.
 
+- **Partial Android recheck 2027-01-02 (`432efbdd`).** At 390 × 820 in light LTR and forced RTL the Android 15 test package rendered Home, Media library, Brand profile, Campaigns, Drafts, Composer, Queue, History and Job detail with sample data. The phone tabs and form controls mirrored. The wide light RTL retry showed both Up next and Needs you with sample jobs and the rail on the right. No live job was created.
+- **Still open.** Android recorded SIGSEGV on the raster thread during dark phone RTL. A software-rendered retry stopped on an input focus timeout. The remaining dark and wide device checks, including the target picker and Publish sheet, are incomplete. These failures occurred in a separate test package and have not been reproduced in the regular app.
+- **Widget coverage.** Temporary fixtures checked 27 views across D6a, D6b and D6c-1 at 390 and 640 logical pixels, both themes and both directions. All 16 scenarios passed with no Android 48 px target warnings, including opening the target picker and Publish sheet. The separate mobile UI, state and data suite passed all 1,504 tests.
+
 ## 4. iOS HEIC pick and camera permissions
 
 **Deferred 2026-12-31** at the maintainer's request, because no Mac is available. The
