@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDefaultLayout, useGroupRef } from 'react-resizable-panels'
 import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
+import { LegalLinks } from '@/components/LegalLinks'
 import { Logo } from '@/components/Logo'
 import {
   CONTENT_PANEL_ID,
@@ -442,6 +443,7 @@ export function Shell() {
                 <TrailBar />
                 {/* Keyed on the workspace, so every page, form, and dialog of the old one unmounts. */}
                 <Outlet key={workspaceKey} />
+                <LegalLinks className="mt-auto border-t border-line-soft pt-6" />
               </div>
             </main>
           </ResizablePanel>

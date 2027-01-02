@@ -65,6 +65,12 @@
   "language": {
     "label": "Language"
   },
+  "legal": {
+    "navLabel": "Legal",
+    "privacy": "Privacy policy",
+    "terms": "Terms of service",
+    "dataDeletion": "Data deletion"
+  },
   "actions": {
     "save": "Save",
     "cancel": "Cancel",

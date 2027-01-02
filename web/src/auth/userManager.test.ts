@@ -1,7 +1,12 @@
 import { User } from 'oidc-client-ts'
 import { createUserManager } from './userManager'
 
-const auth = { issuer: 'https://idp.test', client_id: 'postit-app', scopes: ['openid', 'offline_access'] }
+const auth = {
+  issuer: 'https://idp.test',
+  client_id: 'postit-app',
+  scopes: ['openid', 'offline_access'],
+  legal: { privacy: false, terms: false, data_deletion: false },
+}
 
 it('never frames: no silent redirect URI, and revokes the refresh token on sign-out', () => {
   const um = createUserManager(auth, 'https://app.test')

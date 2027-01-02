@@ -39,3 +39,22 @@ it('keeps the technical detail for the console, not the screen', async () => {
   const f = vi.fn(() => Promise.resolve(new Response('x', { status: 500 })))
   await expect(loadAuthConfig('https://api.example', f)).rejects.toThrow(/500/)
 })
+
+it('parses the legal page flags from auth config', async () => {
+  const f = ok({
+    issuer: 'https://idp',
+    client_id: 'c',
+    scopes: ['openid'],
+    legal: { privacy: true, terms: false, data_deletion: true },
+  })
+  const cfg = await loadAuthConfig('https://api.example', f)
+  expect(cfg.legal).toEqual({ privacy: true, terms: false, data_deletion: true })
+})
+
+it('reads missing or null legal flags as no pages', async () => {
+  for (const legal of [undefined, null, {}]) {
+    const f = ok({ issuer: 'https://idp', client_id: 'c', scopes: ['openid'], legal })
+    const cfg = await loadAuthConfig('https://api.example', f)
+    expect(cfg.legal).toEqual({ privacy: false, terms: false, data_deletion: false })
+  }
+})

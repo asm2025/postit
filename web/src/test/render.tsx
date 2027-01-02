@@ -8,6 +8,7 @@ import { createApiClient } from '@/api/client'
 import { createQueryClient } from '@/api/queryClient'
 import { SessionContext, type Session, type SessionStatus } from '@/auth/session'
 import { ConfigContext } from '@/config/ConfigContext'
+import { NO_LEGAL_PAGES, type LegalPages } from '@/config/runtime'
 import { ClockProvider, systemClock, type Clock } from '@/lib/clock'
 import { setActAs } from '@/workspace/store'
 import { WorkspaceScope } from '@/workspace/WorkspaceProvider'
@@ -28,6 +29,8 @@ export interface RenderOptions {
   clock?: Clock
   /** The deployment environment the runtime config names; `development` by default. */
   env?: string
+  /** Configured legal pages; all false by default. */
+  legal?: Partial<LegalPages>
 }
 
 export function makeSession(status: SessionStatus, over: Partial<Session> = {}): Session {
@@ -54,7 +57,12 @@ function harness(opts: RenderOptions) {
       <ConfigContext.Provider
         value={{
           runtime: { API_BASE_URL: API, ENV: opts.env ?? 'development' },
-          auth: { issuer: 'https://idp.test', client_id: 'c', scopes: ['openid'] },
+          auth: {
+            issuer: 'https://idp.test',
+            client_id: 'c',
+            scopes: ['openid'],
+            legal: { ...NO_LEGAL_PAGES, ...opts.legal },
+          },
         }}
       >
         <ApiContext.Provider value={api}>

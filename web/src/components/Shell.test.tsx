@@ -779,3 +779,25 @@ describe('AI providers item', () => {
     expect(within(menu).queryByRole('menuitem', { name: 'AI providers' })).not.toBeInTheDocument()
   })
 })
+
+describe('legal footer', () => {
+  it('renders the enabled legal links in the shell footer', async () => {
+    mock('member')
+    renderApp(null, { routes: app(), legal: { privacy: true, terms: false, data_deletion: true } })
+    await screen.findByText('page body')
+    const nav = await screen.findByRole('navigation', { name: 'Legal' })
+    expect(nav.closest('footer')).not.toBeNull()
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Privacy policy', 'Data deletion'])
+  })
+
+  it('omits the legal footer when no pages are configured', async () => {
+    mock('member')
+    renderApp(null, { routes: app() })
+    await screen.findByText('page body')
+    expect(screen.queryByRole('navigation', { name: 'Legal' })).not.toBeInTheDocument()
+  })
+})
