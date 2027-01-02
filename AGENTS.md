@@ -14,7 +14,7 @@ Things the code will not tell you:
 - To try the scripted mock platforms, run `cargo dev` natively from `backend/` (alias for `cargo run --features mock-agent --`); the development Docker image builds with the mock; the server refuses to start in production with it compiled in. The mock build also serves a development OAuth provider under `/dev/mock-oauth/` (an approval page, then token and revoke; `server/src/dev_oauth.rs`) that the `mock_oauth` platform connects through; its client secret is `POSTIT__PLATFORMS__MOCK_OAUTH__CLIENT_SECRET` in the development vault, so run `./vault.sh unpack` after pulling.
 - Zitadel's identity emails (verification, reset, and the rest, in English) are sent by postit through Zitadel's HTTP email provider webhook on an internal listener (`identity_mail`, port 44312), with the texts and branding applied by `cargo xtask zitadel-bootstrap` (`--check` verifies); the qa and production steps are the G1 checklist in `docs/deployment.md`.
 - Live tests are opt-in: `POSTIT_LIVE_TESTS=1` plus a per-provider key (for example `POSTIT_LIVE_GEMINI_KEY`); C5's live agent tests read `POSTIT_BLUESKY_HANDLE`/`POSTIT_BLUESKY_APP_PASSWORD` and `POSTIT_MASTODON_SERVER`/`POSTIT_MASTODON_TOKEN`.
-- Hosting is undecided; the image is host-neutral.
+- The first deployment (plan 03 G1, not built yet) is a local Linux VM with self-hosted Zitadel, Caddy, and Cloudflare Tunnel, running an image CI pushes to a private GHCR package. The image stays host-neutral; no cloud host is chosen.
 
 **UI work.** Before writing or starting any plan or phase that touches the web or mobile UI, read the relevant [design system](docs/design/system/) guidance and apply it to the plan, implementation, and verification.
 
@@ -52,13 +52,13 @@ the sqlx offline caches on a scratch database), `vault` (`init`, `unpack`, `pack
 `scripts` skill has the commands, naming, and hostnames. Their shared code is
 `scripts/lib/common.{sh,ps1}`; `bash tests/scripts/run.sh` tests both halves of every script.
 
-**Vault.** Per-environment secrets are packed into committed `!ref/vault.7z`; extract with
+**Vault.** Per-environment secrets are packed into committed `!ref/vault.7z` (from plan 03 G1, production's are not: the repository is public, so they live on the host and in the operator's password manager, and no value from an old archive may be deployed); extract with
 `./vault.sh unpack` (password out of band) to get `!ref/vault/<environment>/`, or, without the
 password, create new secrets with `./vault.sh init development --force` (`init` fills missing
 files and keys and never changes an existing value; a new required secret is added to it in
 both halves). `!ref/vault/` itself is git-ignored — never commit the extracted files in the
 clear. Layout: one folder per environment, **one `KEY=value` file per project**
-(`postgres.env`, `postit.env`, and `zitadel.env` and `zitadel-login.env` in development only), holding **secrets
+(`postgres.env`, `postit.env`, and `zitadel.env` and `zitadel-login.env` in development, and in production only with G1's local-VM overlay), holding **secrets
 only** — usernames, passwords, keys, client secrets. URLs and all other settings are config
 and stay with the project (`backend/config/<environment>.toml`, the compose files);
 `database.url` must not carry credentials. The one exception is `DATABASE_URL` in each `postgres.env`, which
