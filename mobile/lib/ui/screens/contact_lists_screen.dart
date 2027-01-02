@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
@@ -13,6 +12,7 @@ import 'package:postit/ui/theme/tokens.dart';
 import 'package:postit/ui/widgets/auto_text.dart';
 import 'package:postit/ui/widgets/code_point_limit_formatter.dart';
 import 'package:postit/ui/widgets/confirm_dialog.dart';
+import 'package:postit/ui/widgets/forward_chevron.dart';
 
 class ContactListsScreen extends ConsumerStatefulWidget {
   const ContactListsScreen({super.key});
@@ -136,7 +136,7 @@ class _ContactListsScreenState extends ConsumerState<ContactListsScreen> {
                   key: ValueKey('contact-list-row-${list.id}'),
                   title: AutoDirectionText(list.name, style: text.titleMedium),
                   subtitle: Text(l.contacts_members_count(list.members, formatNumber(context, list.members))),
-                  trailing: const Icon(LucideIcons.chevronRight, size: 20),
+                  trailing: const ForwardChevron(),
                   onTap: () => context.go('/profile/contacts?list=${list.id}'),
                 ),
                 if (canEdit)

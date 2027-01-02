@@ -9,6 +9,7 @@ import 'package:postit/state/user_preferences.dart';
 import 'package:postit/state/workspace.dart';
 import 'package:postit/ui/errors/messages.dart';
 import 'package:postit/ui/theme/tokens.dart';
+import 'package:postit/ui/widgets/forward_chevron.dart';
 
 String _itemLabel(AppLocalizations l, SetupStepId id) => switch (id) {
   SetupStepId.language => l.setup_checklist_language,
@@ -83,9 +84,6 @@ class _SetupChecklistCardState extends ConsumerState<SetupChecklistCard> {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final chevron = Directionality.of(context) == TextDirection.rtl
-        ? LucideIcons.chevronLeft
-        : LucideIcons.chevronRight;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Card(
@@ -103,7 +101,7 @@ class _SetupChecklistCardState extends ConsumerState<SetupChecklistCard> {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(LucideIcons.circle, size: 20, color: tokens.inkMuted),
                   title: Text(_itemLabel(l, item.id)),
-                  trailing: Icon(chevron, size: 20),
+                  trailing: const ForwardChevron(),
                   onTap: () => context.go(item.route),
                 ),
               if (_error case final error?) ...[
