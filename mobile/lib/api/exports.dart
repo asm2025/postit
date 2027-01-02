@@ -196,6 +196,7 @@ export 'ai/models/update_ai_provider_dto_request.dart';
 export 'ai/models/update_ai_provider_dto_response.dart';
 export 'auth/auth_client.dart';
 export 'auth/models/auth_config_dto.dart';
+export 'auth/models/legal_pages_dto.dart';
 export 'contacts/contacts_client.dart';
 export 'contacts/models/column_map.dart';
 export 'contacts/models/contact_dto.dart';

@@ -31077,6 +31077,17 @@
             "type": "string",
             "description": "Issuer URL of the identity provider."
           },
+          "legal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LegalPagesDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which legal pages this deployment publishes; absent on servers older than this field,\nwhich publish none."
+          },
           "scopes": {
             "type": "array",
             "items": {
@@ -33935,6 +33946,29 @@
             "type": "string",
             "format": "date-time",
             "description": "When it went out."
+          }
+        }
+      },
+      "LegalPagesDto": {
+        "type": "object",
+        "description": "Which legal pages this deployment publishes.",
+        "required": [
+          "privacy",
+          "terms",
+          "data_deletion"
+        ],
+        "properties": {
+          "data_deletion": {
+            "type": "boolean",
+            "description": "Whether `/legal/data-deletion` is published."
+          },
+          "privacy": {
+            "type": "boolean",
+            "description": "Whether `/legal/privacy` is published."
+          },
+          "terms": {
+            "type": "boolean",
+            "description": "Whether `/legal/terms` is published."
           }
         }
       },

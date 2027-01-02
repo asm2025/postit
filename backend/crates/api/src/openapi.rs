@@ -319,6 +319,7 @@ fn hoist_nullable_ref_descriptions(spec: &mut utoipa::openapi::OpenApi) {
         crate::dto::UserDto,
         crate::dto::MeDto,
         crate::dto::AuthConfigDto,
+        crate::dto::LegalPagesDto,
         crate::dto::DeleteMeRequest,
         crate::dto::LocaleDto,
         crate::dto::WeekdayDto,

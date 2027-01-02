@@ -10,3 +10,12 @@ unsubscribe-test-title = This was a test email
 unsubscribe-test-body = This link came from a test email, so nothing changed.
 link-invalid-title = This link does not work
 link-invalid-body = Check that you opened the whole link from the email.
+
+## Public legal pages
+
+legal-privacy-title = Privacy policy
+legal-terms-title = Terms of service
+legal-data-deletion-title = Data deletion
+legal-nav-label = Legal pages
+legal-not-found-title = Page not available
+legal-not-found-body = This deployment has not published this legal page.

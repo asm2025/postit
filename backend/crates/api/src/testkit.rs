@@ -22,6 +22,7 @@ use postit_mail::MailOutbox;
 use sqlx::PgPool;
 use tower::ServiceExt as _;
 
+use crate::legal::LegalPages;
 use crate::router::api_router;
 use crate::settings::ApiSettings;
 use crate::state::{AppState, Limits, Readiness};
@@ -180,6 +181,20 @@ impl TestApp {
         Self::start_with(pool, |_| {}).await
     }
 
+    /// Starts an app over `pool` with default settings and the given legal pages.
+    pub async fn start_with_legal(pool: PgPool, legal: LegalPages) -> Self {
+        Self::start_inner(
+            pool,
+            |_| {},
+            UserinfoMode::Never,
+            Vec::new(),
+            postit_oauth::testkit::TestOptions::default(),
+            PushOptions::default(),
+            legal,
+        )
+        .await
+    }
+
     /// Like [`Self::start`], with push on: the VAPID key is [`TEST_VAPID_PRIVATE_KEY`], and
     /// `allow_private` is `push.allow_private_endpoints`.
     pub async fn start_with_push(pool: PgPool, allow_private: bool) -> Self {
@@ -193,6 +208,7 @@ impl TestApp {
                 enabled: true,
                 allow_private,
             },
+            LegalPages::empty(),
         )
         .await
     }
@@ -211,6 +227,7 @@ impl TestApp {
             agents,
             postit_oauth::testkit::TestOptions::default(),
             PushOptions::default(),
+            LegalPages::empty(),
         )
         .await
     }
@@ -230,6 +247,7 @@ impl TestApp {
             agents,
             options,
             PushOptions::default(),
+            LegalPages::empty(),
         )
         .await
     }
@@ -292,6 +310,7 @@ impl TestApp {
             Vec::new(),
             postit_oauth::testkit::TestOptions::default(),
             PushOptions::default(),
+            LegalPages::empty(),
         )
         .await
     }
@@ -304,6 +323,7 @@ impl TestApp {
         agents: Vec<Arc<dyn postit_core::Agent>>,
         options: postit_oauth::testkit::TestOptions,
         push: PushOptions,
+        legal: LegalPages,
     ) -> Self {
         let issuer = TestIssuer::start().await;
         let mut settings = default_settings(&issuer);
@@ -431,6 +451,7 @@ impl TestApp {
                 .unwrap_or_else(|| unreachable!("the test link base is an https URL")),
             #[cfg(feature = "ai")]
             drafter,
+            legal: Arc::new(legal),
         };
         Self {
             router: api_router(state.clone()),

@@ -3250,6 +3250,11 @@ export interface components {
             ios_client_id?: string | null;
             /** @description Issuer URL of the identity provider. */
             issuer: string;
+            /**
+             * @description Which legal pages this deployment publishes; absent on servers older than this field,
+             *     which publish none.
+             */
+            legal?: components["schemas"]["LegalPagesDto"] | null;
             /** @description Scopes to request at sign-in. */
             scopes: string[];
         };
@@ -4574,6 +4579,15 @@ export interface components {
              * @description When it went out.
              */
             published_at: string;
+        };
+        /** @description Which legal pages this deployment publishes. */
+        LegalPagesDto: {
+            /** @description Whether `/legal/data-deletion` is published. */
+            data_deletion: boolean;
+            /** @description Whether `/legal/privacy` is published. */
+            privacy: boolean;
+            /** @description Whether `/legal/terms` is published. */
+            terms: boolean;
         };
         /**
          * @description What a delegate may do in the owner's workspace.

@@ -715,6 +715,7 @@ fn api_state(
         email_links: s.email_links.clone(),
         #[cfg(feature = "ai")]
         drafter: s.drafter.clone(),
+        legal: Arc::new(postit_api::LegalPages::empty()),
     }
 }
 

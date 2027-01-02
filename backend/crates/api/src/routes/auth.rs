@@ -18,5 +18,6 @@ pub async fn config(State(state): State<AppState>) -> Json<AuthConfigDto> {
         android_client_id: s.android_client_id.clone(),
         ios_client_id: s.ios_client_id.clone(),
         scopes: s.scopes.clone(),
+        legal: Some(state.legal.availability()),
     })
 }
