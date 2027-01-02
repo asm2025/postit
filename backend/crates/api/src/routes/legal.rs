@@ -5,7 +5,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use postit_i18n::{Args, Locale, t};
 
@@ -90,6 +90,23 @@ fn locale(headers: &HeaderMap) -> Locale {
     postit_i18n::negotiate(accept)
 }
 
+/// Sets the headers every legal response carries, whatever its status. The router adds
+/// `Referrer-Policy` and `X-Content-Type-Options`.
+fn with_page_headers(mut response: Response, cache_control: &'static str) -> Response {
+    let out = response.headers_mut();
+    out.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(LEGAL_CSP),
+    );
+    out.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    out.insert(header::VARY, HeaderValue::from_static("Accept-Language"));
+    out.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(cache_control),
+    );
+    response
+}
+
 fn serve(state: &AppState, headers: &HeaderMap, kind: LegalKind) -> Response {
     let l = locale(headers);
     let Some(body_html) = state.legal.html(kind) else {
@@ -103,24 +120,8 @@ fn serve(state: &AppState, headers: &HeaderMap, kind: LegalKind) -> Response {
             Ok(html) => html,
             Err(err) => return ApiError::internal(&err).into_response(),
         };
-        let mut response = (StatusCode::NOT_FOUND, html).into_response();
-        let out = response.headers_mut();
-        out.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("text/html; charset=utf-8"),
-        );
-        out.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(LEGAL_CSP),
-        );
-        out.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-        out.insert(header::VARY, HeaderValue::from_static("Accept-Language"));
-        out.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        out.insert(
-            header::REFERRER_POLICY,
-            HeaderValue::from_static("no-referrer"),
-        );
-        return response;
+        let response = (StatusCode::NOT_FOUND, Html(html)).into_response();
+        return with_page_headers(response, "no-store");
     };
 
     let nav = LegalKind::ALL
@@ -146,35 +147,13 @@ fn serve(state: &AppState, headers: &HeaderMap, kind: LegalKind) -> Response {
     };
 
     let etag = content_etag(html.as_bytes());
-    let not_modified = if_none_match(headers, &etag);
-    let mut response = if not_modified {
+    let mut response = if if_none_match(headers, &etag) {
         let mut response = Response::new(Body::empty());
         *response.status_mut() = StatusCode::NOT_MODIFIED;
         response
     } else {
-        (StatusCode::OK, html).into_response()
+        Html(html).into_response()
     };
-    let out = response.headers_mut();
-    if !not_modified {
-        out.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("text/html; charset=utf-8"),
-        );
-    }
-    out.insert(header::ETAG, etag);
-    out.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static(LEGAL_CACHE_CONTROL),
-    );
-    out.insert(header::VARY, HeaderValue::from_static("Accept-Language"));
-    out.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(LEGAL_CSP),
-    );
-    out.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    out.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    response
+    response.headers_mut().insert(header::ETAG, etag);
+    with_page_headers(response, LEGAL_CACHE_CONTROL)
 }

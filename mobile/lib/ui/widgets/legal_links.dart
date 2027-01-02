@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:postit/api/exports.dart';
 import 'package:postit/l10n/gen/app_localizations.dart';
 import 'package:postit/state/providers.dart';
 import 'package:postit/ui/widgets/label_text.dart';
@@ -15,14 +14,23 @@ Uri legalUri(Uri serverUrl, String slug) => Uri(
   pathSegments: [...serverUrl.pathSegments.where((segment) => segment.isNotEmpty), 'legal', slug],
 );
 
-typedef _LegalItem = ({String slug, String label});
+typedef _LegalItem = ({String slug, String label, VoidCallback open});
 
-List<_LegalItem> _enabledPages(LegalPagesDto? legal, AppLocalizations l) {
+/// The deployment's configured legal pages; empty while its config is loading or failed to load.
+List<_LegalItem> _watchPages(BuildContext context, WidgetRef ref) {
+  final auth = ref.watch(authConfigProvider);
+  if (auth.isLoading || auth.hasError) return const [];
+  final legal = auth.value?.legal;
   if (legal == null) return const [];
+  final l = AppLocalizations.of(context);
+  final serverUrl = ref.watch(activeServerUrlProvider);
+  final launch = ref.watch(launchExternalUrlProvider);
+  _LegalItem item(String slug, String label) =>
+      (slug: slug, label: label, open: () => launch(legalUri(serverUrl, slug)));
   return [
-    if (legal.privacy) (slug: 'privacy', label: l.legal_privacy),
-    if (legal.terms) (slug: 'terms', label: l.legal_terms),
-    if (legal.dataDeletion) (slug: 'data-deletion', label: l.legal_data_deletion),
+    if (legal.privacy) item('privacy', l.legal_privacy),
+    if (legal.terms) item('terms', l.legal_terms),
+    if (legal.dataDeletion) item('data-deletion', l.legal_data_deletion),
   ];
 }
 
@@ -32,17 +40,12 @@ class LegalSettingsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authConfigProvider);
-    if (auth.isLoading || auth.hasError) return const SizedBox.shrink();
-    final l = AppLocalizations.of(context);
-    final items = _enabledPages(auth.value?.legal, l);
+    final items = _watchPages(context, ref);
     if (items.isEmpty) return const SizedBox.shrink();
-    final serverUrl = ref.watch(activeServerUrlProvider);
-    final launch = ref.watch(launchExternalUrlProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LabelText(l.legal_section_title),
+        LabelText(AppLocalizations.of(context).legal_section_title),
         const SizedBox(height: 8),
         Card(
           child: Column(
@@ -53,7 +56,7 @@ class LegalSettingsCard extends ConsumerWidget {
                   key: ValueKey('legal-${items[i].slug}'),
                   title: Text(items[i].label),
                   trailing: const Icon(LucideIcons.externalLink, size: 20),
-                  onTap: () => launch(legalUri(serverUrl, items[i].slug)),
+                  onTap: items[i].open,
                 ),
               ],
             ],
@@ -70,13 +73,8 @@ class LegalLinksRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authConfigProvider);
-    if (auth.isLoading || auth.hasError) return const SizedBox.shrink();
-    final l = AppLocalizations.of(context);
-    final items = _enabledPages(auth.value?.legal, l);
+    final items = _watchPages(context, ref);
     if (items.isEmpty) return const SizedBox.shrink();
-    final serverUrl = ref.watch(activeServerUrlProvider);
-    final launch = ref.watch(launchExternalUrlProvider);
     return Wrap(
       alignment: WrapAlignment.center,
       children: [
@@ -84,7 +82,7 @@ class LegalLinksRow extends ConsumerWidget {
           TextButton(
             key: ValueKey('sign-in-legal-${item.slug}'),
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () => launch(legalUri(serverUrl, item.slug)),
+            onPressed: item.open,
             child: Text(item.label),
           ),
       ],

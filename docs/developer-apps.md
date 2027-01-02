@@ -57,6 +57,10 @@ shared by every platform are:
 | Terms of service | `{server.public_url}/legal/terms` |
 | Data-deletion instructions | `{server.public_url}/legal/data-deletion` |
 
+Each provider's redirect URI rules are in the table under
+[Registering a platform developer app](deployment.md#registering-a-platform-developer-app);
+the platform sections below give only the URIs to register.
+
 For a development tunnel, substitute the tunnel's `https` host (the address set as
 `server.public_url`, for example `https://abc123.trycloudflare.com`) and register the same
 paths. The tunnel address changes on each start, so update the developer app when it does.
@@ -83,8 +87,7 @@ review is submitted.
 - **Redirect URI** for platform ID `tiktok`:
   `{server.public_url}/api/v1/platforms/tiktok/oauth/callback` (qa
   `https://api.qa.postit.com/api/v1/platforms/tiktok/oauth/callback`; production
-  `https://api.postit.com/api/v1/platforms/tiktok/oauth/callback`). The URI must be `https`
-  and is matched exactly; review of the Login Kit redirect URI is part of app approval.
+  `https://api.postit.com/api/v1/platforms/tiktok/oauth/callback`).
 - **Event or webhook URLs:** none required for TikTok at present; verify at the start of F1.
 - **Required legal URLs:** `{server.public_url}/legal/privacy`,
   `{server.public_url}/legal/terms`, and `{server.public_url}/legal/data-deletion`.
@@ -113,9 +116,7 @@ review is submitted.
 - **Redirect URI** for platform ID `youtube`:
   `{server.public_url}/api/v1/platforms/youtube/oauth/callback` (qa
   `https://api.qa.postit.com/api/v1/platforms/youtube/oauth/callback`; production
-  `https://api.postit.com/api/v1/platforms/youtube/oauth/callback`). Google matches
-  authorized redirect URIs exactly; `https` is required except for `localhost`, and
-  wildcards, raw IP addresses, and fragments are refused.
+  `https://api.postit.com/api/v1/platforms/youtube/oauth/callback`).
 - **Event or webhook URLs:** none.
 - **Required legal URLs:** `{server.public_url}/legal/privacy`,
   `{server.public_url}/legal/terms`, and `{server.public_url}/legal/data-deletion` (the
@@ -157,9 +158,8 @@ review is submitted.
   For example in production:
   `https://api.postit.com/api/v1/platforms/facebook/oauth/callback` and the corresponding
   `instagram` and `threads` paths; use the qa API origin for qa and the tunnel origin for
-  development. Meta matches valid OAuth redirect URIs exactly with strict mode on and
-  requires `https` for live apps. Threads uses its own API host and its own login settings;
-  record which Meta app and credentials apply to it at the start of F7.
+  development. Threads uses its own API host and its own login settings; record which Meta
+  app and credentials apply to it at the start of F7.
 - **Deauthorization and data-deletion callbacks** (required for App Review):
   - `{server.public_url}/api/v1/platforms/{id}/events/deauthorize`
   - `{server.public_url}/api/v1/platforms/{id}/events/data_deletion`
@@ -202,8 +202,7 @@ review is submitted.
 - **Redirect URI** for platform ID `x`:
   `{server.public_url}/api/v1/platforms/x/oauth/callback` (qa
   `https://api.qa.postit.com/api/v1/platforms/x/oauth/callback`; production
-  `https://api.postit.com/api/v1/platforms/x/oauth/callback`). X callback URLs are
-  registered in advance and matched exactly.
+  `https://api.postit.com/api/v1/platforms/x/oauth/callback`).
 - **Event or webhook URLs:** none.
 - **Required legal URLs:** `{server.public_url}/legal/privacy`,
   `{server.public_url}/legal/terms`, and `{server.public_url}/legal/data-deletion` (provide
@@ -231,8 +230,7 @@ review is submitted.
 - **Redirect URI** for platform ID `linkedin`:
   `{server.public_url}/api/v1/platforms/linkedin/oauth/callback` (qa
   `https://api.qa.postit.com/api/v1/platforms/linkedin/oauth/callback`; production
-  `https://api.postit.com/api/v1/platforms/linkedin/oauth/callback`). LinkedIn matches
-  authorized redirect URLs exactly.
+  `https://api.postit.com/api/v1/platforms/linkedin/oauth/callback`).
 - **Event or webhook URLs:** none.
 - **Required legal URLs:** `{server.public_url}/legal/privacy`,
   `{server.public_url}/legal/terms`, and `{server.public_url}/legal/data-deletion`.

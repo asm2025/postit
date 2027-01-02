@@ -48,3 +48,12 @@ it('renders under dir="rtl"', () => {
   const links = within(screen.getByRole('navigation', { name: 'Legal' })).getAllByRole('link')
   expect(links.map((link) => link.textContent)).toEqual(['Privacy policy', 'Data deletion'])
 })
+
+it('draws a rule above the links only when divided', () => {
+  const legal = { privacy: true, terms: false, data_deletion: false }
+  const { unmount } = renderApp(<LegalLinks />, { status: 'signedOut', legal })
+  expect(screen.getByRole('navigation', { name: 'Legal' })).not.toHaveClass('border-t')
+  unmount()
+  renderApp(<LegalLinks divided />, { status: 'signedOut', legal })
+  expect(screen.getByRole('navigation', { name: 'Legal' })).toHaveClass('border-t', 'border-line')
+})

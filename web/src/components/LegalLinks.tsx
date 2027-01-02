@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useConfig } from '@/config/ConfigContext'
 import type { LegalPages } from '@/config/runtime'
+import { cn } from '@/lib/utils'
 
 const PAGES: { key: keyof LegalPages; slug: string; label: 'legal.privacy' | 'legal.terms' | 'legal.dataDeletion' }[] =
   [
@@ -9,8 +10,8 @@ const PAGES: { key: keyof LegalPages; slug: string; label: 'legal.privacy' | 'le
     { key: 'data_deletion', slug: 'data-deletion', label: 'legal.dataDeletion' },
   ]
 
-/** The deployment's configured legal pages, as quiet footer links. */
-export function LegalLinks({ className }: { className?: string }) {
+/** The deployment's configured legal pages, as quiet footer links. `divided` draws a rule above them. */
+export function LegalLinks({ className, divided = false }: { className?: string; divided?: boolean }) {
   const { runtime, auth } = useConfig()
   const { t } = useTranslation()
   const enabled = PAGES.filter((page) => auth.legal[page.key])
@@ -19,7 +20,10 @@ export function LegalLinks({ className }: { className?: string }) {
     <footer className={className}>
       <nav
         aria-label={t('legal.navLabel')}
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"
+        className={cn(
+          'flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground',
+          divided && 'border-t border-line pt-6',
+        )}
       >
         {enabled.map((page) => (
           <a

@@ -18,7 +18,7 @@ domain, or operator account access that G0 does not have.
 ## 2. Legal pages answer 200 on the public URL, signed out, from outside the host
 
 - **Item:** from a network outside the host, check
-  `https://{server.public_url}/legal/privacy`, `/legal/terms`, and `/legal/data-deletion`
+  `{server.public_url}/legal/privacy`, `/legal/terms`, and `/legal/data-deletion`
   return `200` over HTTPS signed out, with readable light and dark rendering and the cache
   headers; confirm the reverse proxy routes `/legal/*` to the API port and that the web
   app opens each page in a new tab.

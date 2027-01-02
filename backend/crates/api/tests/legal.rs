@@ -70,11 +70,6 @@ fn assert_page_security_headers(res: &TestResponse) {
     assert_eq!(header_value(res, header::VARY), "Accept-Language");
 }
 
-fn legal_with(privacy: Option<&str>, terms: Option<&str>, deletion: Option<&str>) -> LegalPages {
-    LegalPages::from_markdown(privacy, terms, deletion)
-        .unwrap_or_else(|err| unreachable!("legal pages should load: {err}"))
-}
-
 #[sqlx::test(migrations = "../data/migrations")]
 async fn unconfigured_legal_pages_return_404_and_false_in_auth_config(pool: PgPool) {
     let app = TestApp::start(pool).await;
@@ -101,7 +96,7 @@ async fn unconfigured_legal_pages_return_404_and_false_in_auth_config(pool: PgPo
 
 #[sqlx::test(migrations = "../data/migrations")]
 async fn configured_pages_render_markdown_strip_xss_and_expose_nav(pool: PgPool) {
-    let legal = legal_with(Some(PRIVACY_MARKDOWN), Some(TERMS_MARKDOWN), None);
+    let legal = LegalPages::from_markdown(Some(PRIVACY_MARKDOWN), Some(TERMS_MARKDOWN), None);
     let app = TestApp::start_with_legal(pool, legal).await;
 
     let res = app.call(Method::GET, "/legal/privacy", None, None).await;
@@ -181,7 +176,7 @@ async fn configured_pages_render_markdown_strip_xss_and_expose_nav(pool: PgPool)
 
 #[sqlx::test(migrations = "../data/migrations")]
 async fn if_none_match_returns_304_with_etag_and_cache_headers(pool: PgPool) {
-    let legal = legal_with(Some(PRIVACY_MARKDOWN), None, None);
+    let legal = LegalPages::from_markdown(Some(PRIVACY_MARKDOWN), None, None);
     let app = TestApp::start_with_legal(pool, legal).await;
     let first = app.call(Method::GET, "/legal/privacy", None, None).await;
     assert_eq!(first.status, StatusCode::OK);

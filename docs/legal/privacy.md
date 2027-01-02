@@ -20,7 +20,7 @@ Effective date: [EFFECTIVE DATE].
   identifier, display name, and authorization tokens or credentials. Tokens and credentials
   are sealed in the deployment's vault.
 - **Content.** Posts, drafts, media uploads, brand profiles, campaigns, target groups, and
-  writing styles you create. Location, camera data, and other hidden metadata are removed
+  writing styles you create. Location, camera data, and other hidden data are removed
   from the images and videos you upload, and the original upload is deleted after processing.
 - **Contacts and email.** Contacts you import or create, their consent status, contact list
   memberships, suppressions, and email address hashes, plus campaign delivery records.
@@ -51,8 +51,8 @@ Default retention periods in this deployment:
 - Audit entries: 365 days; IP addresses in audit entries: 90 days.
 - Contact and account import reports: 30 days.
 
-Data you delete before its retention period ends is removed or anonymized sooner, as
-described below.
+Data you delete before its retention period ends is removed or anonymized sooner, as the
+data-deletion page describes.
 
 ## Who receives data
 

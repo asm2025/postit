@@ -121,20 +121,17 @@ impl LegalPages {
     }
 
     /// Compiles the given Markdown directly, for tests.
-    ///
-    /// # Errors
-    ///
-    /// Currently never fails; the signature matches [`Self::load`].
+    #[must_use]
     pub fn from_markdown(
         privacy: Option<&str>,
         terms: Option<&str>,
         data_deletion: Option<&str>,
-    ) -> Result<Self, LegalLoadError> {
-        Ok(Self {
+    ) -> Self {
+        Self {
             privacy: privacy.map(render),
             terms: terms.map(render),
             data_deletion: data_deletion.map(render),
-        })
+        }
     }
 
     /// The sanitized HTML body of `kind`, or `None` when the page is not configured.

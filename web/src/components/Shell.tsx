@@ -443,7 +443,7 @@ export function Shell() {
                 <TrailBar />
                 {/* Keyed on the workspace, so every page, form, and dialog of the old one unmounts. */}
                 <Outlet key={workspaceKey} />
-                <LegalLinks className="mt-auto pt-8 [&>nav]:border-t [&>nav]:border-line-soft [&>nav]:pt-6" />
+                <LegalLinks divided className="mt-auto pt-8" />
               </div>
             </main>
           </ResizablePanel>
